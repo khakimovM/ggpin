@@ -1,7 +1,11 @@
 import { readFileSync } from 'node:fs';
-import { ORDER_STATUSES } from '@repo/shared';
+import {
+  LEDGER_KINDS,
+  LEDGER_REF_TYPES as SHARED_LEDGER_REF_TYPES,
+  ORDER_STATUSES,
+} from '@repo/shared';
 import { describe, expect, it } from 'vitest';
-import { OrderStatus } from './index.js';
+import { LEDGER_REF_TYPES, LedgerKind, OrderStatus } from './index.js';
 
 // Schema-level guarantees that need no database. The behavioural counterparts (constraints
 // actually firing) live in test/*.e2e.test.ts.
@@ -27,6 +31,22 @@ describe('schema.prisma', () => {
     expect(Object.values(OrderStatus)).toEqual([...ORDER_STATUSES]);
   });
 
+  it('LedgerKind enum equals LEDGER_KINDS from @repo/shared (same members, same order)', () => {
+    expect(Object.values(LedgerKind)).toEqual([...LEDGER_KINDS]);
+  });
+
+  it('LEDGER_REF_TYPES of @repo/db equals the one of @repo/shared', () => {
+    expect([...LEDGER_REF_TYPES]).toEqual([...SHARED_LEDGER_REF_TYPES]);
+    expect(LEDGER_REF_TYPES).toEqual(expect.arrayContaining(['BONUS', 'DISCOUNT_CODE']));
+  });
+
+  it('OrderReward: one decision per order, indexed for the referrer statistics and the buyer', () => {
+    const body = modelBlocks().get('OrderReward') ?? '';
+    expect(body).toMatch(/orderId\s+String\s+@unique/);
+    expect(body).toContain('@@index([referrerId, createdAt])');
+    expect(body).toContain('@@index([buyerId])');
+  });
+
   it('parses every model', () => {
     expect(modelBlocks().size).toBeGreaterThanOrEqual(30);
   });
@@ -41,6 +61,8 @@ describe('schema.prisma', () => {
     'BankMessage',
     'BankMessageText',
     'BankMessageOutcome',
+    'OrderReward',
+    'BonusRedemption',
   ])('append-only / immutable %s has no updatedAt', (model) => {
     const body = modelBlocks().get(model);
     expect(body).toBeDefined();

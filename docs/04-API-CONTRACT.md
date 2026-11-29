@@ -1076,7 +1076,7 @@ tanga butun son. `userId` faqat sessiyadan. Har yo‘lda: sessiya yo‘q — `40
 }
 ```
 
-- Faqat faol tier’lar, `bps` o‘sish tartibida. `maxDiscountTiyin` — bitta kodning eng katta chegirmasi (har tier’da bor, `null` emas);
+- Faqat faol tier’lar, `bps` o‘sish tartibida. `maxDiscountTiyin` — bitta kodning eng katta chegirmasi (har tier’da bor, `null` emas, doim `> 0`);
   `validDays` — kod sotib olingandan necha kun amal qiladi.
 
 ### `POST /discounts/codes`

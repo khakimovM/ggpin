@@ -11,6 +11,18 @@ export async function createUser(): Promise<User> {
   });
 }
 
+/** The factory quote's priceTiyin. */
+export const QUOTE_PRICE = 5_000_000n;
+
+/** The factory code's tier: 5% (the largest a tier may give, PROMO_TOTAL_MAX_BPS), cap 10 000 so'm. */
+const FACTORY_TIER = { bps: 500, priceCoins: 100n, maxDiscountTiyin: 1_000_000n } as const;
+
+/**
+ * The largest discount a factory code gives on a factory quote: min(cap, 5% of 50 000 so'm) =
+ * 2 500 so'm (migration p10_promo_checks, Quote_discount_guard).
+ */
+export const FACTORY_MAX_DISCOUNT = 250_000n;
+
 export async function createQuote(
   userId: string,
   overrides: Partial<Prisma.QuoteUncheckedCreateInput> = {},
@@ -53,7 +65,7 @@ export async function createQuote(
       costMinor: 1_000_000_000n,
       fxRateId: fxRate.id,
       costSnapshotId: costSnapshot.id,
-      priceTiyin: 5_000_000n,
+      priceTiyin: QUOTE_PRICE,
       maxCostMinor: 1_100_000_000n,
       expiresAt: new Date(Date.now() + 600_000),
       ...overrides,
@@ -61,11 +73,41 @@ export async function createQuote(
   });
 }
 
-export async function createDiscountCode(userId: string): Promise<{ readonly id: string }> {
+/**
+ * A bought discount code of `userId`: the tier, the code (copying the tier's bps and cap) and its coin
+ * SPEND in one transaction, as the purchase writes them (migration p10_promo_checks: the code commits
+ * only with its SPEND).
+ */
+export async function createDiscountCode(
+  userId: string,
+  tierData: Partial<Prisma.DiscountTierUncheckedCreateInput> = {},
+  expiresAt?: Date,
+): Promise<{ readonly id: string }> {
   const n = next();
-  const tier = await db.discountTier.create({ data: { bps: 1000, priceCoins: 100n } });
-  return db.discountCode.create({
-    data: { userId, tierId: tier.id, bps: tier.bps, code: `DISC${n}-${Date.now()}` },
+  return db.$transaction(async (tx) => {
+    const tier = await tx.discountTier.create({
+      data: { ...FACTORY_TIER, ...tierData },
+    });
+    const code = await tx.discountCode.create({
+      data: {
+        userId,
+        tierId: tier.id,
+        bps: tier.bps,
+        maxDiscountTiyin: tier.maxDiscountTiyin,
+        code: `DISC${n}-${Date.now()}`,
+        expiresAt: expiresAt ?? new Date(Date.now() + tier.validDays * 86_400_000),
+      },
+    });
+    await tx.coinEntry.create({
+      data: {
+        userId,
+        kind: 'SPEND',
+        coins: -tier.priceCoins,
+        refType: 'DISCOUNT_CODE',
+        refId: code.id,
+      },
+    });
+    return code;
   });
 }
 
@@ -78,10 +120,23 @@ export async function createOrder(
   // An order is created for its quote's recipient and providerRef (audit Y6): the quote gets the
   // providerRef the test asks the order for. An order with a discount needs a quote that carries a
   // discount code (audit Z4: no discount without a code), so the quote gets one.
-  const hasDiscount = typeof overrides.discountTiyin === 'bigint' && overrides.discountTiyin !== 0n;
+  // Since phase 10 the quote also locks the discount amount (Quote.discountTiyin, migration
+  // p10_promo_checks), bound to its code (1 .. FACTORY_MAX_DISCOUNT here), and the order uses the
+  // quote's code in the same transaction. A discount the code cannot give is only meant for an
+  // unguarded CHECK test of the order; its quote then has no code and a discount of 0.
+  const discount = typeof overrides.discountTiyin === 'bigint' ? overrides.discountTiyin : 0n;
+  const coded = discount > 0n && discount <= FACTORY_MAX_DISCOUNT;
+  if (discount > FACTORY_MAX_DISCOUNT && options.unguarded !== true) {
+    // A silently dropped discount would hide a wrong test value; only an unguarded test may ask for it.
+    throw new Error(
+      `createOrder: discount above FACTORY_MAX_DISCOUNT (${String(FACTORY_MAX_DISCOUNT)})`,
+    );
+  }
   const quote = await createQuote(user.id, {
     ...(overrides.providerRef === undefined ? {} : { providerRef: overrides.providerRef }),
-    ...(hasDiscount ? { discountCodeId: (await createDiscountCode(user.id)).id } : {}),
+    ...(coded
+      ? { discountCodeId: (await createDiscountCode(user.id)).id, discountTiyin: discount }
+      : {}),
   });
   const data: Prisma.OrderUncheckedCreateInput = {
     userId: user.id,
@@ -113,6 +168,12 @@ export async function createOrder(
           refId: order.id,
         },
       });
+      if (quote.discountCodeId !== null) {
+        await tx.discountCode.update({
+          where: { id: quote.discountCodeId },
+          data: { usedOrderId: order.id },
+        });
+      }
       return order;
     });
   }

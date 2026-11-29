@@ -42,37 +42,42 @@ enum Locale {
 }
 
 model User {
-  id             String    @id @default(cuid(2))
-  telegramId     BigInt    @unique
-  username       String?
-  firstName      String?
-  lastName       String?
-  photoUrl       String?
-  phone          String? // faqat foydalanuvchi ulashsa
-  locale         Locale    @default(uz)
-  referralCode   String    @unique
-  referredById   String?
-  referredBy     User?     @relation("Referrals", fields: [referredById], references: [id], onDelete: Restrict)
-  referrals      User[]    @relation("Referrals")
-  isBlocked      Boolean   @default(false)
-  purchaseFrozen Boolean   @default(false) // to‘lov qaytarilib, balans manfiy bo‘lsa
+  id              String    @id @default(cuid(2))
+  telegramId      BigInt    @unique
+  username        String?
+  firstName       String?
+  lastName        String?
+  photoUrl        String?
+  phone           String? // faqat foydalanuvchi ulashsa
+  locale          Locale    @default(uz)
+  referralCode    String    @unique
+  // Write-once (migration p10_promo): NULL -> an inviter, never changed or cleared afterwards.
+  referredById    String?
+  referredBy      User?     @relation("Referrals", fields: [referredById], references: [id], onDelete: Restrict)
+  referrals       User[]    @relation("Referrals")
+  isBlocked       Boolean   @default(false)
+  purchaseFrozen  Boolean   @default(false) // to‘lov qaytarilib, balans manfiy bo‘lsa
   // Foydalanuvchi botni bloklagan (my_chat_member / Telegram 403). Admin bloki `isBlocked` EMAS:
   // u USER_BLOCKED beradi, bu esa faqat bildirishnoma yuborishni to‘xtatadi.
-  botBlockedAt   DateTime?
-  createdAt      DateTime  @default(now())
-  updatedAt      DateTime  @updatedAt
-  lastSeenAt     DateTime?
+  botBlockedAt    DateTime?
+  // The user turned marketing broadcasts off (D-72 (11)); service messages still go out.
+  marketingOptOut Boolean   @default(false)
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+  lastSeenAt      DateTime?
 
-  wallet           Wallet?
-  ledgerEntries    LedgerEntry[]
-  coinEntries      CoinEntry[]
-  quotes           Quote[]
-  orders           Order[]
-  paymentIntents   PaymentIntent[]
-  bonusRedemptions BonusRedemption[]
-  discountCodes    DiscountCode[]
-  webSessions      WebSession[]
-  payments         Payment[]
+  wallet            Wallet?
+  ledgerEntries     LedgerEntry[]
+  coinEntries       CoinEntry[]
+  quotes            Quote[]
+  orders            Order[]
+  paymentIntents    PaymentIntent[]
+  bonusRedemptions  BonusRedemption[]
+  discountCodes     DiscountCode[]
+  webSessions       WebSession[]
+  payments          Payment[]
+  rewardsAsBuyer    OrderReward[]     @relation("OrderRewardBuyer")
+  rewardsAsReferrer OrderReward[]     @relation("OrderRewardReferrer")
 
   @@index([referredById])
 }
@@ -92,18 +97,19 @@ enum LedgerKind {
   REFERRAL_BONUS
   REFERRAL_BONUS_REVERSAL
   ADJUSTMENT
+  BONUS_CODE // a redeemed bonus code that credits so'm (D-72 (9)); refType BONUS
 }
 
 // Append-only: no updatedAt, rows are never updated or deleted. Enforced by a DB trigger, and the
-// sign of amountTiyin per kind by a CHECK (TOPUP/REFUND/REFERRAL_BONUS > 0; TOPUP_REVERSAL/
-// PURCHASE/REFERRAL_BONUS_REVERSAL < 0; ADJUSTMENT <> 0).
+// sign of amountTiyin per kind by a CHECK (TOPUP/REFUND/REFERRAL_BONUS/BONUS_CODE > 0;
+// TOPUP_REVERSAL/PURCHASE/REFERRAL_BONUS_REVERSAL < 0; ADJUSTMENT <> 0).
 model LedgerEntry {
   id          String     @id @default(cuid(2))
   userId      String
   user        User       @relation(fields: [userId], references: [id], onDelete: Restrict)
   kind        LedgerKind
   amountTiyin BigInt // ishorali: + kirim, − chiqim
-  // PAYMENT | ORDER | REFERRAL | ADMIN_ACTION. The (refType, refId, kind) unique is the
+  // PAYMENT | ORDER | REFERRAL | ADMIN_ACTION | BONUS. The (refType, refId, kind) unique is the
   // idempotency guard, so one order can have one REFUND. Convention: the automatic refund of a
   // failed/cancelled order and a full admin refund use ORDER/<orderId>; every admin PARTIAL
   // refund or adjustment uses ADMIN_ACTION/<AuditLog.id>, so several partial refunds of one
@@ -133,6 +139,8 @@ model CoinEntry {
   user      User     @relation(fields: [userId], references: [id], onDelete: Restrict)
   kind      CoinKind
   coins     BigInt
+  // ORDER (cashback EARN / REVERSAL) | DISCOUNT_CODE (SPEND on a bought code) | BONUS (EARN of a
+  // redeemed bonus code) | ADMIN_ACTION.
   refType   String
   refId     String
   createdAt DateTime @default(now())
@@ -294,6 +302,9 @@ model Quote {
   maxCostMinor   BigInt // shu chegaradan oshsa — HELD
   discountCodeId String?
   discountCode   DiscountCode?   @relation(fields: [discountCodeId], references: [id], onDelete: Restrict)
+  // The discount the quote locked (migration p10_promo): 0 without a code, below the price, immutable;
+  // the order must carry exactly this amount.
+  discountTiyin  BigInt          @default(0)
   expiresAt      DateTime
   usedAt         DateTime?
   createdAt      DateTime        @default(now())
@@ -379,6 +390,7 @@ model Order {
   deliveredAt    DateTime?
   voucher        Voucher? // reverse side of Voucher.orderId
   discountCode   DiscountCode? // reverse side of DiscountCode.usedOrderId
+  reward         OrderReward? // the reward decision written with DELIVERED (phase 10)
   createdAt      DateTime             @default(now())
   updatedAt      DateTime             @updatedAt
   attempts       FulfillmentAttempt[]
@@ -765,24 +777,33 @@ model BankFeedAuthorization {
 
 // ---------- Promo ----------
 model BonusCode {
-  id          String            @id @default(cuid(2))
-  codeHash    String            @unique
-  rewardType  String // WALLET_TIYIN | COINS
-  rewardTiyin BigInt? // set only when rewardType = WALLET_TIYIN
-  rewardCoins BigInt? // set only when rewardType = COINS
-  maxUses     Int
-  usedCount   Int               @default(0)
-  expiresAt   DateTime?
-  createdById String
-  createdBy   AdminUser         @relation(fields: [createdById], references: [id], onDelete: Restrict)
-  createdAt   DateTime          @default(now())
-  updatedAt   DateTime          @updatedAt
-  redemptions BonusRedemption[]
+  id               String            @id @default(cuid(2))
+  codeHash         String            @unique
+  rewardType       String // WALLET_TIYIN | COINS
+  rewardTiyin      BigInt? // set only when rewardType = WALLET_TIYIN
+  rewardCoins      BigInt? // set only when rewardType = COINS
+  maxUses          Int
+  usedCount        Int               @default(0)
+  expiresAt        DateTime?
+  // The admin can switch a code off; an inactive code answers like an unknown one (CODE_INVALID).
+  isActive         Boolean           @default(true)
+  // The last two characters of the plaintext, for the admin list (the plaintext is never stored).
+  hint             String
+  // Internal admin label (campaign name); never shown to users.
+  label            String
+  // A so'm code needs at least one delivered purchase by default (D-72 (9)).
+  requiresPurchase Boolean           @default(true)
+  createdById      String
+  createdBy        AdminUser         @relation(fields: [createdById], references: [id], onDelete: Restrict)
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
+  redemptions      BonusRedemption[]
 
   @@index([createdById])
 }
 
-// Immutable: a redemption is never edited.
+// Append-only (migration p10_promo): a redemption is never edited or deleted, and it commits only
+// together with its reward entry (LedgerEntry BONUS_CODE or CoinEntry EARN, refType BONUS, refId = id).
 model BonusRedemption {
   id        String    @id @default(cuid(2))
   codeId    String
@@ -796,32 +817,64 @@ model BonusRedemption {
 }
 
 model DiscountTier {
-  id         String         @id @default(cuid(2))
-  bps        Int
-  priceCoins BigInt
-  isActive   Boolean        @default(true)
-  createdAt  DateTime       @default(now())
-  updatedAt  DateTime       @updatedAt
-  codes      DiscountCode[]
+  id               String         @id @default(cuid(2))
+  bps              Int
+  priceCoins       BigInt
+  // The most one code of this tier takes off an order, in tiyin (D-72 (5)); every tier has a cap > 0.
+  maxDiscountTiyin BigInt
+  // How long a bought code stays valid (D-72 (5): 30 days).
+  validDays        Int            @default(30)
+  isActive         Boolean        @default(true)
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @updatedAt
+  codes            DiscountCode[]
 }
 
+// Bought with coins (CoinEntry SPEND, refType DISCOUNT_CODE, refId = id, in the same transaction).
+// Everything but usedOrderId is fixed at INSERT; usedOrderId goes NULL -> an order once, and back to
+// NULL only when that order was REFUNDED without ever being DELIVERED (D-72 (8)).
 model DiscountCode {
-  id          String       @id @default(cuid(2))
-  userId      String
-  user        User         @relation(fields: [userId], references: [id], onDelete: Restrict)
-  tierId      String
-  tier        DiscountTier @relation(fields: [tierId], references: [id], onDelete: Restrict)
-  bps         Int
-  code        String       @unique
-  usedOrderId String?      @unique
-  usedOrder   Order?       @relation(fields: [usedOrderId], references: [id], onDelete: Restrict)
-  expiresAt   DateTime?
-  createdAt   DateTime     @default(now())
-  updatedAt   DateTime     @updatedAt
-  quotes      Quote[]
+  id               String       @id @default(cuid(2))
+  userId           String
+  user             User         @relation(fields: [userId], references: [id], onDelete: Restrict)
+  tierId           String
+  tier             DiscountTier @relation(fields: [tierId], references: [id], onDelete: Restrict)
+  bps              Int
+  // Snapshot of the tier's cap at purchase: a later tier change never touches a bought code.
+  maxDiscountTiyin BigInt
+  code             String       @unique
+  usedOrderId      String?      @unique
+  usedOrder        Order?       @relation(fields: [usedOrderId], references: [id], onDelete: Restrict)
+  expiresAt        DateTime
+  createdAt        DateTime     @default(now())
+  updatedAt        DateTime     @updatedAt
+  quotes           Quote[]
 
   @@index([userId])
   @@index([tierId])
+}
+
+// The reward decision of one delivered order (D-72 (6), plan Q12): the rates read at delivery, what
+// was granted (referral bonus to the inviter, cashback coins to the buyer) and why something was not.
+// Append-only. Written by the DELIVERED transition (phase 10 S3); a reversal reads the granted
+// amounts from here instead of recomputing them.
+model OrderReward {
+  id            String   @id @default(cuid(2))
+  orderId       String   @unique
+  order         Order    @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  buyerId       String
+  buyer         User     @relation("OrderRewardBuyer", fields: [buyerId], references: [id], onDelete: Restrict)
+  referrerId    String?
+  referrer      User?    @relation("OrderRewardReferrer", fields: [referrerId], references: [id], onDelete: Restrict)
+  referralBps   Int
+  referralTiyin BigInt
+  cashbackBps   Int
+  cashbackCoins BigInt
+  skipReason    String?
+  createdAt     DateTime @default(now())
+
+  @@index([referrerId, createdAt])
+  @@index([buyerId])
 }
 
 // ---------- Fragment / hamyon ----------
@@ -985,17 +1038,29 @@ model AuditLog {
 }
 
 model Broadcast {
-  id          String    @id @default(cuid(2))
-  textUz      String
-  textRu      String
-  audience    Json
-  status      String // DRAFT | SENDING | DONE | CANCELLED
-  sentCount   Int       @default(0)
-  failCount   Int       @default(0)
-  createdById String
-  createdBy   AdminUser @relation(fields: [createdById], references: [id], onDelete: Restrict)
-  createdAt   DateTime  @default(now())
-  updatedAt   DateTime  @updatedAt
+  id           String    @id @default(cuid(2))
+  textUz       String
+  textRu       String
+  audience     Json
+  status       String // DRAFT | SENDING | DONE | CANCELLED (CHECK, migration p10_promo)
+  sentCount    Int       @default(0)
+  failCount    Int       @default(0)
+  // Optional single URL button under the text.
+  buttonTextUz String?
+  buttonTextRu String?
+  buttonUrl    String?
+  // Resume point of the send job (users are paged by id), so a restart never sends twice.
+  cursorUserId String?
+  // Recipients that had blocked the bot (Telegram 403).
+  blockedCount Int       @default(0)
+  // The mandatory test send to the owner (D-72 (11)).
+  testSentAt   DateTime?
+  startedAt    DateTime?
+  finishedAt   DateTime?
+  createdById  String
+  createdBy    AdminUser @relation(fields: [createdById], references: [id], onDelete: Restrict)
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
 
   @@index([createdById])
 }

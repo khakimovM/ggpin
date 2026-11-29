@@ -3,6 +3,7 @@ import { CreateQuoteBodySchema } from '../pricing/quote-schemas';
 import {
   BonusRedeemResponseSchema,
   CreateDiscountCodeBodySchema,
+  DiscountCodeCreatedSchema,
   DiscountCodeItemSchema,
   DiscountCodesQuerySchema,
   DiscountTiersResponseSchema,
@@ -71,8 +72,10 @@ describe('discount codes', () => {
       { id: ID, bps: 20, priceCoins: '15', maxDiscountTiyin: '200000', validDays: 30 },
     ];
     expect(DiscountTiersResponseSchema.parse(tiers)).toEqual(tiers);
-    const uncapped = { ...tiers[0], maxDiscountTiyin: null };
-    expect(DiscountTiersResponseSchema.safeParse([uncapped]).success).toBe(false);
+    for (const maxDiscountTiyin of [null, '0']) {
+      const broken = { ...tiers[0], maxDiscountTiyin };
+      expect(DiscountTiersResponseSchema.safeParse([broken]).success).toBe(false);
+    }
     expect(DiscountTiersResponseSchema.safeParse([{ ...tiers[0], bps: 10_000 }]).success).toBe(
       false,
     );
@@ -101,8 +104,20 @@ describe('discount codes', () => {
     const used = { ...unused, usedAt: '2026-11-25T10:00:00.000Z', orderNumber: 1042 };
     expect(DiscountCodeItemSchema.parse(used)).toEqual(used);
     expect(DiscountCodeItemSchema.safeParse({ ...unused, userId: ID }).success).toBe(false);
-    const uncapped = { ...unused, maxDiscountTiyin: null };
-    expect(DiscountCodeItemSchema.safeParse(uncapped).success).toBe(false);
+    for (const maxDiscountTiyin of [null, '0']) {
+      expect(DiscountCodeItemSchema.safeParse({ ...unused, maxDiscountTiyin }).success).toBe(false);
+      const created = {
+        id: ID,
+        code: unused.code,
+        bps: 150,
+        maxDiscountTiyin,
+        expiresAt: unused.expiresAt,
+      };
+      expect(DiscountCodeCreatedSchema.safeParse(created).success).toBe(false);
+      expect(
+        DiscountCodeCreatedSchema.safeParse({ ...created, maxDiscountTiyin: '1' }).success,
+      ).toBe(true);
+    }
   });
 
   it('the list filter takes ACTIVE, USED or EXPIRED and pages with limit at most 100', () => {

@@ -9,6 +9,7 @@ import {
   PROMO_CODE_MIN_LENGTH,
   PROMO_CODE_RAW_MAX_LENGTH,
 } from './promo-codes';
+import { PositiveTiyinSchema } from './promo-settings';
 
 /** Coins are a non-negative whole count, a decimal string like money (a CoinEntry sum is a BIGINT). */
 const CoinsStringSchema = TiyinStringSchema;
@@ -62,8 +63,11 @@ export const DiscountTierItemSchema = z.strictObject({
   id: ResourceIdSchema,
   bps: BpsSchema,
   priceCoins: CoinsStringSchema,
-  /** The most one code of this tier takes off an order (every tier has a cap, D-72 (5)). */
-  maxDiscountTiyin: TiyinStringSchema,
+  /**
+   * The most one code of this tier takes off an order: every tier has a cap, and it is positive (a cap
+   * of 0 would take the coins and give no discount; D-72 (5), owner decision 2026-11-27).
+   */
+  maxDiscountTiyin: PositiveTiyinSchema,
   validDays: z.number().int().min(1),
 });
 export type DiscountTierItem = z.infer<typeof DiscountTierItemSchema>;
@@ -79,7 +83,7 @@ export const DiscountCodeCreatedSchema = z.strictObject({
   id: ResourceIdSchema,
   code: z.string().min(PROMO_CODE_MIN_LENGTH).max(PROMO_CODE_MAX_LENGTH),
   bps: BpsSchema,
-  maxDiscountTiyin: TiyinStringSchema,
+  maxDiscountTiyin: PositiveTiyinSchema,
   expiresAt: z.iso.datetime(),
 });
 export type DiscountCodeCreated = z.infer<typeof DiscountCodeCreatedSchema>;

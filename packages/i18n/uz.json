@@ -905,6 +905,7 @@
           "PURCHASE": "Xarid",
           "REFUND": "Pul qaytarildi",
           "REFERRAL_BONUS": "Referal bonus",
+          "BONUS_CODE": "Bonus kod",
           "REFERRAL_BONUS_REVERSAL": "Referal bonus bekor qilindi",
           "ADJUSTMENT": "Balans tuzatildi"
         }

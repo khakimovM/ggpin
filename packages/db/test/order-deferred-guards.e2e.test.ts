@@ -100,11 +100,11 @@ describe('REFUNDED needs its REFUND ledger entry at commit (R4)', () => {
     await refundWith(plain.order, plain.user.id, PRICE);
     expect(await statusOf(plain.order.id)).toBe('REFUNDED');
     // With a discount the refund is price - discount: the full price is too much.
-    const discounted = await paidOrder('FAILED', 1_200_000n);
+    const discounted = await paidOrder('FAILED', 200_000n);
     await expect(refundWith(discounted.order, discounted.user.id, PRICE)).rejects.toThrow(
       'REFUNDED without',
     );
-    await refundWith(discounted.order, discounted.user.id, PRICE - 1_200_000n);
+    await refundWith(discounted.order, discounted.user.id, PRICE - 200_000n);
     expect(await statusOf(discounted.order.id)).toBe('REFUNDED');
   });
 

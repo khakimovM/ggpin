@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { expectCheck } from './check-helpers';
+import { expectCheck, expectGuard } from './check-helpers';
 import { db } from './client';
 import { createOrder, createUser } from './factories';
 import { walkTo } from './order-fixtures';
@@ -44,16 +44,22 @@ describe('catalog, promo and misc families', () => {
       rewardType: 'COINS',
       rewardCoins: 5n,
       maxUses: 2,
+      hint: 'h1',
+      label: 'test',
       createdById: admin.id,
     };
-    const created = await db.bonusCode.create({ data: { ...code, usedCount: 2 } });
+    // Since phase 10 a code is born with usedCount 0 and it only grows with its redemptions
+    // (BonusCode_guard, BonusCode_used_count_check), so the CHECK is reached from 0: past maxUses is
+    // refused at once, before the deferred count check.
+    const created = await db.bonusCode.create({ data: code });
     await expectCheck(
       db.bonusCode.update({ where: { id: created.id }, data: { usedCount: 3 } }),
       'BonusCode_usage_check',
     );
-    await expectCheck(
+    // A negative count is a decrease: the BEFORE guard speaks before the CHECK.
+    await expectGuard(
       db.bonusCode.update({ where: { id: created.id }, data: { usedCount: -1 } }),
-      'BonusCode_usage_check',
+      'usedCount never decreases',
     );
     await expectCheck(
       db.bonusCode.create({ data: { ...code, codeHash: 'h3', maxUses: 0 } }),
@@ -63,7 +69,7 @@ describe('catalog, promo and misc families', () => {
 
   it('BonusCode: exactly one reward column, matching rewardType and strictly positive', async () => {
     const admin = await createAdmin();
-    const base = { maxUses: 1, createdById: admin.id };
+    const base = { maxUses: 1, hint: 'r0', label: 'test', createdById: admin.id };
     let n = 0;
     const make = (data: {
       rewardType: string;
@@ -94,36 +100,58 @@ describe('catalog, promo and misc families', () => {
     }
   });
 
-  it('basis points stay within 0..9999: 10000 (100%) would zero the PURCHASE amount', async () => {
+  it('basis points stay within 1..500 (PROMO_TOTAL_MAX_BPS); the older 0..9999 CHECKs stay', async () => {
     const user = await createUser();
-    const tier = await db.discountTier.create({ data: { bps: 9_999, priceCoins: 1n } });
-    await db.discountTier.create({ data: { bps: 0, priceCoins: 1n } });
-    for (const bps of [10_000, 10_001]) {
+    const tier = await db.discountTier.create({
+      data: { bps: 500, priceCoins: 1n, maxDiscountTiyin: 1n },
+    });
+    await db.discountTier.create({ data: { bps: 1, priceCoins: 1n, maxDiscountTiyin: 1n } });
+    // Since phase 10 (migration p10_promo_checks) the range is 1..500: 0 would sell a code that
+    // discounts nothing, and one tier alone may not pass referral + cashback + tier <= 5% (D-72 (10)).
+    for (const bps of [0, 501, 9_999, 10_000, -1]) {
       await expectCheck(
-        db.discountTier.create({ data: { bps, priceCoins: 1n } }),
-        'DiscountTier_values_check',
+        db.discountTier.create({ data: { bps, priceCoins: 1n, maxDiscountTiyin: 1n } }),
+        'DiscountTier_bps_range_check',
       );
     }
     await expectCheck(
-      db.discountTier.create({ data: { bps: -1, priceCoins: 1n } }),
+      db.discountTier.create({ data: { bps: 5, priceCoins: 0n, maxDiscountTiyin: 1n } }),
       'DiscountTier_values_check',
     );
-    await expectCheck(
-      db.discountTier.create({ data: { bps: 5, priceCoins: 0n } }),
-      'DiscountTier_values_check',
-    );
-    const code = { userId: user.id, tierId: tier.id };
-    await db.discountCode.create({ data: { ...code, bps: 9_999, code: 'ok' } });
-    for (const bps of [10_000, 10_001]) {
-      await expectCheck(
+    // A code copies its tier's bps (DiscountCode_guard, a BEFORE trigger, so it speaks before the
+    // CHECKs) and commits only with its coin SPEND. The tier CHECK keeps every tier within 1..500, so
+    // no code leaves it either; the code's own CHECKs stay as the second line (pinned below).
+    const code = {
+      userId: user.id,
+      tierId: tier.id,
+      maxDiscountTiyin: 1n,
+      expiresAt: new Date(Date.now() + 86_400_000),
+    };
+    await db.$transaction(async (tx) => {
+      const ok = await tx.discountCode.create({ data: { ...code, bps: 500, code: 'ok' } });
+      await tx.coinEntry.create({
+        data: {
+          userId: user.id,
+          kind: 'SPEND',
+          coins: -1n,
+          refType: 'DISCOUNT_CODE',
+          refId: ok.id,
+        },
+      });
+    });
+    for (const bps of [501, 10_000, 0, -1]) {
+      await expectGuard(
         db.discountCode.create({ data: { ...code, bps, code: `c${String(bps)}` } }),
-        'DiscountCode_bps_check',
+        'must copy its tier',
       );
     }
-    await expectCheck(
-      db.discountCode.create({ data: { ...code, bps: -1, code: 'c2' } }),
-      'DiscountCode_bps_check',
-    );
+    const defs = await db.$queryRaw<{ conname: string; def: string }[]>`
+      SELECT conname, pg_get_constraintdef(oid) AS def FROM pg_constraint
+      WHERE conname IN ('DiscountCode_bps_check', 'DiscountCode_bps_range_check') ORDER BY conname`;
+    expect(defs).toEqual([
+      { conname: 'DiscountCode_bps_check', def: 'CHECK (((bps >= 0) AND (bps < 10000)))' },
+      { conname: 'DiscountCode_bps_range_check', def: 'CHECK (((bps >= 1) AND (bps <= 500)))' },
+    ]);
   });
 
   it('FxRate.rate must be a strictly positive decimal with at most 18 places', async () => {

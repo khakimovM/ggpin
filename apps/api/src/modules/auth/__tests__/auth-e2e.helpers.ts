@@ -17,6 +17,7 @@ import { ACCOUNT_LIMIT_TIMEOUT } from '../mini-app-auth.service';
 import { newLoginJobId } from '../new-login-notice.service';
 import { TokenCodec } from '../token-codec';
 import { buildInitData } from './init-data.fixtures';
+import { deleteTestUsers } from '../../../__tests__/delete-test-users';
 
 export interface MutableClock extends Clock {
   set(date: Date): void;
@@ -148,9 +149,7 @@ export function useAuthE2e(
       },
     });
     await db.webSession.deleteMany({ where: { userId: { in: ids } } });
-    await db.user.updateMany({ where: { id: { in: ids } }, data: { referredById: null } });
-    await db.wallet.deleteMany({ where: { userId: { in: ids } } });
-    await db.user.deleteMany({ where: { id: { in: ids } } });
+    await deleteTestUsers(db, ids);
     await app.close();
   });
 

@@ -1,4 +1,5 @@
 import type { Quote } from '@repo/db';
+import type { Db } from '../../../infra/prisma/db';
 import { CaptureStream } from '../../../common/logging/__tests__/capture-stream';
 import { FulfillOrderEnqueuer } from '../../../infra/queue/fulfill-order-enqueuer';
 import { orderRequestHash } from '../order-request-hash';
@@ -95,19 +96,22 @@ describe('orders: providerRef, cost, ceiling, FX and snapshot ids never reach th
     expect((await t.order(user, first.id, { key: keys[0] })).status).toBe(500);
     fifty.mockRestore();
 
-    // A discount above the price passes the INSERT guard (the quote carries a code) and fails
-    // Order_discount_check: Postgres puts the whole failing row into `detail`.
-    const discountCodeId = await insertDiscountCode(t.db(), user.id);
-    const second = await t.quote(user.id, { recipient, providerRef, discountCodeId });
-    jest.spyOn(repo, 'findOwnQuote').mockImplementation(async (tx, userId, quoteId) => {
-      const row = await realFind(tx, userId, quoteId);
-      return row === null ? null : { ...row, discountCodeId: null };
+    // An unknown statusReason passes the INSERT guard (it compares the quote's columns only) and
+    // fails Order_status_reason_check: Postgres puts the whole failing row (recipient, providerRef,
+    // cost, key, hash) into `detail`. (Before phase 10 this case used a discount above the price;
+    // the guard now refuses any discount other than the quote's before a CHECK runs.)
+    const second = await t.quote(user.id, { recipient, providerRef });
+    jest.spyOn(repo, 'createPaid').mockImplementation((tx, input) => {
+      const order: Pick<Db['order'], 'create'> = {
+        create: (args) =>
+          tx.order.create({ ...args, data: { ...args.data, statusReason: 'NOT_A_REASON' } }),
+      };
+      const withReason = new Proxy(tx, {
+        get: (target, prop, receiver) =>
+          prop === 'order' ? order : (Reflect.get(target, prop, receiver) as unknown),
+      });
+      return realCreate(withReason, input);
     });
-    jest
-      .spyOn(repo, 'createPaid')
-      .mockImplementation((tx, input) =>
-        realCreate(tx, { ...input, discountTiyin: input.quote.priceTiyin + 1n }),
-      );
     expect((await t.order(user, second.id, { key: keys[1] })).status).toBe(500);
 
     for (let i = 0; i < 100 && count(logs.text(), 'request completed') < 2; i += 1) {
@@ -116,7 +120,7 @@ describe('orders: providerRef, cost, ceiling, FX and snapshot ids never reach th
     const output = logs.text();
     expect(count(output, '"msg":"request failed"')).toBe(2);
     expect(output).toContain('PrismaClientValidationError');
-    expect(output).toContain('Order_discount_check');
+    expect(output).toContain('Order_status_reason_check');
     expect(output).not.toContain('Failing row');
     const needles = [
       recipient.username,

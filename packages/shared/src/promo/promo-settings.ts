@@ -22,7 +22,7 @@ export const ACTIVE_DISCOUNT_CODES_MAX = 5;
 
 const RateBpsSchema = z.number().int().min(0).max(PROMO_RATE_MAX_BPS);
 // Money in JSON is a string (CLAUDE.md invariant 1); a unit or a cap of zero is a broken setting.
-const PositiveTiyinSchema = TiyinStringSchema.refine((value) => value !== '0', {
+export const PositiveTiyinSchema = TiyinStringSchema.refine((value) => value !== '0', {
   message: 'must be positive',
 });
 

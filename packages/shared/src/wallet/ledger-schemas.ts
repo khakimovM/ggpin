@@ -13,11 +13,21 @@ export const LEDGER_KINDS = [
   'REFERRAL_BONUS',
   'REFERRAL_BONUS_REVERSAL',
   'ADJUSTMENT',
+  'BONUS_CODE',
 ] as const;
 export const LedgerKindSchema = z.enum(LEDGER_KINDS);
 export type LedgerKind = z.infer<typeof LedgerKindSchema>;
 
-export const LEDGER_REF_TYPES = ['PAYMENT', 'ORDER', 'REFERRAL', 'ADMIN_ACTION'] as const;
+// BONUS: a redeemed bonus code (BonusRedemption id); DISCOUNT_CODE: a bought discount code (its coin
+// SPEND). Both are used by CoinEntry too (phase 10, migration p10_promo).
+export const LEDGER_REF_TYPES = [
+  'PAYMENT',
+  'ORDER',
+  'REFERRAL',
+  'ADMIN_ACTION',
+  'BONUS',
+  'DISCOUNT_CODE',
+] as const;
 export type LedgerRefType = (typeof LEDGER_REF_TYPES)[number];
 
 type Sign = 'POSITIVE' | 'NEGATIVE' | 'NONZERO';
@@ -28,6 +38,7 @@ const SIGN_OF_KIND: Readonly<Record<LedgerKind, Sign>> = Object.freeze({
   TOPUP: 'POSITIVE',
   REFUND: 'POSITIVE',
   REFERRAL_BONUS: 'POSITIVE',
+  BONUS_CODE: 'POSITIVE',
   TOPUP_REVERSAL: 'NEGATIVE',
   PURCHASE: 'NEGATIVE',
   REFERRAL_BONUS_REVERSAL: 'NEGATIVE',

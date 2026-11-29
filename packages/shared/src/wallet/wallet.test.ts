@@ -63,6 +63,7 @@ describe('isLedgerAmountAllowed (mirrors the LedgerEntry CHECK)', () => {
     TOPUP: [1n, -1n, 0n],
     REFUND: [1n, -1n, 0n],
     REFERRAL_BONUS: [1n, -1n, 0n],
+    BONUS_CODE: [1n, -1n, 0n],
     TOPUP_REVERSAL: [-1n, 1n, 0n],
     PURCHASE: [-1n, 1n, 0n],
     REFERRAL_BONUS_REVERSAL: [-1n, 1n, 0n],

@@ -2,7 +2,13 @@ import { describe, it } from 'vitest';
 import type { CoinKind, LedgerKind } from '../src/index';
 import { expectCheck } from './check-helpers';
 import { db } from './client';
-import { createIntent, createOrder, createQuote, createUser } from './factories';
+import {
+  FACTORY_MAX_DISCOUNT,
+  createIntent,
+  createOrder,
+  createQuote,
+  createUser,
+} from './factories';
 import { bypassingGuards } from './order-fixtures';
 
 let ref = 0;
@@ -21,10 +27,25 @@ const accepted = (userId: string, kind: LedgerKind, amountTiyin: bigint) =>
         }),
       )
     : ledger(userId, kind, amountTiyin);
+// Since phase 10 a coin entry names its cause by kind (CoinEntry_ref_type_check) and a SPEND is the
+// price of a discount code (CoinEntry_spend_check, deferred). The sign CHECK is what is under test, so
+// each kind gets a refType it may carry, and the accepted SPEND is written with the triggers off.
+const COIN_REF: Record<CoinKind, string> = {
+  EARN: 'ORDER',
+  SPEND: 'DISCOUNT_CODE',
+  EXPIRE: 'ORDER', // EXPIRE is refused by CoinEntry_ref_type_check whatever its refType
+  ADJUSTMENT: 'ADMIN_ACTION',
+  REVERSAL: 'ORDER',
+};
+const coinData = (userId: string, kind: CoinKind, amount: bigint) => ({
+  userId,
+  kind,
+  coins: amount,
+  refType: COIN_REF[kind],
+  refId: `c${++ref}`,
+});
 const coins = (userId: string, kind: CoinKind, amount: bigint) =>
-  db.coinEntry.create({
-    data: { userId, kind, coins: amount, refType: 'TEST', refId: `c${++ref}` },
-  });
+  db.coinEntry.create({ data: coinData(userId, kind, amount) });
 
 describe('LedgerEntry sign per kind', () => {
   const POSITIVE: LedgerKind[] = ['TOPUP', 'REFUND', 'REFERRAL_BONUS'];
@@ -56,8 +77,9 @@ describe('CoinEntry sign per kind', () => {
   it('EARN > 0; SPEND and EXPIRE < 0; ADJUSTMENT and REVERSAL <> 0', async () => {
     const { id } = await createUser();
     await coins(id, 'EARN', 1n);
-    await coins(id, 'SPEND', -1n);
-    await coins(id, 'EXPIRE', -1n);
+    await bypassingGuards((tx) => tx.coinEntry.create({ data: coinData(id, 'SPEND', -1n) }));
+    // A sign-correct EXPIRE is still refused: nothing may expire coins yet (owner 2026-11-27).
+    await expectCheck(coins(id, 'EXPIRE', -1n), 'CoinEntry_ref_type_check');
     await coins(id, 'ADJUSTMENT', -3n);
     await coins(id, 'REVERSAL', -1n);
     for (const [kind, bad] of [
@@ -98,9 +120,15 @@ describe('order and quote amounts', () => {
 
   it('Order discount must be below the price: a 100% discount cannot write its PURCHASE entry', async () => {
     const user = await createUser();
-    await createOrder(user, undefined, { discountTiyin: PRICE - 1n });
+    // The largest discount a factory code gives (Quote_discount_guard: min(cap, 5% of the price)).
+    await createOrder(user, undefined, { discountTiyin: FACTORY_MAX_DISCOUNT });
     for (const discountTiyin of [PRICE, PRICE + 1n, -1n]) {
-      await expectCheck(createOrder(user, undefined, { discountTiyin }), 'Order_discount_check');
+      // Unguarded: since phase 10 the order guard demands the quote's discount first (its quote cannot
+      // hold such a discount: Quote_discount_check), so the CHECK is reached only without the triggers.
+      await expectCheck(
+        createOrder(user, undefined, { discountTiyin }, { unguarded: true }),
+        'Order_discount_check',
+      );
     }
   });
 

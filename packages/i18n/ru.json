@@ -905,6 +905,7 @@
           "PURCHASE": "Покупка",
           "REFUND": "Деньги возвращены",
           "REFERRAL_BONUS": "Реферальный бонус",
+          "BONUS_CODE": "Бонус-код",
           "REFERRAL_BONUS_REVERSAL": "Реферальный бонус отменён",
           "ADJUSTMENT": "Корректировка баланса"
         }
