@@ -1271,7 +1271,7 @@ bilan; har maydon binding’ga kiradi:
 | `action`                                                    | Maydonlar (hammasi binding’da)                                                                                                                               |
 | ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `orders.cancel`, `orders.failAndRefund`, `payments.reverse` | `targetId`, `amountTiyin` (musbat)                                                                                                                           |
-| `orders.refund`                                             | `targetId`, `amountTiyin` (musbat; FULL — qolgan summa, PARTIAL — qisman summa), `mode` (`FULL` \| `PARTIAL`), `returnTxHash?` (N3)                          |
+| `orders.refund`                                             | `targetId`, `amountTiyin` (musbat; FULL — buyurtmaning to‘liq summasi, PARTIAL — qisman summa), `mode` (`FULL` \| `PARTIAL`), `returnTxHash?` (N3)           |
 | `orders.resolve`                                            | `targetId`, `amountTiyin` (buyurtma jami), `outcome`, `proof`, `deliveredOutsideSystem`, `reason` (p5 `proofDigest` uni o‘z ichiga oladi)                    |
 | `payments.reviewCredit`                                     | `targetId` (review), `amountTiyin`, `userId` yoki `intentId` (bittasi), `confirmOverride`, `bankVerified`                                                    |
 | `users.adjustWallet`                                        | `targetId` (user), `amountTiyin` (ishorali, 0 emas), `confirmOverrideSet?`, `confirmOpenOrdersSet?`, `idempotencyKey` (= amal so‘rovidagi `Idempotency-Key`) |
@@ -1323,8 +1323,9 @@ Toshkent kalendar kuni.
 - `period: { from, to }`;
 - `kpi`: `revenueTiyin`, `ordersCount`, `deliveredCount`, `deliveryRateBps|null`, `avgDeliverySec|null`,
   `grossProfitTiyin` (ishorali), `newUsersCount`, `topupsTiyin`, `topupsCount` — `revenueTiyin` = davrda `DELIVERED`
-  bo‘lgan va keyin qaytarilmagan buyurtmalarning `priceTiyin − discountTiyin` yig‘indisi; foyda — tannarx buyurtmaning
-  kurs snapshoti bo‘yicha so‘mda;
+  bo‘lgan va keyin qaytarilmagan buyurtmalarning `priceTiyin − discountTiyin` yig‘indisi, undan shu buyurtmalarning
+  qisman refundlari (`ADMIN_ACTION` REFUND) ayiriladi; foyda — shu tushumdan tannarx (buyurtmaning kurs snapshoti
+  bo‘yicha so‘mda) ayirilgani (D-78 (6));
 - `charts`: `revenue: [{ day, revenueTiyin, profitTiyin }]`, `productShare: [{ productId, productName, revenueTiyin,
 ordersCount }]`, `topupBankShare: [{ bank: "HUMO" | "UZCARD", amountTiyin, count }]`;
 - `alerts: [{ kind, severity: "warning" | "critical", count|null, since|null }]`, `kind` ∈ `ORDERS_NEEDS_REVIEW`, `ORDERS_HELD`,
@@ -1350,19 +1351,24 @@ ordersCount }]`, `topupBankShare: [{ bank: "HUMO" | "UZCARD", amountTiyin, count
   `limit`.
 - **`AdminOrderRow`:** `id`, `number`, `createdAt`, `user: { id, username }`, `product: { id, slug, name }`,
   `sku: { id, label } | null`, `quantity`, `recipient: { displayName, fields }`, `priceTiyin`, `discountTiyin`,
-  `totalTiyin`, `costCurrency`, `costMinor`, `profitTiyin|null` (ishorali, DELIVERED gacha `null`), `status`,
-  `statusReason|null`, `adapter|null`, `deliveredAt|null`.
+  `totalTiyin`, `costCurrency`, `costMinor|null`, `profitTiyin|null` (ishorali, DELIVERED gacha `null`), `status`,
+  `statusReason|null`, `adapter|null`, `deliveredAt|null`. SUPPORT tannarx va foydani ko‘rmaydi: unga `costMinor`,
+  `profitTiyin` va tafsilotdagi `quote.costMinor`, `quote.maxCostMinor` doim `null` (D-78 (10)).
 - **Tafsilot** = qator + `events[{ from|null, to, actor, note|null, createdAt }]`,
   `attempts[{ id, attemptNo, adapter, status, externalRef, error, facts, createdAt }]`,
   `tonTransfers[{ id, attemptId, status, network, walletAddress, toAddress, amountNanoTon, feeNanoTon, seqno, validUntil,
-extMsgHash, txHash, txLt, explorerUrl, confirmedAt, createdAt }]` (`explorerUrl` — server tarmoqqa qarab beradi),
+extMsgHash, txHash, txLt, explorerUrl, confirmedAt, createdAt, witnessConflict, lateFact }]` (`explorerUrl` — server
+  tarmoqqa qarab beradi),
   `ledger[{ id, kind, amountTiyin, refType, createdAt }]`, `refundedTiyin`,
   `quote{ id, priceTiyin, costMinor, maxCostMinor, costCurrency, createdAt, expiresAt }`,
   `fxRate{ id, pair, rate, source, createdAt }`, `notes[]`. Witness nizosi bo‘lgan transfer «yuborilmagan» deb
-  ko‘rsatilmaydi (5-bosqich S5 sharhi) — aniq shakli 9-B da.
+  ko‘rsatilmaydi (5-bosqich S5 sharhi): `witnessConflict: boolean`, `lateFact: "LATE" | "LATE_DESTINATION" |
+"LATE_BOUNCE" | null` (D-78 (9)). `ledger[]` qisman refundlarni ham ko‘rsatadi (`refType: ADMIN_ACTION`);
+  `refundedTiyin` — shu buyurtmaning `ORDER` va `ADMIN_ACTION` REFUND yozuvlari yig‘indisi.
 - **Urinish `facts` (SA-M4)** — saqlangan JSON emas, server quradigan qat’iy proyeksiya (`AdminAttemptFactsSchema`):
   `{ ton: { toAddress|null, amountNanoTon|null, bounce: { txHash, txLt, returnTxHash, returnLt, returnedNanoTon } | null,
-expiry: { seqno, observedAt } | null, witnessConflict } | null }`. Urinishning `request` i (unda `recheckedProviderRef`
+expiry: { seqno, observedAt } | null, lateBounce: { txHash, txLt, returnTxHash, returnLt, returnedNanoTon } | null,
+witnessConflict } | null }`. Urinishning `request` i (unda `recheckedProviderRef`
   va payload BOC bor) javobga umuman chiqmaydi; `response` dan faqat shu faktlar olinadi. Manba yo‘llari
   (`response.ton.*`) 9-B da tekshiriladi.
 - **Amallar** holat mashinasi orqali (`order-state.ts`); pul qaytsa `REFUND` ledger yozuvi va holat o‘zgarishi bitta
@@ -1380,19 +1386,30 @@ expiry: { seqno, observedAt } | null, witnessConflict } | null }`. Urinishning `
   keyin sanaydi); OPERATOR retry’i va tizim retry’i nollamaydi.
 - `cancel`/`fail-and-refund` doim **to‘liq** summa; OPERATOR faqat `totalTiyin ≤ ADMIN_OPERATOR_REFUND_MAX_TIYIN` da va
   NO_PURCHASE hold bo‘lmasa (aks holda `404`), qisman refund OPERATOR’da yo‘q. Bu refundlar qo‘lda yaratiladigan pul
-  chekiga kirmaydi.
+  chekiga kirmaydi. PURCHASE yozuvisiz buyurtma OWNER uchun ham rad etiladi:
+  `400 fields[{ path: "order", code: "NO_PURCHASE" }]` — pul qaytmaydi, faqat `retry` (K2, D-66 (3), D-78 (11)).
 - `resolve`: `outcome` `DELIVERED` yoki `FAILED` (+ refund); `proof` — `AdminResolveProofSchema`, `kind` bo‘yicha qat’iy
   (`TON_TX`, `TON_NOT_SENT`, `TON_NOT_DEBITED`, `TON_BOUNCED`, `FRAGMENT_STATUS`, `MANUAL`), maydonlari 5-bosqich
   `NeedsReviewProofSchema` bilan bir xil, `reason` siz (body `reason` i server tomonida ko‘chiriladi; `proof.reason` —
   `400`), satrlar uzunligi chegaralangan. `TON_UNMATCHED_RESOLVED` — faqat ega CLI’si (D-59 (3)). Kod: `MANUAL`,
   `TON_NOT_DEBITED`, `TON_BOUNCED` va chegaradan katta summada. `deliveredOutsideSystem` — I-8 tasdig‘i. HTTP tanasidagi
   `type: "CLI"` resolver rad etiladi (I-4).
-- `refund` (OWNER, kod **har doim**, D-65 D1): `mode` majburiy (N3). `mode: "FULL"` — `amountTiyin` yo‘q (berilsa `400`),
-  qolgan to‘liq summa, DELIVERED→REFUNDED (`REFUND`, `ORDER/<orderId>`); `mode: "PARTIAL"` — `amountTiyin` majburiy,
-  holat DELIVERED qoladi (`REFUND`, `ADMIN_ACTION/<auditId>`). `mode` va `returnTxHash` kod binding’ida: qolgan summaga
-  teng qisman refund kodi to‘liq refundni tasdiqlamaydi. Summa qo‘lda
-  yaratiladigan pul chekiga qo‘shiladi. Jonli urinish yoki `SIGNED`/`BROADCAST`/`CONSUMED_UNMATCHED`/`BOUNCED` transfer
-  bo‘lsa DB rad etadi. `returnTxHash` (64 hex) audit isbotiga yoziladi, qayta ishlatilmaydi (I-7).
+- `refund` (OWNER, kod **har doim**, D-65 D1): `mode` majburiy (N3).
+  - `mode: "FULL"` — `amountTiyin` yo‘q (berilsa `400`), buyurtmaning to‘liq summasi (`price − discount`),
+    DELIVERED→REFUNDED (`REFUND`, `ORDER/<orderId>`). Buyurtmada avval qisman refund bo‘lsa FULL rad etiladi:
+    `400 fields[{ path: "mode", code: "PARTIALLY_REFUNDED" }]`; qolgan summa faqat `PARTIAL` bilan qaytariladi va
+    buyurtma DELIVERED qoladi (D-78 (1)).
+  - `mode: "PARTIAL"` — `amountTiyin` majburiy, `amountTiyin ≤ totalTiyin − refundedTiyin`, aks holda
+    `400 fields[{ path: "amountTiyin", code: "REFUND_EXCEEDS_REMAINING" }]`; holat DELIVERED qoladi (`REFUND`,
+    `ADMIN_ACTION/<auditId>`).
+  - `returnTxHash` (64 hex) ixtiyoriy. Berilsa, buyurtma urinishida yozilgan kech bounce’ning (`facts.ton.lateBounce`)
+    qaytish tx’iga teng bo‘lishi shart; buyurtmada kech bounce fakti bo‘lsa, FULL uchun majburiy. Bitta qaytish tx’i —
+    bitta refund. Xatolar: `400 fields[{ path: "returnTxHash", code }]`, `code` ∈ `RETURN_TX_MISMATCH`,
+    `RETURN_TX_REQUIRED`, `RETURN_TX_REUSED` (D-78 (8)). Hash audit isbotiga yoziladi (I-7).
+  - `mode` va `returnTxHash` kod binding’ida: qolgan summaga teng qisman refund kodi to‘liq refundni tasdiqlamaydi.
+  - Summa qo‘lda yaratiladigan pul chekiga qo‘shiladi; matcher’ning «qo‘lda pul berilganmi» tekshiruvi (D-47 R1) uni
+    sanamaydi (D-78 (12)). Jonli urinish yoki `SIGNED`/`BROADCAST`/`CONSUMED_UNMATCHED`/`BOUNCED` transfer bo‘lsa DB
+    rad etadi.
 
 ### Foydalanuvchilar
 
