@@ -1,5 +1,5 @@
-import { fireEvent, screen, within } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { cleanup, fireEvent, screen, within } from '@testing-library/react';
+import { beforeAll, describe, expect, it } from 'vitest';
 import { AdminContext } from '../../../app/admin-context';
 import { meFixture } from '../../../lib/api/mock/fixtures';
 import { productDetailFixture } from '../../../lib/api/mock/fixtures-catalog';
@@ -22,6 +22,19 @@ function order() {
 }
 
 describe('S8b review fixes', () => {
+  // The first render of the dialog is cold (module init, JIT, Intl set-up: ~140 ms against ~20 ms
+  // warm). That one-off cost has no logical clock to fake, and on a starved CPU it ate the 5 s test
+  // budget (flake: 5178 ms). It is paid here, in a hook with its own, larger budget, so the tests
+  // below measure only their own work.
+  beforeAll(() => {
+    renderAdmin(
+      <AdminContext.Provider value={meFixture('OWNER', new Date())}>
+        <SkuEditDialog product={product()} sku={null} open onOpenChange={() => {}} />
+      </AdminContext.Provider>,
+    );
+    cleanup();
+  });
+
   it('A2: the switch keeps its own registry entry, apart from the editor', () => {
     expect(activeTargetOf('mkprod000001')).toBe('mkprod000001-active');
     expect(activeTargetOf('mkprod000001')).not.toBe('mkprod000001');
