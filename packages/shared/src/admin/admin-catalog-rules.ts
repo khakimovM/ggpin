@@ -1,10 +1,10 @@
 // Domain rules of the admin catalog writes (docs/04 "Admin" — Katalog; plan p9 S8a, owner Q5/Q6).
 // The API checks them under the Product row lock; the panel uses the same codes to name the field.
 //
-// TEMPORARY (9-A): the Premium months and the product slug are local constants because the
-// phase 5 helpers (`PREMIUM_MONTHS`, `fragmentProductKind`) are not on `main` yet. In 9-B, once
-// phase 5 is merged, replace `ADMIN_PREMIUM_MONTHS` / `isPremiumProductSlug` with the phase 5
-// exports and keep an equality test between them (plan p9-s7-s9 §6.1).
+// The Premium terms and the product's Fragment kind come from the phase 6 exports
+// (`fulfillment/fragment-product.ts`, 9-B S-8): the admin rule and the adapter read one list.
+
+import { fragmentProductKind, isPremiumMonths } from '../fulfillment/fragment-product';
 
 /** Field codes a catalog write may put in `details.fields[].code` (docs/04 «Xatolar (admin)»). */
 export const ADMIN_CATALOG_FIELD_ERROR_CODES = Object.freeze([
@@ -44,19 +44,12 @@ export function packageQuantityInRange(product: ProductQuantityRange, quantity: 
   return quantity >= minQty && quantity <= maxQty;
 }
 
-/** Months a Telegram Premium gift can be bought for (Fragment). Replaced in 9-B, see above. */
-export const ADMIN_PREMIUM_MONTHS: readonly number[] = Object.freeze([3, 6, 12]);
-
-/** The seeded Telegram Premium product (packages/db seed `catalog-data.ts`). */
-export const PREMIUM_PRODUCT_SLUG = 'telegram-premium';
-
-export function isPremiumProductSlug(slug: string): boolean {
-  return slug === PREMIUM_PRODUCT_SLUG;
-}
-
-/** True when a package of `quantity` is allowed on the product with this slug. */
+/**
+ * True when a package of `quantity` is allowed on the product with this slug: a Telegram Premium
+ * package only for a term Fragment sells (`PREMIUM_MONTHS`), any other product any quantity.
+ */
 export function premiumMonthsAllowed(slug: string, quantity: number): boolean {
-  return !isPremiumProductSlug(slug) || ADMIN_PREMIUM_MONTHS.includes(quantity);
+  return fragmentProductKind(slug) !== 'PREMIUM' || isPremiumMonths(quantity);
 }
 
 /**

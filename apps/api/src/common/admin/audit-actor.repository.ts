@@ -9,6 +9,8 @@ export interface AdminActorRow {
   readonly id: string;
   readonly role: AdminRole;
   readonly isActive: boolean;
+  /** The display name now: snapshotted into the audit row (9B-M SA F3). */
+  readonly name: string;
 }
 
 /**
@@ -19,7 +21,7 @@ export interface AdminActorRow {
  */
 export async function lockAdminActor(tx: Db, adminId: string): Promise<AdminActorRow | null> {
   const rows = await tx.$queryRaw<AdminActorRow[]>`
-    SELECT "id", "role"::text AS "role", "isActive" FROM "AdminUser"
+    SELECT "id", "role"::text AS "role", "isActive", "name" FROM "AdminUser"
     WHERE "id" = ${adminId}
     FOR SHARE`;
   return rows[0] ?? null;

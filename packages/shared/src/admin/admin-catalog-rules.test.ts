@@ -1,9 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import { FRAGMENT_PRODUCT_SLUGS } from '../fulfillment/fragment-product';
 import {
   ADMIN_CATALOG_FIELD_ERROR_CODES,
   ADMIN_MAX_MIN_MARGIN_TIYIN,
-  ADMIN_PREMIUM_MONTHS,
-  PREMIUM_PRODUCT_SLUG,
   isFullProductSet,
   packageQuantityInRange,
   premiumMonthsAllowed,
@@ -35,20 +34,19 @@ describe('admin catalog rules (S8a)', () => {
     expect(packageQuantityInRange({ ...free, maxQty: null }, 1)).toBe(true);
   });
 
-  it('Premium: only 3, 6 or 12 months; other products any quantity', () => {
-    expect([...ADMIN_PREMIUM_MONTHS]).toEqual([3, 6, 12]);
+  it('Premium: only 3, 6 or 12 months (the phase 6 PREMIUM_MONTHS); other products any quantity', () => {
+    const PREMIUM = FRAGMENT_PRODUCT_SLUGS.PREMIUM;
     for (const months of [3, 6, 12]) {
-      expect(premiumMonthsAllowed(PREMIUM_PRODUCT_SLUG, months)).toBe(true);
+      expect(premiumMonthsAllowed(PREMIUM, months)).toBe(true);
     }
     for (const months of [1, 2, 4, 9, 24, 36]) {
-      expect(premiumMonthsAllowed(PREMIUM_PRODUCT_SLUG, months)).toBe(false);
+      expect(premiumMonthsAllowed(PREMIUM, months)).toBe(false);
     }
     expect(premiumMonthsAllowed('telegram-stars', 4)).toBe(true);
     expect(premiumMonthsAllowed('telegram-premium-x', 4)).toBe(true);
   });
 
   it('the list is frozen', () => {
-    expect(Object.isFrozen(ADMIN_PREMIUM_MONTHS)).toBe(true);
     expect(Object.isFrozen(ADMIN_CATALOG_FIELD_ERROR_CODES)).toBe(true);
   });
 

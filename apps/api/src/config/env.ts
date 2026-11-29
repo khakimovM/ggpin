@@ -2,12 +2,13 @@ import { TOPUP_DEFAULTS, parseOwnerAlertChatIds, testModeOutsideJestProblem } fr
 import { z } from 'zod';
 import { adminOriginProblems } from './admin-origin-env';
 import { adminWriteEnvShape } from './admin-write-env';
+import { databaseUrlProblems } from './db-url-env';
 import {
   duplicateSecretProblems,
-  isBlank,
   placeholderSecretProblems,
   productionSecretProblems,
   telegramModeProblems,
+  withoutBlanks,
   workerSecretProblems,
 } from './env-security';
 import { topupEnvProblems, topupTuningProblems, topupTuningShape } from './topup-env';
@@ -214,12 +215,6 @@ export class EnvValidationError extends Error {
   }
 }
 
-// An empty `FOO=` line in a .env file means "unset"; otherwise optional vars would fail
-// URL/enum checks and `.default()` would never apply.
-function withoutBlanks(source: NodeJS.ProcessEnv): Record<string, string | undefined> {
-  return Object.fromEntries(Object.entries(source).filter(([, v]) => !isBlank(v)));
-}
-
 export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
   const clean = withoutBlanks(source);
   const problems: string[] = [];
@@ -240,6 +235,7 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
   }
 
   problems.push(...workerSecretProblems(clean));
+  problems.push(...databaseUrlProblems(clean));
   problems.push(...duplicateSecretProblems(clean));
   problems.push(...telegramModeProblems(clean));
   let productionReported: readonly string[] = [];

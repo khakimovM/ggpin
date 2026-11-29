@@ -25,7 +25,9 @@ import { AdminWriteRepository, type AdminAuditRow } from './admin-write.reposito
 /**
  * Longer than the longest admin write transaction (the card path: a 4 s lock wait + 15 s work):
  * the tombstone insert may wait for an in-flight write that already inserted the same audit id.
- * Re-checked once statement_timeout lands (9B-M1).
+ * Checked against the API's statement_timeout (20 s, api-session-timeouts.ts, 9B-M1): the insert
+ * waits at most for the writer's own transaction (15 s once started), below that limit; a wait
+ * the server cancels anyway rolls the void back (no tombstone) and the panel asks again.
  */
 export const VOID_TX_TIMEOUT_MS = 25_000;
 

@@ -53,6 +53,35 @@ describe('wallet:adjust with open orders (real Postgres)', () => {
     expect(await t.db().ledgerEntry.count({ where: { userId, ...NOT_FIXTURE_ENTRY } })).toBe(1);
   });
 
+  it('a FAILED and a CANCELLED order are open too (D-70 Q6): refused and printed; written with their set', async () => {
+    const userId = await t.user();
+    const failed = await orderOf(t.db(), userId, 'FAILED');
+    const cancelled = await orderOf(t.db(), userId, 'CANCELLED');
+    const argv = [
+      'wallet:adjust',
+      '--user',
+      userId,
+      '--amount',
+      '700',
+      '--key',
+      freshKey(),
+      ...WHO,
+    ];
+    const refused = await t.run(argv);
+    expect(refused.code).toBe(1);
+    const printed = refused.out.join('\n');
+    expect(printed).toContain(`openOrder=${failed.id} #${String(failed.number)} FAILED`);
+    expect(printed).toContain(`openOrder=${cancelled.id} #${String(cancelled.number)} CANCELLED`);
+    const set = fields(refused.out)['openOrdersSet'] ?? '';
+    expect(set).toMatch(/^[0-9a-f]{12}$/);
+    expect(await t.db().ledgerEntry.count({ where: { userId, ...NOT_FIXTURE_ENTRY } })).toBe(0);
+
+    const done = await t.run([...argv, `--confirm-open-orders=${set}`]);
+    expect(done.code).toBe(0);
+    expect(fields(done.out)['confirms']).toBe(`open orders: 2 open order(s), set ${set}`);
+    expect(await t.db().ledgerEntry.count({ where: { userId, ...NOT_FIXTURE_ENTRY } })).toBe(1);
+  });
+
   it('a stale set is refused; a debit is not checked; a bare or malformed flag is a usage error', async () => {
     const userId = await t.user();
     await orderOf(t.db(), userId, 'PAID');

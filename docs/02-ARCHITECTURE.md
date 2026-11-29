@@ -42,6 +42,23 @@ packages/
 Prisma sxemasi `packages/db/prisma/schema.prisma`da (D-22); api va worker bitta generatsiya
 qilingan klientni `@repo/db` orqali ishlatadi.
 
+**DB sessiya limitlari (9-B M-1, D-70 Q4).** `createPrismaClient` har sessiyaga ulanish parametri
+sifatida `TimeZone=UTC` va chaqiruvchi so‘ragan limitlarni beradi. Konstantalar kodda, env emas.
+
+- **API** (HTTP, bot, API navbatlari, owner CLI): `statement_timeout` 20 s,
+  `idle_in_transaction_session_timeout` 30 s (`apps/api/src/infra/prisma/api-session-timeouts.ts`).
+- **Worker** (`PrismaService` va DB ochadigan CLI’lar): faqat `idle_in_transaction_session_timeout`
+  120 s (`apps/worker/src/infra/prisma/worker-session-timeouts.ts`). `statement_timeout` = 0:
+  reconcile, price-sync va TON skanlari uzun so‘rov yuborishi mumkin. Worker tranzaksiyalari ichida
+  tashqi chaqiruv (HTTP, TON, Fragment, Redis, kutish) yo‘q.
+- **Testlar va seed** limit bermaydi.
+- `DATABASE_URL` da `options`, `statement_timeout`, `idle_in_transaction_session_timeout`
+  parametrlari config’da rad etiladi (barcha muhitlarda). Production boot’i jonli qiymatlarni
+  tekshiradi va mos kelmasa ishga tushmaydi: API 20 s / 30 s, worker 0 / 120 s.
+- DB yoki rol darajasida default limit yo‘q. Prod rolga `ALTER ROLE … SET statement_timeout` (yoki
+  `ALTER DATABASE … SET`) qo‘yilmaydi: u worker’ning uzun so‘rovlarini ham uzib qo‘yadi. Worker
+  boot’i buni `statement_timeout ≠ 0` deb rad etadi.
+
 ## Nega worker alohida?
 
 - **Kalitlarni izolyatsiya qilish:** TON mnemonic, Fragment cookie'lari va ta'minotchi kalitlari

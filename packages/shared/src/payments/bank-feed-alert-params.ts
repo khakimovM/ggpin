@@ -43,8 +43,9 @@ export const BANK_FEED_ALERT_PARAMS: Readonly<Record<BankFeedAlertKind, readonly
     cardDraining: ['bank', 'last4'],
     // The worker's sweep retired a DRAINING card whose reservations all ended (refId = card id).
     cardDrained: ['bank', 'last4'],
-    // Every money or card operation by the owner CLI (D-37 (9)).
-    adminAction: ['action', 'ref'],
+    // Every money or card operation by the owner CLI or an admin (D-37 (9)). `actor` is read from
+    // the AuditLog row at render time (9B-M3): the job still carries the audit id only.
+    adminAction: ['action', 'actor', 'ref'],
     cardVerified: ['bank', 'last4'],
     cardNearLimit: ['bank', 'last4', 'percent'],
     cardFull: ['bank', 'last4'],

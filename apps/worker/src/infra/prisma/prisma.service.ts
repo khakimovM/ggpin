@@ -1,11 +1,13 @@
 import { Inject, Injectable, type OnApplicationShutdown, type OnModuleInit } from '@nestjs/common';
 import {
   assertProductionDatabase,
+  assertSessionTimeouts,
   assertUtcTimeZone,
   createPrismaClient,
   type PrismaClient,
 } from '@repo/db';
 import { WORKER_CONFIG, type WorkerConfig } from '../../config/config.module';
+import { WORKER_SESSION_TIMEOUTS } from './worker-session-timeouts';
 
 // Repositories are the only consumers (rules/20-database-prisma.md): they use `prisma.client`.
 // Composition instead of `extends PrismaClient`: the one client is built by @repo/db, which owns
@@ -17,7 +19,8 @@ export class PrismaService implements OnModuleInit, OnApplicationShutdown {
   private readonly production: boolean;
 
   constructor(@Inject(WORKER_CONFIG) config: WorkerConfig) {
-    this.client = createPrismaClient(config.DATABASE_URL);
+    // Only the idle-in-transaction limit (9B-M item 11): no statement_timeout in the worker.
+    this.client = createPrismaClient(config.DATABASE_URL, WORKER_SESSION_TIMEOUTS);
     this.production = config.NODE_ENV === 'production';
   }
 
@@ -27,10 +30,13 @@ export class PrismaService implements OnModuleInit, OnApplicationShutdown {
   // connects here; dev and test keep the lazy connection. The same boot also checks the session's
   // TimeZone is UTC (audit L1, phase 5 S4 / R4-9): the payout path reads clocks as values, and
   // `createPrismaClient` pins UTC; this catches a URL option or a proxy that overrode the pin.
+  // The session limits are read back the same way (9B-M): idle-in-transaction 120 s, and
+  // statement_timeout 0, so a role or database default cannot cut a long reconcile either.
   async onModuleInit(): Promise<void> {
     if (!this.production) return;
     await assertProductionDatabase(this.client);
     await assertUtcTimeZone(this.client);
+    await assertSessionTimeouts(this.client, WORKER_SESSION_TIMEOUTS);
   }
 
   // onApplicationShutdown, not onModuleDestroy: Nest calls onModuleDestroy FIRST, while the HTTP

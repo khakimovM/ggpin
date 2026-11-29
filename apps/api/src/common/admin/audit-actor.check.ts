@@ -9,7 +9,13 @@ import { adminSessionOpen, lockAdminActor } from './audit-actor.repository';
 /** What every audit row of the action carries about its actor, besides the columns. */
 export type ActorAfter =
   | { readonly operator: string; readonly osUser: string | null }
-  | { readonly adminRole: string; readonly requestHash: string; readonly sessionId: string };
+  | {
+      readonly adminRole: string;
+      /** The admin's name at the time (9B-M SA F3): a later rename does not rewrite history. */
+      readonly adminName: string;
+      readonly requestHash: string;
+      readonly sessionId: string;
+    };
 
 /**
  * The first step of every transaction that acts for an AuditActor (S2-6). The CLI is the owner
@@ -41,6 +47,7 @@ export async function confirmActorInTx(
   // The session too (SA-S6-12): which sign-in did it, for a revoke after a stolen session.
   return {
     adminRole: admin.role,
+    adminName: admin.name,
     requestHash: actor.request.requestHash,
     sessionId: actor.sessionId,
   };

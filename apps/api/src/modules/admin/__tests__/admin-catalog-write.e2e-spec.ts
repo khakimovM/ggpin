@@ -68,9 +68,11 @@ describe('admin catalog writes (S8a)', () => {
       reason: null,
     });
     expect(row?.before).toEqual({ nameUz: expect.stringMatching(/^ACW mahsulot /) as unknown });
-    expect(row?.after).toMatchObject({ nameUz: 'Yangi nom', adminRole: 'OWNER' });
+    // The admin's name at the time is snapshotted (9B-M SA F3): a later rename keeps this row.
+    const { name } = await t.db().adminUser.findUniqueOrThrow({ where: { id: owner.admin.id } });
+    expect(row?.after).toMatchObject({ nameUz: 'Yangi nom', adminRole: 'OWNER', adminName: name });
     expect(Object.keys(row?.after ?? {}).sort()).toEqual(
-      ['adminRole', 'nameUz', 'requestHash', 'sessionId'].sort(),
+      ['adminName', 'adminRole', 'nameUz', 'requestHash', 'sessionId'].sort(),
     );
 
     const again = await cat.patch(owner, `products/${rows.productId}`, body, key);

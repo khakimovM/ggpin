@@ -7,6 +7,7 @@ import {
   type Locale,
   type TgOutboxJob,
 } from '@repo/shared';
+import { adminRoleText } from '../../../common/i18n/admin-role-text';
 import { translateLenient, type TranslateParams } from '../../../common/i18n/translate';
 import { APP_CONFIG, type AppConfig } from '../../../config/config.module';
 import { deviceLabel } from '../../auth/device-label';
@@ -55,7 +56,7 @@ export class AdminLoginNoticeService {
           chatId,
           text: this.t('uz', 'alerts.adminLogin', {
             name: input.admin.name,
-            role: input.admin.role,
+            role: adminRoleText('uz', input.admin.role),
             ...this.facts(input, 'uz'),
           }),
         }),

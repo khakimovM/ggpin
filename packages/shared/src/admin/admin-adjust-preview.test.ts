@@ -37,7 +37,8 @@ const preview = {
 
 describe('open orders (I-5)', () => {
   it('are exactly the statuses that are neither delivered nor finished with the money back', () => {
-    const closed = ['DELIVERED', 'FAILED', 'CANCELLED', 'REFUNDED'];
+    // FAILED and CANCELLED still wait for their refund (D-70 Q6): open, fail-closed.
+    const closed = ['DELIVERED', 'REFUNDED'];
     expect([...ADMIN_OPEN_ORDER_STATUSES]).toEqual(
       ORDER_STATUSES.filter((s) => !closed.includes(s)),
     );

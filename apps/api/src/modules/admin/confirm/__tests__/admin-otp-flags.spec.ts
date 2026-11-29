@@ -38,3 +38,19 @@ describe('adminConfirmFlagLabels: open orders (I-5)', () => {
     expect(adminConfirmFlagLabels('uz', body, [odd])).toEqual([odd]);
   });
 });
+
+// 9B-M3 (Q8): the role an admin-management code is bound to is named in words, per language.
+// OWNER is never assignable from the panel (PANEL_ASSIGNABLE_ROLES): its word is tested in
+// admin-action-text.spec.ts and admin-login-notice.service.spec.ts.
+describe('adminConfirmFlagLabels: admin role (Q8)', () => {
+  it.each([
+    ['OPERATOR', 'Yangi rol: Operator', 'Новая роль: Оператор'],
+    ['SUPPORT', 'Yangi rol: Yordamchi', 'Новая роль: Поддержка'],
+  ] as const)('%s', (role, uz, ru) => {
+    const update = { action: 'admins.update', targetId: 'a1', role } as const;
+    expect(adminConfirmFlagLabels('uz', update, [])).toEqual([uz]);
+    expect(adminConfirmFlagLabels('ru', update, [])).toEqual([ru]);
+    const create = { action: 'admins.create', telegramId: '5550001234', name: 'N', role } as const;
+    expect(adminConfirmFlagLabels('uz', create, [])[0]).toBe(uz);
+  });
+});

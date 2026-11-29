@@ -1,4 +1,5 @@
 import { ADMIN_CODELESS_BUDGET_FLAG, type AdminConfirmationBody } from '@repo/shared';
+import { adminRoleText } from '../../../common/i18n/admin-role-text';
 import { escapeHtml } from '../../../common/i18n/html';
 import { translate } from '../../../common/i18n/translate';
 import { moneyText } from '../../notifications/owner-alert.renderer';
@@ -54,7 +55,7 @@ function adminLabels(locale: Locale, body: AdminConfirmationBody): string[] {
   if (body.action !== 'admins.create' && body.action !== 'admins.update') return [];
   const labels: string[] = [];
   if (body.role !== undefined)
-    labels.push(translate(locale, `${FLAG}.adminRole`, { role: body.role }));
+    labels.push(translate(locale, `${FLAG}.adminRole`, { role: adminRoleText(locale, body.role) }));
   if (body.name !== undefined)
     labels.push(translate(locale, `${FLAG}.adminName`, { name: body.name }));
   if (body.action === 'admins.update' && body.isActive !== undefined) {

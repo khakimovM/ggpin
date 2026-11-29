@@ -1,4 +1,5 @@
 import {
+  ADMIN_ROLES,
   ALERT_KINDS,
   BANK_FEED_ALERT_PARAMS,
   FULFILLMENT_ALERT_KINDS,
@@ -68,6 +69,15 @@ describe('admin login texts (bot.admin.*, alerts.adminLogin; phase 9 S2)', () =>
       expect(c.alerts.adminLogin).not.toMatch(/\{\s*\w+\s*,/);
     },
   );
+
+  // 9B-M3 (Q8): the bot names a role in words; the panel keeps the enum (design).
+  it.each(CATALOGS)('%s names every admin role, with no placeholder', (_l, c) => {
+    expect(Object.keys(c.alerts.adminRole).sort()).toEqual([...ADMIN_ROLES].sort());
+    for (const text of Object.values(c.alerts.adminRole)) {
+      expect(text.trim()).not.toBe('');
+      expect(placeholders(text)).toEqual([]);
+    }
+  });
 });
 
 // An ICU argument with a type (`{count, plural, ...}`, `{x, select, ...}`): the bot renders

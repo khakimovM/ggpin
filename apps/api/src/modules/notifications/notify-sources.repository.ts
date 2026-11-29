@@ -73,11 +73,22 @@ export class NotifySourcesRepository {
     return totals ?? null;
   }
 
-  /** `before`/`after` feed only the FX_SET detail of adminAction (admin-action-text.ts). */
+  /**
+   * The adminAction alert's row (admin-action-text.ts): `before`/`after` feed the FX_SET detail,
+   * and the actor columns plus `after.operator` / `after.adminRole` name who acted (9B-M3).
+   */
   auditLog(id: string) {
     return this.prisma.client.auditLog.findUnique({
       where: { id },
-      select: { id: true, action: true, before: true, after: true },
+      select: { id: true, action: true, actorType: true, actorId: true, before: true, after: true },
+    });
+  }
+
+  /** The admin an ADMIN audit row names: the name and the current role only. */
+  admin(id: string) {
+    return this.prisma.client.adminUser.findUnique({
+      where: { id },
+      select: { name: true, role: true },
     });
   }
 

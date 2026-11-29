@@ -1327,7 +1327,7 @@
       "cardSilent": "🔇 На карту {bank} ***{last4} долго не поступали деньги. Часов: {hours}. Проверьте приём сообщений и бота.",
       "cardDraining": "🚰 Карта {bank} ***{last4} выводится из работы: новые заявки не выдаются, выданные зачисляются до своего срока.",
       "cardDrained": "🔒 Карта {bank} ***{last4} выведена из работы: срок всех её резервов истёк.",
-      "adminAction": "🛠 Действие владельца: {action} ({ref}).",
+      "adminAction": "🛠 Действие в админке: {action}\nКто: {actor}\nАудит: {ref}",
       "dailyLimit": "🛑 {amount} превышает дневной лимит ({limit}), автоматически не зачислено. Проверка: {reviewId}"
     },
     "bot": {
@@ -1408,6 +1408,11 @@
       "NEW_ACCOUNT_DAILY_LIMIT": "для нового аккаунта: {cap} в сутки"
     },
     "adminLogin": "🛡 Вход в админ-панель: {name} ({role})\nУстройство: {device}\nIP: {ip}\nВремя: {time}",
+    "adminRole": {
+      "OWNER": "Владелец",
+      "OPERATOR": "Оператор",
+      "SUPPORT": "Поддержка"
+    },
     "fulfillment": {
       "needsReview": "🟠 Заказ #{number} на проверке (NEEDS_REVIEW): {product}. Причина: {reason}. Неизвестно, ушли ли деньги, проверьте по runbook. Заказ: {ref}",
       "held": "🟡 Заказ #{number} приостановлен (HELD): {product}. Причина: {reason}. Заказ: {ref}",

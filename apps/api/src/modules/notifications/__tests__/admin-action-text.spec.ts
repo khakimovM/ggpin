@@ -1,4 +1,5 @@
-import { adminActionText } from '../admin-action-text';
+import { translate } from '../../../common/i18n/translate';
+import { adminActionParams, adminActionText, adminActorText } from '../admin-action-text';
 
 // The adminAction alert's `{action}` (S10 fix round, audit L-2): an FX_SET names the pair, the
 // previous and the new rate and the move; anything else, or a row that does not fit, is the code.
@@ -26,5 +27,107 @@ describe('adminActionText', () => {
     expect(adminActionText(fx({}, { pair: 'TON_UZS', rate: '1' }))).toBe('FX_SET');
     expect(adminActionText(fx({}, { pair: 'USDT_UZS', rate: '<b>' }))).toBe('FX_SET');
     expect(adminActionText(fx(null, null))).toBe('FX_SET');
+  });
+});
+
+// 9B-M3 (Q4, Q8): who acted, read from the AuditLog row; the role in words.
+describe('adminActorText', () => {
+  const admin = (after: unknown, actorId: string | null = 'adm1') => ({
+    actorType: 'ADMIN',
+    actorId,
+    after,
+  });
+
+  it('an admin: name and the role the row recorded, in each language', () => {
+    const row = admin({ adminRole: 'SUPPORT' });
+    const found = { name: 'Night', role: 'OWNER' };
+    expect(adminActorText(row, found)).toBe('Night (Yordamchi)');
+    expect(adminActorText(row, found, 'ru')).toBe('Night (Поддержка)');
+  });
+
+  it.each([
+    ['OWNER', 'Ega', 'Владелец'],
+    ['OPERATOR', 'Operator', 'Оператор'],
+    ['SUPPORT', 'Yordamchi', 'Поддержка'],
+  ])('%s is named in words (uz %s, ru %s)', (role, uz, ru) => {
+    expect(adminActorText(admin({}), { name: 'A', role })).toBe(`A (${uz})`);
+    expect(adminActorText(admin({}), { name: 'A', role }, 'ru')).toBe(`A (${ru})`);
+  });
+
+  it('a row without adminRole falls back to the current role; a gone admin to its id', () => {
+    expect(adminActorText(admin(null), { name: 'A', role: 'OPERATOR' })).toBe('A (Operator)');
+    expect(adminActorText(admin({}), null)).toBe('adm1');
+    expect(adminActorText(admin({ adminRole: 'OWNER' }), null)).toBe('adm1 (Ega)');
+    expect(adminActorText(admin({}, null), null)).toBe('?');
+    // An unknown role is shown as it is (escaped later by translate), never hidden.
+    expect(adminActorText(admin({ adminRole: 'AUDITOR' }), null)).toBe('adm1 (AUDITOR)');
+  });
+
+  it('the name the row recorded wins over the current one (9B-M SA F3: renamed later)', () => {
+    const found = { name: 'New', role: 'OWNER' };
+    expect(adminActorText(admin({ adminRole: 'OPERATOR', adminName: 'Old' }), found)).toBe(
+      'Old (Operator)',
+    );
+    expect(adminActorText(admin({ adminName: 'Old' }), null)).toBe('Old');
+    // A blank snapshot is no name: the current one, then the id.
+    expect(adminActorText(admin({ adminName: '  ' }), found)).toBe('New (Ega)');
+  });
+
+  it('the CLI is "CLI (<operator>)"; the system is its actor type', () => {
+    const cli = (after: unknown) => ({ actorType: 'CLI', actorId: null, after });
+    expect(adminActorText(cli({ operator: 'aziz' }), null)).toBe('CLI (aziz)');
+    expect(adminActorText(cli({ operator: '  ' }), null)).toBe('CLI');
+    expect(adminActorText(cli(null), null)).toBe('CLI');
+    expect(adminActorText({ actorType: 'SYSTEM', actorId: null, after: {} }, null)).toBe('SYSTEM');
+  });
+});
+
+describe('adminActionParams and the alert text', () => {
+  const row = {
+    id: 'aud9',
+    action: 'WALLET_ADJUST',
+    actorType: 'ADMIN',
+    actorId: 'adm1',
+    before: null,
+    after: { adminRole: 'OWNER' },
+  };
+  const sources = (name = 'Aziz') => ({
+    auditLog: (id: string) => Promise.resolve(id === row.id ? row : null),
+    admin: () => Promise.resolve({ name, role: 'OWNER' as const }),
+  });
+
+  it.each([
+    ['uz', 'Aziz (Ega)', '🛠 Admin amali: WALLET_ADJUST\nKim: Aziz (Ega)\nAudit: aud9'],
+    [
+      'ru',
+      'Aziz (Владелец)',
+      '🛠 Действие в админке: WALLET_ADJUST\nКто: Aziz (Владелец)\nАудит: aud9',
+    ],
+  ] as const)('%s text (the owner-approved wording, D-70)', async (locale, actor, text) => {
+    const params = await adminActionParams(sources(), 'aud9', locale);
+    expect(params).toEqual({ action: 'WALLET_ADJUST', actor, ref: 'aud9' });
+    expect(translate(locale, 'alerts.bankFeed.adminAction', params ?? {})).toBe(text);
+  });
+
+  it('an actor name with HTML is escaped once in the text', async () => {
+    const params = await adminActionParams(sources('<b>&'), 'aud9');
+    expect(params?.['actor']).toBe('<b>&'.concat(' (Ega)'));
+    expect(translate('uz', 'alerts.bankFeed.adminAction', params ?? {})).toBe(
+      '🛠 Admin amali: WALLET_ADJUST\nKim: &lt;b&gt;&amp; (Ega)\nAudit: aud9',
+    );
+  });
+
+  it('a gone row cannot be rendered; the AdminUser is read only for an ADMIN row', async () => {
+    expect(await adminActionParams(sources(), 'gone')).toBeNull();
+    let asked = 0;
+    const cli = {
+      auditLog: () => Promise.resolve({ ...row, actorType: 'CLI', actorId: null, after: {} }),
+      admin: () => {
+        asked += 1;
+        return Promise.resolve(null);
+      },
+    };
+    expect((await adminActionParams(cli, 'aud9'))?.['actor']).toBe('CLI');
+    expect(asked).toBe(0);
   });
 });

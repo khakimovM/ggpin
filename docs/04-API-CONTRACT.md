@@ -1427,8 +1427,9 @@ ordersCount, ordersTotalTiyin, referralsCount, isBlocked, purchaseFrozen, botBlo
   `{ ledgerEntryId, balanceTiyin, frozen, auditId, applied }`. Musbat tuzatish qo‘lda yaratiladigan pul chekiga qo‘shiladi
   («Rol matritsasi» ostidagi band).
 - **Ochiq buyurtmalar (I-5, ega qarori 2026-11-22).** Musbat tuzatishda foydalanuvchining ochiq buyurtmasi (`PAID`, `QUEUED`,
-  `PROCESSING`, `HELD`, `NEEDS_REVIEW`) bo‘lsa, `confirmOpenOrdersSet` — shu buyurtmalar to‘plamining 12 hex id’si — majburiy
-  (CLI `--confirm-open-orders=<set>`). U kod binding’ida; berilmasa yoki eskirgan bo‘lsa (hamyon qulfi ostida qayta
+  `PROCESSING`, `HELD`, `NEEDS_REVIEW`, `FAILED`, `CANCELLED`; oxirgi ikkitasi — refund hali yozilmagan holat, D-70 Q6,
+  fail-closed: odatda refund bilan bitta tranzaksiyada o‘tadi va ko‘rinmaydi) bo‘lsa, `confirmOpenOrdersSet` — shu
+  buyurtmalar to‘plamining 12 hex id’si — majburiy (CLI `--confirm-open-orders=<set>`). U kod binding’ida; berilmasa yoki eskirgan bo‘lsa (hamyon qulfi ostida qayta
   hisoblanadi) — `400 fields[{ path: "user", code: "OPEN_ORDERS" }]`, hech narsa yozilmaydi. To‘plam berilgan bo‘lsa, u
   ochiq buyurtma qolmagan holatda ham joriy to‘plamga teng bo‘lishi shart (masalan, tasdiqlangan HELD buyurtma oraliqda
   avto-refund bo‘lsa — rad). Audit `after.openOrders` ni

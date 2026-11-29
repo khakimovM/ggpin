@@ -4,8 +4,9 @@ import { validationError } from '../../common/admin/admin-input';
 
 // I-5 (owner decision 2026-11-22, docs/04 «Ochiq buyurtmalar»): a positive wallet adjustment for
 // a user with orders still in flight (ADMIN_OPEN_ORDER_STATUSES) needs the id of exactly that set.
-// A HELD or NEEDS_REVIEW order may still be refunded automatically: compensation given by hand
-// on top of that refund would pay the user twice. The owner confirms what he saw; the server
+// A HELD or NEEDS_REVIEW order may still be refunded automatically, and a FAILED or CANCELLED one
+// is still owed its refund (D-70 Q6): compensation given by hand on top of that refund would pay
+// the user twice. The owner confirms what he saw; the server
 // recomputes the set under the wallet lock (order creation and refunds hold the same lock).
 
 /** An open order of the user: what the owner is shown before he confirms the set. */

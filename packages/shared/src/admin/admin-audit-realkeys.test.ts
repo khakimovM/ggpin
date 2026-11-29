@@ -62,6 +62,7 @@ const REAL_KEYS = [
   'expiresAt',
   'source',
   'adminRole',
+  'adminName',
   'actorId',
   'actorType',
   'action',

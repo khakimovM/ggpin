@@ -34,7 +34,7 @@ function liveTx() {
   const tx = {
     $queryRaw: () => {
       calls.push('lockAdmin');
-      return Promise.resolve([{ id: 'x', role: 'OWNER', isActive: true }]);
+      return Promise.resolve([{ id: 'x', role: 'OWNER', isActive: true, name: 'Aziz' }]);
     },
     adminSession: {
       findUnique: () => {
@@ -122,6 +122,8 @@ describe('point 2: confirmActorInTx', () => {
     const { tx, calls } = liveTx();
     await expect(confirmInActorTx(tx, adminAt(44_999).actor)).resolves.toMatchObject({
       adminRole: 'OWNER',
+      // The name at the time, for the audit row (9B-M SA F3).
+      adminName: 'Aziz',
     });
     expect(calls).toEqual(['lockAdmin', 'session']);
   });

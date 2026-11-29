@@ -142,6 +142,10 @@ export const AdminConfirmSetSchema = z.string().regex(/^[0-9a-f]{12}$/);
 /**
  * Orders still in flight (I-5, owner decision 2026-11-22): a HELD or NEEDS_REVIEW order may yet
  * be refunded automatically, so a positive adjustment made as compensation must name them.
+ * FAILED and CANCELLED count too (9-B CR #3 / SA-6, D-70 Q6, fail-closed): their refund is still
+ * to come. Every writer moves an order there together with its refund in one transaction, so they
+ * are normally never seen (packages/db terminal-refund-invariant.test.ts); one that is seen is
+ * owed money, and compensation by hand would pay it twice.
  */
 export const ADMIN_OPEN_ORDER_STATUSES = Object.freeze([
   'PAID',
@@ -149,6 +153,8 @@ export const ADMIN_OPEN_ORDER_STATUSES = Object.freeze([
   'PROCESSING',
   'HELD',
   'NEEDS_REVIEW',
+  'FAILED',
+  'CANCELLED',
 ] as const satisfies readonly OrderStatus[]);
 export type AdminOpenOrderStatus = (typeof ADMIN_OPEN_ORDER_STATUSES)[number];
 

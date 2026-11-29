@@ -127,10 +127,42 @@ describe('admin adjust-wallet: open orders (I-5)', () => {
     expect(await adjustments(userId)).toBe(0);
   });
 
+  it.each(['FAILED', 'CANCELLED'] as const)(
+    'a %s order is open (D-70 Q6, its refund is still to come): OPEN_ORDERS without the set; listed and applied with it',
+    async (status) => {
+      const owner = await kit.session('OWNER');
+      const userId = await kit.user();
+      const order = await orderOf(t.db(), userId, status);
+
+      const bare = await askCode(owner, userId, 30_000n, null);
+      expect(bare.statusCode).toBe(400);
+      expect(errorOf(bare).details).toEqual(OPEN_ORDERS);
+      expect(await adjustments(userId)).toBe(0);
+
+      const preview = await t.request(
+        'GET',
+        `${API}/users/${userId}/adjust-preview?amountTiyin=30000`,
+        t.spa({ cookie: owner.cookie }),
+      );
+      const seen = AdminAdjustPreviewResponseSchema.parse(dataOf(preview));
+      expect(seen.openOrders).toEqual([expect.objectContaining({ id: order.id, status })]);
+      expect(seen.confirmOpenOrdersSet).toMatch(/^[0-9a-f]{12}$/);
+
+      const done = await (await credit(owner, userId, 30_000n, seen.confirmOpenOrdersSet)).send();
+      expect(done.statusCode).toBe(200);
+      const audit = await t.db().auditLog.findUniqueOrThrow({
+        where: { id: dataOf<Adjust>(done).auditId },
+      });
+      expect(audit.after).toMatchObject({ openOrders: [order.id] });
+      expect(await adjustments(userId)).toBe(1);
+    },
+  );
+
   it('closed orders do not count; a debit is never held back by open ones', async () => {
     const owner = await kit.session('OWNER');
     const userId = await kit.user();
-    for (const status of ['DELIVERED', 'FAILED', 'CANCELLED', 'REFUNDED'] as const) {
+    // Closed: delivered, or finished with the money back (FAILED / CANCELLED are open, D-70 Q6).
+    for (const status of ['DELIVERED', 'REFUNDED'] as const) {
       await orderOf(t.db(), userId, status);
     }
     expect(await setOf(owner, userId, 1_000n)).toBeNull();

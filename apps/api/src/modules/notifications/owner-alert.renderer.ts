@@ -8,12 +8,7 @@ import {
   parseCardReservedHighRef,
   parseBankChatAnomalyRef,
   parseForeignChatAlertRef,
-  parseListenerDownRef,
   parseListenerStoppedRef,
-  BANK_FEED_SOURCES,
-  RECONCILE_HISTORY_REASONS,
-  RECONCILE_HISTORY_STATES,
-  RECONCILE_MISMATCH_CODES,
   receivedUsagePercent,
   refIdSubject,
   reservedSharePercent,
@@ -22,7 +17,8 @@ import {
 import { CLOCK, type Clock } from '../../common/clock/clock';
 import { translate, type TranslateParams } from '../../common/i18n/translate';
 import { APP_CONFIG, type AppConfig } from '../../config/config.module';
-import { adminActionText } from './admin-action-text';
+import { adminActionParams } from './admin-action-text';
+import { listenerParams, reconcileParams } from './owner-alert.run-params';
 import { NotifySourcesRepository } from './notify-sources.repository';
 
 /** The alert's source row is gone or does not fit: the job cannot be rendered (never retried). */
@@ -40,7 +36,6 @@ type Params = Record<string, string | number>;
 
 const OWNER_LOCALE = 'uz' as const;
 const EPOCH = /^\d{1,12}$/;
-const WHOLE = /^\d{1,9}$/;
 
 /** "12 550 so‘m": the bare number from formatMoney, the unit from i18n (never hardcoded). */
 export function moneyText(amountTiyin: bigint, locale: 'uz' | 'ru'): string {
@@ -124,7 +119,7 @@ export class OwnerAlertRenderer {
       case 'lateOverLimit':
         return this.lateParams(refId);
       case 'listenerDown':
-        return this.listenerParams(refId);
+        return listenerParams(this.sources, refId, this.clock.now());
       case 'sessionRevoked':
       case 'newAuthorization':
       case 'authorizationsBaseline':
@@ -140,7 +135,7 @@ export class OwnerAlertRenderer {
       }
       case 'reconcileOk':
       case 'reconcileMismatch':
-        return this.reconcileParams(refId);
+        return reconcileParams(this.sources, refId, OWNER_LOCALE);
       case 'foreignChat': {
         const source = parseForeignChatAlertRef(refId);
         return source === null ? null : { bank: BANK_OF_SOURCE[source] };
@@ -152,10 +147,8 @@ export class OwnerAlertRenderer {
         const userId = refIdSubject(refId);
         return userId === null ? null : { userId };
       }
-      case 'adminAction': {
-        const audit = await this.sources.auditLog(refId);
-        return audit === null ? null : { action: adminActionText(audit), ref: audit.id };
-      }
+      case 'adminAction':
+        return adminActionParams(this.sources, refId, OWNER_LOCALE);
     }
   }
 
@@ -231,70 +224,4 @@ export class OwnerAlertRenderer {
       amount: moneyText(payment.amountTiyin, OWNER_LOCALE),
     };
   }
-
-  /** Minutes since the last heartbeat; "?" when there is none (the listener never ran). */
-  // D-52: the worker puts the outage start in the refId (a stopped listener clears the heartbeat);
-  // the hour-only form of older jobs still reads the heartbeat.
-  private async listenerParams(refId: string): Promise<Params> {
-    const since = parseListenerDownRef(refId);
-    if (since !== null) return { minutes: minutesSince(since, this.clock.now()) };
-    const raw = await this.sources.heartbeat();
-    if (raw === null || !/^\d{1,15}$/.test(raw)) return { minutes: '?' };
-    const minutes = Math.max(0, Math.floor((this.clock.now().getTime() - Number(raw)) / 60_000));
-    return { minutes };
-  }
-
-  // The latest run of the day (docs/05 §10): whole numbers, a known history state and the
-  // non-zero mismatch codes, in RECONCILE_MISMATCH_CODES order. Anything else: not renderable.
-  private async reconcileParams(day: string): Promise<Params | null> {
-    const run = await this.sources.reconcileRun(day);
-    const after: unknown = run?.after;
-    if (typeof after !== 'object' || after === null) return null;
-    const field = (name: string): unknown => (name in after ? Reflect.get(after, name) : undefined);
-    const count = String(field('count'));
-    const debits = String(field('debits'));
-    const openReviews = String(field('openReviews'));
-    const history = field('historyScan');
-    const mismatches = field('mismatches');
-    if (![count, debits, openReviews].every((n) => WHOLE.test(n))) return null;
-    if (!RECONCILE_HISTORY_STATES.some((state) => state === history)) return null;
-    if (typeof mismatches !== 'object' || mismatches === null) return null;
-    const details: string[] = [];
-    for (const code of RECONCILE_MISMATCH_CODES) {
-      const n = String(Reflect.get(mismatches, code) ?? 0);
-      if (!WHOLE.test(n)) return null;
-      if (n !== '0') details.push(`${code}=${n}`);
-    }
-    // L-1: why each source's re-scan was not ok (older rows have none).
-    details.push(...historyReasons(field('history')));
-    return {
-      count,
-      debits,
-      openReviews,
-      history: translate(OWNER_LOCALE, `alerts.reconcileHistory.${String(history)}`),
-      details: details.length === 0 ? '-' : details.join(', '),
-    };
-  }
-}
-
-/**
- * `<source>=<reason>` per source whose re-scan has a reason. An unknown code (a worker deployed
- * before this API) is `<source>=?`: never the raw value, and never a lost mismatch alert.
- */
-function historyReasons(history: unknown): string[] {
-  if (typeof history !== 'object' || history === null) return [];
-  const out: string[] = [];
-  for (const source of BANK_FEED_SOURCES) {
-    const entry: unknown = Reflect.get(history, source);
-    const reason: unknown =
-      typeof entry === 'object' && entry !== null ? Reflect.get(entry, 'reason') : undefined;
-    if (reason === undefined || reason === null) continue;
-    const known = RECONCILE_HISTORY_REASONS.find((code) => code === reason);
-    out.push(`${source}=${known ?? '?'}`);
-  }
-  return out;
-}
-
-function minutesSince(since: Date, now: Date): number {
-  return Math.max(0, Math.floor((now.getTime() - since.getTime()) / 60_000));
 }

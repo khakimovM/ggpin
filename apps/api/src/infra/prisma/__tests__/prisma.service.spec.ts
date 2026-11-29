@@ -1,5 +1,9 @@
 import { Test } from '@nestjs/testing';
-import { DatabaseTimeZoneError, NonProductionDatabaseError } from '@repo/db';
+import {
+  DatabaseSessionTimeoutError,
+  DatabaseTimeZoneError,
+  NonProductionDatabaseError,
+} from '@repo/db';
 import { AppConfigModule } from '../../../config/config.module';
 import { buildTestEnv } from '../../../config/__tests__/test-env';
 import { PrismaModule } from '../prisma.module';
@@ -19,19 +23,21 @@ describe('PrismaService', () => {
 
 // D-52 r2: production refuses a *_dev/*_test database or the dev marker at boot.
 describe('PrismaService production database check', () => {
-  // One stub answers both boot queries (the identity row and the session TimeZone).
+  // One stub answers the three boot queries (the identity row, the session TimeZone and the
+  // session limits, 9B-M SA F1: 20 s / 30 s in milliseconds).
   async function boot(
     nodeEnv: 'production' | 'test',
     name: string,
     marker: string | null,
     tz = 'UTC',
+    limits = { statementMs: '20000', idleMs: '30000' },
   ) {
     const moduleRef = await Test.createTestingModule({
       imports: [AppConfigModule.forRoot({ ...buildTestEnv(), NODE_ENV: nodeEnv }), PrismaModule],
     }).compile();
     const query = jest
       .spyOn(moduleRef.get(PrismaService).client, '$queryRaw')
-      .mockResolvedValue([{ name, marker, tz }]);
+      .mockResolvedValue([{ name, marker, tz, ...limits }]);
     // A failed init is not closed: Nest's close() awaits the same rejected init. The client never
     // connected (the query is stubbed), so nothing is left open.
     try {
@@ -44,7 +50,7 @@ describe('PrismaService production database check', () => {
   }
 
   it('production boots on a plain database', async () => {
-    await expect(boot('production', 'ggpin', null)).resolves.toEqual({ error: null, queried: 2 });
+    await expect(boot('production', 'ggpin', null)).resolves.toEqual({ error: null, queried: 3 });
   });
 
   it.each([
@@ -59,6 +65,15 @@ describe('PrismaService production database check', () => {
   it('production refuses a session whose TimeZone is not UTC (audit L1)', async () => {
     const { error } = await boot('production', 'ggpin', null, 'Asia/Tashkent');
     expect(error).toBeInstanceOf(DatabaseTimeZoneError);
+  });
+
+  it.each([
+    ['a URL or pooler dropped the statement limit', { statementMs: '0', idleMs: '30000' }],
+    ['the idle limit is off', { statementMs: '20000', idleMs: '0' }],
+    ['the idle limit is another value', { statementMs: '20000', idleMs: '120000' }],
+  ])('production refuses a session whose limits differ: %s (9B-M SA F1)', async (_why, limits) => {
+    const { error } = await boot('production', 'ggpin', null, 'UTC', limits);
+    expect(error).toBeInstanceOf(DatabaseSessionTimeoutError);
   });
 
   it('outside production nothing is queried (the connection stays lazy)', async () => {

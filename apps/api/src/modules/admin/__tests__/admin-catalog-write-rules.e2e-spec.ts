@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { PREMIUM_PRODUCT_SLUG } from '@repo/shared';
+import { FRAGMENT_PRODUCT_SLUGS } from '@repo/shared';
 import { AdminCatalogWriteRepository } from '../catalog/admin-catalog-write.repository';
 import { catalogKit, packageBody } from './admin-catalog-write.e2e-kit';
 import type { Res } from './admin-e2e.api';
@@ -199,13 +199,13 @@ describe('admin catalog rules (S8a)', () => {
     let premium = { productId: '', skuId: '' };
     beforeAll(async () => {
       const found = await t.db().product.findUnique({
-        where: { slug: PREMIUM_PRODUCT_SLUG },
+        where: { slug: FRAGMENT_PRODUCT_SLUGS.PREMIUM },
         select: { id: true, skus: { select: { id: true }, take: 1 } },
       });
       if (found !== null && found.skus[0] !== undefined) {
         premium = { productId: found.id, skuId: found.skus[0].id };
       } else if (found === null) {
-        const rows = await cat.product({ slug: PREMIUM_PRODUCT_SLUG, quantity: 3 });
+        const rows = await cat.product({ slug: FRAGMENT_PRODUCT_SLUGS.PREMIUM, quantity: 3 });
         // In an `acw-` category: the kit's purge removes it with the other rows.
         premium = { productId: rows.productId, skuId: rows.skuId };
       }

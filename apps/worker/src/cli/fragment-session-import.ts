@@ -5,6 +5,7 @@ import { EnvValidationError } from '../config/env';
 import { loadFragmentImportEnv } from '../config/fragment-import-env';
 import { errorKind } from '../ton/ton-db-errors';
 import { importFragmentSession } from './fragment-session-import-flow';
+import { WORKER_SESSION_TIMEOUTS } from '../infra/prisma/worker-session-timeouts';
 import { createTtyIo } from './tty-io';
 
 // Imports the Fragment browser session (Q9, phase 5 S7, docs/06 "Fragment sessiyasi"). Run it
@@ -45,7 +46,8 @@ async function readCookies(): Promise<string> {
 async function main(): Promise<number> {
   const env = loadFragmentImportEnv();
   const input = await readCookies();
-  const client = createPrismaClient(env.DATABASE_URL);
+  // The cookies are read above, before the client exists: no transaction waits on the prompt.
+  const client = createPrismaClient(env.DATABASE_URL, WORKER_SESSION_TIMEOUTS);
   const say = (line: string) => process.stderr.write(`fragment-session-import: ${line}\n`);
   say(`session key fingerprint ${env.key.fingerprint()}`);
   try {
