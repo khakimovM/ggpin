@@ -91,3 +91,25 @@ export function heldTransaction<T>(work: (tx: Tx) => Promise<T>) {
 }
 
 export const hex = (): string => randomBytes(32).toString('hex');
+
+export const sleep = (ms: number): Promise<void> =>
+  new Promise((resolve) => setTimeout(resolve, ms));
+
+/**
+ * Waits, inside the lock holder's transaction, until another session is blocked on it (a row
+ * lock wait is a not-granted lock on the holder's transaction id). Reading pg_locks instead of
+ * sleeping keeps the order fixed on a loaded machine, where a fixed sleep can end before the
+ * other transaction has even started. E2E runs are serialised, so no foreign session waits here.
+ */
+export async function waitUntilBlockedOnMe(tx: Tx, timeoutMs = 10_000): Promise<void> {
+  const deadline = Date.now() + timeoutMs;
+  for (;;) {
+    const rows = await tx.$queryRaw<{ n: number }[]>`
+      SELECT count(*)::int AS n FROM pg_locks
+      WHERE locktype = 'transactionid' AND NOT granted
+        AND transactionid = pg_current_xact_id()::xid`;
+    if ((rows[0]?.n ?? 0) > 0) return;
+    if (Date.now() > deadline) throw new Error('no session blocked on this transaction');
+    await sleep(25);
+  }
+}

@@ -11,7 +11,8 @@
 > `20261105090000_p4_wallet_p2p_hardening` + `20261105160000_p4_wallet_p2p_guards` +
 > `20261105200000_p4_wallet_p2p_immutables` + `20261107090000_p4_bank_message_card_date_index` ("Migratsiya 9") va
 > `20261111100000_p5_orders_fulfillment` + `20261111100100_p5_orders_fulfillment_checks` +
-> `20261111100200_p4_bank_message_source_msg_index` ("Migratsiya 10"). Bu hujjat sxemani tushuntiradi, nusxasini
+> `20261111100200_p4_bank_message_source_msg_index` ("Migratsiya 10"), `20261113120000_p5_order_purchase_ledger_check`
+> ("Migratsiya 11") va `20261128100000_p11_ledger_links` ("Migratsiya 12"). Bu hujjat sxemani tushuntiradi, nusxasini
 > saqlamaydi: ikkalasi farq qilsa, to‘g‘ri bo‘lgani — `schema.prisma`. Sxema o‘zgarsa shu fayl
 > ham o‘sha o‘zgarishda yangilanadi.
 
@@ -319,6 +320,7 @@ NULL natija berib o‘tib ketmaydi. Partial indeks predikatlari enum literalini 
 | `GG003` | `BankMessage.cardId` xabarga mos emas                                                            |
 | `GG004` | `Payment` o‘z intenti yoki bank xabari bilan ziddiyatli                                          |
 | `GG005` | `BankMessageOutcome` boshqa bank xabariga tegishli to‘lov yoki review'ni nomlaydi (5-migratsiya) |
+| `GG006` | avtomatik P2P kirim kartani umrlik qabul limitidan oshiradi (Migratsiya 12)                      |
 
 **Qoida (5-faza S2 review N2):** `GG*` xabari (`RAISE EXCEPTION` matni, `DETAIL`, `HINT`) faqat **id**, **holat / enum kodi**
 (`status`, `bank`, `source`, `provider`), jadval va ustun **nomlari** hamda o‘zgarmas sozlama qiymatini (masalan
@@ -329,19 +331,19 @@ tekshiriladi.
 
 ### Enum'lar (10 yangi + 1 qiymat)
 
-| Enum                      | Qiymatlar                                                                                                                                                                                                                |
-| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `CardBank`                | `HUMO`, `UZCARD`                                                                                                                                                                                                         |
-| `TopupCardStatus`         | `VERIFYING`, `ACTIVE`, `DRAINING`, `FULL`, `RETIRED`                                                                                                                                                                     |
-| `BankFeedSource`          | `HUMO_BOT`, `UZCARD_BOT`                                                                                                                                                                                                 |
-| `BankParseStatus`         | `PARSED`, `UNRECOGNIZED`, `REJECTED`                                                                                                                                                                                     |
-| `BankDirection`           | `CREDIT`, `DEBIT`                                                                                                                                                                                                        |
-| `ChainStatus`             | `FIRST`, `OK`, `BREAK`, `NOT_APPLICABLE`                                                                                                                                                                                 |
-| `BankOutcome`             | `CREDITED`, `CARD_VERIFIED`, `DEBIT_RECORDED`, `REVIEW`                                                                                                                                                                  |
-| `PaymentReviewKind`       | `UNRECOGNIZED`, `REJECTED`, `CARD_UNKNOWN`, `CARD_RETIRED`, `CHAIN_BREAK`, `AUTO_CREDIT_PAUSED`, `NO_MATCH`, `AMBIGUOUS`, `DUPLICATE`, `TIME_SKEW`, `CANCELLED_LATE`, `DAILY_LIMIT`, `POSSIBLE_REVERSAL`, `USER_BLOCKED` |
-| `PaymentReviewStatus`     | `OPEN`, `RESOLVED`                                                                                                                                                                                                       |
-| `PaymentReviewResolution` | `CREDITED_USER`, `IGNORED`, `RETURNED_OFFLINE`, `CHAIN_ACCEPTED`                                                                                                                                                         |
-| `PaymentProviderCode`     | mavjud enum'ga `P2P_CARD` qo‘shildi                                                                                                                                                                                      |
+| Enum                      | Qiymatlar                                                                                                                                                                                                                                              |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `CardBank`                | `HUMO`, `UZCARD`                                                                                                                                                                                                                                       |
+| `TopupCardStatus`         | `VERIFYING`, `ACTIVE`, `DRAINING`, `FULL`, `RETIRED`                                                                                                                                                                                                   |
+| `BankFeedSource`          | `HUMO_BOT`, `UZCARD_BOT`                                                                                                                                                                                                                               |
+| `BankParseStatus`         | `PARSED`, `UNRECOGNIZED`, `REJECTED`                                                                                                                                                                                                                   |
+| `BankDirection`           | `CREDIT`, `DEBIT`                                                                                                                                                                                                                                      |
+| `ChainStatus`             | `FIRST`, `OK`, `BREAK`, `NOT_APPLICABLE`                                                                                                                                                                                                               |
+| `BankOutcome`             | `CREDITED`, `CARD_VERIFIED`, `DEBIT_RECORDED`, `REVIEW`                                                                                                                                                                                                |
+| `PaymentReviewKind`       | `UNRECOGNIZED`, `REJECTED`, `CARD_UNKNOWN`, `CARD_RETIRED`, `CHAIN_BREAK`, `AUTO_CREDIT_PAUSED`, `NO_MATCH`, `AMBIGUOUS`, `DUPLICATE`, `TIME_SKEW`, `CANCELLED_LATE`, `DAILY_LIMIT`, `POSSIBLE_REVERSAL`, `USER_BLOCKED`, `CARD_LIMIT` (Migratsiya 12) |
+| `PaymentReviewStatus`     | `OPEN`, `RESOLVED`                                                                                                                                                                                                                                     |
+| `PaymentReviewResolution` | `CREDITED_USER`, `IGNORED`, `RETURNED_OFFLINE`, `CHAIN_ACCEPTED`                                                                                                                                                                                       |
+| `PaymentProviderCode`     | mavjud enum'ga `P2P_CARD` qo‘shildi                                                                                                                                                                                                                    |
 
 - `DAILY_LIMIT` bitta tur bilan ikkala kunlik chekni qamraydi (yangi akkaunt va barcha akkauntlar); qaysi biri oshgani
   `PaymentReview.note` da kod bilan yoziladi (`DAILY_LIMIT` yoki `NEW_ACCOUNT_DAILY_LIMIT`).
@@ -835,6 +837,49 @@ va keyin to‘liq refund orqali pul yaratishi mumkin edi.
   orqali tekshiriladi (`constraints.e2e.test.ts`).
 - Isbot: `packages/db/test/order-identity-guard.e2e.test.ts` — id UPDATE (klient va SQL), D11b ssenariysi (balans boshlang‘ich qiymatga qaytadi,
   bitta refund), bolasiz va REFUNDED buyurtma DELETE / `deleteMany` / SQL `DELETE` rad etiladi, `TRUNCATE` ishlaydi.
+
+## Migratsiya 12: kirim va refund o‘z sababiga bog‘lanadi, karta cheki (P11-S6-C)
+
+`20261128100000_p11_ledger_links` — SQL va `schema.prisma` da bitta yangi enum qiymati (`PaymentReviewKind.CARD_LIMIT`), **qo‘shimcha**: 4 funksiya, 5 deferred constraint trigger,
+1 qisman unique indeks va 1 enum qiymati; ustun va qator o‘zgarmaydi, triggerlar faqat yangi qatorlarda ishlaydi (eski qatorlar qayta tekshirilmaydi). Sabab: P11-S6
+production rollari (`deploy/postgres/grants.sql`) har workerga faqat bitta turdagi kirim yozishni beradi; o‘g‘irlangan worker ulanishi pul yarata
+olmasligini shu tekshiruvlar ta’minlaydi (code review M1, security audit H-1/H-2, M-1; ega 2026-11-27 va 2026-11-29). Hammasi `COMMIT` da,
+chaqiruvchi huquqi bilan (`SECURITY INVOKER`) va `SET search_path = public, pg_temp` bilan ishlaydi.
+
+- **`Payment_intentId_confirmed_key`** — `UNIQUE ("intentId") WHERE status = 'CONFIRMED' AND "intentId" IS NOT NULL`: bitta so‘rovga ko‘pi bilan
+  bitta CONFIRMED to‘lov. Bekor qilingan (reversal, `CANCELLED`) to‘lov sanalmaydi; reversal’dan keyin bankfeed yangi CONFIRMED yoza olmasligini
+  `grants.sql` dagi `payment_insert_bankfeed` siyosati ta’minlaydi (so‘rov `PAID` qoladi, `PAID` dan chiqish yo‘q).
+- **`LedgerEntry_topup_payment_check`** (`ggpin_ledger_topup_payment_check()`, `AFTER INSERT ON "LedgerEntry"` faqat `kind = TOPUP`, `GG001`):
+  TOPUP faqat `refType = PAYMENT`, `refId` — o‘sha `userId` ning aynan shu summadagi CONFIRMED to‘lovi.
+- **`LedgerEntry_refund_order_check`** (`ggpin_ledger_refund_order_check()`, faqat `kind = REFUND` va `refType = ORDER`, `GG001`): `refId` —
+  o‘sha foydalanuvchining `REFUNDED` buyurtmasi, summa `priceTiyin − discountTiyin`. Admin qisman refundlari (`ADMIN_ACTION/<AuditLog.id>`) tegilmaydi.
+- **`Order_delivered_refund_audit_check`** (`ggpin_order_delivered_refund_audit_check()`, `AFTER UPDATE OF status ON "Order"`, faqat
+  `DELIVERED → REFUNDED`, `GG001`): shu tranzaksiyada (`xmin`) yozilgan, `actorType` ADMIN yoki CLI bo‘lgan `ORDER_REFUND` audit qatori shart.
+  Action nomi — shared `ORDER_REFUND_AUDIT_ACTION` (`packages/shared/src/orders/order-effects-plan.ts`); `packages/db` unit testi
+  (`order-refund-audit-action.test.ts`) migratsiyadagi literal bilan tengligini ushlab turadi. p9 S10 refundlari shu nomni yozadi.
+- **Karta cheki** — `Payment_card_cap_check` (`AFTER INSERT`) va `Payment_card_cap_update_check` (`AFTER UPDATE OF status`, boshqa holatdan
+  CONFIRMED ga), funksiya `ggpin_payment_card_cap_check()`, `GG006` (ega 2026-11-29, SA M-1 (2)): faqat **avtomatik** kirim uchun
+  (`provider = P2P_CARD`, `status = CONFIRMED`, `reviewId IS NULL` — matcher’niki). Kartaning (to‘lov bank xabarining `cardId` si, bo‘lmasa
+  so‘rovniki) barcha CONFIRMED P2P_CARD to‘lovlari yig‘indisi — review orqali yozilganlari ham — `TopupCard.receiveLimitTiyin` dan oshmasligi
+  shart. Review orqali operator yozgan pul cheklanmaydi (ega: «operator qo‘lda yozadi»), lekin yig‘indiga kiradi. Funksiya kartaning advisory
+  lock’ini oladi (`topupCardLockKey`, matcher uni allaqachon ushlab turadi — qayta kirish mumkin), shuning uchun bir kartadagi ikki avtomatik
+  kirim navbat bilan sanaladi — faqat READ COMMITTED da: REPEATABLE READ yoki SERIALIZABLE tranzaksiyadagi avtomatik kirim (snapshot
+  lock’dan oldin olingan, parallel kirimni ko‘rmaydi; SSI faqat ikkala tranzaksiya SERIALIZABLE bo‘lsa ushlaydi) `GG006` bilan rad etiladi
+  (SA C2-1 / C2-1r, round 6–7). Matcher xuddi shu yig‘indini (`confirmedCardCreditTiyin`, `packages/db/src/payments/card-confirmed.ts`) karta
+  lock’i ostida oldindan tekshiradi va oshadigan pulni (kech to‘lov ham) review `CARD_LIMIT` ga yuboradi (ega 2026-11-29). DB cheki ikkinchi
+  chiziq: poyga yoki soxta worker yozuvi `COMMIT` da rad etiladi, matcher job’i urinishlardan keyin fail-closed bo‘ladi (review
+  `UNRECOGNIZED/PROCESSING_FAILED`, karta pauza, alert), xabar yo‘qolmaydi. Band (to‘lanmagan) summalar so‘rov darajasida karta sig‘imiga
+  sanaladi (D-42, D-45), DB cheki esa faqat tasdiqlangan pulni sanaydi.
+- **`PaymentReviewKind.CARD_LIMIT`** — `ALTER TYPE ... ADD VALUE` migratsiya oxirida; migratsiyaning o‘zida bu qiymat ishlatilmaydi (PostgreSQL
+  qo‘shilgan qiymatni o‘sha tranzaksiyada ishlatishga yo‘l qo‘ymaydi).
+- **`session_replication_role = replica`** bu triggerlarni ham (hamma triggerlar kabi) o‘chiradi — faqat test fixture’lari (superuser kerak).
+  Production rollari bu parametrni o‘zgartira olmaydi; `deploy/postgres/verify-roles/` `pg_parameter_acl` da birorta GRANT bo‘lsa va trigger `tgenabled <> 'O'`
+  bo‘lsa FAIL beradi.
+- **Raqamlash:** p10 branch’i ham o‘z migratsiyasini qo‘shadi; «Migratsiya 12» raqami p10 bilan to‘qnashadi va merge’da (sanaga qarab) qayta
+  raqamlanadi.
+- Isbot: `packages/db/test/ledger-links.e2e.test.ts`, `order-delivered-refund-audit.e2e.test.ts`, `payment-card-cap.e2e.test.ts` (limit ichida /
+  aynan limit / oshsa GG006 / review kirimlari sanaladi va o‘zi rad etilmaydi / CANCELLED sanalmaydi / boshqa karta / lock bilan poyga); rollar
+  bilan — S6-C smoke (vaqtinchalik; repo testlari S6-D da).
 
 ## 5-faza S9: `FulfillmentAttempt.response.ton` kalitlari va yangi AuditLog action'lari
 

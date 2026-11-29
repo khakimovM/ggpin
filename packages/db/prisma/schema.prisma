@@ -595,6 +595,8 @@ enum PaymentReviewKind {
   DAILY_LIMIT
   POSSIBLE_REVERSAL
   USER_BLOCKED
+  // Crediting would take the card past receiveLimitTiyin (migration 12 card cap, owner 2026-11-29).
+  CARD_LIMIT
 }
 
 enum PaymentReviewStatus {

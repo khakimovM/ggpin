@@ -18,9 +18,10 @@ async function fundedBuyer() {
   await db.ledgerEntry.create({
     data: {
       userId: user.id,
-      kind: 'TOPUP',
+      // A credit to spend (an ADJUSTMENT: a TOPUP needs its CONFIRMED payment, p11_ledger_links).
+      kind: 'ADJUSTMENT',
       amountTiyin: 50_000_000n,
-      refType: 'PAYMENT',
+      refType: 'ADMIN_ACTION',
       refId: `p-${user.id}`,
     },
   });

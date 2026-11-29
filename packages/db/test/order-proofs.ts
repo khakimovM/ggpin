@@ -10,7 +10,7 @@ export const uniqueHash = (): string =>
   (0x7000_0000 + ++hashCounter).toString(16).padStart(64, 'f');
 
 /** The columns of a TonTransfer row that a proof is built from. */
-interface Transfer {
+export interface Transfer {
   readonly id: string;
   readonly extMsgHash: string;
   readonly walletAddress: string;
