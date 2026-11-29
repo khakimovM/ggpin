@@ -111,6 +111,30 @@ production’da rol majburiy, `all` rad etiladi).
   kalitlariga yoza oladi. P11-S6 gacha heartbeat kalitlari (`bankfeed:process-heartbeat`, `bankfeed:heartbeat`)
   orqali `bankfeedDown` alertini o‘chirish va top-up gate’ini ochiq ushlab turish ham mumkin. Yopilishi (**P11-S6, launch’dan oldin, shartsiz**): har rol uchun tor Redis ACL (faqat o‘z navbatlari va
   kalitlari) va alohida DB roli (faqat o‘z jadvallari/ustunlari; bankfeed — `Order`/`PURCHASE` ga yozmaydi, worker — `TOPUP` ga).
+- **P11-S6 DB rollaridan keyin qolgan xavflar** (security audit, S6-C, 2026-11-29; qaror D-77). Rollar, RLS va Migratsiya 12 triggerlari
+  (`deploy/postgres/grants.sql`, `docs/03`) yopmaydigan narsalar:
+  1. **bankfeed — bank xabarlari uchun ishonch ildizi.** Buzilgan bankfeed soxta PARSED CREDIT xabar yozib, ochiq so‘rovni (`PENDING` yoki
+     grace ichidagi `EXPIRED`, `now() <= reservedUntil`) soxta pul bilan yopishi mumkin; ta’sir kartaning `receiveLimitTiyin` i bilan
+     cheklangan (DB karta cheki) va kunlik limitlar ilova darajasida. `PAYMENT_RECONCILE` auditini ham bankfeed o‘zi yozadi, shuning uchun
+     mustaqil kunlik tekshiruv (M-2, bank bilan solishtirish boshqa rol/odam tomonidan) launch’dan oldin kerak.
+  2. **fulfillment — TON natijalari uchun ishonch ildizi.** U o‘z `TonTransfer` / `FulfillmentAttempt` qatorlarini yozadi; reconciler proof’i
+     faqat ruxsat etilgan kalitlar bilan (`returnTxHash` / `consumingTxHash` taqiqlangan), lekin `TON_TX` / `TON_NOT_SENT` dalilining o‘zi
+     shu rolning yozuvlariga tayanadi.
+  3. **api ledger’ga cheklovsiz yozadi** (Q1 = A): har turdagi yozuv, istalgan `Payment`. Keyingi qadamlar: `ADMIN_ACTION` yozuvini shu
+     tranzaksiyadagi audit qatoriga (`xmin`) bog‘lash va provayderlar ulangunga qadar `payment_insert_api` ni `P2P_CARD` bilan cheklash.
+  4. **Qulf va resurs orqali DoS:** runtime rol jadval/advisory lock’larni ushlab turishi, large object yaratishi, `statement_timeout = 0`
+     bilan uzun so‘rov yuborishi mumkin; connection limit (api 40, fulfillment 20, bankfeed 12) faqat ulanish sonini cheklaydi.
+  5. **Parollar** konteyner env’ida ko‘rinadi (`docker inspect`, `/proc/<pid>/environ`), scram’da urinishlar soni cheklanmagan; tarmoq
+     `samenet` bilan cheklangan (L-3, L-6 — S6-F).
+  6. **xmin wraparound:** `Order_delivered_refund_audit_check` audit qatorini `xmin = pg_current_xact_id()::xid` bilan topadi; 2^32
+     tranzaksiyadan keyin eski qator tasodifan mos kelishi nazariy jihatdan mumkin (amalda autovacuum freeze buni oldini oladi).
+  7. **Merge bog‘liqliklari:** p9 S10 refundi aynan `ORDER_REFUND` (`ORDER_REFUND_AUDIT_ACTION`) nomini yozishi shart, aks holda DB
+     DELIVERED → REFUNDED ni rad etadi; p10 merge’ida fulfillment uchun `REFERRAL_BONUS` va `CoinEntry` grant/policy’lari qo‘shiladi.
+  8. **`LedgerEntry.createdAt` yozuvchi tomonidan beriladi** (SA I-1, P11-S6 round 5): api `ORDER_REFUNDED` yangiligini shu ustundan
+     o‘lchaydi; uni `now()` ga majburlovchi DB trigger’i S6-D ga ko‘chirildi.
+  9. **Review orqali kredit karta limitini chetlab o‘tadi — ataylab** (SA C2-3, round 6): `review:credit` (CLI, owner) bilan yozilgan
+     `reviewId` li to‘lov karta chekida rad etilmaydi (owner qarori), faqat yig‘indiga qo‘shiladi. Karta chekining o‘zi faqat
+     READ COMMITTED tranzaksiyada ishlaydi; REPEATABLE READ yoki SERIALIZABLE dagi avtomatik kredit GG006 bilan rad (SA C2-1 / C2-1r).
 
 ## Claude Code darajasidagi himoya (ishlab chiqish paytida)
 

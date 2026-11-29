@@ -1,5 +1,5 @@
 import { Logger } from '@nestjs/common';
-import { alertRef, type BankFeedAlertKind } from '@repo/shared';
+import { alertRef, type BankfeedNotifyAlert } from '@repo/shared';
 import type { BankFeedNotifier } from '../bank-feed-notifier';
 import { withTimeout } from './listener-timeouts';
 import { errorCode } from './mtcute-types';
@@ -19,7 +19,7 @@ const SENT_MEMORY = 200;
  */
 export class ListenerAlerts {
   private readonly logger = new Logger('BankFeedListener');
-  private readonly pending = new Map<string, readonly [BankFeedAlertKind, string]>();
+  private readonly pending = new Map<string, readonly [BankfeedNotifyAlert, string]>();
   private readonly sent = new Set<string>();
 
   constructor(
@@ -31,7 +31,7 @@ export class ListenerAlerts {
     return this.pending.size;
   }
 
-  async send(alert: BankFeedAlertKind, refId: string): Promise<void> {
+  async send(alert: BankfeedNotifyAlert, refId: string): Promise<void> {
     const key = `${alert}/${refId}`;
     if (this.sent.has(key)) return;
     try {

@@ -59,3 +59,5 @@ docker-compose*.yml
 
 # Deploy runbooks, proxy and compose config: not part of any image
 deploy
+# ...except the runtime grants the migrate image applies right after `prisma migrate deploy` (P11-S6)
+!deploy/postgres/grants.sql

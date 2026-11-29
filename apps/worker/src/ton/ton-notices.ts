@@ -1,4 +1,9 @@
-import type { FulfillmentAlertKind, NotifyJob, OrderStatus, OrderStatusReason } from '@repo/shared';
+import type {
+  FulfillmentNotifyAlert,
+  NotifyJob,
+  OrderStatus,
+  OrderStatusReason,
+} from '@repo/shared';
 import { isUnresolved, type PayoutState } from './ton-payout';
 
 // What the TON module tells the customer and the owner (plan §5, S6 renders it). The notices are
@@ -8,9 +13,9 @@ import { isUnresolved, type PayoutState } from './ton-payout';
 
 export type TonNotice =
   | { readonly kind: 'ORDER_DELIVERED' | 'ORDER_REVIEW'; readonly orderId: string }
-  | { readonly kind: 'ALERT'; readonly alert: FulfillmentAlertKind; readonly refId: string };
+  | { readonly kind: 'ALERT'; readonly alert: FulfillmentNotifyAlert; readonly refId: string };
 
-function alert(kind: FulfillmentAlertKind, refId: string): TonNotice {
+function alert(kind: FulfillmentNotifyAlert, refId: string): TonNotice {
   return { kind: 'ALERT', alert: kind, refId };
 }
 

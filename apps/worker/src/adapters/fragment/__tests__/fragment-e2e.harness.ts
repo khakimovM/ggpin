@@ -26,7 +26,7 @@ function isFragmentAlert(data: unknown): data is FragmentAlertJob {
 
 /** The Fragment session alerts in the notify queue (any state), oldest first. */
 export async function fragmentAlerts(notify: Queue): Promise<FragmentAlertJob[]> {
-  expect(notify.name).toBe(QUEUES.NOTIFY);
+  expect(notify.name).toBe(QUEUES.NOTIFY_FULFILLMENT);
   const jobs = await notify.getJobs(['waiting', 'delayed', 'prioritized', 'completed', 'failed']);
   return jobs
     .filter((job) => isFragmentAlert(job.data))

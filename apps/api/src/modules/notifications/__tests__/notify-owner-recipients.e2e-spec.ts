@@ -37,7 +37,7 @@ describe('notify consumer: owner alert to two partners (real Redis, private outb
     seq += 1;
     return { kind: 'OWNER_ALERT', alert: 'sessionRevoked', refId: `partners${String(seq)}x` };
   };
-  const handle = (data: NotifyJob) => consumer.handle({ id: `p-${String(seq)}`, data });
+  const handle = (data: NotifyJob) => consumer.handle({ id: `p-${String(seq)}`, data }, 'api');
   const jobOf = async (
     data: Extract<NotifyJob, { kind: 'OWNER_ALERT' }>,
     chatId: string,
@@ -56,7 +56,7 @@ describe('notify consumer: owner alert to two partners (real Redis, private outb
         ClockModule,
         PrismaModule,
         RedisModule,
-        QueueModule,
+        QueueModule.forRole('api'),
         NotificationsModule,
       ],
     })
@@ -117,12 +117,12 @@ describe('notify consumer: owner alert to two partners (real Redis, private outb
       moduleRef.get(FulfillmentAlertRenderer),
       moduleRef.get<Clock>(CLOCK),
     );
-    await expect(retrying.handle({ id: 'p-flaky', data })).rejects.toThrow('redis hiccup');
+    await expect(retrying.handle({ id: 'p-flaky', data }, 'api')).rejects.toThrow('redis hiccup');
     expect(await jobOf(data, PRIMARY)).toBeDefined();
     expect(await jobOf(data, PARTNER)).toBeUndefined();
 
     failPartner = false;
-    await expect(retrying.handle({ id: 'p-flaky', data })).resolves.toBe('queued');
+    await expect(retrying.handle({ id: 'p-flaky', data }, 'api')).resolves.toBe('queued');
     expect(await queuedFor(data)).toHaveLength(2);
   });
 });

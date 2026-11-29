@@ -29,7 +29,10 @@ export function lateStepOf(
   return new LateFactsStep(
     new LateFactsRepository(m.get(PrismaService)),
     lateServiceOf(m, gateway, witnesses),
-    new ReconcileNotifier(m.get(getQueueToken(QUEUES.NOTIFY)), new WalletCacheInvalidator(redis)),
+    new ReconcileNotifier(
+      m.get(getQueueToken(QUEUES.NOTIFY_FULFILLMENT)),
+      new WalletCacheInvalidator(redis),
+    ),
     new OrderLock(new RedisLockStore(redis.client), 60_000),
     m.get<symbol, TonHotWalletAddress>(TON_HOT_WALLET_ADDRESS),
   );
@@ -68,7 +71,7 @@ export function ownerHintRow(
  * job BullMQ keeps.
  */
 export function failFirstAdd(t: TonE2e, jobId: string, failFirst = true) {
-  const queue = t.ton.moduleRef.get<string, Queue>(getQueueToken(QUEUES.NOTIFY));
+  const queue = t.ton.moduleRef.get<string, Queue>(getQueueToken(QUEUES.NOTIFY_FULFILLMENT));
   const add = queue.add.bind(queue);
   let adds = 0;
   const spy = jest.spyOn(queue, 'add').mockImplementation((name, data, options) => {

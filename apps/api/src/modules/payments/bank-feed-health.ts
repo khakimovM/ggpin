@@ -2,6 +2,7 @@ import { Inject, Injectable, Logger } from '@nestjs/common';
 import { BANK_FEED_HEARTBEAT_KEY, scrubSecretsInText } from '@repo/shared';
 import { CLOCK, type Clock } from '../../common/clock/clock';
 import { APP_CONFIG, type AppConfig } from '../../config/config.module';
+import { OVERSIZED, readBounded } from '../../infra/redis/bounded-read';
 import { RedisService } from '../../infra/redis/redis.service';
 import { withinMs } from './within-ms';
 
@@ -38,8 +39,15 @@ export class BankFeedHealth {
     return isHeartbeatFresh(raw, this.clock.now(), this.config.BANK_FEED_HEARTBEAT_MAX_AGE_SEC);
   }
 
-  private readWithTimeout(): Promise<string | null> {
-    return withinMs(this.redis.client.get(BANK_FEED_HEARTBEAT_KEY), READ_TIMEOUT_MS, 'redis');
+  // Bounded (P11-S6 SA L-7): the bankfeed role writes this key; 64 bytes or more is never an epoch
+  // ms, so it reads as no heartbeat (down).
+  private async readWithTimeout(): Promise<string | null> {
+    const value = await withinMs(
+      readBounded(this.redis.client, BANK_FEED_HEARTBEAT_KEY),
+      READ_TIMEOUT_MS,
+      'redis',
+    );
+    return value === OVERSIZED ? null : value;
   }
 }
 

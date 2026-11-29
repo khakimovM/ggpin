@@ -75,13 +75,33 @@ export class ReconcileRepository {
     );
   }
 
-  /** The card's last PARSED message before `tgMessageId`: the first window message's link. */
-  async previousParsed(cardId: string, tgMessageId: bigint) {
-    return this.prisma.client.bankMessage.findFirst({
-      where: { cardId, parseStatus: 'PARSED', tgMessageId: { lt: tgMessageId } },
-      orderBy: { tgMessageId: 'desc' },
-      select: { balanceAfterTiyin: true },
-    });
+  /**
+   * For each card, the balance of its last PARSED message before the given Telegram id (the
+   * first window message's link); null when there is none or it carries no balance. ONE query
+   * for all cards (LATERAL on the (cardId, tgMessageId) index): a query per card made the run
+   * scale in round trips with the number of cards in the window.
+   */
+  async previousParsedBalances(
+    firsts: ReadonlyMap<string, bigint>,
+  ): Promise<Map<string, bigint | null>> {
+    const links = new Map<string, bigint | null>();
+    if (firsts.size === 0) return links;
+    const cardIds = [...firsts.keys()];
+    const firstIds = [...firsts.values()].map((id) => id.toString());
+    const rows = await this.prisma.client.$queryRaw<{ cardId: string; balance: string | null }[]>`
+      SELECT f."cardId", p."balanceAfterTiyin"::text AS balance
+      FROM unnest(${cardIds}::text[], ${firstIds}::text[]::bigint[]) AS f("cardId", "firstId")
+      LEFT JOIN LATERAL (
+        SELECT b."balanceAfterTiyin" FROM "BankMessage" b
+        WHERE b."cardId" = f."cardId" AND b."parseStatus" = 'PARSED'
+          AND b."tgMessageId" < f."firstId"
+        ORDER BY b."tgMessageId" DESC
+        LIMIT 1
+      ) p ON true`;
+    for (const row of rows) {
+      links.set(row.cardId, row.balance === null ? null : BigInt(row.balance));
+    }
+    return links;
   }
 
   /** The source's newest stored message older than the window: where the re-scan starts. */

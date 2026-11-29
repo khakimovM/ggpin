@@ -58,7 +58,7 @@ describe('phase 5 S9 alerts (D-64 (6), (7))', () => {
 
   it.each(S9_KINDS)('%s is critical: it jumps the tg-outbox queue', (kind) => {
     expect(CRITICAL_OWNER_ALERTS).toContain(kind);
-    expect(ownerAlertPriority(kind)).toBe('critical');
+    expect(ownerAlertPriority(kind, 'api')).toBe('critical');
   });
 });
 
@@ -94,7 +94,7 @@ describe('bankfeedDown (D-76 (4))', () => {
 
   it('prints only the minutes, and is critical', () => {
     expect(FULFILLMENT_ALERT_PARAMS.bankfeedDown).toEqual(['minutes']);
-    expect(ownerAlertPriority('bankfeedDown')).toBe('critical');
+    expect(ownerAlertPriority('bankfeedDown', 'api')).toBe('critical');
   });
 
   it('the same outage start under workerDown is another notify job id', () => {
@@ -150,15 +150,29 @@ describe('critical owner alerts (tg-outbox priority, audit M-1 (b))', () => {
       'listenerStopped',
       'listenerDown',
     ] as const) {
-      expect(ownerAlertPriority(kind)).toBe('critical');
+      expect(ownerAlertPriority(kind, 'api')).toBe('critical');
     }
     for (const kind of ['held', 'tonDailyLimit', 'tonLowBalance', 'unrecognized'] as const) {
-      expect(ownerAlertPriority(kind)).toBe('normal');
+      expect(ownerAlertPriority(kind, 'api')).toBe('normal');
+      expect(ownerAlertPriority(kind, 'fulfillment')).toBe('normal');
+      expect(ownerAlertPriority(kind, 'bankfeed')).toBe('normal');
+    }
+  });
+
+  // P11-S6 audit M-1: the source decides the tier of a critical alert; the api's own (and the
+  // owner code, TgOutboxEnqueuer.enqueueEphemeral) stay ahead of any worker flood.
+  it('a critical alert from a worker queue is one tier below the api own one', () => {
+    for (const kind of CRITICAL_OWNER_ALERTS) {
+      expect(ownerAlertPriority(kind, 'api')).toBe('critical');
+      expect(ownerAlertPriority(kind, 'fulfillment')).toBe('workerCritical');
+      expect(ownerAlertPriority(kind, 'bankfeed')).toBe('workerCritical');
     }
   });
 
   it('every priority is a real BullMQ priority (1 = highest, 0 would mean none)', () => {
-    expect(TG_OUTBOX_PRIORITY.critical).toBeLessThan(TG_OUTBOX_PRIORITY.normal);
+    expect(TG_OUTBOX_PRIORITY.critical).toBe(1);
+    expect(TG_OUTBOX_PRIORITY.critical).toBeLessThan(TG_OUTBOX_PRIORITY.workerCritical);
+    expect(TG_OUTBOX_PRIORITY.workerCritical).toBeLessThan(TG_OUTBOX_PRIORITY.normal);
     for (const value of Object.values(TG_OUTBOX_PRIORITY)) {
       expect(value).toBeGreaterThanOrEqual(1);
       expect(value).toBeLessThanOrEqual(2_097_151);

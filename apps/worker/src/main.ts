@@ -2,10 +2,11 @@ import 'reflect-metadata';
 import { Logger } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { Logger as PinoLogger } from 'nestjs-pino';
-import { QUEUE_NAMES, scrubSecretsInText } from '@repo/shared';
+import { scrubSecretsInText, type QueueName } from '@repo/shared';
 import { EnvValidationError, loadProcessEnv, type Env } from './config/env';
 import { WorkerModule } from './worker.module';
 import { workerStartedLine } from './worker-role-modules';
+import { REGISTERED_QUEUES } from './infra/queue/registered-queues';
 
 // Misconfiguration must stop the process with a readable reason, not a stack trace.
 function loadEnvOrExit(): Env {
@@ -33,7 +34,9 @@ async function bootstrap(): Promise<void> {
   // No keep-alive timer: the BullMQ Redis connections and the heartbeat interval keep the
   // event loop busy; enableShutdownHooks closes them (and so lets the process exit) on
   // SIGINT/SIGTERM.
-  new Logger('Worker').log(workerStartedLine(env, QUEUE_NAMES.length));
+  // The count is what QueueModule.forRole really registered for this role.
+  const registered = app.get<readonly QueueName[]>(REGISTERED_QUEUES);
+  new Logger('Worker').log(workerStartedLine(env, registered.length));
 }
 
 // Node prints an unhandled rejection with util.inspect, nested properties included (a client

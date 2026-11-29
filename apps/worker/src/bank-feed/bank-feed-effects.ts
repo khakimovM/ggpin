@@ -3,7 +3,7 @@ import {
   NOTIFY_DEDUPE_SEC,
   PaymentReviewKindSchema,
   reviewAlertOf,
-  type BankFeedAlertKind,
+  type BankfeedNotifyAlert,
 } from '@repo/shared';
 import { BankFeedNotifier } from './bank-feed-notifier';
 import { BankMessageRepository, type ProcessedMessage } from './bank-message.repository';
@@ -14,7 +14,7 @@ import { WalletCacheInvalidator } from './wallet-cache-invalidator';
 type Outcome = NonNullable<ProcessedMessage['outcome']>;
 
 interface Alert {
-  readonly alert: BankFeedAlertKind;
+  readonly alert: BankfeedNotifyAlert;
   readonly refId: string;
 }
 

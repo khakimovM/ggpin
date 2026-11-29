@@ -157,6 +157,109 @@ inside its 512m limit leaves room for the AOF-rewrite/BGSAVE fork (copy-on-write
 - Runtime services must not use the postgres superuser (`POSTGRES_USER`): P11-S6 creates separate
   runtime roles BEFORE the first `up`; `preflight.sh` fails when api.env/worker.env use the superuser.
 
+## Redis users (P11-S6)
+
+The ACL file is `deploy/env/redis-users.acl.example`: one line per user, placeholders only. Redis 7.4
+allows no comments in an ACL file, so the reasons live here. Install (root, `deploy/vps/README-2.md`
+step 12). A password is never typed or pasted on a command line (shell history, process list):
+
+```bash
+umask 077
+for u in ops api worker bankfeed; do
+  openssl rand -hex 32 | tr -d '\n' > /etc/ggpin/redis_${u}_password   # 256-bit, root, 0400 below
+  chmod 0400 /etc/ggpin/redis_${u}_password
+  echo "$u $(sha256sum < /etc/ggpin/redis_${u}_password | cut -d' ' -f1)"
+done
+```
+
+Put each printed hash in place of its `<sha256-of-...-password>`, then
+`install -m 0400 -o 999 -g 999 <file> /etc/ggpin/secrets/redis_users.acl`. The clear-text passwords go
+only into REDIS_URL of api.env / worker.env / bankfeed.env (copied from the file, not retyped); `ops`'s
+stays in its file (below). Redis does not slow down AUTH attempts, so the only protection is that each
+password is 256 random bits; checking that every REDIS_URL password is at least 64 hex characters is the
+preflight's job (P11-S6-F). No user holds `ACL LOAD` (admin), so a changed file needs
+`docker compose restart redis` (a short outage: api producers fail fast, `enableOfflineQueue=false`; AOF
+keeps the queues; pick a quiet window).
+
+Rollout order: the ACL goes in LAST, after the new code runs everywhere: deploy api → fulfillment and
+bankfeed → only then `restart redis` with the ACL file. Loaded before the old workers are replaced, the
+old fulfillment still writes to `bull:notify` (before the per-producer notify queues), gets `NOPERM`, and
+its notifier swallows the error: the owner's alert is lost silently. Runbook: P11-S6-F.
+
+| User          | Can                                                                                                                                                                                                                                                                        | Why                                                                                        |
+| ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| `default`     | nothing (`off`, no password, `-@all`)                                                                                                                                                                                                                                      | an unauthenticated connection gets `NOAUTH`                                                |
+| `healthcheck` | `PING`, no password, no keys                                                                                                                                                                                                                                               | the compose healthcheck (`--pass x` is ignored for a `nopass` user)                        |
+| `ops`         | `ACL DRYRUN`, `ACL LOG` only (Q4 = A)                                                                                                                                                                                                                                      | preflight checks a role's rights and reads denials; cannot read keys or change users       |
+| `api`         | its queues `fulfill-order`, `validate-recipient`, `tg-outbox`, `notify`, `notify-fulfillment`, `notify-bankfeed`; its caches (below); read-only `bankfeed:*`, `worker:heartbeat`, `fragment:health`                                                                        | producer of fulfill-order/validate-recipient, consumer of tg-outbox and every notify queue |
+| `worker`      | queues `fulfill-order`, `validate-recipient`, `price-sync`, `fragment-keepalive`, `reconcile`, `notify-fulfillment`; `worker:heartbeat`, `lock:order:*`, `lock:ton-wallet`, `fulfill:abandoned:*`, `fragment:health`, `adapter:health:*`; `SCAN`; only `DEL` on `wallet:*` | fulfillment role (D-76)                                                                    |
+| `bankfeed`    | queues `bank-message`, `card-limit`, `topup-expire`, `payment-reconcile`, `notify-bankfeed`; `bankfeed:*`, `lock:bank-feed`; only `DEL` on `wallet:*`                                                                                                                      | P2P role (D-76)                                                                            |
+
+api's own keys: `worker:watchdog:*`, `wallet:*`, `rl:*`, `rcpt:*`, `owner-otp:*`, `tg:login-contact:*`,
+`tg-outbox:chat:*`, `payments:methods`. A queue is `~bull:<name>:*` (BullMQ default prefix `bull`, every
+key of a queue sits under it). Queue names: `packages/shared/src/queues.ts`. Key owners (who reads,
+writes or only deletes each prefix): `packages/shared/src/redis-key-owners.ts`; its unit test fails when a
+role line's `~`/`%R~`/selector/`&` tokens differ from the map by even one token or carry a wildcard
+(`~*`, `allkeys`, `~bull:*`, `&*`), and `npm run test:roles -w worker` runs the deny matrix from it.
+
+Rules shared by api, worker and bankfeed, and why:
+
+- `+@all -@dangerous -@admin -@pubsub`: data commands only. `@dangerous` (Redis 7.4.9 `ACL CAT`)
+  holds `KEYS`, `FLUSHALL`, `FLUSHDB`, `CONFIG`, `DEBUG`, `MONITOR`, `SHUTDOWN`, `ACL *`, `CLIENT LIST`,
+  `CLIENT KILL`, `CLIENT PAUSE`, `SORT`, `SWAPDB`, `MIGRATE`, `RESTORE`, replication. No channels
+  (`resetchannels`, no `&`).
+- `+info`: BullMQ reads `INFO` on every connection (version and `maxmemory-policy` check). `INFO` takes no
+  subcommand, so it cannot be narrowed; it shows server stats and key counts, never key names or values.
+- `-client +client|setname +client|setinfo`: the only `CLIENT` calls seen (ioredis sends `SETINFO`
+  lib-name/ver, BullMQ names its connections). `CLIENT TRACKING`, `LIST`, `KILL`, `PAUSE` stay denied.
+- `-function -fcall -fcall_ro -script`: no server-side code that outlives a call (`SCRIPT LOAD`), no
+  wiping or killing another service's scripts, no Lua debugger (`SCRIPT DEBUG SYNC` blocks the whole
+  server while a session runs). ioredis and BullMQ never send `SCRIPT`: a script runs as `EVALSHA` and,
+  on `NOSCRIPT`, falls back to `EVAL` (proved by the role suites with an empty `ACL LOG`). `EVAL`/`EVALSHA` stay: BullMQ and our locks/counters are Lua,
+  and every `redis.call` inside a script is checked against the same key patterns. A key named in
+  `KEYS` is refused before the script runs (`NOPERM`, `context=toplevel`); a key the script builds itself
+  fails as `ERR ACL failure in script: No permissions to access a key` (Redis 7.4.9, `context=lua`).
+- `-select -move -copy` and `databases 1` (redis.conf): only DB 0 exists and no role can switch, move or
+  copy into another DB, so nothing can be hidden from the other roles' patterns in DB 1–15. ioredis sends
+  `SELECT` only for a non-zero `db`, and every prod `REDIS_URL` has no `/<db>`. The e2e suites' DB numbers
+  (3, 12, 13, 15) belong to the dev/test Redis (root `docker-compose.yml`, CI service containers), which
+  never loads this redis.conf.
+- `-dbsize -memory -object -lolwut -command -cluster -wait -waitaof`: server introspection and
+  replication/cluster commands no code calls (`MEMORY USAGE` and `OBJECT` would reach only the
+  role's own keys, but nothing needs them; `DBSIZE` and `MEMORY STATS` describe the whole server). `TIME`, `PING`, `ECHO` stay (a script and the
+  sweeper read `TIME`). `INFO` still shows key counts per DB (BullMQ needs it, see above).
+- `proto-max-bulk-len 8mb` (redis.conf): an accidental huge value (a bug) fails at once instead of eating
+  `maxmemory`. It does not stop a compromised role, which can still fill memory with many values,
+  `APPEND` or Lua (`string.rep`): accepted residual, like any role's ability to load Redis.
+- Client limits (redis.conf, CR #6 / SA L-4): `maxclients 256` (steady ~51 connections: api 16, worker 18,
+  bankfeed 15, healthchecks 2; ~135 estimated during a deploy with a CLI run), `maxmemory-clients 32mb`
+  (client buffers count toward `maxmemory`; Redis drops the biggest client instead of refusing every
+  write), `client-query-buffer-limit 32mb` (default 1gb; must stay >= `proto-max-bulk-len`),
+  `timeout 0` (api producer connections idle for hours with the offline queue off).
+- `-randomkey`; `-scan` for api and bankfeed: whole-keyspace commands ignore key patterns and would reveal
+  other services' key names. Only the worker keeps `SCAN` (`order-lock-keys.ts`, `MATCH lock:order:*`).
+- `(+del %W~wallet:*)` (a selector) for worker and bankfeed: they invalidate the balance cache after a
+  ledger write and can do nothing else with it (no `GET`, `SET`, `UNLINK`, `EXPIRE`). Balance decisions
+  read the DB anyway; the cache is display only.
+- `%R~` for api on `bankfeed:*`, `worker:heartbeat`, `fragment:health`: api reads health, never fakes it.
+
+Operating it:
+
+- Denials: `ops` reads them. Its password lives in `/etc/ggpin/redis_ops_password` (root, 0400), never
+  in an env file, and reaches redis-cli on stdin, so it never shows in a process list:
+
+  ```bash
+  sudo cat /etc/ggpin/redis_ops_password | $C exec -T redis redis-cli --user ops --askpass ACL LOG 20
+  ```
+
+  `ACL DRYRUN <user> <command> <args>` answers `OK` or the denial without running anything.
+
+- `ops` can also `ACL LOG RESET` (same command): a reset erases denial history; preflight should never do it.
+- A missing pattern shows as `NOPERM` in the service log and in `ACL LOG` (`reason=key`/`command`); a new
+  key prefix or queue in code needs a line change here first.
+- Every service registers only its own queues (P11-S6-A): opening a BullMQ `Queue` writes its `meta`
+  hash, so a foreign queue is a `NOPERM` that BullMQ swallows silently (seen only in `ACL LOG`).
+
 ## Single replica (D-52 (8))
 
 fulfill-order (worker) and the bank-feed listener (bankfeed) run as exactly one container each: `replicas: 1`

@@ -38,7 +38,7 @@ function setup(
   const cutoffs: Date[] = [];
   const repo: Partial<ReconcileRepository> = {
     messagesSince: () => Promise.resolve(o.messages ?? []),
-    previousParsed: () => Promise.resolve(null),
+    previousParsedBalances: () => Promise.resolve(new Map()),
     messagesWithoutOutcome: () => Promise.resolve(o.stuck ?? { count: 0, ids: [] }),
     paymentsWithoutMessage: () => Promise.resolve({ count: 0, ids: [] }),
     pendingPastGrace: () => Promise.resolve({ count: 0, ids: [] }),

@@ -394,6 +394,10 @@ o‘sha so‘rovga yoziladi; bunga qarshi — uzun grace va ishlatilmagan qo‘s
    `createdAt` bo‘yicha), ASOS summalar, shu so‘rovning o‘zi hisobda ikki marta emas; so‘rovsiz qo‘lda yozilgan pul (`review:credit --user`) ham to‘liq summasi bilan (D-54). Oshsa — review `DAILY_LIMIT` (bitta tur); review ma’lumotida qaysi chek oshgani
    yoziladi (`DAILY_LIMIT` yoki `NEW_ACCOUNT_DAILY_LIMIT`); alert `dailyLimit` kodni emas, egaga tushunarli matnni ko‘rsatadi: «barcha akkaunt: kuniga 5 000 000 so‘m» yoki
    «yangi akkaunt: kuniga 500 000 so‘m» (`alerts.limitReason.*`, uz va ru).
+   **Karta limiti** (ega 2026-11-29, Migratsiya 12 karta cheki) — kunlik chekdan keyin, karta lock’i ostida: kartaning CONFIRMED P2P_CARD
+   to‘lovlari (review orqali yozilganlari ham) + shu summa `receiveLimitTiyin` dan oshsa — review `CARD_LIMIT`, alert `cardLimit`, ledger yo‘q, so‘rov o‘zgarmaydi
+   (aynan limitgacha yoziladi). Kech to‘lov ham shunday. Yig‘indi DB chekiniki bilan bir xil (`confirmedCardCreditTiyin`); DB `GG006` bilan
+   ikkinchi chiziq. Ega `review:credit` bilan yozishi mumkin (review kirimi cheklanmaydi).
    **Qo‘lda berilgan pul** (D-47 R1) — yozishdan oldingi **oxirgi** to‘siq (yuqoridagi barcha sabablar o‘z o‘rnida, ular ustun), **har bir** avtomatik
    TOPUP’da: jonli, skan, qayta navbat; `PENDING` ham, grace ichidagi `EXPIRED` ham; kech yoki o‘z vaqtida saqlangan bo‘lishidan qat’i nazar. So‘rov
    yaratilgandan (`intent.createdAt`) keyin ega foydalanuvchiga qo‘lda pul bergan bo‘lsa — musbat `ADJUSTMENT` (`wallet:adjust`, `ADMIN_ACTION/<AuditLog.id>`)
@@ -416,6 +420,8 @@ o‘sha so‘rovga yoziladi; bunga qarshi — uzun grace va ishlatilmagan qo‘s
    kirimlar yig‘indisi (keyin kelgan pul kirmaydi, shuning uchun kech ishlangan tekshiruv ham o‘z chizig‘ini yo‘qotmaydi); karta holati esa joriy yig‘indiga
    qaraydi. Karta 100% dan o‘tgan bo‘lsa `cardNearLimit` yuborilmaydi (`cardFull` uni qamraydi). `FULL` kartaga tushgan pul ham yoziladi (foydalanuvchi ko‘rsatilgan kartaga
    to‘lagan). Kech to‘lov (`paidAt > expiresAt + TOPUP_CAPACITY_HOLD_SEC`) kartadagi **tushgan** summani limitdan oshirsa — `lateOverLimit` (D-42 qoldiq xavfi).
+   Tasdiqlangan pul bo‘yicha umrlik limitdan oshadigan kech to‘lov yozilmaydi (`CARD_LIMIT`, 6-band), shuning uchun `lateOverLimit` endi faqat
+   boshqa tushgan pul (masalan `NO_MATCH`) yoki oylik limit sabab oshganda keladi.
    Commit’dan keyingi effektlar har safar saqlangan outcome’dan qayta chiqariladi (birinchi ishlash va takror), job id’lar barqaror, shuning uchun takrorlanmaydi.
    Tugagan `notify` job’lari 30 kun saqlanadi (`NOTIFY_DEDUPE_SEC`; ularda faqat id’lar bor) va effektlar outcome 30 kundan yosh bo‘lgandagina xabar
    qo‘shadi: foydalanuvchiga «hamyon to‘ldirildi» ham, egaga bir xil alert ham ikki marta bormaydi. `tg-outbox` job’i (tayyor matn, summa bilan) bajarilgani ham, xato bilan tugagani ham 1 kun saqlanadi.
@@ -427,7 +433,7 @@ va ega alertiga tushadi.
 ## 7. Tekshiruv navbati va ega CLI
 
 `PaymentReview` (`kind`: `UNRECOGNIZED`, `REJECTED`, `CARD_UNKNOWN`, `CARD_RETIRED`, `CHAIN_BREAK`, `AUTO_CREDIT_PAUSED`, `NO_MATCH`, `AMBIGUOUS`, `DUPLICATE`,
-`TIME_SKEW`, `CANCELLED_LATE`, `DAILY_LIMIT`, `POSSIBLE_REVERSAL`, `USER_BLOCKED`; `OPEN`/`RESOLVED`; `(bankMessageId, kind)` unique). Yechimlar:
+`TIME_SKEW`, `CANCELLED_LATE`, `DAILY_LIMIT`, `POSSIBLE_REVERSAL`, `USER_BLOCKED`, `CARD_LIMIT`; `OPEN`/`RESOLVED`; `(bankMessageId, kind)` unique). Yechimlar:
 `CREDITED_USER`, `IGNORED`, `RETURNED_OFFLINE` (pul bot tashqarisida qaytarilgan), `CHAIN_ACCEPTED`. Ega VPS’dagi CLI orqali ishlaydi (D-37 (9)),
 har buyruq `--reason` bilan va `AuditLog` yozuvi (`actorType=CLI`) bilan **bitta tranzaksiyada**:
 
@@ -658,6 +664,7 @@ maskalanadi; API boot’da bitta info qator chiqadi: `owner alert recipients: N,
 | `cardRetired`, `chainBreak`, `autoCreditPaused`                     | `PaymentReview.id`                                                          | `reviewId`; `last4` = kartadan                                                                                                                                                                                                                                                     |
 | `noMatch`, `ambiguous`, `duplicate`, `cancelledLate`, `userBlocked` | `PaymentReview.id`                                                          | `reviewId`; `amount` = xabar summasi (`formatMoney`)                                                                                                                                                                                                                               |
 | `dailyLimit`                                                        | `PaymentReview.id`                                                          | `reviewId`; `amount`; `limit` = oshgan chekning o‘qiladigan matni (`alerts.limitReason.<kod>`, `{cap}` = chek summasi, `formatMoney`)                                                                                                                                              |
+| `cardLimit`                                                         | `PaymentReview.id` (`CARD_LIMIT`)                                           | `reviewId`; `bank`; `last4` = review kartasidan; `amount` = xabar summasi (`formatMoney`). Ega 2026-11-29: avtomatik kirim kartani umrlik qabul limitidan oshirardi                                                                                                                |
 | `possibleReversal`                                                  | `PaymentReview.id`                                                          | `reviewId`; `last4`; `amount`                                                                                                                                                                                                                                                      |
 | `edited`                                                            | `BankMessage.id`                                                            | `messageId` = refId                                                                                                                                                                                                                                                                |
 | `foreignChat`                                                       | `<source>_<epoch soat>` (`alertRef.foreignChat`)                            | `bank` = manbaning banki (bazadan hech narsa o‘qilmaydi; xabar saqlanmagan)                                                                                                                                                                                                        |

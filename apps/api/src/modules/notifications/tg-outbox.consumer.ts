@@ -12,28 +12,28 @@ import {
   outboxButtonOrigins,
   type OutboxButtonOrigins,
 } from './outbox-button-origins';
+import { chatGateKey } from './tg-outbox.gate-key';
 import { TG_OUTBOX_SENDER, type TgOutboxSender } from './tg-outbox.sender';
+import { SLOT_RETRY_OFFSET_MS, chatTurn, releaseChatSlot, slotScriptOn } from './tg-outbox.slots';
+
+export { chatGateKey } from './tg-outbox.gate-key';
 
 const CHAT_GAP_MS = 1_000;
-// A gated ordinary message comes back this much after the gate opens (plus a random share of the
-// spread, so a flood does not return in one burst); a critical one comes back exactly when it
-// opens. Audit M-1 (b), re-review: priority alone is lost in the delayed set, which is ordered by
-// time, so the return time itself carries the priority.
-const NORMAL_GATE_OFFSET_MS = 250;
-const NORMAL_GATE_SPREAD_MS = 250;
 // PTTL said the gate is already gone (-2): try again almost at once.
 const GATE_GONE_RETRY_MS = 5;
 const MIN_RETRY_AFTER_MS = 1_000;
 const MAX_LOGGED_ERROR_CHARS = 200;
 const BLOCKED_BY_USER = /bot was blocked by the user|user is deactivated/i;
 
-export const chatGateKey = (chatId: string): string => `tg-outbox:chat:${chatId}`;
-
 /**
  * Sends one outbox message. Retry policy lives here, not in the transport:
- * - per chat at most 1 message/s (Redis `SET NX PX`): a second message is delayed, not dropped,
- *   until the gate opens (its PTTL): a critical job exactly then, an ordinary one 250-500 ms later,
- *   so a critical alert that arrives during a flood is the next message to that chat;
+ * - per chat at most 1 message/s (Redis `SET NX PX 1000`): a second message is delayed, not
+ *   dropped. An api critical job (and the owner code) takes the gate as soon as it opens (its PTTL),
+ *   so it is the next message to that chat. Every other job reserved a slot of its chat when it was
+ *   added (tg-outbox.slots.ts, P11-S6 round 4) and runs only when no earlier slot of the chat is
+ *   still waiting and the gate is open (`chatTurn`); otherwise it comes back when its turn is due.
+ *   A chat's messages so leave in slot order, and a flood to one chat goes active about once per
+ *   job, leaving the limiter to the other chats;
  * - 429: delay by `retry_after` via moveToDelayed + DelayedError, which does not consume an
  *   attempt (BullMQ calls moveToDelayed with skipAttempt: true);
  * - 403 blocked/deactivated: flag the user, never retry; any other 400: never retry (deterministic);
@@ -71,25 +71,40 @@ export class TgOutboxConsumer {
     }
     if (token === undefined) throw new Error('worker token missing');
 
-    const gate = await this.redis.client.set(
-      chatGateKey(data.chatId),
-      '1',
-      'PX',
-      CHAT_GAP_MS,
-      'NX',
-    );
-    if (gate === null) {
-      this.log(job, 'chat-throttled', data.chatId);
-      const gateTtl = await this.redis.client.pttl(chatGateKey(data.chatId));
-      await this.delay(job, token, gateDelayMs(gateTtl, job.opts.priority));
-    }
-
+    await this.takeGate(job, token, data.chatId);
     try {
       await this.sender.send(data);
     } catch (error) {
       await this.mapError(error, job, token, data.chatId);
     }
     this.log(job, 'sent', data.chatId);
+  }
+
+  /** Takes the chat's send gate, or delays the job (no attempt spent) and stops this run. */
+  private async takeGate(job: Job, token: string, chatId: string): Promise<void> {
+    const client = this.redis.client;
+    // Every job but an api critical one has a slot (or reserves one now: a retry, a 429).
+    const slotted = job.opts.priority === TG_OUTBOX_PRIORITY.critical ? undefined : job.id;
+    if (slotted !== undefined) {
+      const wait = await chatTurn(slotScriptOn(client), chatId, slotted);
+      if (wait > 0) {
+        this.log(job, 'chat-throttled', chatId);
+        await this.delay(job, token, wait);
+      }
+    }
+    const gate = await client.set(chatGateKey(chatId), '1', 'PX', CHAT_GAP_MS, 'NX');
+    if (gate === null) {
+      // An api critical job (or one in its turn that an api critical job just beat to the gate):
+      // back when the gate opens; a reserved one just after, so an api critical one goes first.
+      this.log(job, 'chat-throttled', chatId);
+      const opensIn = gateDelayMs(await client.pttl(chatGateKey(chatId)));
+      await this.delay(
+        job,
+        token,
+        slotted === undefined ? opensIn : opensIn + SLOT_RETRY_OFFSET_MS,
+      );
+    }
+    if (slotted !== undefined) await releaseChatSlot(client, chatId, slotted);
   }
 
   private async mapError(error: unknown, job: Job, token: string, chatId: string): Promise<void> {
@@ -139,18 +154,12 @@ export class TgOutboxConsumer {
 }
 
 /**
- * How long a gated job waits (ms), from the gate's remaining PTTL: a critical job until the gate
- * opens, any other one 250-500 ms after that. -2 (the gate just expired): retry at once; -1 (no
- * expiry, never written that way): a full gap.
+ * How long a job that found the gate closed waits: until the gate opens, from its PTTL.
+ * -2 (the gate just expired): retry at once; -1 (no expiry, never written that way): a full gap.
  */
-export function gateDelayMs(
-  gateTtl: number,
-  priority: number | undefined,
-  random: () => number = Math.random,
-): number {
+export function gateDelayMs(gateTtl: number): number {
   const opensIn = gateTtl === -2 ? GATE_GONE_RETRY_MS : gateTtl < 0 ? CHAT_GAP_MS : gateTtl;
-  if (priority === TG_OUTBOX_PRIORITY.critical) return Math.max(opensIn, 1);
-  return opensIn + NORMAL_GATE_OFFSET_MS + Math.floor(random() * NORMAL_GATE_SPREAD_MS);
+  return Math.max(opensIn, 1);
 }
 
 // A database error (a user lookup that failed) is described from names only (review M1).

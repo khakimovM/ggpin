@@ -70,7 +70,7 @@ export class FlowWorkerSide {
           WorkerConfigModule.forRoot(env),
           PrismaModule,
           RedisModule,
-          QueueModule,
+          QueueModule.forRole('fulfillment'),
           RecipientsModule,
           FulfillmentModule,
         ],

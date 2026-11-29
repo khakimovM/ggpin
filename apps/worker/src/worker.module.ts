@@ -14,7 +14,7 @@ export interface WorkerModuleOptions {
   readonly logDestination?: DestinationStream;
 }
 
-// Every queue is registered as a producer in every role (QueueModule); a consumer exists only
+// Each role registers only its own queues (QueueModule.forRole, QUEUES_BY_PROCESS); a consumer exists only
 // where its module is imported, and WORKER_ROLE decides that (worker-role-modules.ts, D-76).
 // BullWorkersShutdown (QueueModule) drains all processors before Prisma and Redis disconnect,
 // whichever module they live in.
@@ -29,7 +29,7 @@ export class WorkerModule {
         LoggerModule.forRoot(buildLoggerParams(config, options.logDestination)),
         PrismaModule,
         RedisModule,
-        QueueModule,
+        QueueModule.forRole(config.WORKER_ROLE),
         HeartbeatModule.forRole(config.WORKER_ROLE),
         ...roleModules(config.WORKER_ROLE),
       ],

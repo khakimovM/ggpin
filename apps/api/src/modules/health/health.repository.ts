@@ -6,6 +6,7 @@ import {
   type FragmentHealthValue,
 } from '@repo/shared';
 import { PrismaService } from '../../infra/prisma/prisma.service';
+import { OVERSIZED, readBounded } from '../../infra/redis/bounded-read';
 import { RedisService } from '../../infra/redis/redis.service';
 
 // Raw dependency probes. Each one throws (or resolves false) on failure; timeouts and the
@@ -32,10 +33,12 @@ export class HealthRepository {
   }
 
   // The worker's Fragment keep-alive writes this key with a TTL (phase 5 S7): null when absent
-  // (no session, or the keep-alive stopped), 'down' for anything it would not write.
+  // (no session, or the keep-alive stopped), 'down' for anything it would not write. Read bounded
+  // (SA L-7): a value of 64 bytes or more is never one the worker writes, so it is 'down'.
   async fragmentHealth(): Promise<FragmentHealthValue | null> {
-    const value = await this.redis.client.get(FRAGMENT_HEALTH_KEY);
+    const value = await readBounded(this.redis.client, FRAGMENT_HEALTH_KEY);
     if (value === null) return null;
+    if (value === OVERSIZED) return 'down';
     return FRAGMENT_HEALTH_VALUES.find((known) => known === value) ?? 'down';
   }
 }

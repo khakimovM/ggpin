@@ -5,13 +5,13 @@ import {
   QUEUES,
   notifyJobId,
   notifyJobSchema,
-  type BankFeedAlertKind,
+  type BankfeedNotifyAlert,
   type NotifyJob,
 } from '@repo/shared';
 import type { Queue } from 'bullmq';
 
 /**
- * Worker -> API notifications (`notify` queue, notify.ts in shared). Jobs carry ids only: the
+ * Worker -> API notifications (`notify-bankfeed` queue, notify.ts in shared). Jobs carry ids only: the
  * API reads amounts and the language from the database and renders the text, so neither a
  * message text nor money sits in Redis. The job id is stable per logical event, so the replayed
  * effects of an already-processed message add nothing. Errors propagate: the bank-message job
@@ -19,9 +19,9 @@ import type { Queue } from 'bullmq';
  */
 @Injectable()
 export class BankFeedNotifier {
-  constructor(@InjectQueue(QUEUES.NOTIFY) private readonly queue: Queue) {}
+  constructor(@InjectQueue(QUEUES.NOTIFY_BANKFEED) private readonly queue: Queue) {}
 
-  alert(alert: BankFeedAlertKind, refId: string): Promise<void> {
+  alert(alert: BankfeedNotifyAlert, refId: string): Promise<void> {
     return this.add({ kind: 'OWNER_ALERT', alert, refId });
   }
 

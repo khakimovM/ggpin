@@ -31,12 +31,14 @@ interface CreditOptions {
   readonly late?: boolean;
   /** Balance before this credit (the chain of the card's messages). */
   readonly before?: bigint;
+  /** Default a unique ~50 000 so'm; at most what the card cap leaves (matcher-card-cap spec). */
+  readonly amountTiyin?: bigint;
 }
 
-/** One credited payment of about 50 000 so'm on `card`; returns the card after the effects. */
+/** One credited payment (about 50 000 so'm) on `card`; returns the card after the effects. */
 async function credit(opts: CreditOptions) {
   const user = await createUser(t.db);
-  const amountTiyin = uniqueAmount();
+  const amountTiyin = opts.amountTiyin ?? uniqueAmount();
   await createIntent(t.db, user.id, opts.card.id, {
     amountTiyin,
     // Late: expired 1.5 h ago, i.e. past the 1 h capacity hold but well inside the 24 h grace.
@@ -60,6 +62,15 @@ async function cardWith(limitTiyin: bigint, extra: { status?: TopupCardStatus; m
     ...(extra.status === undefined ? {} : { status: extra.status }),
     ...(extra.monthly === undefined ? {} : { monthlyLimitTiyin: extra.monthly }),
   });
+}
+
+/**
+ * A credit that fills a fresh card exactly to its receive limit (100 %): the limit is the unique
+ * amount itself (a P2P amount is always base + a 1..999 so'm suffix, PaymentIntent_p2p_check).
+ */
+async function fillCard() {
+  const amountTiyin = uniqueAmount();
+  return credit({ card: await cardWith(amountTiyin, {}), amountTiyin });
 }
 
 describe('matcher: card limits after a credit (docs/05 §2, D-42, D-45)', () => {
@@ -101,7 +112,8 @@ describe('matcher: card limits after a credit (docs/05 §2, D-42, D-45)', () => 
   });
 
   it('100 % received: ACTIVE -> FULL and cardFull (<cardId>_<limits>)', async () => {
-    const { card, paymentId } = await credit({ card: await cardWith(5_000_000n, {}) });
+    // Exactly the limit: credited (the card cap allows "at"), and 100 % received.
+    const { card, paymentId } = await fillCard();
     expect(card.status).toBe('FULL');
     expect(await limitAlert('cardFull', card)).toBe(true);
     // Paid in time: its share was held, so this is not the late-payment risk.
@@ -120,34 +132,55 @@ describe('matcher: card limits after a credit (docs/05 §2, D-42, D-45)', () => 
   });
 
   it('after the limit is raised (card:limit) the card filling up again is announced again', async () => {
-    const first = await credit({ card: await cardWith(5_000_000n, {}) });
+    const first = await fillCard();
+    const firstLimit = first.card.receiveLimitTiyin;
+    let secondAmount = uniqueAmount();
+    while (secondAmount === firstLimit) secondAmount = uniqueAmount(); // its hold still runs
     expect(first.card.status).toBe('FULL');
     expect(await limitAlert('cardFull', first.card)).toBe(true);
     // What card:limit does (S4): new limit, FULL -> ACTIVE because received < limit.
     const raised = await t.db.topupCard.update({
       where: { id: first.card.id },
-      data: { receiveLimitTiyin: 10_000_000n, status: 'ACTIVE' },
+      data: { receiveLimitTiyin: firstLimit + secondAmount, status: 'ACTIVE' },
     });
-    const second = await credit({ card: raised, before: first.balanceAfterTiyin });
+    // Exactly what the raised limit leaves.
+    const second = await credit({
+      card: raised,
+      before: first.balanceAfterTiyin,
+      amountTiyin: secondAmount,
+    });
     expect(second.card.status).toBe('FULL');
     expect(await limitAlert('cardFull', second.card)).toBe(true);
     expect(
       cardLimitAlertRef('cardFull', {
         cardId: raised.id,
-        receiveLimitTiyin: 10_000_000n,
+        receiveLimitTiyin: firstLimit + secondAmount,
         monthlyLimitTiyin: null,
       }),
     ).not.toBe(
       cardLimitAlertRef('cardFull', {
         cardId: raised.id,
-        receiveLimitTiyin: 5_000_000n,
+        receiveLimitTiyin: firstLimit,
         monthlyLimitTiyin: null,
       }),
     );
   });
 
   it('a late payment past the capacity hold that takes the card over its limit raises lateOverLimit', async () => {
-    const { card, paymentId } = await credit({ card: await cardWith(4_000_000n, {}), late: true });
+    // The bank counts ALL received money (D-45), the card cap only CONFIRMED payments: ~30 000
+    // so'm nobody asked for (NO_MATCH) arrived first, then the late ~50 000 so'm is still within
+    // the cap (80 000 so'm) and credited, but the card received more than its limit. (A late
+    // payment past the cap itself is a CARD_LIMIT review: matcher-card-cap.e2e-spec.ts.)
+    const card0 = await cardWith(8_000_000n, {});
+    const stray = await insertMessage(t.db, {
+      card: card0,
+      amountTiyin: 3_000_100n,
+      balanceAfterTiyin: 3_000_100n,
+    });
+    await t.a.matcher.process(stray.id, false);
+    await t.checkLimits(stray.id);
+    expect((await t.outcome(stray.id))?.review?.kind).toBe('NO_MATCH');
+    const { card, paymentId } = await credit({ card: card0, late: true, before: 3_000_100n });
     expect(card.status).toBe('FULL');
     expect(await limitAlert('cardFull', card)).toBe(true);
     const job = await t.notifyJob(`alert-lateOverLimit-${paymentId}`);
@@ -195,7 +228,7 @@ describe('matcher: card limits after a credit (docs/05 §2, D-42, D-45)', () => 
     await t.checkLimits(small.id);
     expect(await limitAlert('cardNearLimit', near.card)).toBe(false);
 
-    const full = await credit({ card: await cardWith(5_000_000n, {}) });
+    const full = await fillCard();
     expect(full.card.status).toBe('FULL');
     const fullId = cardLimitAlertRef('cardFull', {
       cardId: full.card.id,
@@ -246,7 +279,7 @@ describe('matcher: card limits after a credit (docs/05 §2, D-42, D-45)', () => 
   });
 
   it('a replay of the crossing message on a FULL card re-adds the same cardFull id (a lost alert is recovered)', async () => {
-    const full = await credit({ card: await cardWith(5_000_000n, {}) });
+    const full = await fillCard();
     const fullId = cardLimitAlertRef('cardFull', {
       cardId: full.card.id,
       receiveLimitTiyin: full.card.receiveLimitTiyin,
