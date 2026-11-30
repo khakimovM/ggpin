@@ -61,7 +61,13 @@ describe('TON payout: guards before signing', () => {
     const fixture = await t.order();
     let signed = 0;
     const base = (toAddress: string, chainTimeSec: number): StoreRequest => ({
-      order: { ...fixture, allowedTo: E2E_PAY_ADDRESSES },
+      order: {
+        ...fixture,
+        allowedTo: E2E_PAY_ADDRESSES,
+        linkValidUntilSec: null,
+        // The hash of the body this attempt would sign (delta CR #1), no other order's (S8 delta).
+        payloadHash: payRequest(fixture).payload.hash().toString('hex'),
+      },
       network: 'testnet',
       walletAddress: t.wallet.rawAddress,
       toAddress,
@@ -182,8 +188,10 @@ describe('TON payout: guards before signing', () => {
     );
     try {
       const fixture = await t.order();
+      // Its own marker: one payload hash belongs to one order, also across runs on one database.
+      const marker = `payload-marker-${fixture.attemptId}`;
       const request = payRequest(fixture, {
-        payload: beginCell().storeUint(0, 32).storeStringTail('payload-marker').endCell(),
+        payload: beginCell().storeUint(0, 32).storeStringTail(marker).endCell(),
       });
       t.gateway.destination(Address.parseRaw(request.toAddress), 'BOUNCE');
       expect((await t.ton.sender.pay(request)).status).toBe('REVIEW');
@@ -193,7 +201,7 @@ describe('TON payout: guards before signing', () => {
       for (const secret of [
         transfer?.bocBase64 ?? 'none',
         Buffer.from(transfer?.bocBase64 ?? '', 'base64').toString('hex'),
-        'payload-marker',
+        marker,
         t.wallet.own.publicKey.toString('hex'),
       ]) {
         expect(text).not.toContain(secret);

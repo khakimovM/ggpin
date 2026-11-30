@@ -74,6 +74,8 @@ const FULFILLMENT_REFS: Readonly<Record<FulfillmentNotifyAlert, WorkerRefRule>> 
   // fragment-notifier deathRef: `<sessionId>_<deadAt ms>`; the text prints nothing of it.
   fragmentSessionDead: of(`${ID_ONLY}_\\d{1,15}`, null),
   fragmentSessionRestored: of(`${ID_ONLY}_\\d{1,15}`, null),
+  // fragment-alerts adapterDownRef: `<SHAPE|PAYEE>_<UTC day>` (one per cause and day, no row).
+  fragmentAdapterDown: of(`(?:SHAPE|PAYEE)_${PD}`, null),
   // ton-balance.monitor: the WalletSnapshot id.
   tonLowBalance: row('walletSnapshot'),
   // ton-notices (transferId), ton-late-hint foreignRef (`_foreign`).

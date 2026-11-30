@@ -5,6 +5,7 @@ import {
   type OrderStatusReason,
 } from '@repo/shared';
 import { Cell } from '@ton/core';
+import { FRAGMENT_ADAPTER } from '../pricing-sync/cost-sources/cost-source';
 import type { TonPayRequest, TonPayResult } from '../ton/ton-payout';
 import { AttemptsRepository, type AttemptRow, type FailHoldResult } from './attempts.repository';
 import { RetryLaterError, tonInstructionOf } from './fulfill-steps';
@@ -81,8 +82,9 @@ export class FulfillTonRunner {
         }
         return 'DONE';
       case 'NOT_SENT':
+        if (result.reason === 'LINK_EXPIRED') return this.linkExpired(orderId, attempt, final);
         return this.retryOr(final, `TON ${result.reason}`, () =>
-          this.holdNotSent(orderId, attempt, result.reason),
+          this.holdNotSent(orderId, attempt, result.reason, 'ADAPTER_ERROR'),
         );
       case 'STOPPED':
         if (result.reason === 'ORDER_NOT_PROCESSING') return 'DONE';
@@ -102,10 +104,30 @@ export class FulfillTonRunner {
     return onFinal();
   }
 
+  /**
+   * S8 round 2 (CR #1 / SA H-1): the payee's link would expire before the message could land, so
+   * nothing was signed and this attempt can never pay. It is FAILED (`TON_NOT_SENT_LINK_EXPIRED`,
+   * not counted by MAX_SEND_ATTEMPTS: nothing was sent) and the job retries, so the next run
+   * prepares a new link; on the last try the order is HELD NO_ADAPTER (transient, released by the
+   * reconciler). An attempt that owns a transfer after all is NEEDS_REVIEW, never failed.
+   */
+  private async linkExpired(orderId: string, attempt: AttemptRow, final: boolean) {
+    if (final) return this.holdNotSent(orderId, attempt, 'LINK_EXPIRED', 'NO_ADAPTER');
+    const error = `${TON_NOT_SENT_ERROR_PREFIX}LINK_EXPIRED`;
+    if (await this.attempts.failProven(orderId, attempt.id, error, {})) {
+      throw new RetryLaterError('TON LINK_EXPIRED');
+    }
+    if ((await this.attempts.transferIdOf(attempt.id)) !== null) {
+      return this.review(orderId, attempt.id, 'ADAPTER_ERROR');
+    }
+    return 'DONE';
+  }
+
   private async holdNotSent(
     orderId: string,
     attempt: AttemptRow,
     reason: string,
+    holdReason: Extract<OrderStatusReason, 'ADAPTER_ERROR' | 'NO_ADAPTER'>,
   ): Promise<RunStep> {
     let result: FailHoldResult;
     try {
@@ -113,7 +135,7 @@ export class FulfillTonRunner {
         orderId,
         attempt.id,
         `${TON_NOT_SENT_ERROR_PREFIX}${reason}`,
-        'ADAPTER_ERROR',
+        holdReason,
         NOT_SENT_HOLD_NOTE,
       );
     } catch (error) {
@@ -126,8 +148,8 @@ export class FulfillTonRunner {
     }
     if (result.kind === 'HAS_TRANSFER') return this.review(orderId, attempt.id, 'ADAPTER_ERROR');
     if (result.kind === 'HELD') {
-      this.logger.warn(`order ${orderId} held: the wallet stayed unusable (${reason})`);
-      await this.notifier.send(holdNotices(orderId, attempt.id, 'ADAPTER_ERROR'));
+      this.logger.warn(`order ${orderId} held (${holdReason}): nothing signed (${reason})`);
+      await this.notifier.send(holdNotices(orderId, attempt.id, holdReason));
     }
     return 'DONE';
   }
@@ -144,6 +166,9 @@ export class FulfillTonRunner {
   private requestOf(orderId: string, attempt: AttemptRow): TonPayRequest | null {
     const instruction = tonInstructionOf(attempt.request);
     if (instruction === null) return null;
+    // A Fragment link expires: without its deadline nothing could refuse a late sign (S8 round 2).
+    const link = instruction.linkValidUntilSec;
+    if (attempt.adapter === FRAGMENT_ADAPTER && link === undefined) return null;
     let payload: Cell;
     try {
       payload = Cell.fromBase64(instruction.payloadBoc);
@@ -156,6 +181,7 @@ export class FulfillTonRunner {
       toAddress: instruction.toAddress,
       amountNano: BigInt(instruction.amountNano),
       payload,
+      ...(link === undefined ? {} : { linkValidUntilSec: link }),
     };
   }
 }

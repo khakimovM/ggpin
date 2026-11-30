@@ -1,5 +1,5 @@
 import { LATE_WATCH_WINDOW_MS } from '@repo/shared';
-import { confirmedWatch } from '../late-facts.repository';
+import { confirmedWatch } from '../late-facts-pages';
 import { decideReview, evidenceKey } from '../review-evidence';
 import { CONTEXT, attempt, confirmed, expiryPair, transfer } from './review-fixtures';
 

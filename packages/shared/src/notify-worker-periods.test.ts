@@ -97,6 +97,8 @@ describe('episode refs (the shapes the worker builds, `<subject>_<scope>_<period
     ['reconcileGuardRefused', (p) => `${ORDER}_heldlate_${String(p)}`, day],
     ['reconcileGuardRefused', (p) => `${ORDER}_heldlive_${String(p)}`, day],
     ['tonConsumedUnmatched', (p) => `${TRANSFER}_cu_${String(p)}`, hour],
+    ['fragmentAdapterDown', (p) => `SHAPE_${String(p)}`, day],
+    ['fragmentAdapterDown', (p) => `PAYEE_${String(p)}`, day],
   ])('%s %#: ± 1 period is current, ± 2 is not', (name, ref, cur) => {
     for (const p of [cur - 1, cur, cur + 1]) expect(current(alert(name, ref(p)))).toBe(true);
     expect(current(alert(name, ref(cur - 2)))).toBe(false);

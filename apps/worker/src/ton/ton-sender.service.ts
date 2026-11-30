@@ -9,6 +9,7 @@ import { TonGatewayError, type TonAccountState, type TonGateway } from './ton-ga
 import type { TonLease, TonWalletLock } from './ton-lock';
 import { blocksWallet, earlierPayoutNotice, heldNotices, walletBlockedNotice } from './ton-notices';
 import { TonNotifier } from './ton-notifier';
+import { storeOrderOf } from './ton-store-order';
 import {
   payResultOf,
   type TonPayRequest,
@@ -140,11 +141,7 @@ export class TonSenderService {
     }
     const validUntilSec = state.chainTime + this.config.TON_SEND_VALID_SEC;
     const stored = await this.transfers.signAndStore({
-      order: {
-        orderId: request.orderId,
-        attemptId: request.attemptId,
-        allowedTo: this.payAddresses,
-      },
+      order: storeOrderOf(request, this.payAddresses),
       network,
       walletAddress: this.#wallet.rawAddress,
       toAddress: rawAddress(to),
@@ -282,6 +279,18 @@ export class TonSenderService {
       case 'SKEWED':
         this.logger.error(`order ${orderId}: nothing signed, database clock ahead of the chain`);
         return { status: 'NOT_SENT', reason: 'CLOCK_SKEW' };
+      case 'LINK_EXPIRED':
+        this.logger.warn(`order ${orderId}: nothing signed, the payment link is about to expire`);
+        return { status: 'NOT_SENT', reason: 'LINK_EXPIRED' };
+      case 'DUPLICATE_PAYLOAD': {
+        this.logger.error(`order ${orderId}: nothing signed, the payload is another order's`);
+        const held = await this.transfers.holdBeforeSigning(
+          orderId,
+          attemptId,
+          'DUPLICATE_PAYLOAD',
+        );
+        return this.afterHold(request, held);
+      }
     }
   }
 }

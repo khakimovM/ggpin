@@ -33,6 +33,12 @@ import {
 // core hands to the TON module; the payout itself happens on the in-memory chain. `send` and
 // `confirm` are not used for a TON-paid adapter (the TON module sends and confirms), so they
 // answer UNKNOWN: a misuse ends in NEEDS_REVIEW, never in a delivery.
+// Like a real Fragment link, the instruction carries a deadline (S8 round 2): wall clock +
+// SIMULATED_LINK_VALID_SEC, so the TON module's "never sign after the payee's deadline" check runs
+// in every dry-run payout too (the fake chain's clock follows the wall clock unless a test sets it).
+
+/** How long a simulated payment link stays valid (a guess; the real lifetime: TODO(fixtures)). */
+export const SIMULATED_LINK_VALID_SEC = 600;
 
 /**
  * The simulated Fragment price of an order line, nanotons (simulated-fragment-prices.ts). The
@@ -118,6 +124,7 @@ export class SimulatedFragmentAdapter implements FulfillmentAdapter {
             toAddress: SIMULATED_FRAGMENT_PAY_ADDRESS,
             amountNano: costMinor.toString(),
             payloadBoc: payload.toBoc().toString('base64'),
+            linkValidUntilSec: Math.floor(Date.now() / 1_000) + SIMULATED_LINK_VALID_SEC,
           },
         },
         externalRef: null,

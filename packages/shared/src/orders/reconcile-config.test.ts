@@ -82,8 +82,12 @@ describe('RELEASABLE_HELD_REASONS (D-64 (4))', () => {
   it('is its own list, not the attempt hold errors (a new hold error is never releasable by itself)', () => {
     const holds: readonly string[] = ATTEMPT_HOLD_ERRORS;
     const releasable: readonly string[] = RELEASABLE_HELD_REASONS;
+    // Hold errors that are adapter faults (order reason ADAPTER_ERROR) are never released by the
+    // reconciler: an off-allowlist payee (audit L1) and, since the owner's 2026-11-30 decision
+    // (S8 round 2, SA M-2), a payload another order's live transfer carries (DUPLICATE_PAYLOAD).
     expect(holds.filter((error) => !releasable.includes(error))).toEqual([
       'PAY_ADDRESS_NOT_ALLOWED',
+      'DUPLICATE_PAYLOAD',
     ]);
     expect(releasable.filter((reason) => !holds.includes(reason))).toEqual([
       'NO_ADAPTER',

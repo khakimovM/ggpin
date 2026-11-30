@@ -158,7 +158,11 @@ export function payRequest(
     attemptId: fixture.attemptId,
     toAddress: payee(),
     amountNano: parseMajor('TON', '1'),
-    payload: beginCell().storeUint(0, 32).storeStringTail('order payload').endCell(),
+    // One payload per attempt: migration 13 allows one live ORDER transfer per payload (SA M-2).
+    payload: beginCell()
+      .storeUint(0, 32)
+      .storeStringTail(`order payload ${fixture.attemptId}`)
+      .endCell(),
     ...overrides,
   };
 }

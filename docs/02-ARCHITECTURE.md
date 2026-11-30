@@ -216,14 +216,14 @@ o‘chirish ham, uni `completed` ga ko‘chirish ham shunga kiradi. Bo‘linmasa
   | `bankChatAnomaly`                                                                       | 6 (2 bot × 3 sabab)         | 12    |
   | `listenerStopped`                                                                       | 6 (sabab bo‘yicha bittadan) | 12    |
   | `newAuthorization`                                                                      | 3                           | 6     |
-  | `foreignChat`, `fragmentSessionDead`, `fragmentSessionRestored`                         | 2                           | 6     |
+  | `foreignChat`, `fragmentSessionDead`, `fragmentSessionRestored`, `fragmentAdapterDown`  | 2                           | 6     |
   | `listenerDown`, `accountBound`, `authorizationsBaseline`, `reconcileOk/Mismatch/Failed` | 1                           | 6     |
 
   Jadval kodda bitta joyda (`ROWLESS_HONEST_HOURLY_MAX`), har bir raqamning izohi producer bilan birga.
   Qatorli alertlar, mijoz xabarlari va api’ning o‘z navbati sanalmaydi; kechikkan kritik alert o‘z claim’i bilan
   (soatiga bitta) o‘tadi.
   **Qoldiq xavf:** qatorsiz turlarda shakl va davr tekshiriladi, mazmun emas — `fragmentSessionDead`,
-  `fragmentSessionRestored`, `foreignChat`, `listenerDown`, `listenerStopped`, `bankChatAnomaly`, `accountBound`,
+  `fragmentSessionRestored`, `fragmentAdapterDown` (S8 2-tur: fulfillment roli prodyuseri, refId `<SHAPE|PAYEE>_<UTC kun>`), `foreignChat`, `listenerDown`, `listenerStopped`, `bankChatAnomaly`, `accountBound`,
   `authorizationsBaseline`, `newAuthorization`, `reconcileOk`, `reconcileMismatch`, `reconcileFailed`. Buzilgan
   worker shu turlarda joriy davr ichida soxta (lekin to‘g‘ri shakldagi) alert yubora oladi; matnda faqat
   soat/kun/hash kabi raqamlar bo‘ladi; soni tur bo‘yicha soatlik limit bilan cheklangan (yuqoridagi jadval). `newAuthorization` hash’ida

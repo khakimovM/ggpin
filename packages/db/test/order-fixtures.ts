@@ -186,6 +186,7 @@ interface TransferOptions {
   wallet?: string;
   seqno?: number;
   extMsgHash?: string;
+  payloadHash?: string;
 }
 
 function transferData(attemptId: string, options: TransferOptions) {
@@ -202,7 +203,8 @@ function transferData(attemptId: string, options: TransferOptions) {
       validUntil: VALID_UNTIL,
       toAddress: '0:' + 'c'.repeat(64),
       amountNanoTon: 235_000_000n,
-      payloadHash: 'd'.repeat(64),
+      // A payload of its own: migration 13 allows one live ORDER transfer per payload.
+      payloadHash: options.payloadHash ?? hex64(n + 7_000_000),
       extMsgHash: options.extMsgHash ?? hex64(n),
       bocBase64: 'te6cc',
     },

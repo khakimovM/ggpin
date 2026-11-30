@@ -81,6 +81,8 @@ describe('worker refId rules', () => {
       alert('newAuthorization', '18446744073709551615'),
       alert('reconcileFailed', '20300101'),
       alert('fragmentSessionDead', `${OTHER}_1893488400000`),
+      alert('fragmentAdapterDown', 'SHAPE_21915'),
+      alert('fragmentAdapterDown', 'PAYEE_21915'),
     ];
     for (const job of jobs) expect(workerRefMatch(job)?.subject).toBeNull();
     // Round 4: the hour of the bank-feed refs is read back (checked against the api's clock).
@@ -103,6 +105,9 @@ describe('worker refId rules', () => {
     ['listenerStopped', 'HACKED_1'],
     ['reconcileOk', '2030010'],
     ['newAuthorization', '-1'],
+    ['fragmentAdapterDown', 'LOOKUP_21915'],
+    ['fragmentAdapterDown', 'SHAPE'],
+    ['fragmentAdapterDown', `${ORDER}_21915`],
   ])('refuses %s with refId %s', (name, refId) => {
     expect(workerRefMatch(alert(name, refId))).toBeNull();
   });
@@ -132,6 +137,7 @@ describe('worker refId rules', () => {
         'authorizationsBaseline',
         'bankChatAnomaly',
         'foreignChat',
+        'fragmentAdapterDown',
         'fragmentSessionDead',
         'fragmentSessionRestored',
         'listenerDown',
