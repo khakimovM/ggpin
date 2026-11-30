@@ -1,6 +1,6 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '../../../lib/api/errors';
 import {
   FOUND,
@@ -36,10 +36,38 @@ vi.mock('@repo/shared', async (importOriginal) => {
 });
 vi.mock('../../../lib/api/me', () => ({ getMe: api.getMe, getWallet: api.getWallet }));
 
+// The first render of the page, with the first look-up, confirmation and quote, is the slow one
+// (cold code, a loaded machine): it is paid once, here, with a timeout of its own, instead of making
+// the first test of the file hit its 5 s limit under `npm run verify`.
+beforeAll(async () => {
+  resetApi(api);
+  const user = userEvent.setup();
+  const view = open();
+  await screen.findByRole('heading', { level: 1, name: 'Telegram Stars' }, { timeout: 25_000 });
+  await user.type(await screen.findByRole('textbox', { name: /username/i }), 'aziz_k');
+  await user.click(screen.getByRole('button', { name: 'Tekshirish' }));
+  await user.click(await screen.findByRole('button', { name: 'Ha, shu' }, { timeout: 25_000 }));
+  await waitFor(() => expectBuy(true), { timeout: 25_000 });
+  view.unmount();
+}, 30_000);
+
 beforeEach(() => {
   resetApi(api);
   ttl.ms = 600_000;
 });
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+// The quote's lifetime in the expiry tests: a minute of FAKE time, moved on by the test, so a slow
+// machine neither eats into it (real time still runs alongside) nor makes the test wait for it.
+const SHORT_TTL_MS = 60_000;
+function fakeClock() {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  ttl.ms = SHORT_TTL_MS;
+  return userEvent.setup({ advanceTimers: vi.advanceTimersByTime.bind(vi) });
+}
+const outliveTheQuote = () => act(() => vi.advanceTimersByTimeAsync(SHORT_TTL_MS + 1000));
 
 describe('the price', () => {
   it('503 PRICE_UNAVAILABLE: no price, a message and a retry that gets one', async () => {
@@ -58,13 +86,13 @@ describe('the price', () => {
   });
 
   it('an expired quote turns the button off and offers "Narxni yangilash"', async () => {
-    ttl.ms = 1200;
-    const user = userEvent.setup();
+    const user = fakeClock();
     open();
     await screen.findByRole('heading', { level: 1, name: 'Telegram Stars' });
     await confirmRecipient(user);
     await waitFor(() => expectBuy(true));
-    expect(await screen.findAllByText('Narx eskirdi', {}, { timeout: 4000 })).not.toHaveLength(0);
+    await outliveTheQuote();
+    expect(await screen.findAllByText('Narx eskirdi')).not.toHaveLength(0);
     expectBuy(false);
     // Not renewed on its own:
     expect(api.createQuote).toHaveBeenCalledTimes(1);
@@ -172,13 +200,13 @@ describe('answers that say the page is out of date', () => {
   const EXPIRED_NOTE = 'Tasdiq muddati tugadi. Qabul qiluvchini qayta tekshiring.';
 
   it('a stale price refreshed with a dead recipient token sends the visitor back to confirm again', async () => {
-    ttl.ms = 1200;
-    const user = userEvent.setup();
+    const user = fakeClock();
     open();
     await screen.findByRole('heading', { level: 1, name: 'Telegram Stars' });
     await confirmRecipient(user);
     await waitFor(() => expectBuy(true));
-    await screen.findAllByText('Narx eskirdi', {}, { timeout: 4000 });
+    await outliveTheQuote();
+    await screen.findAllByText('Narx eskirdi');
 
     // The server no longer knows the token (it lives 10 minutes, the quote a little longer).
     api.createQuote.mockRejectedValueOnce(new ApiError({ status: 422, code: 'RECIPIENT_INVALID' }));
@@ -192,7 +220,7 @@ describe('answers that say the page is out of date', () => {
     expectBuy(false);
     expect(buyButtons()[0]).toHaveTextContent('Avval qabul qiluvchini tasdiqlang');
     // One request for the refresh, and none by itself afterwards (no dead-end retry loop).
-    await new Promise((resolve) => setTimeout(resolve, 600));
+    await act(() => vi.advanceTimersByTimeAsync(600));
     expect(api.createQuote).toHaveBeenCalledTimes(2);
 
     // The way out: look up, confirm, and the price comes with the NEW token.

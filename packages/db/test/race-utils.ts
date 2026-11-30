@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { Client } from 'pg';
+import { onTestFinished } from 'vitest';
 import type { Tx } from '../src/index';
 import { requireTestDatabaseUrl } from './db-guard';
 import { db } from './client';
@@ -55,12 +56,23 @@ export async function waitUntilAnyBlocked(except: number): Promise<void> {
 /**
  * Runs `work` in a Prisma transaction and keeps it OPEN after `work` returns, until `release()`.
  * `ready` resolves when `work` has finished (successfully or not); `done` is the transaction's end.
+ *
+ * A test that throws before its `release()` must not leave the transaction open: it holds row and
+ * relation locks until its 60 s timeout, and the next test's TRUNCATE (setup.ts) waits for them,
+ * so the hook dies at its own 60 s limit in a test that did nothing wrong (seen in the db e2e). So
+ * when the test ends, an unreleased transaction is rolled back and awaited before the next test.
  */
 export function heldTransaction<T>(work: (tx: Tx) => Promise<T>) {
-  let release: () => void = () => undefined;
+  let open: () => void = () => undefined;
   const gate = new Promise<void>((resolve) => {
-    release = resolve;
+    open = resolve;
   });
+  let abandoned = false;
+  let released = false;
+  const release = (): void => {
+    released = true;
+    open();
+  };
   let ready: () => void = () => undefined;
   const readyPromise = new Promise<void>((resolve) => {
     ready = resolve;
@@ -78,6 +90,7 @@ export function heldTransaction<T>(work: (tx: Tx) => Promise<T>) {
         }
         ready();
         await gate;
+        if (abandoned) throw new Error('the test ended without releasing its held transaction');
         if (failure !== undefined) throw failure;
         return value;
       },
@@ -87,6 +100,13 @@ export function heldTransaction<T>(work: (tx: Tx) => Promise<T>) {
       (value) => ({ ok: true as const, value }),
       (error: unknown) => ({ ok: false as const, error }),
     );
+  onTestFinished(async () => {
+    if (!released) {
+      abandoned = true;
+      open();
+    }
+    await done;
+  });
   return { release, ready: readyPromise, done };
 }
 
