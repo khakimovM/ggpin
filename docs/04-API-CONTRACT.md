@@ -958,6 +958,9 @@ qo‘shiladi va to‘lov tasdiqlanganda shu tranzaksiyada TOPUP yoziladi, kotiro
 - **Konvert, xatolar, sahifalash** — fayl boshidagi qoidalar: `?page=1&limit=20` (`limit` 1..100, `page` 1..10 000),
   `meta: { page, limit, total }`. Pul — tiyin string (`TiyinString`; ishorali joylar alohida aytilgan), boshqa minimal
   birliklar (`…NanoTon`, `…MicroUsdt`, `costMinor`) ham string. Vaqt — ISO 8601 UTC. Har javob `Cache-Control: no-store`.
+- **Sana filtrlari.** Har admin ro‘yxatidagi `from`/`to` (buyurtmalar, foydalanuvchilar, to‘lovlar, audit, dashboard
+  `range`) 2000–2100 yillar (UTC) oralig‘ida bo‘lishi shart, aks holda `400 VALIDATION_ERROR` (`adminDateRangeShape`;
+  `500` ga olib boradigan sana yo‘q).
 - **Sessiya.** Login (`/admin/auth/*`) dan keyin bitta cookie: production’da `__Host-adm_session`, development/test’da
   `adm_session` (`adminSessionCookieName`); `HttpOnly`, `Secure` (development’dan tashqari), `SameSite=Strict`, `Path=/`,
   `Domain` yo‘q. Qiymati 256 bit tasodifiy token, DB’da faqat `sha256` (`AdminSession.tokenHash`). Muddat: 8 soat mutlaq,
@@ -1059,7 +1062,9 @@ IDEMPOTENCY_CONFLICT`, hech narsa yozilmaydi. (e) Void va o‘sha kalitli eski s
   to‘liq karta raqami (`pan`), pay token va uning hash’i, `providerRef`, `providerTxnId`, provayder `raw`, idempotentlik
   kaliti va `requestHash`, OTP kodi, imzolangan BOC. **Maydon darajasidagi qoidalar:** bank xabarining `text`,
   `balanceAfterTiyin` va `channel` — faqat OWNER’ga, boshqalarga `null` (`payments.bankMessageRaw`); telefon — OWNER va
-  OPERATOR’ga (`users.phoneFull`); audit `ip` — OWNER’ga to‘liq, boshqalarga maskalangan (`audit.ipFull`). Urinishning
+  OPERATOR’ga (`users.phoneFull`); audit `ip` — OWNER’ga to‘liq, boshqalarga maskalangan (`audit.ipFull`); buyurtma
+  tannarxi, foydasi, TON summalari va kurs — OWNER va OPERATOR’ga (`orders.cost`, yo‘lsiz maydon ruxsati; SUPPORT’ga
+  `null`, «Buyurtmalar»). Urinishning
   saqlangan JSON’i hech qachon o‘zi chiqmaydi — faqat `facts` proyeksiyasi («Buyurtmalar»); audit `before`/`after` —
   `redactAuditJson` orqali (allowlist + butun kalit deny-list + so‘z qoidasi, «Audit log»). Javob sxemalari ham shu
   tasnifdan (`isAuditSecretKey`) o‘tadi; uchta atayin istisno: `auth/me` dagi `session` (sessiya metama’lumoti),
@@ -1330,9 +1335,11 @@ Toshkent kalendar kuni.
 ordersCount }]`, `topupBankShare: [{ bank: "HUMO" | "UZCARD", amountTiyin, count }]`;
 - `alerts: [{ kind, severity: "warning" | "critical", count|null, since|null }]`, `kind` ∈ `ORDERS_NEEDS_REVIEW`, `ORDERS_HELD`,
   `PAYMENT_REVIEWS_OPEN`, `FRAGMENT_SESSION_DEAD`, `TON_BALANCE_LOW`, `TON_DAILY_LIMIT_HIGH`, `QUEUE_FAILED_JOBS`,
-  `RECONCILE_MISMATCH`, `BANK_FEED_SILENT`. Bo‘sh ro‘yxat — «hammasi joyida».
+  `RECONCILE_MISMATCH`, `BANK_FEED_SILENT`. Bo‘sh ro‘yxat — «hammasi joyida». `ORDERS_HELD` va `ORDERS_NEEDS_REVIEW` da
+  `since` — eng uzoq kutayotgan buyurtmaning joriy holatga kirgan vaqti (oxirgi `OrderEvent`; event bo‘lmasa
+  `updatedAt`), `updatedAt` emas.
 
-### Buyurtmalar (LOYIHA — 5-bosqich shakllari, 9-B da tekshiriladi)
+### Buyurtmalar (o‘qish yo‘llari — 9-bosqich S10c; yozuv yo‘llari S10d–S10g gacha LOYIHA)
 
 | Metod | Yo‘l                                | Rol                     | So‘rov → javob                                                                  |
 | ----- | ----------------------------------- | ----------------------- | ------------------------------------------------------------------------------- |
@@ -1347,30 +1354,67 @@ ordersCount }]`, `topupBankShare: [{ bank: "HUMO" | "UZCARD", amountTiyin, count
 | POST  | `/admin/orders/:id/notes`           | hamma                   | `{ text }` (1–1000) → `{ note, auditId, applied }`                              |
 
 - **Ro‘yxat filtrlari:** `status` (bitta yoki vergulli bir nechta xom holat), `productId`, `adapter`, `userId`, `from`/`to`
-  (`createdAt`), `minTiyin`/`maxTiyin` (`totalTiyin`, `min ≤ max`), `q` (`#1042`, `@username` yoki TON tx hash), `page`,
-  `limit`.
+  (`createdAt`), `minTiyin`/`maxTiyin` (`totalTiyin`, `min ≤ max`), `q`, `page`, `limit`.
+- **`q` qidiruvi:** `#N` yoki `N` — buyurtma raqami (1..2147483647; kattasi hech narsaga mos kelmaydi); `@username` — aniq
+  moslik, katta-kichik harf farqsiz (`lower(username)`); 64 ta hex — **bizning** transferimizning `TonTransfer.txHash` i
+  (istalgan registrda; `returnTxHash`, `destTxHash` va `extMsgHash` bo‘yicha qidirilmaydi); boshqa har qanday qiymat — bo‘sh
+  natija.
 - **`AdminOrderRow`:** `id`, `number`, `createdAt`, `user: { id, username }`, `product: { id, slug, name }`,
   `sku: { id, label } | null`, `quantity`, `recipient: { displayName, fields }`, `priceTiyin`, `discountTiyin`,
   `totalTiyin`, `costCurrency`, `costMinor|null`, `profitTiyin|null` (ishorali, DELIVERED gacha `null`), `status`,
-  `statusReason|null`, `adapter|null`, `deliveredAt|null`. SUPPORT tannarx va foydani ko‘rmaydi: unga `costMinor`,
-  `profitTiyin` va tafsilotdagi `quote.costMinor`, `quote.maxCostMinor` doim `null` (D-78 (10)).
+  `statusReason|null`, `adapter|null`, `deliveredAt|null`. `recipient.fields` — faqat allowlist kalitlari (`username`,
+  `playerId`, `zoneId`, `serverId`, `steamLogin`), boshqa kalit ko‘rsatilmaydi (yangi o‘yin kaliti allowlist’ga
+  qo‘shilmaguncha). `profitTiyin` — **refunddan oldingi** qiymat (`totalTiyin − tannarx`), qisman refundlar ayirilmaydi
+  (ega qarori 2026-11-29); dashboard esa ayiradi (D-78 (6)). Shu qator qoidalari `review-queue` va
+  `/admin/users/:id/orders` da ham amal qiladi.
+- **SUPPORT va tannarx (`orders.cost`, D-78 (10)).** SUPPORT’ga quyidagilar doim `null`: qatorda `costMinor` va
+  `profitTiyin`; tafsilotda `quote.costMinor`, `quote.maxCostMinor`, `fxRate.rate`, `tonTransfers[].amountNanoTon`,
+  `tonTransfers[].feeNanoTon`, `facts.ton.amountNanoTon`, `facts.ton.bounce.returnedNanoTon` va
+  `facts.ton.lateBounce.returnedNanoTon`. Zanjir ommaviy: hash va hamyon manzili SUPPORT’ga ochiq qoladi (qabul qilingan
+  qoldiq xavf, docs/13 D-78 qo‘shimchasi).
 - **Tafsilot** = qator + `events[{ from|null, to, actor, note|null, createdAt }]`,
   `attempts[{ id, attemptNo, adapter, status, externalRef, error, facts, createdAt }]`,
-  `tonTransfers[{ id, attemptId, status, network, walletAddress, toAddress, amountNanoTon, feeNanoTon, seqno, validUntil,
-extMsgHash, txHash, txLt, explorerUrl, confirmedAt, createdAt, witnessConflict, lateFact }]` (`explorerUrl` — server
-  tarmoqqa qarab beradi),
+  `tonTransfers[{ id, attemptId, status, network, walletAddress, toAddress, amountNanoTon|null, feeNanoTon|null, seqno,
+validUntil, extMsgHash, txHash|null, txLt|null, explorerUrl|null, confirmedAt, createdAt, witnessConflict, lateFact }]`,
   `ledger[{ id, kind, amountTiyin, refType, createdAt }]`, `refundedTiyin`,
-  `quote{ id, priceTiyin, costMinor, maxCostMinor, costCurrency, createdAt, expiresAt }`,
-  `fxRate{ id, pair, rate, source, createdAt }`, `notes[]`. Witness nizosi bo‘lgan transfer «yuborilmagan» deb
-  ko‘rsatilmaydi (5-bosqich S5 sharhi): `witnessConflict: boolean`, `lateFact: "LATE" | "LATE_DESTINATION" |
-"LATE_BOUNCE" | null` (D-78 (9)). `ledger[]` qisman refundlarni ham ko‘rsatadi (`refType: ADMIN_ACTION`);
-  `refundedTiyin` — shu buyurtmaning `ORDER` va `ADMIN_ACTION` REFUND yozuvlari yig‘indisi.
+  `quote{ id, priceTiyin, costMinor|null, maxCostMinor|null, costCurrency, createdAt, expiresAt }`,
+  `fxRate{ id, pair, rate|null, source, createdAt }`, `notes[]`.
+  - `feeNanoTon` zanjirdan oldin hamma uchun `null`. `explorerUrl` faqat `txHash` bo‘lsa beriladi (tonviewer; tarmoqqa
+    qarab `testnet.`).
+  - Witness nizosi bo‘lgan transfer «yuborilmagan» deb ko‘rsatilmaydi (5-bosqich S5 sharhi): `witnessConflict: boolean`,
+    `lateFact: "LATE" | "LATE_DESTINATION" | "LATE_BOUNCE" | null` (D-78 (9)). Bir nechta kech fakt bo‘lsa tartib:
+    `LATE_DESTINATION > LATE > LATE_BOUNCE`; birinchi ikkitasi refund va payout guard’larini bloklaydi
+    (`TON_LATE_FACT_KEYS`). `lateFact` kalit yozilganidan olinadi: fakt buzuq bo‘lsa ham belgi chiqadi, `facts` dagi
+    obyekt esa `null`.
+  - `ledger[]` — `ORDER/<orderId>` yozuvlari va shu buyurtmaga qaratilgan **har qanday** audit qatorining
+    `ADMIN_ACTION/<auditId>` yozuvlari, eskisi birinchi. `refundedTiyin` — faqat `kind = REFUND`: `ORDER/<orderId>` va
+    `action = ORDER_REFUND` audit qatorlarining `ADMIN_ACTION` yozuvlari. Shuning uchun `ledger[]` yig‘indisi
+    `refundedTiyin` dan farq qilishi mumkin.
+  - `notes[]` — eng yangi 20 ta `ORDER_NOTE`. Noto‘g‘ri tuzilgan `:id` ham noma’lum id kabi `404`.
+  - Erkin matn sirlardan tozalanadi (`[Redacted]`) va kesiladi (`[Truncated]` ham hisobga kiradi): `events[].actor` ≤ 128,
+    `events[].note` ≤ 1000, `attempts[].externalRef` ≤ 256, `attempts[].error` ≤ 2000.
+  - Tafsilot bitta `REPEATABLE READ READ ONLY` snapshot’dan o‘qiladi.
+- **`review-queue`:** `enteredAt` — joriy holatga kirgan oxirgi `OrderEvent` vaqti (event bo‘lmasa `updatedAt`); tartib
+  shu bo‘yicha, eskisi birinchi. Sahifa o‘qilganda navbatdan chiqib ketgan qator ko‘rsatilmaydi, `total` esa uni hali
+  sanaydi.
 - **Urinish `facts` (SA-M4)** — saqlangan JSON emas, server quradigan qat’iy proyeksiya (`AdminAttemptFactsSchema`):
-  `{ ton: { toAddress|null, amountNanoTon|null, bounce: { txHash, txLt, returnTxHash, returnLt, returnedNanoTon } | null,
-expiry: { seqno, observedAt } | null, lateBounce: { txHash, txLt, returnTxHash, returnLt, returnedNanoTon } | null,
-witnessConflict } | null }`. Urinishning `request` i (unda `recheckedProviderRef`
-  va payload BOC bor) javobga umuman chiqmaydi; `response` dan faqat shu faktlar olinadi. Manba yo‘llari
-  (`response.ton.*`) 9-B da tekshiriladi.
+
+  ```
+  { ton: { toAddress|null, amountNanoTon|null,
+           bounce: { txHash, txLt, returnTxHash, returnLt, returnedNanoTon|null } | null,
+           expiry: { seqno, observedAt } | null,
+           lateBounce: { txHash, txLt, returnTxHash, returnLt, returnedNanoTon|null } | null,
+           late: { outcome: "CONFIRMED"|"SUSPECT"|"SEQNO_HELD"|"OTHER_TRANSFER", txHash, txLt } | null,
+           lateDestination: { verdict: "DESTINATION_ABORTED"|"NOT_PAID", destTxHash|null } | null,
+           witnessConflict } | null }
+  ```
+
+  Hash — 64 ta kichik hex, lt — raqamli string. `expiry` faqat shu urinishning o‘z transferi va xabari uchun
+  (`transferId` va `extMsgHash` mos kelsa) beriladi. `destTxHash` NOT_PAID da doim `null`, DESTINATION_ABORTED da
+  manzildagi tx. Buzuq fakt `null` bo‘ladi. Urinishning `request` i (unda `recheckedProviderRef` va payload BOC bor)
+  javobga umuman chiqmaydi; `response` dan faqat shu faktlar olinadi (manba yo‘llari worker yozuvlari bilan
+  tekshirilgan, S10c fulfillment sharhi).
+
 - **Amallar** holat mashinasi orqali (`order-state.ts`); pul qaytsa `REFUND` ledger yozuvi va holat o‘zgarishi bitta
   tranzaksiyada hamyon qulfi bilan. Javob: `{ order: AdminOrderRow, refundTiyin|null, auditId, applied }`. Buyurtma
   kutilgan holatda emas — `409 ORDER_STATE_CONFLICT` (worker bilan poyga — CAS).
@@ -1578,7 +1622,7 @@ targetId, before|null, after|null, reason|null, ip|null }`. `action` filtri — 
   `admin-audit-keys.ts`, javob sxemalari testi ham shu `isAuditSecretKey` ni ishlatadi). Kalit normallashtiriladi (katta-kichik
   harf farqsiz, `_` va `-` olib tashlanadi, camelCase so‘zlarga bo‘linadi) va istalgan chuqurlikda uch qatlamdan o‘tadi:
   1. **Allowlist (doim ko‘rinadi, deny’dan ustun):** `otpVerified`, `otpRequired`, `txHash`, `txLt`, `lt`, `returnTxHash`,
-     `returnLt`, `extMsgHash`, `consumingTxHash`, `proofDigest`, `recentAutoTopups`, `statusReason`, `rejectReason`,
+     `returnLt`, `extMsgHash`, `consumingTxHash`, `destTxHash`, `proofDigest`, `recentAutoTopups`, `statusReason`, `rejectReason`,
      `errorCode`, `reasonCode`, `statusCode`, `countryCode` (`AUDIT_VISIBLE_KEYS`).
   2. **Butun kalit deny-list (`AUDIT_SECRET_KEYS`):** karta (`pan`, `fullPan`, `cardPan`, `cardNumber`), kodlar (`code`,
      `otp`, `otpCode`, `codeHash`, `challengeId`, `bonusCode`, `promoCode`, `discountCode`), kalit va sirlar (`mnemonic`,
@@ -1633,7 +1677,7 @@ targetId, before|null, after|null, reason|null, ip|null }`. `action` filtri — 
   `ADMIN_UPDATE` audit bilan. `isActive: false` uning sessiyalarini va shu Telegram id’ning ochiq admin login kodlarini
   (`EXPIRED`, soni auditda) shu tranzaksiyada bekor qiladi — reactivate’dan keyin eski kod ishlamaydi; kod berish ham
   `AdminUser` qatorini qulf ostida qayta tekshiradi, o‘chirish bilan poyga bo‘lmaydi. O‘z joriy
-  sessiyasini yopsa cookie ham tozalanadi (`currentRevoked: true`). `userAgent` 9-B migratsiyasigacha `null`.
+  sessiyasini yopsa cookie ham tozalanadi (`currentRevoked: true`). `userAgent` login’da boshqaruv belgilarisiz, 512 belgigacha kesib saqlanadi; migratsiyadan oldingi sessiyalarda `null`.
 - Panelda OWNER qatoriga `PATCH` → `400 OWNER_ROW`; `POST /admin/admins` dagi band Telegram id → `400 ADMIN_EXISTS`.
   OWNER’ning sessiyalarini panelda yopish mumkin (o‘g‘irlangan sessiyani tez kesish uchun): kod bilan va alert bilan.
   Har admin boshqaruvi amali egalarga `adminAction` alertini yuboradi (ega qarori 2026-11-22).
