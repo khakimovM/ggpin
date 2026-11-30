@@ -107,7 +107,9 @@ describe('TgGate', () => {
       mocks.login.mockReturnValue(ok());
       renderGate();
       await screen.findByText('app content');
-      expect(app.BackButton.show).toHaveBeenCalledOnce();
+      // The sign-in settles outside act(), so the content can be in the DOM before the passive
+      // effect that shows the button has run: wait for the effect, not just the paint.
+      await waitFor(() => expect(app.BackButton.show).toHaveBeenCalledOnce());
       await act(async () => {
         await client
           .fetchQuery({ queryKey: ['wallet'], queryFn: () => fail('USER_BLOCKED', 403) })
