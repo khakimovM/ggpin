@@ -17,6 +17,20 @@ type Row = AdminSessionListResponse[number] & {
   adminRole: AdminAccountListResponse[number]['role'];
 };
 
+const SHORT_AGENT_LENGTH = 60;
+
+/**
+ * Presentation-only cut of a session's user agent (the API sends up to 512 characters) for
+ * accessible names and the dialog text; `null` stays the dash. Code points, so no half emoji.
+ */
+export function shortAgent(userAgent: string | null): string {
+  if (userAgent === null) return '—';
+  const chars = Array.from(userAgent);
+  return chars.length <= SHORT_AGENT_LENGTH
+    ? userAgent
+    : `${chars.slice(0, SHORT_AGENT_LENGTH).join('')}…`;
+}
+
 /** «Yakunlash» of the design's session row (28px, danger text). */
 function EndButton({ row, onClick }: { row: Row; onClick: () => void }) {
   const t = useTranslations();
@@ -25,7 +39,7 @@ function EndButton({ row, onClick }: { row: Row; onClick: () => void }) {
       type="button"
       aria-label={t('admin.admins.actions.named', {
         action: t('admin.admins.actions.revokeSession'),
-        name: `${row.adminName} · ${row.userAgent ?? '—'}`,
+        name: `${row.adminName} · ${shortAgent(row.userAgent)}`,
       })}
       onClick={onClick}
       className={cn(
@@ -85,7 +99,19 @@ export function AdminSessions({ admins }: { admins: AdminAccountListResponse }) 
         </span>
       ),
     },
-    { id: 'agent', header: t('admin.sessions.col.device'), cell: (row) => row.userAgent ?? '—' },
+    {
+      id: 'agent',
+      header: t('admin.sessions.col.device'),
+      // One line; the full value is the tooltip (the cell never widens the table).
+      cell: (row) =>
+        row.userAgent === null ? (
+          '—'
+        ) : (
+          <span className="block max-w-[260px] truncate" title={row.userAgent}>
+            {row.userAgent}
+          </span>
+        ),
+    },
     {
       id: 'ip',
       header: t('admin.list.col.ip'),
@@ -156,7 +182,7 @@ export function AdminSessions({ admins }: { admins: AdminAccountListResponse }) 
             sessionId: ending.id,
             adminName: ending.adminName,
             adminRole: ending.adminRole,
-            device: ending.userAgent ?? '—',
+            device: shortAgent(ending.userAgent),
             current: ending.current,
           }}
           onOpenChange={(open) => {

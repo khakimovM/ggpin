@@ -46,8 +46,8 @@ export class AdminAccountsReadService {
         idleExpiresAt: iso(new Date(Math.min(row.expiresAt.getTime(), idle))),
         revokedAt: isoOrNull(row.revokedAt),
         ipMasked: shownIp(row.ip),
-        // AdminSession has no userAgent column until the 9-B migration (docs/04).
-        userAgent: null,
+        // Stored truncated at login (storedAdminUserAgent); null for sessions opened before 9-B.
+        userAgent: row.userAgent,
         current: row.id === currentSessionId,
       };
     });

@@ -34,12 +34,23 @@ const DETAIL_SELECT = {
 } as const satisfies Prisma.UserSelect;
 export type AdminUserDetailSource = Prisma.UserGetPayload<{ select: typeof DETAIL_SELECT }>;
 
-/** `q`: `@username` exactly, a Telegram id or a user id (docs/04 «Foydalanuvchilar»). */
-function searchWhere(q: string): Prisma.UserWhereInput {
-  if (q.startsWith('@')) return { username: { equals: q.slice(1), mode: 'insensitive' } };
+const isTelegramId = (q: string): boolean => /^\d{1,19}$/.test(q) && BigInt(q) <= INT8_MAX;
+
+/** The name a search compares by username, or null when `q` is a Telegram id. */
+function searchedName(q: string): string | null {
+  if (q.startsWith('@')) return q.slice(1);
+  return isTelegramId(q) ? null : q;
+}
+
+/**
+ * `q`: `@username` exactly (any case), a Telegram id or a user id (docs/04 «Foydalanuvchilar»).
+ * `usernameIds` are the users whose lower(username) equals lower(the name), from idsByUsername.
+ */
+function searchWhere(q: string, usernameIds: readonly string[]): Prisma.UserWhereInput {
+  const byName: Prisma.UserWhereInput = { id: { in: [...usernameIds] } };
+  if (q.startsWith('@')) return byName;
   const byId: Prisma.UserWhereInput[] = [{ id: q }];
-  if (/^\d{1,19}$/.test(q) && BigInt(q) <= INT8_MAX) byId.push({ telegramId: BigInt(q) });
-  else byId.push({ username: { equals: q, mode: 'insensitive' } });
+  byId.push(isTelegramId(q) ? { telegramId: BigInt(q) } : byName);
   return { OR: byId };
 }
 
@@ -67,10 +78,23 @@ export class AdminUsersReadRepository {
     return this.prisma.client;
   }
 
+  /**
+   * Users whose username equals `name` ignoring case: `lower(username) = lower($1)`, which uses
+   * User_username_lower_idx. Prisma's `mode: 'insensitive'` becomes ILIKE, which skips that
+   * index and may read `_` and `%` in the name as wildcards (CR #4).
+   */
+  private async idsByUsername(name: string): Promise<string[]> {
+    const rows = await this.db.$queryRaw<{ id: string }[]>`
+      SELECT "id" FROM "User" WHERE lower("username") = lower(${name})`;
+    return rows.map((row) => row.id);
+  }
+
   async list(query: AdminUserListQuery, page: Page) {
+    const name = query.q === undefined ? null : searchedName(query.q);
+    const usernameIds = name === null ? [] : await this.idsByUsername(name);
     const where: Prisma.UserWhereInput = {
       AND: [
-        query.q === undefined ? {} : searchWhere(query.q),
+        query.q === undefined ? {} : searchWhere(query.q, usernameIds),
         query.status === undefined ? {} : STATUS_WHERE[query.status],
         { createdAt: dateRange(query) },
       ],

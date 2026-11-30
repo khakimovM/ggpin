@@ -9,6 +9,8 @@ export interface NewAdminSession {
   readonly tokenHash: string;
   /** Masked (IPv4 /24, IPv6 /48): the session list only has to be recognisable. */
   readonly ipMasked: string | null;
+  /** Already truncated (storedAdminUserAgent); null when the client sent none. */
+  readonly userAgent: string | null;
   readonly now: Date;
   readonly expiresAt: Date;
 }
@@ -37,6 +39,7 @@ export class AdminSessionRepository {
         adminId: session.adminId,
         tokenHash: session.tokenHash,
         ip: session.ipMasked,
+        userAgent: session.userAgent,
         lastUsedAt: session.now,
         expiresAt: session.expiresAt,
         createdAt: session.now,

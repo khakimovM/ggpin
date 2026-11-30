@@ -38,6 +38,7 @@ export class AdminAccountsReadRepository {
         expiresAt: true,
         revokedAt: true,
         ip: true,
+        userAgent: true,
       },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       take: ADMIN_SESSIONS_SHOWN,

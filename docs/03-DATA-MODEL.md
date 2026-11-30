@@ -11,7 +11,8 @@
 > `20261105090000_p4_wallet_p2p_hardening` + `20261105160000_p4_wallet_p2p_guards` +
 > `20261105200000_p4_wallet_p2p_immutables` + `20261107090000_p4_bank_message_card_date_index` ("Migratsiya 9") va
 > `20261111100000_p5_orders_fulfillment` + `20261111100100_p5_orders_fulfillment_checks` +
-> `20261111100200_p4_bank_message_source_msg_index` ("Migratsiya 10"). Bu hujjat sxemani tushuntiradi, nusxasini
+> `20261111100200_p4_bank_message_source_msg_index` ("Migratsiya 10"), `20261113120000_p5_order_purchase_ledger_check`
+> ("Migratsiya 11") va `20261129100000_p9_admin_indexes` ("Migratsiya 12"). Bu hujjat sxemani tushuntiradi, nusxasini
 > saqlamaydi: ikkalasi farq qilsa, to‘g‘ri bo‘lgani — `schema.prisma`. Sxema o‘zgarsa shu fayl
 > ham o‘sha o‘zgarishda yangilanadi.
 
@@ -636,8 +637,8 @@ tozalansa asos jimgina qayta yozilardi).
   faqat egasi `user:unfreeze` bilan tushiradi (D-41).
 - **`Wallet`:** qator foydalanuvchi yaratilganda (`createMany … skipDuplicates`) qo‘shiladi; har pul harakati
   `lockWallet` (`SELECT … FOR UPDATE`) ostida.
-- **`AuditLog`** (append-only). `actorType` matn ustun (sxema izohida `ADMIN | SYSTEM`), 4-fazada yangi qiymat — `CLI`
-  (ega CLI'si) — DDL yo‘q. CLI qatori: `actorType = 'CLI'`, `actorId = NULL`, operator `after.operator` da (OS login —
+- **`AuditLog`** (append-only). `actorType` matn ustun (sxema izohida `ADMIN | SYSTEM | CLI`), 4-fazada yangi qiymat — `CLI`
+  (ega CLI'si) — 4-fazada DDL yo‘q; 9-fazada `AuditLog_actor_check` qo‘shildi (Migratsiya 12). CLI qatori: `actorType = 'CLI'`, `actorId = NULL`, operator `after.operator` da (OS login —
   `after.osUser`), `reason` majburiy.
 
   | `action`                                                                                      | `targetType`          | Kim               |
@@ -874,6 +875,25 @@ Hint'ning natijasi AuditLog'ga qaytib **yozilmaydi** (jadval append-only): u tra
 | `hint`                         | `{auditId, verdict: 'ACCEPTED' \| 'REJECTED', code?, message?}`; `message` = `OTHER_TRANSFER(<transferId>)`                                                                                                | `ton-late-writes.ts`                                      | Z6 hint'ning (`AuditLog.id` = `auditId`) worker hukmi; `code` — rad kodi (`TX_NOT_FOUND`, `FOREIGN_MESSAGE`, `OTHER_TRANSFER`, `SEQNO_MISMATCH`, `PAYEE_NOT_ALLOWED`, `AMOUNT_MISMATCH`, `PAYLOAD_MISMATCH`, `WITNESS_MISMATCH`, `DESTINATION_BOUNCED`…: `ton-tx-hint.verifier.ts`; `NO_WITNESS` hukm sifatida saqlanmaydi — guvoh ulangach o‘sha hint o‘ta oladi). `order:show` va hint takrorini aniqlash o‘qiydi |
 
 Sodda qoidalar: `late` va `lateDestination` `hasLateTonFact` (`packages/db/src/orders/payout-state.ts`) uchun «kech zanjir fakti»; `lateBounce` va `bounce` esa alohida o‘qiladi (reconciler va `order:show`). Hint holati va `late` (`OTHER_TRANSFER`) boshqa transferning urinishida bo‘lishi mumkin: hint beriladigan transfer (T) va xabari topilgan transfer (T1) bitta buyurtmaniki.
+
+## Migratsiya 12: 9-faza S10a — admin indekslari, `AdminSession.userAgent`, `AuditLog_actor_check` (D-78 (2))
+
+`20261129100000_p9_admin_indexes` — `schema.prisma` + xom SQL, **qo‘shimcha**: bitta nullable ustun, yettita indeks va bitta `CHECK`;
+qator o‘zgarmaydi, mavjud funksiya yoki trigger qayta yozilmaydi. Prisma faylni bitta tranzaksiyada bajaradi: qulflar COMMIT’gacha ushlanadi, shuning uchun boshida
+`SET lock_timeout = '5s'` va jadvallar ilova tartibida olinadi: `Payment` → `Order` → `LedgerEntry` → `AuditLog` → `User`, oxirida `AdminSession`.
+
+| O‘zgarish                                                                                | Nima uchun                                                                                                                                                                                                                                                                                           |
+| ---------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `AdminSession.userAgent String?`                                                         | Ega sessiyalar ro‘yxati (`GET /admin/admins/:id/sessions`, docs/04). Login paytida User-Agent’dan C0/C1 boshqaruv belgilari olib tashlanadi va `truncateUserAgent(…, 512)` bilan kesiladi (`storedAdminUserAgent`); bo‘sh qolsa → `NULL`; migratsiyadan oldingi sessiyalar `NULL`                    |
+| `Order (status, deliveredAt)`, `Payment (status, confirmedAt)`                           | Dashboard: davr bo‘yicha yetkazilgan buyurtmalar va tasdiqlangan to‘ldirishlar                                                                                                                                                                                                                       |
+| `LedgerEntry (kind, createdAt)`                                                          | Qo‘lda pul kunlik cheki va admin yig‘indilari `kind` bo‘yicha                                                                                                                                                                                                                                        |
+| `AuditLog (action, createdAt)`                                                           | Audit filtri `action` bo‘yicha, `ORDER_REFUND` qidiruvi                                                                                                                                                                                                                                              |
+| `User (createdAt)`, `User (lastSeenAt)`                                                  | Admin foydalanuvchilar ro‘yxati filtrlari                                                                                                                                                                                                                                                            |
+| `User_username_lower_idx` — `lower("username")` (faqat xom SQL; `schema.prisma` da izoh) | Admin `@username` qidiruvi: `lower("username") = lower($1)` (xom, parametrli; `AdminUsersReadRepository.idsByUsername`). `ILIKE` emas: u indeksni ishlatmaydi va `_`/`%` ni wildcard deb o‘qiydi                                                                                                     |
+| `AuditLog_actor_check` (faqat xom SQL)                                                   | `actorType ∈ {ADMIN, SYSTEM, CLI}`; ikki tomonlama: `ADMIN` ⇔ `actorId IS NOT NULL` (SYSTEM/CLI qatorida `actorId` bo‘lmaydi, CLI operatori `after.operator` da); `actorId` bo‘sh satr emas. `NOT VALID` + `VALIDATE`: eski qatorlar bir marta tekshiriladi, buzuq eski qator bo‘lsa deploy yiqiladi |
+
+- Isbot: `packages/db/test/check-constraints-audit-actor.e2e.test.ts` (CHECK qabul/rad, `VALIDATE` buzuq eski qatorni rad etadi,
+  indekslar `pg_indexes` da, ustun turi), `apps/api/src/modules/admin/__tests__/admin-session-user-agent.e2e-spec.ts` (512 ga kesish, bo‘sh → `null`).
 
 ## Seed (boshlang‘ich ma’lumotlar)
 

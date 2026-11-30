@@ -5,7 +5,13 @@ import { buildTestEnv } from '../../../config/__tests__/test-env';
 import { isAllowlisted, maskTelegramId, mayUsePanel } from '../admins/admin-allowlist';
 import { adminCookieSpec, clearAdminCookie, setAdminCookie } from '../auth/admin-cookies';
 import { toAdminMe, toAdminSelf } from '../auth/admin-me.mapper';
-import { hashAdminToken, isSessionLive, newAdminToken } from '../auth/admin-session.service';
+import {
+  ADMIN_USER_AGENT_MAX_CHARS,
+  hashAdminToken,
+  isSessionLive,
+  newAdminToken,
+  storedAdminUserAgent,
+} from '../auth/admin-session.service';
 
 const NOW = new Date('2026-11-16T10:00:00.000Z');
 const at = (sec: number) => new Date(NOW.getTime() + sec * 1000);
@@ -137,5 +143,34 @@ describe('admin session cookie', () => {
         },
       ],
     ]);
+  });
+});
+
+describe('stored admin User-Agent (p9 S10a)', () => {
+  it('is capped at 512 chars', () => {
+    expect(ADMIN_USER_AGENT_MAX_CHARS).toBe(512);
+    expect(storedAdminUserAgent('a'.repeat(513))).toBe('a'.repeat(512));
+    expect(storedAdminUserAgent('b'.repeat(512))).toBe('b'.repeat(512));
+    expect(storedAdminUserAgent(`Mozilla/5.0 ${'c'.repeat(1000)}`)?.length).toBe(512);
+  });
+
+  it('drops C0/C1 control characters before the cap (SA-5)', () => {
+    expect(storedAdminUserAgent('Mozilla/5.0\r\nX-Evil: 1\u0000\u001b[31m\u007f\u0085\u009f')).toBe(
+      'Mozilla/5.0X-Evil: 1[31m',
+    );
+    // An escape written as plain text (a backslash and a letter) is kept: only real controls go.
+    expect(storedAdminUserAgent('a\\nb')).toBe('a\\nb');
+    // Printable Latin-1 above the C1 range survives.
+    expect(storedAdminUserAgent('café  x')).toBe('café  x');
+    // Nothing printable left -> null; the cap counts the cleaned text.
+    expect(storedAdminUserAgent('\u0001\u0002\t')).toBeNull();
+    expect(storedAdminUserAgent(`${'\u0000'.repeat(100)}${'z'.repeat(600)}`)).toBe('z'.repeat(512));
+  });
+
+  it('keeps a short one verbatim; absent or empty -> null', () => {
+    expect(storedAdminUserAgent('Mozilla/5.0 (iPhone)')).toBe('Mozilla/5.0 (iPhone)');
+    expect(storedAdminUserAgent('')).toBeNull();
+    expect(storedAdminUserAgent(null)).toBeNull();
+    expect(storedAdminUserAgent(undefined)).toBeNull();
   });
 });

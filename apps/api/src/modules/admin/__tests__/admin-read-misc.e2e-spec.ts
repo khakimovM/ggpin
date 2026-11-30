@@ -182,7 +182,8 @@ describe('admin read: dashboard, catalog, settings, infra, admins (real app)', (
     const list = rows(sessions.body);
     expect(list.filter((s) => s['current'] === true)).toHaveLength(1);
     for (const s of list) {
-      expect(s['userAgent']).toBeNull();
+      // Stored at login (p9 S10a); the harness's inject sends light-my-request's default UA.
+      expect(s['userAgent']).toBe('lightMyRequest');
       // Stored masked at login (/24); the harness signs in from 10.x addresses.
       expect(String(s['ipMasked'])).toMatch(/^10\.\d+\.\d+\.x$/);
     }

@@ -224,7 +224,12 @@ export class AdminLoginService {
       if (!mayUsePanel(this.config, locked)) throw new AppError('CODE_EXPIRED');
       // The guarded UPDATE is the gate: of several parallel correct codes exactly one gets here.
       if (!(await this.requests.markUsed(attempt.id, now, tx))) throw new AppError('CODE_EXPIRED');
-      const session = await this.sessions.open(tx, locked, input.ip, now);
+      const session = await this.sessions.open(
+        tx,
+        locked,
+        { ip: input.ip, userAgent: input.userAgent },
+        now,
+      );
       if (!(await this.requests.linkSession(attempt.id, session.sessionId, tx))) {
         throw new Error('admin login request lost its USED state inside the verify transaction');
       }

@@ -4,7 +4,7 @@ import type { AdminSession, AdminUser } from '@repo/db';
 import { ADMIN_SESSION_IDLE_SEC, ADMIN_SESSION_TTL_SEC } from '@repo/shared';
 import { APP_CONFIG, type AppConfig } from '../../../config/config.module';
 import type { Db } from '../../../infra/prisma/db';
-import { maskIp } from '../../auth/mask-ip';
+import { maskIp, truncateUserAgent } from '../../auth/mask-ip';
 import { mayUsePanel } from '../admins/admin-allowlist';
 import { AdminUsersRepository } from '../admins/admin-users.repository';
 import type { AdminPrincipal } from '../common/admin-request';
@@ -16,6 +16,31 @@ export const ADMIN_TOUCH_EVERY_MS = 60_000;
 // Tokens we issue are exactly 43 base64url characters (256 bits); anything else is not ours and
 // never reaches the database.
 const TOKEN_SHAPE = /^[A-Za-z0-9_-]{43}$/;
+
+/** Longest stored User-Agent (p9 S10a): a hostile header cannot bloat the AdminSession table. */
+export const ADMIN_USER_AGENT_MAX_CHARS = 512;
+
+// C0 and C1 control characters (SA-5): never stored, so the panel never shows a line break,
+// an escape sequence or a terminal control code taken from a request header.
+const isControlChar = (code: number): boolean => code <= 0x1f || (code >= 0x7f && code <= 0x9f);
+
+function withoutControlChars(text: string): string {
+  let kept = '';
+  for (const char of text) if (!isControlChar(char.charCodeAt(0))) kept += char;
+  return kept;
+}
+
+/**
+ * The User-Agent as AdminSession keeps it: control characters removed, then the shared
+ * truncateUserAgent at 512 chars (absent or nothing left -> null). HTTP header values reach us
+ * as latin-1 strings (one UTF-16 unit per byte), so slicing never splits a character.
+ */
+export function storedAdminUserAgent(userAgent: string | null | undefined): string | null {
+  return truncateUserAgent(
+    userAgent === null || userAgent === undefined ? userAgent : withoutControlChars(userAgent),
+    ADMIN_USER_AGENT_MAX_CHARS,
+  );
+}
 
 /** The cookie value: 256 random bits. */
 export function newAdminToken(): string {
@@ -87,7 +112,12 @@ export class AdminSessionService {
   }
 
   /** A new session inside the caller's (login) transaction; only the token's hash is stored. */
-  async open(tx: Db, admin: AdminUser, ip: string | null, now: Date): Promise<OpenedSession> {
+  async open(
+    tx: Db,
+    admin: AdminUser,
+    client: { readonly ip: string | null; readonly userAgent: string | null },
+    now: Date,
+  ): Promise<OpenedSession> {
     const token = newAdminToken();
     const expiresAt = new Date(now.getTime() + ADMIN_SESSION_TTL_SEC * MS);
     // After the caller's FOR SHARE on the admin row (lockForLogin): a panel revoke of this admin
@@ -96,7 +126,8 @@ export class AdminSessionService {
     const sessionId = await this.repo.create(tx, {
       adminId: admin.id,
       tokenHash: hashAdminToken(token),
-      ipMasked: maskIp(ip),
+      ipMasked: maskIp(client.ip),
+      userAgent: storedAdminUserAgent(client.userAgent),
       now,
       expiresAt,
     });
