@@ -3,20 +3,21 @@ import {
   extractAccountNames,
   extractApiHash,
 } from '../adapters/fragment/fragment-page';
-import type { SecretValue } from '../adapters/fragment/fixture-sanitizer';
 import {
   PREMIUM_GIFT_PAGE_PATH,
   type FragmentRecorderClient,
   type RecorderApiMethod,
 } from './fragment-record-client';
-import type { FlowDeps, FlowInput, FlowResult, RecordFn, StepName } from './fragment-record-flow';
+import type { FlowDeps, FlowResult, RecordFn, RunInput, StepName } from './fragment-record-flow';
+import { PREMIUM_GIFT_STEPS, premiumGiftSpec, runGiftSteps } from './fragment-record-gift';
 import { linkFields, takeLink } from './fragment-record-link';
-import { readFound, readReqId, type FoundRecipient } from './fragment-record-read';
+import { foundSecrets, readFound, readReqId } from './fragment-record-read';
 
 // The Premium steps of `fragment:record` (P6-S0a), all money-free: the gift page, a recipient
 // search for the owner (3 months), an optional search for an account that already has Premium
 // (--premium-holder, Q10), and, only with --confirm-no-payment, the gift request and its payment
-// link DESCRIPTION. Nothing is signed or sent. `updatePremiumState` is not called: nothing shows
+// link DESCRIPTION (with --gift-recipient: for that account instead, fragment-record-gift.ts).
+// Nothing is signed or sent. `updatePremiumState` is not called: nothing shows
 // that it only reads. Field names are guesses (docs/suppliers/fragment.md §6).
 
 /** The package the recorder asks about: the smallest one sold (seed SKU 3/6/12). */
@@ -29,17 +30,8 @@ const API_STEPS: readonly StepName[] = [
   'get-gift-premium-link',
 ];
 
-/** The recipient, display name and photo of a search answer, as secrets. */
-export function foundSecrets(found: FoundRecipient | null): SecretValue[] {
-  if (found === null) return [];
-  const out: SecretValue[] = [{ kind: 'recipient', value: found.recipient }];
-  if (found.name !== null) out.push({ kind: 'name', value: found.name });
-  if (found.photo !== null) out.push({ kind: 'photo', value: found.photo });
-  return out;
-}
-
 export interface PremiumContext {
-  readonly input: FlowInput;
+  readonly input: RunInput;
   readonly deps: FlowDeps;
   readonly result: FlowResult;
   readonly record: RecordFn;
@@ -63,6 +55,9 @@ export async function runPremiumSteps(ctx: PremiumContext): Promise<string | nul
   };
   if (hash === null) {
     result.skipped.push(...API_STEPS);
+    if (input.giftRecipient !== null) {
+      result.skipped.push(...Object.values(PREMIUM_GIFT_STEPS));
+    }
     deps.note('premium searches and purchase steps skipped: no api hash on the premium page');
     return null;
   }
@@ -95,6 +90,12 @@ export async function runPremiumSteps(ctx: PremiumContext): Promise<string | nul
     result.skipped.push('init-gift-premium', 'get-gift-premium-link');
     deps.note(`${purchaseSteps}: --confirm-no-payment not given`);
     return null;
+  }
+  if (input.giftRecipient !== null) {
+    // Fragment refused the owner's own Premium gift (recording 1); the gift one replaces it.
+    result.skipped.push('init-gift-premium', 'get-gift-premium-link');
+    deps.note(`${purchaseSteps}: --gift-recipient given`);
+    return runGiftSteps({ input, deps, result, record }, premiumGiftSpec(api, PREMIUM_MONTHS));
   }
   if (found === null) {
     result.skipped.push('init-gift-premium', 'get-gift-premium-link');
