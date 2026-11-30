@@ -132,7 +132,7 @@ export async function bootTon(env: Env, options: BootOptions): Promise<TonInstan
       WorkerConfigModule.forRoot(options.env ?? env),
       PrismaModule,
       RedisModule,
-      QueueModule,
+      QueueModule.forRole('fulfillment'),
       TonModule,
     ],
   })
@@ -190,7 +190,7 @@ export function useTonE2e() {
   beforeAll(() => {
     expect(env.FULFILLMENT_DRY_RUN).toBe(true);
     state.db = createPrismaClient(env.DATABASE_URL);
-    state.notify = new Queue(QUEUES.NOTIFY, { connection: { url: env.REDIS_URL } });
+    state.notify = new Queue(QUEUES.NOTIFY_FULFILLMENT, { connection: { url: env.REDIS_URL } });
   });
 
   beforeEach(async () => {

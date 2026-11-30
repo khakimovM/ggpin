@@ -10,7 +10,7 @@ import {
 } from '@repo/shared';
 import type { NoticeQueue } from '../../ton/ton-notifier';
 
-// Fragment session alerts to the owner (phase 5 S7) through the `notify` queue: the API renders
+// Fragment session alerts to the owner (phase 5 S7) through the `notify-fulfillment` queue: the API renders
 // `alerts.fulfillment.fragmentSession*` (S6) and sends it via tg-outbox. The refId names the death
 // (`<sessionId>_<deadAt epoch ms>`), so the notify job id is stable per death: a repeat (the next
 // tick, a second replica) is dropped by BullMQ, and the owner hears once per death and once per
@@ -28,7 +28,7 @@ export function deathRef(sessionId: string, deadAt: Date): string {
 export class FragmentNotifier {
   private readonly logger = new Logger(FragmentNotifier.name);
 
-  constructor(@InjectQueue(QUEUES.NOTIFY) private readonly queue: NoticeQueue) {}
+  constructor(@InjectQueue(QUEUES.NOTIFY_FULFILLMENT) private readonly queue: NoticeQueue) {}
 
   async alert(alert: FragmentAlert, refId: string): Promise<void> {
     const job: NotifyJob = { kind: 'OWNER_ALERT', alert, refId };

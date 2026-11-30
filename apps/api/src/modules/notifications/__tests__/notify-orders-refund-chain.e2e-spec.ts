@@ -37,7 +37,7 @@ describe('notify consumer: refund messages after the real refund writers', () =>
 
   const handle = (data: NotifyJob) => {
     seq += 1;
-    return consumer.handle({ id: `rc-${String(seq)}`, data });
+    return consumer.handle({ id: `rc-${String(seq)}`, data }, 'api');
   };
   const outboxJob = async (data: NotifyJob): Promise<TgOutboxJob | undefined> =>
     (await outboxQueue.getJob(notifyJobId(data)))?.data as TgOutboxJob | undefined;

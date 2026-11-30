@@ -1,0 +1,12 @@
+{
+  // Role test suites (npm run test:roles, P11-S6-B2): typechecked and linted, never built.
+  // rootDir is the repo root and `@repo/shared` points at its sources (jest-roles.json maps it the
+  // same way): the suites check the ACL against the maps in the working tree, never a stale dist/.
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "rootDir": "../../..",
+    "noEmit": true,
+    "paths": { "@repo/shared": ["../../../packages/shared/src/index.ts"] }
+  },
+  "include": ["."]
+}

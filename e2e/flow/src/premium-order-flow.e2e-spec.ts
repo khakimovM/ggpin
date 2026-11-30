@@ -262,9 +262,11 @@ describe('Telegram Premium, the whole order flow (simulated Fragment, fake chain
       ['PURCHASE', -PRICE, 'ORDER'],
     ]);
     expect(await transfersOf(first.id)).toEqual([3_750_000_000n]);
-    const jobs = await e2e.notifyQueue().getJobs(['waiting', 'delayed', 'completed', 'failed']);
+    const jobs = await e2e.notifyJobs(['waiting', 'delayed', 'completed', 'failed']);
     const delivered = notifyJobId({ kind: 'ORDER_DELIVERED', refId: first.id });
-    expect(jobs.filter((j) => j.id === delivered)).toHaveLength(1);
+    expect(jobs.filter((j) => j.id === delivered).map((j) => j.queueName)).toEqual([
+      e2e.notifyQueueOf('fulfillment').name, // P11-S6 CR #3: on the fulfillment role's own queue
+    ]);
   });
 
   it("another user's order is 404 (detail and list); the owner still sees it", async () => {

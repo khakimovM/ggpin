@@ -11,10 +11,11 @@ const ledger = (userId: string, kind: LedgerKind, amountTiyin: bigint) =>
     data: { userId, kind, amountTiyin, refType: 'TEST', refId: `r${++ref}` },
   });
 // The sign CHECK is what is under test. A PURCHASE that the CHECK accepts would still be refused at
-// COMMIT without its order (D-60, order-purchase-ledger-check.e2e.test.ts), so the accepted one is
-// written with the triggers off: CHECK constraints are not triggers and stay on.
+// COMMIT without its order (D-60, order-purchase-ledger-check.e2e.test.ts), and a TOPUP without its
+// CONFIRMED payment (p11_ledger_links), so the accepted one is written with the triggers off: CHECK
+// constraints are not triggers and stay on.
 const accepted = (userId: string, kind: LedgerKind, amountTiyin: bigint) =>
-  kind === 'PURCHASE'
+  kind === 'PURCHASE' || kind === 'TOPUP'
     ? bypassingGuards((tx) =>
         tx.ledgerEntry.create({
           data: { userId, kind, amountTiyin, refType: 'TEST', refId: `r${++ref}` },
@@ -32,7 +33,7 @@ describe('LedgerEntry sign per kind', () => {
 
   it.each(POSITIVE)('%s accepts + and rejects - and 0', async (kind) => {
     const { id } = await createUser();
-    await ledger(id, kind, 1n);
+    await accepted(id, kind, 1n);
     await expectCheck(ledger(id, kind, -1n), 'LedgerEntry_amount_sign_check');
     await expectCheck(ledger(id, kind, 0n), 'LedgerEntry_amount_sign_check');
   });

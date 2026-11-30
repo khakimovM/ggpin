@@ -512,6 +512,7 @@
         "timeSkew": "Vaqt mos kelmadi",
         "cancelledLate": "Bekor qilingan so‘rovga pul keldi",
         "dailyLimit": "Kunlik limitdan oshadi",
+        "cardLimit": "Karta qabul limitidan oshadi",
         "possibleReversal": "Pul qaytarib olingan bo‘lishi mumkin",
         "userBlocked": "Foydalanuvchi bloklangan"
       },
@@ -666,6 +667,7 @@
         "timeSkew": "Vaqt farqi",
         "cancelledLate": "Kech to‘lov",
         "dailyLimit": "Kunlik limit",
+        "cardLimit": "Karta limiti",
         "possibleReversal": "Qaytarilgan bo‘lishi mumkin",
         "userBlocked": "Bloklangan"
       }

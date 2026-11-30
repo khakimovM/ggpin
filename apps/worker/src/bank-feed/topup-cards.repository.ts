@@ -1,5 +1,12 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { cardTotals, lockTopupCard, lockWallet, usedTopupBaseSince, type Tx } from '@repo/db';
+import {
+  cardTotals,
+  confirmedCardCreditTiyin,
+  lockTopupCard,
+  lockWallet,
+  usedTopupBaseSince,
+  type Tx,
+} from '@repo/db';
 import { tashkentMonthStart } from '@repo/shared';
 import type { ReceivedBefore } from './card-limit-rules';
 import { WORKER_CONFIG, type WorkerConfig } from '../config/config.module';
@@ -51,6 +58,11 @@ export class TopupCardsRepository {
   /** Base amounts the user's other requests use in the 24 h window (the API's formula). */
   usedBaseSince(tx: Tx, userId: string, since: Date, exceptIntentId: string): Promise<bigint> {
     return usedTopupBaseSince(tx, userId, since, exceptIntentId);
+  }
+
+  /** CONFIRMED P2P money of the card: the database card cap's own sum (migration 12). */
+  confirmedCredit(tx: Tx, cardId: string): Promise<bigint> {
+    return confirmedCardCreditTiyin(tx, cardId);
   }
 
   /** The card's capacity sums (the ONE shared query, D-42 (1)); undefined when not live. */

@@ -139,8 +139,30 @@ export async function createP2pPayment(
     data: { status: 'PAID', paidAt, reservedUntil },
   });
 
-  await seedTopup(payment.id, options.creditedTiyin ?? amountTiyin);
+  const credited = options.creditedTiyin ?? amountTiyin;
+  if (credited === amountTiyin) await seedTopup(payment.id, credited);
+  else await seedLegacyMismatchedTopup(db, userId, payment.id, credited);
   return { paymentId: payment.id, amountTiyin, cardId: card.id, intentId: intent.id };
+}
+
+/**
+ * A TOPUP whose amount differs from its payment row. No code path writes one, and since migration
+ * p11_ledger_links the database refuses it (LedgerEntry_topup_payment_check); the reversal still
+ * trusts the ledger over the payment for rows that predate the guard, so the fixture writes such a
+ * row the way it would exist: with the triggers off for this one transaction (superuser test DB).
+ */
+async function seedLegacyMismatchedTopup(
+  db: Client,
+  userId: string,
+  paymentId: string,
+  amountTiyin: bigint,
+): Promise<void> {
+  await db.$transaction(async (tx) => {
+    await tx.$executeRaw`SET LOCAL session_replication_role = replica`;
+    await tx.ledgerEntry.create({
+      data: { userId, kind: 'TOPUP', amountTiyin, refType: 'PAYMENT', refId: paymentId },
+    });
+  });
 }
 
 /** Cards are final once RETIRED, and a retired card frees its (bank, last4) for later runs. */

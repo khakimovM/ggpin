@@ -51,10 +51,10 @@ describe('notify consumer: cancel and refund messages (S10h)', () => {
 
   it('a repeated partial-refund job is ONE message; another audit row is another message', async () => {
     const { consumer, sent } = setup(delivered);
-    await consumer.handle({ id: 'n1', data: partial('cmorder1_cmaudit1') });
-    await consumer.handle({ id: 'n2', data: partial('cmorder1_cmaudit1') });
+    await consumer.handle({ id: 'n1', data: partial('cmorder1_cmaudit1') }, 'api');
+    await consumer.handle({ id: 'n2', data: partial('cmorder1_cmaudit1') }, 'api');
     expect([...sent.keys()]).toEqual(['order-cmorder1_cmaudit1-partial-refund']);
-    await consumer.handle({ id: 'n3', data: partial('cmorder1_cmaudit2') });
+    await consumer.handle({ id: 'n3', data: partial('cmorder1_cmaudit2') }, 'api');
     expect([...sent.keys()]).toEqual([
       'order-cmorder1_cmaudit1-partial-refund',
       'order-cmorder1_cmaudit2-partial-refund',
@@ -68,8 +68,8 @@ describe('notify consumer: cancel and refund messages (S10h)', () => {
       orderMoved: () => Promise.resolve(true),
     });
     const data: NotifyJob = { kind: 'ORDER_CANCELLED', refId: 'cmorder1' };
-    await consumer.handle({ id: 'n1', data });
-    await consumer.handle({ id: 'n2', data });
+    await consumer.handle({ id: 'n1', data }, 'api');
+    await consumer.handle({ id: 'n2', data }, 'api');
     expect([...sent.keys()]).toEqual(['order-cmorder1-cancelled']);
   });
 
@@ -80,16 +80,16 @@ describe('notify consumer: cancel and refund messages (S10h)', () => {
       user: { ...orderRow().user, botBlockedAt: new Date() },
     });
     const { consumer, sent } = setup({ ...delivered, order: () => Promise.resolve(blocked) });
-    await expect(consumer.handle({ id: 'n1', data: partial('cmorder1_cmaudit1') })).resolves.toBe(
-      'skipped-blocked',
-    );
+    await expect(
+      consumer.handle({ id: 'n1', data: partial('cmorder1_cmaudit1') }, 'api'),
+    ).resolves.toBe('skipped-blocked');
     expect(sent.size).toBe(0);
   });
 
   it('a stale refund message is skipped as stale', async () => {
     const { consumer, sent } = setup({ order: () => Promise.resolve(orderRow()) });
     await expect(
-      consumer.handle({ id: 'n1', data: { kind: 'ORDER_CANCELLED', refId: 'cmorder1' } }),
+      consumer.handle({ id: 'n1', data: { kind: 'ORDER_CANCELLED', refId: 'cmorder1' } }, 'api'),
     ).resolves.toBe('skipped-stale');
     expect(sent.size).toBe(0);
   });

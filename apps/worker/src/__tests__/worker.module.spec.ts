@@ -3,7 +3,7 @@ import { Test, type TestingModule } from '@nestjs/testing';
 import {
   PRICE_SYNC_EVERY_MS,
   QUEUE_JOB_DEFAULTS,
-  QUEUE_NAMES,
+  queuesOfWorkerRole,
   QUEUES,
   WORKER_HEARTBEAT_KEY,
 } from '@repo/shared';
@@ -42,18 +42,24 @@ describe('WorkerModule', () => {
     await moduleRef.close();
   });
 
-  it.each(QUEUE_NAMES)('registers queue %s with its retry/retention defaults', (name) => {
-    expect(moduleRef.get(getQueueToken(name), { strict: false })).toBeDefined();
-    const options = moduleRef.get<RegisterQueueOptions>(getQueueOptionsToken(name), {
-      strict: false,
-    });
-    expect(options.defaultJobOptions).toEqual(QUEUE_JOB_DEFAULTS[name]);
-  });
+  it.each(queuesOfWorkerRole('all'))(
+    'registers queue %s with its retry/retention defaults',
+    (name) => {
+      expect(moduleRef.get(getQueueToken(name), { strict: false })).toBeDefined();
+      const options = moduleRef.get<RegisterQueueOptions>(getQueueOptionsToken(name), {
+        strict: false,
+      });
+      expect(options.defaultJobOptions).toEqual(QUEUE_JOB_DEFAULTS[name]);
+    },
+  );
 
   it('gives BullMQ a blocking-safe connection built from REDIS_URL', () => {
-    const options = moduleRef.get<RegisterQueueOptions>(getQueueOptionsToken(QUEUE_NAMES[0]), {
-      strict: false,
-    });
+    const options = moduleRef.get<RegisterQueueOptions>(
+      getQueueOptionsToken(QUEUES.FULFILL_ORDER),
+      {
+        strict: false,
+      },
+    );
     expect(options.connection).toEqual({
       url: 'redis://example.test:6380',
       maxRetriesPerRequest: null,

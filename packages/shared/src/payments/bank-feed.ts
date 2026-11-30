@@ -3,6 +3,8 @@
 import { z } from 'zod';
 import { TASHKENT_UTC_OFFSET_MINUTES } from '../tashkent-time';
 import { tgOutboxJobId } from '../tg-outbox';
+// The bankfeed role's allowlist (P11-S6): a review's alert is always one bankfeed may queue.
+import type { BankfeedNotifyAlert } from '../notify-producers';
 
 export const CARD_BANKS = ['HUMO', 'UZCARD'] as const;
 export const CardBankSchema = z.enum(CARD_BANKS);
@@ -59,6 +61,9 @@ export const REVIEW_KINDS = [
   'POSSIBLE_REVERSAL',
   // The matched user is blocked.
   'USER_BLOCKED',
+  // Crediting would take the card past its lifetime receive limit (the DB card cap, migration 12;
+  // owner 2026-11-29): the matcher checks the same sum first. A late payment too.
+  'CARD_LIMIT',
 ] as const;
 export const PaymentReviewKindSchema = z.enum(REVIEW_KINDS);
 export type PaymentReviewKind = z.infer<typeof PaymentReviewKindSchema>;
@@ -101,6 +106,7 @@ export const ALERT_KINDS = [
   'timeSkew',
   'cancelledLate',
   'dailyLimit',
+  'cardLimit',
   'possibleReversal',
   'userBlocked',
   'debit',
@@ -132,26 +138,29 @@ export const BankFeedAlertKindSchema = z.enum(ALERT_KINDS);
 export type BankFeedAlertKind = z.infer<typeof BankFeedAlertKindSchema>;
 
 /** The alert a review of each kind raises. Record<..> makes a new kind without one a compile error. */
-export const REVIEW_ALERT: Readonly<Record<PaymentReviewKind, BankFeedAlertKind>> = Object.freeze({
-  UNRECOGNIZED: 'unrecognized',
-  REJECTED: 'rejected',
-  CARD_UNKNOWN: 'cardUnknown',
-  CARD_RETIRED: 'cardRetired',
-  CHAIN_BREAK: 'chainBreak',
-  AUTO_CREDIT_PAUSED: 'autoCreditPaused',
-  NO_MATCH: 'noMatch',
-  AMBIGUOUS: 'ambiguous',
-  DUPLICATE: 'duplicate',
-  TIME_SKEW: 'timeSkew',
-  CANCELLED_LATE: 'cancelledLate',
-  DAILY_LIMIT: 'dailyLimit',
-  POSSIBLE_REVERSAL: 'possibleReversal',
-  USER_BLOCKED: 'userBlocked',
-});
+export const REVIEW_ALERT: Readonly<Record<PaymentReviewKind, BankfeedNotifyAlert>> = Object.freeze(
+  {
+    UNRECOGNIZED: 'unrecognized',
+    REJECTED: 'rejected',
+    CARD_UNKNOWN: 'cardUnknown',
+    CARD_RETIRED: 'cardRetired',
+    CHAIN_BREAK: 'chainBreak',
+    AUTO_CREDIT_PAUSED: 'autoCreditPaused',
+    NO_MATCH: 'noMatch',
+    AMBIGUOUS: 'ambiguous',
+    DUPLICATE: 'duplicate',
+    TIME_SKEW: 'timeSkew',
+    CANCELLED_LATE: 'cancelledLate',
+    DAILY_LIMIT: 'dailyLimit',
+    POSSIBLE_REVERSAL: 'possibleReversal',
+    USER_BLOCKED: 'userBlocked',
+    CARD_LIMIT: 'cardLimit',
+  },
+);
 
 // Reviews whose note says more than their kind: the alert names the card (and the amount or code).
 const NOTE_ALERT: Readonly<
-  Record<string, { readonly kind: PaymentReviewKind; readonly alert: BankFeedAlertKind }>
+  Record<string, { readonly kind: PaymentReviewKind; readonly alert: BankfeedNotifyAlert }>
 > = Object.freeze({
   TITLE_UNKNOWN: { kind: 'UNRECOGNIZED', alert: 'titleUnknown' },
   SENDER_MISMATCH: { kind: 'UNRECOGNIZED', alert: 'integrityAnomaly' },
@@ -170,7 +179,7 @@ export function reviewAlertOf(
   kind: PaymentReviewKind,
   note: string | null,
   onCard: boolean,
-): BankFeedAlertKind {
+): BankfeedNotifyAlert {
   const byNote = note === null ? undefined : NOTE_ALERT[note];
   return onCard && byNote !== undefined && byNote.kind === kind ? byNote.alert : REVIEW_ALERT[kind];
 }

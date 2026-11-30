@@ -5,7 +5,7 @@ import {
   isOverReceiveLimit,
   receivedUsagePercent,
   tashkentMonthStart,
-  type BankFeedAlertKind,
+  type BankfeedNotifyAlert,
 } from '@repo/shared';
 import { WORKER_CONFIG, type WorkerConfig } from '../config/config.module';
 import { PrismaService } from '../infra/prisma/prisma.service';
@@ -15,7 +15,7 @@ import { MatchWritesRepository } from './match-writes.repository';
 import { TopupCardsRepository } from './topup-cards.repository';
 
 export interface LimitAlert {
-  readonly alert: BankFeedAlertKind;
+  readonly alert: BankfeedNotifyAlert;
   readonly refId: string;
 }
 

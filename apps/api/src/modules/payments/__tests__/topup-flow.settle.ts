@@ -84,6 +84,7 @@ export async function settleIntent(e2e: PaymentsE2e, s: Settle): Promise<string>
     kind: s.late ? 'TOPUP_LATE_CREDITED' : 'TOPUP_CREDITED',
     refId: paymentId,
   };
-  await e2e.notifyQueue().add('notify', job, { jobId: notifyJobId(job) });
+  // Where the bankfeed role adds it (P11-S6).
+  await e2e.notifyQueueOf('bankfeed').add('notify', job, { jobId: notifyJobId(job) });
   return paymentId;
 }

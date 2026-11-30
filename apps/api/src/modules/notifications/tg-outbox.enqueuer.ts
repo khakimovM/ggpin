@@ -4,10 +4,12 @@ import {
   QUEUES,
   TG_OUTBOX_PRIORITY,
   tgOutboxJobSchema,
+  type NotifySource,
   type TgOutboxJob,
   type TgOutboxPriority,
 } from '@repo/shared';
 import type { Queue } from 'bullmq';
+import { laneOf, reserveChatSlot, slotScriptOnQueueClient } from './tg-outbox.slots';
 
 export const TG_OUTBOX_JOB_NAME = 'send';
 
@@ -29,6 +31,10 @@ export const TG_OUTBOX_JOB_NAME = 'send';
  * caller says `critical` (the owner alerts in CRITICAL_OWNER_ALERTS). BullMQ runs unprioritized
  * jobs before all prioritized ones, so no job may be added without one. A delayed job (per-chat
  * gate, 429) keeps its priority when it comes back, so the gate is unchanged.
+ *
+ * Slots (P11-S6 round 4, tg-outbox.slots.ts): every job but a `critical` one reserves its chat's
+ * next slot on its lane (by tier and by `source`, the notify queue it came from) and is added
+ * delayed to that slot, so it never goes active before its turn. A critical job reserves nothing.
  */
 @Injectable()
 export class TgOutboxEnqueuer {
@@ -38,12 +44,22 @@ export class TgOutboxEnqueuer {
     messageId: string,
     job: TgOutboxJob,
     priority: TgOutboxPriority = 'normal',
+    source: NotifySource = 'api',
   ): Promise<void> {
     const data = tgOutboxJobSchema.parse(job);
-    await this.queue.add(TG_OUTBOX_JOB_NAME, data, {
-      jobId: messageId,
-      priority: TG_OUTBOX_PRIORITY[priority],
-    });
+    const opts = { jobId: messageId, priority: TG_OUTBOX_PRIORITY[priority] };
+    const lane = laneOf(priority, source);
+    const delay =
+      lane === null
+        ? 0
+        : await reserveChatSlot(
+            slotScriptOnQueueClient(await this.queue.client),
+            data.chatId,
+            messageId,
+            this.queue.toKey(messageId),
+            lane,
+          );
+    await this.queue.add(TG_OUTBOX_JOB_NAME, data, delay > 0 ? { ...opts, delay } : opts);
   }
 
   /**

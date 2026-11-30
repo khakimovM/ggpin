@@ -1,5 +1,6 @@
 import { getQueueToken } from '@nestjs/bullmq';
 import {
+  QUEUE_PROCESSES,
   QUEUES,
   TopupIntentCreatedSchema,
   WalletResponseSchema,
@@ -12,12 +13,13 @@ import {
 import type { Queue } from 'bullmq';
 import { nextTestTelegramId } from '../../../config/__tests__/test-telegram-id';
 import { buildInitData } from '../../auth/__tests__/init-data.fixtures';
-import { NotifyConsumer } from '../../notifications/notify.consumer';
+import { NotifyRouter } from '../../notifications/notify-router';
 import { TgOutboxConsumer } from '../../notifications/tg-outbox.consumer';
 import type { PaymentsE2e, TestUser } from './payments-e2e.helpers';
 
 // Steps shared by the full top-up flow specs: a real Mini App login, a request on a fresh
-// UZCARD card, the balance read, and the two consumers a notify job passes through.
+// UZCARD card, the balance read, and the two consumers a notify job passes through (the notify
+// one through NotifyRouter, as NotifyWorker runs it: a worker role's job is admitted first).
 
 export interface Payer extends TestUser {
   readonly telegramId: number;
@@ -85,10 +87,21 @@ export function flowKit(e2e: PaymentsE2e, outboxIds: Set<string>) {
    * tg-outbox consumer (whose sender the spec made a fake).
    */
   async function deliver(jobId: string) {
-    const job = await e2e.notifyQueue().getJob(jobId);
-    expect(job).toBeDefined();
-    const data = notifyJobSchema.parse(job?.data);
-    await expect(e2e.app().get(NotifyConsumer).handle({ id: jobId, data })).resolves.toBe('queued');
+    // The api's own queue first, then the worker roles' (P11-S6): where the job really is.
+    let found: { source: (typeof QUEUE_PROCESSES)[number]; data: unknown } | undefined;
+    for (const source of QUEUE_PROCESSES) {
+      const job = await e2e.notifyQueueOf(source).getJob(jobId);
+      if (job !== undefined) {
+        found = { source, data: job.data };
+        break;
+      }
+    }
+    expect(found).toBeDefined();
+    const data = notifyJobSchema.parse(found?.data);
+    const apiHasJob = async (id: string) => (await e2e.notifyQueue().getJob(id)) !== undefined;
+    const router = e2e.app().get(NotifyRouter);
+    const source = found?.source ?? 'api';
+    await expect(router.handle({ id: jobId, data }, source, apiHasJob)).resolves.toBe('queued');
     // An owner alert is one outbox job per partner (D-53); every other notice is one job.
     const outboxJobIds =
       data.kind === 'OWNER_ALERT'

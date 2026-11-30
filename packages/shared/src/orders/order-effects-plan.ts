@@ -41,9 +41,16 @@ const TARGET_TYPE_OF: Readonly<Record<OrderEffectsAction, string>> = Object.free
 });
 
 /** The row's action when it is one with effects AND written on its own target type, else null. */
-function effectsActionOf(audit: EffectsAuditRow): OrderEffectsAction | null {
+function effectsActionOf(
+  audit: Pick<EffectsAuditRow, 'action' | 'targetType'>,
+): OrderEffectsAction | null {
   const action = Object.values(ORDER_EFFECTS_ACTIONS).find((known) => known === audit.action);
   return action !== undefined && TARGET_TYPE_OF[action] === audit.targetType ? action : null;
+}
+
+/** True for a row whose effects the audit-effects sweep replays (action on its own target type). */
+export function hasOrderEffects(audit: Pick<EffectsAuditRow, 'action' | 'targetType'>): boolean {
+  return effectsActionOf(audit) !== null;
 }
 
 /** `AuditLog.actorType` of a row the system wrote (the reconciler): no `adminAction` alert. */

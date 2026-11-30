@@ -6,6 +6,7 @@ import type { Quote } from '@repo/db';
 import { ACCESS_COOKIE_NAME, QUEUES, walletCacheKey } from '@repo/shared';
 import type { Queue } from 'bullmq';
 import type { DestinationStream } from 'pino';
+import { createConfirmedPayment } from '../../../__tests__/confirmed-payment';
 import { AppModule } from '../../../app.module';
 import { configureApp } from '../../../app.setup';
 import { CLOCK } from '../../../common/clock/clock';
@@ -198,16 +199,19 @@ export function useOrdersE2e(options: { readonly logs?: DestinationStream } = {}
         cookie: { cookie: `${ACCESS_COOKIE_NAME}=${web}` },
       };
     },
-    /** A TOPUP entry (the test is the payment path); drops the cached balance. */
+    /**
+     * A CONFIRMED payment and its TOPUP entry (the test is the purchase path, not the top-up one;
+     * a TOPUP needs its payment since p11_ledger_links); drops the cached balance.
+     */
     fund: async (userId: string, amountTiyin: bigint): Promise<void> => {
+      const paymentId = await createConfirmedPayment(
+        db(),
+        userId,
+        amountTiyin,
+        `e2e_orders_${randomBytes(8).toString('hex')}`,
+      );
       await db().ledgerEntry.create({
-        data: {
-          userId,
-          kind: 'TOPUP',
-          amountTiyin,
-          refType: 'PAYMENT',
-          refId: `e2e_orders_${randomBytes(8).toString('hex')}`,
-        },
+        data: { userId, kind: 'TOPUP', amountTiyin, refType: 'PAYMENT', refId: paymentId },
       });
       await app.get(RedisService).client.del(walletCacheKey(userId));
     },

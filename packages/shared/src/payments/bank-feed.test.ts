@@ -42,6 +42,10 @@ describe('bank feed vocabulary', () => {
     // the unused 'late' alert is gone; DEBITs, silence and owner actions have their own alerts
     expect(ALERT_KINDS).not.toContain('late');
     expect(REVIEW_ALERT.DAILY_LIMIT).toBe('dailyLimit');
+    // Owner 2026-11-29: money past the card's lifetime receive limit has its own review and alert.
+    expect(REVIEW_KINDS).toContain('CARD_LIMIT');
+    expect(REVIEW_ALERT.CARD_LIMIT).toBe('cardLimit');
+    expect(reviewAlertOf('CARD_LIMIT', null, true)).toBe('cardLimit');
     expect(REVIEW_KINDS).not.toContain('NEW_ACCOUNT_LIMIT');
     for (const alert of ['debit', 'cardSilent', 'cardDraining', 'adminAction']) {
       expect(ALERT_KINDS).toContain(alert);

@@ -31,5 +31,11 @@ next-env.d.ts
 *cookie*.txt
 *cookie*.json
 
+# Production container env files and the Redis ACL file (P11-S6, security audit L-4): real
+# passwords live only on the VPS; the committed templates are the *.example files.
+deploy/env/*.env
+deploy/env/*.acl
+!deploy/env/*.example
+
 # Lighthouse run output (phase 8): JSON + HTML per page, uploaded as a CI artifact
 apps/web/lighthouse-report

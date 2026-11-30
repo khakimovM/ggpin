@@ -34,6 +34,9 @@ export const BANK_FEED_ALERT_PARAMS: Readonly<Record<BankFeedAlertKind, readonly
     timeSkew: ['reviewId'],
     cancelledLate: ['reviewId', 'amount'],
     dailyLimit: ['reviewId', 'amount', 'limit'],
+    // Owner 2026-11-29: the credit would take the card past its lifetime receive limit (the DB card
+    // cap, migration 12), so it waits for the owner (refId = the CARD_LIMIT PaymentReview).
+    cardLimit: ['reviewId', 'bank', 'last4', 'amount'],
     possibleReversal: ['reviewId', 'last4', 'amount'],
     userBlocked: ['reviewId', 'amount'],
     // Every DEBIT on a receiving card is reported (D-37 (8)): money leaving it is never routine.

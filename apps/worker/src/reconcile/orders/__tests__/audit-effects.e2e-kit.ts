@@ -94,7 +94,7 @@ export function useNotifyJobs(redisUrl: string) {
   const seen = new Set<string>();
 
   beforeAll(() => {
-    state.queue = new Queue(QUEUES.NOTIFY, { connection: { url: redisUrl } });
+    state.queue = new Queue(QUEUES.NOTIFY_FULFILLMENT, { connection: { url: redisUrl } });
   });
 
   afterAll(async () => {

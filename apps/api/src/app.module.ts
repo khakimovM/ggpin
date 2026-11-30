@@ -43,7 +43,7 @@ export class AppModule {
         ClockModule,
         PrismaModule,
         RedisModule,
-        QueueModule,
+        QueueModule.forRole('api'),
         HealthModule,
         UsersModule,
         WalletModule,

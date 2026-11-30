@@ -78,6 +78,7 @@ describe('owner alert priority and last-attempt fallback', () => {
   it.each([
     ['tonWalletCompromised', 'cmtransfer1', 'critical'],
     ['workerDown', '1893488400000', 'critical'],
+    ['bankfeedDown', '1893488400000', 'critical'],
     ['queueStuck', 'cmorder1_1893488400000', 'critical'],
     ['needsReview', 'cmorder1', 'critical'],
     // Bank feed (re-review): security and incoming-money signals are critical too.
@@ -90,7 +91,22 @@ describe('owner alert priority and last-attempt fallback', () => {
     ['chainBreak', 'r9', 'normal'],
   ] as const)('%s goes on the outbox as %s', async (alert, refId, priority) => {
     const { consumer, queued } = setup();
-    await expect(consumer.handle({ id: 'n1', data: alertJob(alert, refId) })).resolves.toBe(
+    await expect(consumer.handle({ id: 'n1', data: alertJob(alert, refId) }, 'api')).resolves.toBe(
+      'queued',
+    );
+    expect(queued.map((q) => q.priority)).toEqual([priority]);
+  });
+
+  // P11-S6 audit M-1: the source the router passes decides the tier of a critical alert.
+  it.each([
+    ['api', 'needsReview', 'critical'],
+    ['fulfillment', 'needsReview', 'workerCritical'],
+    ['bankfeed', 'foreignChat', 'workerCritical'],
+    ['fulfillment', 'held', 'normal'],
+  ] as const)('from %s, %s goes on the outbox as %s', async (source, alert, priority) => {
+    const { consumer, queued } = setup();
+    const ref = alert === 'foreignChat' ? 'HUMO_BOT_525969' : 'cmorder1';
+    await expect(consumer.handle({ id: 'n1', data: alertJob(alert, ref) }, source)).resolves.toBe(
       'queued',
     );
     expect(queued.map((q) => q.priority)).toEqual([priority]);
@@ -99,7 +115,7 @@ describe('owner alert priority and last-attempt fallback', () => {
   it('a database failure on an earlier attempt is retried (the job fails, nothing queued)', async () => {
     const { consumer, queued } = setup({ sources: { tonTransfer: dbDown } });
     const job = { id: 'n1', data: alertJob('tonWalletBlocked', 'cmtransfer1'), ...attempt(3) };
-    await expect(consumer.handle(job)).rejects.toThrow('database');
+    await expect(consumer.handle(job, 'api')).rejects.toThrow('database');
     expect(queued).toEqual([]);
   });
 
@@ -109,7 +125,7 @@ describe('owner alert priority and last-attempt fallback', () => {
       sources: { tonTransfer: dbDown },
     });
     const job = { id: 'n1', data: alertJob('tonWalletBlocked', 'cmtransfer1'), ...attempt(4) };
-    await expect(consumer.handle(job)).resolves.toBe('queued');
+    await expect(consumer.handle(job, 'api')).resolves.toBe('queued');
     expect(queued).toHaveLength(2);
     for (const { job: out, priority } of queued) {
       expect(priority).toBe('critical');
@@ -120,10 +136,26 @@ describe('owner alert priority and last-attempt fallback', () => {
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('job=n1 outcome=render-fallback'));
   });
 
+  // P11-S6 audit I-2: a worker role's alert never falls back to the refId text; it fails instead.
+  it.each(['fulfillment', 'bankfeed'] as const)(
+    'from %s, the last attempt with an unreadable row fails and queues nothing',
+    async (source) => {
+      const { consumer, queued } = setup({ sources: { tonTransfer: dbDown }, bankRender: dbDown });
+      const data =
+        source === 'fulfillment'
+          ? alertJob('tonWalletBlocked', 'cmtransfer1')
+          : alertJob('chainBreak', 'r9');
+      await expect(consumer.handle({ id: 'n1', data, ...attempt(4) }, source)).rejects.toThrow(
+        'database unreachable',
+      );
+      expect(queued).toEqual([]);
+    },
+  );
+
   it('the same fallback for an order alert keeps only the order id of a composite ref', async () => {
     const { consumer, queued } = setup({ sources: { order: dbDown } });
     const job = { id: 'n1', data: alertJob('held', 'cmorder1_cmattempt1'), ...attempt(4) };
-    await consumer.handle(job);
+    await consumer.handle(job, 'api');
     expect(queued[0]?.job.text).toContain('Buyurtma: cmorder1');
     expect(queued[0]?.job.text).not.toContain('cmattempt1');
   });
@@ -131,7 +163,7 @@ describe('owner alert priority and last-attempt fallback', () => {
   it('a bank-feed alert whose read fails on the last attempt is queued with ?', async () => {
     const { consumer, queued } = setup({ bankRender: dbDown });
     const job = { id: 'n1', data: alertJob('chainBreak', 'r9'), ...attempt(4) };
-    await expect(consumer.handle(job)).resolves.toBe('queued');
+    await expect(consumer.handle(job, 'api')).resolves.toBe('queued');
     expect(queued[0]?.job.text).not.toMatch(/\{\w+\}/);
   });
 
@@ -140,14 +172,14 @@ describe('owner alert priority and last-attempt fallback', () => {
       bankRender: () => Promise.reject(new AlertSourceMissingError('chainBreak', 'r9')),
     });
     const job = { id: 'n1', data: alertJob('chainBreak', 'r9'), ...attempt(4) };
-    await expect(consumer.handle(job)).rejects.toThrow('notify source missing');
+    await expect(consumer.handle(job, 'api')).rejects.toThrow('notify source missing');
     expect(queued).toEqual([]);
   });
 
   it('a missing OWNER_ALERT_CHAT_ID is logged once (review m5)', async () => {
     const { consumer } = setup({ chatIds: null });
     await expect(
-      consumer.handle({ id: 'n1', data: alertJob('workerDown', '1893488400000') }),
+      consumer.handle({ id: 'n1', data: alertJob('workerDown', '1893488400000') }, 'api'),
     ).rejects.toBeInstanceOf(OwnerChatMissingError);
     expect(error).toHaveBeenCalledTimes(1);
     expect(warn).not.toHaveBeenCalled();

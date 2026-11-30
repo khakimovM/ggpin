@@ -1,4 +1,4 @@
-import { limitCrossing, sumsAfter } from '../card-limit-rules';
+import { exceedsCardLimit, limitCrossing, sumsAfter } from '../card-limit-rules';
 
 const verifiedAt = new Date('2026-10-20T10:00:00Z');
 const monthStart = new Date('2026-10-31T19:00:00Z'); // 1 November, Asia/Tashkent
@@ -58,5 +58,18 @@ describe('limitCrossing (L7: one alert per threshold crossed)', () => {
     [85, 100, 'FULL'],
   ] as const)('%d %% -> %d %% is %s', (before, after, expected) => {
     expect(limitCrossing(before, after)).toBe(expected);
+  });
+});
+
+describe('exceedsCardLimit (the migration 12 card cap: confirmed P2P money > receiveLimit)', () => {
+  it.each([
+    [0n, 999n, false],
+    [0n, 1_000n, false], // exactly at the limit is still credited, as the database allows
+    [0n, 1_001n, true],
+    [600n, 400n, false],
+    [600n, 401n, true],
+    [1_000n, 1n, true],
+  ] as const)('%d confirmed + %d on a 1 000 limit -> %s', (confirmed, amount, expected) => {
+    expect(exceedsCardLimit(confirmed, amount, 1_000n)).toBe(expected);
   });
 });

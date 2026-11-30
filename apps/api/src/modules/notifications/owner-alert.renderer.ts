@@ -43,10 +43,9 @@ export function moneyText(amountTiyin: bigint, locale: 'uz' | 'ru'): string {
 }
 
 /**
- * Owner alerts (`notify` OWNER_ALERT): always Uzbek (the owner's language), parameters read from
- * the database by `refId` exactly as docs/05 "Ogohlantirishlar jadvali" lists them. Ids, codes,
- * last4 and amounts only: never a full card number, balance or message text. `translate`
- * HTML-escapes every parameter (the channel and reason texts come from bank messages).
+ * Owner alerts (`notify` OWNER_ALERT): Uzbek (the owner's language), params read by `refId` as
+ * docs/05 "Ogohlantirishlar jadvali" lists them. Ids, codes, last4 and amounts only, never a card
+ * number, balance or message text; `translate` HTML-escapes every param (bank channel/reason text).
  */
 @Injectable()
 export class OwnerAlertRenderer {
@@ -87,6 +86,7 @@ export class OwnerAlertRenderer {
       case 'cancelledLate':
       case 'userBlocked':
       case 'dailyLimit':
+      case 'cardLimit':
       case 'possibleReversal':
         return this.reviewParams(alert, refId);
       case 'edited':

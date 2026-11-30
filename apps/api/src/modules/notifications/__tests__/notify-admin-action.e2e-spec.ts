@@ -30,7 +30,7 @@ describe('notify consumer: adminAction "Kim" line (real Postgres + Redis)', () =
 
   const sentText = async (refId: string): Promise<string | undefined> => {
     const data: NotifyJob = { kind: 'OWNER_ALERT', alert: 'adminAction', refId };
-    await expect(consumer.handle({ id: `n-${refId}`, data })).resolves.toBe('queued');
+    await expect(consumer.handle({ id: `n-${refId}`, data }, 'api')).resolves.toBe('queued');
     const job = await outboxQueue.getJob(ownerAlertOutboxJobId(data, OWNER_CHAT));
     return (job?.data as TgOutboxJob | undefined)?.text;
   };

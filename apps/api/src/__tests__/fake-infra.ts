@@ -1,7 +1,7 @@
 import { EventEmitter } from 'node:events';
 import { getQueueToken } from '@nestjs/bullmq';
 import type { TestingModuleBuilder } from '@nestjs/testing';
-import { QUEUE_NAMES } from '@repo/shared';
+import { queuesOfProcess } from '@repo/shared';
 import { RedisService } from '../infra/redis/redis.service';
 
 // BullMQ Queues connect as soon as they are constructed (lazyConnect does not stop them), so
@@ -9,7 +9,8 @@ import { RedisService } from '../infra/redis/redis.service';
 // stay real, which is what the wiring tests assert on.
 export function withFakeInfra(builder: TestingModuleBuilder): TestingModuleBuilder {
   let result = builder.overrideProvider(RedisService).useValue({ client: {} });
-  for (const name of QUEUE_NAMES) {
+  // Only the api's queues: a fake never stands in for one the api does not register (P11-S6).
+  for (const name of queuesOfProcess('api')) {
     result = result.overrideProvider(getQueueToken(name)).useValue(new EventEmitter());
   }
   return result;

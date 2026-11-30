@@ -4,6 +4,7 @@ import { expectGuard } from './check-helpers';
 import { db } from './client';
 import { createIntent, createOrder, createUser } from './factories';
 import { walkTo } from './order-fixtures';
+import { createConfirmedPayment } from './payments-factories';
 
 // Prisma maps Postgres 23505 -> P2002 and 23503 -> P2003, whichever driver adapter is in use.
 async function expectPrismaError(promise: Promise<unknown>, code: string): Promise<void> {
@@ -135,12 +136,14 @@ describe('idempotency uniques', () => {
 
   it('LedgerEntry(refType, refId, kind): a money movement is booked once', async () => {
     const user = await createUser();
+    // A TOPUP points at its CONFIRMED payment (p11_ledger_links).
+    const payment = await createConfirmedPayment(user.id, 500_000n);
     const entry = {
       userId: user.id,
       kind: 'TOPUP',
       amountTiyin: 500_000n,
       refType: 'PAYMENT',
-      refId: 'pay_1',
+      refId: payment.id,
     } as const;
     await db.ledgerEntry.create({ data: entry });
     await expectPrismaError(db.ledgerEntry.create({ data: entry }), 'P2002');
@@ -177,7 +180,13 @@ describe('foreign keys', () => {
   it('Restrict: a user with ledger history cannot be deleted', async () => {
     const user = await createUser();
     await db.ledgerEntry.create({
-      data: { userId: user.id, kind: 'TOPUP', amountTiyin: 1n, refType: 'PAYMENT', refId: 'p' },
+      data: {
+        userId: user.id,
+        kind: 'ADJUSTMENT',
+        amountTiyin: 1n,
+        refType: 'ADMIN_ACTION',
+        refId: 'p',
+      },
     });
     await expectPrismaError(db.user.delete({ where: { id: user.id } }), 'P2003');
     expect(await db.ledgerEntry.count({ where: { userId: user.id } })).toBe(1);
@@ -220,9 +229,9 @@ describe('BigInt money', () => {
     const created = await db.ledgerEntry.create({
       data: {
         userId: user.id,
-        kind: 'TOPUP',
+        kind: 'ADJUSTMENT',
         amountTiyin: beyondSafeInteger,
-        refType: 'PAYMENT',
+        refType: 'ADMIN_ACTION',
         refId: 'big',
       },
     });
@@ -237,12 +246,18 @@ describe('BigInt money', () => {
       data: [
         {
           userId: user.id,
-          kind: 'TOPUP',
+          kind: 'ADJUSTMENT',
           amountTiyin: beyondSafeInteger,
-          refType: 'PAYMENT',
+          refType: 'ADMIN_ACTION',
           refId: 'a',
         },
-        { userId: user.id, kind: 'TOPUP', amountTiyin: 2n, refType: 'PAYMENT', refId: 'b' },
+        {
+          userId: user.id,
+          kind: 'ADJUSTMENT',
+          amountTiyin: 2n,
+          refType: 'ADMIN_ACTION',
+          refId: 'b',
+        },
         // A debit (not a PURCHASE: that needs its order since D-60).
         {
           userId: user.id,

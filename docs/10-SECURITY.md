@@ -23,7 +23,7 @@
 | -------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Soxta to‘lov callback'i (provayderlar ulanganda, D-04)                           | provayder imzosi/Basic auth, aniq summa, intent holati, IP allowlist, idempotentlik                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | Soxta bank xabari ("to‘lov tushdi")                                              | faqat qotirilgan raqamli bot id, bot bilan shaxsiy chat, forward/tahrir/`viaBot` rad, balans zanjiri tekshiruvi (buzilsa avtomatik yozish to‘xtaydi), tanilmagan format hech qachon avtomatik yozilmaydi (review), ishchi akkauntda 2FA                                                                                                                                                                                                                                                                                                                                                                                                                         |
-| Ishchi akkaunt egallanishi (sessiya o‘g‘irlanishi)                               | sessiya shifrlangan va faqat worker xotirasida; API muhitida bo‘lsa boot rad; `getAuthorizations` har poll’da: noma’lum yangi qurilma = BARCHA kartalarda avtomatik yozish to‘xtaydi (fail-closed) va alert; chiquvchi xabar rad; sessiyani Telegram Devices’dan yopish runbook’i (`docs/05`); faqat o‘qiydi, botlarga yozmaydi                                                                                                                                                                                                                                                                                                                                 |
+| Ishchi akkaunt egallanishi (sessiya o‘g‘irlanishi)                               | sessiya shifrlangan va faqat `bankfeed` konteyneri (worker image’ining `bankfeed` roli, D-76) xotirasida; API muhitida bo‘lsa boot rad; `getAuthorizations` har poll’da: noma’lum yangi qurilma = BARCHA kartalarda avtomatik yozish to‘xtaydi (fail-closed) va alert; chiquvchi xabar rad; sessiyani Telegram Devices’dan yopish runbook’i (`docs/05`); faqat o‘qiydi, botlarga yozmaydi                                                                                                                                                                                                                                                                       |
 | Bitta bank xabarining ikki marta yozilishi                                       | `(senderId, tgMessageId)` unique, `Payment.bankMessageId` va `BankMessageOutcome.bankMessageId` unique, ledger `(refType, refId, kind)` unique, intent `FOR UPDATE`, concurrency 1, lider lock (`lock:bank-feed`)                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | Noto‘g‘ri foydalanuvchiga yozish (summa to‘qnashuvi)                             | kartada noyob summa, `reservedUntil` gacha band (DB exclusion constraint), bitta kartada bitta advisory lock; 2+ nomzod = review; summa farqi = review; bekor qilingan so‘rovga kelgan pul avtomatik yozilmaydi (`CANCELLED_LATE`); qoldiq xavf: grace (24 soat) dan keyingi kech to‘lov o‘sha summani ushlab turgan boshqa so‘rovga tushishi mumkin — uzun grace, ishlatilmagan qo‘shimchalarni afzal ko‘rish, kunlik solishtirish                                                                                                                                                                                                                             |
 | Havola tokeni sizishi                                                            | 256 bit, DB'da faqat HMAC xeshi, faqat o‘qish, bitta so‘rovga bog‘langan, `expiresAt` gacha, rotatsiya, URL fragmentida (`#t=`, serverga va Referer’ga tushmaydi) va `X-Pay-Token` sarlavhasida, har qanday xato bir xil 404 (noto‘g‘ri `intentId` ham), `no-referrer`, URL'dan tozalash, `credentials: omit`, uchinchi tomon resursi yo‘q, limitlar; sizsa ham faqat bitta so‘rovning karta va summasi ko‘rinadi (D-39); tabda `sessionStorage`, yakunda o‘chadi; qoldiq: tarix/sinxron, iOS reload (D-50)                                                                                                                                                     |
@@ -90,6 +90,56 @@
   `review:credit` va `card:resume` dagi `--confirm-override` — qiymatsiz flag. Ledger’dan tashqari (naqd) berilgan pulni tizim ko‘rmaydi:
   runbook bo‘yicha avval `wallet:adjust` bilan yoziladi (docs/05 §4, §7).
 
+## Worker rollari: kiruvchi va chiquvchi qiymat ajratilgan (D-76)
+
+Bitta worker image’i ikki konteynerda ishlaydi; rolni compose `environment:` dagi `WORKER_ROLE` belgilaydi (env fayli uni o‘zgartira olmaydi;
+production’da rol majburiy, `all` rad etiladi).
+
+| Konteyner  | Rol           | uid   | Sirlari (`/run/secrets`)                                                           | Rad etadi (boot)                                                                         |
+| ---------- | ------------- | ----- | ---------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| `worker`   | `fulfillment` | 10003 | `wallet_enc_key`, `fragment_session_enc_key` (+ env: `TON_MNEMONIC_ENC`, Fragment) | `BANK_FEED_*` sirlari, MTProto shaklidagi qiymatlar, `BANK_FEED_MODE` ≠ `off`            |
+| `bankfeed` | `bankfeed`    | 10004 | `bank_feed_enc_key` (+ env: `BANK_FEED_SESSION_ENC`, `BANK_FEED_API_*`)            | hamyon, TON, Fragment, ta’minotchi sirlari; `FULFILLMENT_DRY_RUN` faqat `true` yoki yo‘q |
+
+- Ikki devor: env yuklovchi boshqa rolning kalit faylini hech qachon o‘qimaydi va uning nomlari bo‘lsa boot’ni to‘xtatadi; Nest grafida
+  boshqa rolning modullari umuman yo‘q (fulfillment jarayoni `@mtcute/*` va better-sqlite3 ni yuklamaydi, bankfeed TON hamyonini qurmaydi).
+- Ajratish faqat **sirlar** bo‘yicha: bank-feed sessiyasini o‘g‘irlagan buzg‘unchi shu konteyner ichidan hamyon **kalitini**, hamyon
+  kalitini olgan esa bank-feed **sessiyasini** o‘qiy olmaydi (uid’lar har xil — 10003/10004, secret fayl egasi faqat o‘qiydigan uid).
+  Bu ikkinchi konteyner orqali pul harakatini to‘xtatmaydi — quyidagi F-6 ga qarang.
+- `preflight.sh` (`preflight-roles.sh`): compose’da ikkala rol, bankfeed’da profil/hard-stop yo‘q, `WORKER_IMAGE` da
+  `uz.ggpin.worker-roles` label’i, har konteynerning `/run/secrets` nomlari (faqat nomlar, mazmuni o‘qilmaydi) — farq bo‘lsa FAIL.
+- **Qoldiq xavf (F-6) — launch blocker, P11-S6 da yopiladi:** ikkala konteynerning Redis ACL foydalanuvchilari **alohida, lekin bir
+  xil keng** (`~* &* +@all -@dangerous`) va ikkalasi **bitta Postgres runtime roli** bilan ishlaydi. Ta’siri: hozircha `bankfeed`
+  buzilsa, u kalitsiz ham DB’ga `PAID` buyurtma va `PURCHASE` ledger yozuvini, Redis’ga esa `fulfill-order` job’ini yozib, `worker`
+  orqali hamyondan **limitlar doirasida** (`TON_MAX_PER_ORDER_NANO`, `TON_MAX_DAILY_NANO`) pul chiqartirishi mumkin; `TOPUP` yozib
+  istalgan foydalanuvchiga balans ham yaratishi mumkin. Teskarisi ham: buzilgan `worker` bankfeed navbatlariga va lock/heartbeat
+  kalitlariga yoza oladi. P11-S6 gacha heartbeat kalitlari (`bankfeed:process-heartbeat`, `bankfeed:heartbeat`)
+  orqali `bankfeedDown` alertini o‘chirish va top-up gate’ini ochiq ushlab turish ham mumkin. Yopilishi (**P11-S6, launch’dan oldin, shartsiz**): har rol uchun tor Redis ACL (faqat o‘z navbatlari va
+  kalitlari) va alohida DB roli (faqat o‘z jadvallari/ustunlari; bankfeed — `Order`/`PURCHASE` ga yozmaydi, worker — `TOPUP` ga).
+- **P11-S6 DB rollaridan keyin qolgan xavflar** (security audit, S6-C, 2026-11-29; qaror D-77). Rollar, RLS va Migratsiya 12 triggerlari
+  (`deploy/postgres/grants.sql`, `docs/03`) yopmaydigan narsalar:
+  1. **bankfeed — bank xabarlari uchun ishonch ildizi.** Buzilgan bankfeed soxta PARSED CREDIT xabar yozib, ochiq so‘rovni (`PENDING` yoki
+     grace ichidagi `EXPIRED`, `now() <= reservedUntil`) soxta pul bilan yopishi mumkin; ta’sir kartaning `receiveLimitTiyin` i bilan
+     cheklangan (DB karta cheki) va kunlik limitlar ilova darajasida. `PAYMENT_RECONCILE` auditini ham bankfeed o‘zi yozadi, shuning uchun
+     mustaqil kunlik tekshiruv (M-2, bank bilan solishtirish boshqa rol/odam tomonidan) launch’dan oldin kerak.
+  2. **fulfillment — TON natijalari uchun ishonch ildizi.** U o‘z `TonTransfer` / `FulfillmentAttempt` qatorlarini yozadi; reconciler proof’i
+     faqat ruxsat etilgan kalitlar bilan (`returnTxHash` / `consumingTxHash` taqiqlangan), lekin `TON_TX` / `TON_NOT_SENT` dalilining o‘zi
+     shu rolning yozuvlariga tayanadi.
+  3. **api ledger’ga cheklovsiz yozadi** (Q1 = A): har turdagi yozuv, istalgan `Payment`. Keyingi qadamlar: `ADMIN_ACTION` yozuvini shu
+     tranzaksiyadagi audit qatoriga (`xmin`) bog‘lash va provayderlar ulangunga qadar `payment_insert_api` ni `P2P_CARD` bilan cheklash.
+  4. **Qulf va resurs orqali DoS:** runtime rol jadval/advisory lock’larni ushlab turishi, large object yaratishi, `statement_timeout = 0`
+     bilan uzun so‘rov yuborishi mumkin; connection limit (api 40, fulfillment 20, bankfeed 12) faqat ulanish sonini cheklaydi.
+  5. **Parollar** konteyner env’ida ko‘rinadi (`docker inspect`, `/proc/<pid>/environ`), scram’da urinishlar soni cheklanmagan; tarmoq
+     `samenet` bilan cheklangan (L-3, L-6 — S6-F).
+  6. **xmin wraparound:** `Order_delivered_refund_audit_check` audit qatorini `xmin = pg_current_xact_id()::xid` bilan topadi; 2^32
+     tranzaksiyadan keyin eski qator tasodifan mos kelishi nazariy jihatdan mumkin (amalda autovacuum freeze buni oldini oladi).
+  7. **Merge bog‘liqliklari:** p9 S10 refundi aynan `ORDER_REFUND` (`ORDER_REFUND_AUDIT_ACTION`) nomini yozishi shart, aks holda DB
+     DELIVERED → REFUNDED ni rad etadi; p10 merge’ida fulfillment uchun `REFERRAL_BONUS` va `CoinEntry` grant/policy’lari qo‘shiladi.
+  8. **`LedgerEntry.createdAt` yozuvchi tomonidan beriladi** (SA I-1, P11-S6 round 5): api `ORDER_REFUNDED` yangiligini shu ustundan
+     o‘lchaydi; uni `now()` ga majburlovchi DB trigger’i S6-D ga ko‘chirildi.
+  9. **Review orqali kredit karta limitini chetlab o‘tadi — ataylab** (SA C2-3, round 6): `review:credit` (CLI, owner) bilan yozilgan
+     `reviewId` li to‘lov karta chekida rad etilmaydi (owner qarori), faqat yig‘indiga qo‘shiladi. Karta chekining o‘zi faqat
+     READ COMMITTED tranzaksiyada ishlaydi; REPEATABLE READ yoki SERIALIZABLE dagi avtomatik kredit GG006 bilan rad (SA C2-1 / C2-1r).
+
 ## Claude Code darajasidagi himoya (ishlab chiqish paytida)
 
 - `.claude/hooks/guard-bash.mjs` — xavfli buyruqlar, sirlarni chiqarish, dry-run'ni o‘chirish,
@@ -110,6 +160,7 @@
 - [ ] Hot wallet limitlari production qiymatlarida, sovuq hamyon alohida
 - [ ] Barcha provayder sandbox testlari o‘tgan, production kalitlari faqat VPS'dagi env fayllarida (repoda emas)
 - [ ] Admin: faqat kerakli ID'lar, OWNER bitta
+- [ ] **Launch blocker F-6 (P11-S6):** worker rollari uchun tor Redis ACL va alohida DB rollari; `preflight.sh --expect-running` da `fail=0`
 - [ ] Backup va restore sinab ko‘rilgan
 - [ ] Ogohlantirishlar egaga yetib kelishi sinalgan
 - [ ] Ommaviy oferta, maxfiylik siyosati, qaytarish qoidalari sahifalari bor (yurist bilan)
