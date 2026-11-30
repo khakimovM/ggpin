@@ -70,10 +70,11 @@ export class AdminUsersReadService {
     return toAdminUserDetail(user, figures.get(userId) ?? NO_FIGURES, extras, view);
   }
 
-  async orders(userId: string, query: AdminUserTabQuery): Page<AdminOrderRow> {
+  async orders(userId: string, query: AdminUserTabQuery, view: AdminReadView): Page<AdminOrderRow> {
     await this.mustExist(userId);
     const { rows, total } = await this.orderRows.ofUser(userId, pageWindow(query));
-    return paginated(rows.map(toAdminOrderRow), { page: query.page, limit: query.limit, total });
+    const items = rows.map((row) => toAdminOrderRow(row, view));
+    return paginated(items, { page: query.page, limit: query.limit, total });
   }
 
   async ledger(userId: string, query: AdminUserTabQuery): Page<AdminUserLedgerResponse[number]> {

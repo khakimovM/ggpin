@@ -243,7 +243,7 @@ describe('audit redaction golden shapes', () => {
 
   it('fails closed on new secret-looking keys, by word and not by substring', () => {
     for (const key of paths(`fooSecret newMnemonic xCookie stel_token API-KEYS walletHash
-      bonusCodes otpSent verifyAmountUzs tonBoc`)) {
+      bonusCodes otpSent verifyAmountUzs tonBoc destinationTxHash payloadHash`)) {
       expect(a.isAuditSecretKey(key), key).toBe(true);
     }
     for (const key of paths('revokedSessions company panel phashion codex hashtag')) {

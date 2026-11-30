@@ -59,6 +59,9 @@ export const ADMIN_PERMISSIONS: Readonly<Record<AdminPermission, AdminPermission
     // SUPPORT reads orders, users and payments only (D-63 (3) word for word, D-65 D4).
     'dashboard.read': read(STAFF, get('dashboard')),
     'orders.read': read(ALL, get('orders'), get('orders/review-queue'), get('orders/:id')),
+    // Field level: an order's cost and profit (the row's `costMinor` / `profitTiyin`, the quote's
+    // cost fields); SUPPORT gets `null` in them (D-78 (10)).
+    'orders.cost': read(STAFF),
     'users.read': read(
       ALL,
       get('users'),

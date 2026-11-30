@@ -6,10 +6,12 @@ import {
   AdminDashboardQuerySchema,
   AdminFxHistoryQuerySchema,
   AdminIntentListQuerySchema,
+  AdminOrderListQuerySchema,
   AdminPaymentListQuerySchema,
   AdminPricePreviewQuerySchema,
   AdminReconcileQuerySchema,
   AdminReviewListQuerySchema,
+  AdminReviewQueueQuerySchema,
   AdminUserListQuerySchema,
   AdminUserTabQuerySchema,
 } from '@repo/shared';
@@ -21,6 +23,8 @@ import { createZodDto } from 'nestjs-zod';
 export class AdminDashboardQueryDto extends createZodDto(AdminDashboardQuerySchema) {}
 export class AdminUserListQueryDto extends createZodDto(AdminUserListQuerySchema) {}
 export class AdminUserTabQueryDto extends createZodDto(AdminUserTabQuerySchema) {}
+export class AdminOrderListQueryDto extends createZodDto(AdminOrderListQuerySchema) {}
+export class AdminReviewQueueQueryDto extends createZodDto(AdminReviewQueueQuerySchema) {}
 export class AdminIntentListQueryDto extends createZodDto(AdminIntentListQuerySchema) {}
 export class AdminPaymentListQueryDto extends createZodDto(AdminPaymentListQuerySchema) {}
 export class AdminReviewListQueryDto extends createZodDto(AdminReviewListQuerySchema) {}

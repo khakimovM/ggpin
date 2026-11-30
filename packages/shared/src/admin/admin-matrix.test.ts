@@ -17,6 +17,7 @@ type Row = readonly [
 const EXPECTED: readonly Row[] = [
   ['dashboard.read', 'OP', 'NEVER', false, ''],
   ['orders.read', 'OPS', 'NEVER', false, ''],
+  ['orders.cost', 'OP', 'NEVER', false, ''],
   ['users.read', 'OPS', 'NEVER', false, ''],
   ['users.phoneFull', 'OP', 'NEVER', false, ''],
   ['users.adjustPreview', 'O', 'NEVER', false, ''],

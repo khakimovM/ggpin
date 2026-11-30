@@ -91,7 +91,7 @@ function Orders() {
       id: 'cost',
       header: t('admin.orders.col.cost'),
       align: 'end',
-      cell: (o) => formatCost(o.costCurrency, o.costMinor),
+      cell: (o) => (o.costMinor === null ? '—' : formatCost(o.costCurrency, o.costMinor)),
       className: 'text-foreground-secondary whitespace-nowrap',
     },
     {

@@ -1,13 +1,14 @@
-// Read side of `/api/v1/admin/orders/*` (docs/04 "Admin" — orders; docs/09 §2; plan S10).
-// DRAFT: the order, attempt and TON transfer shapes come from phase 5 (feat/p5-stars-order:
-// order-admin.repository.ts, cli/order-view.ts, schema.prisma) and are checked against the merged
-// code in 9-B. Never on the wire: `providerRef`, the idempotency key, request hashes, the signed
-// BOC, an adapter's raw secrets (an attempt shows only `AdminAttemptFactsSchema`).
+// Read side of `/api/v1/admin/orders/*` (docs/04 "Admin" — orders; docs/09 §2; plan S10c). The
+// order, attempt and TON transfer shapes follow phase 5 (order-admin.repository.ts,
+// cli/order-view.ts, schema.prisma), checked against the merged code in 9-B. Never on the wire:
+// `providerRef`, the idempotency key, request hashes, the signed BOC, an adapter's raw secrets (an
+// attempt shows only `AdminAttemptFactsSchema`). SUPPORT never sees cost or profit (D-78 (10)).
 import { z } from 'zod';
 import { ResourceIdSchema } from '../common-schemas';
 import { SignedTiyinStringSchema, TiyinStringSchema } from '../money-schemas';
 import { orderStatusSchema } from '../order-state';
 import { LEDGER_REF_TYPES, LedgerKindSchema } from '../wallet/ledger-schemas';
+import { AdminAttemptFactsSchema, AdminTonTransferSchema } from './admin-order-ton-schemas';
 import {
   AdminNoteSchema,
   AdminSearchSchema,
@@ -73,8 +74,12 @@ export const AdminOrderRowSchema = z.strictObject({
   totalTiyin: TiyinStringSchema,
   /** The locked cost in its own currency (`USDT` micro, `TON` nano, ...). */
   costCurrency: z.string().max(8),
-  costMinor: MinorUnitsStringSchema,
-  /** total − cost in so'm at the order's FX snapshot; null until DELIVERED. May be negative. */
+  /** Null for SUPPORT, who never sees cost or profit (D-78 (10)). */
+  costMinor: MinorUnitsStringSchema.nullable(),
+  /**
+   * total − cost in so'm at the order's FX snapshot; null until DELIVERED, and always null for
+   * SUPPORT (D-78 (10)). May be negative.
+   */
   profitTiyin: SignedTiyinStringSchema.nullable(),
   status: orderStatusSchema,
   statusReason: z.string().max(64).nullable(),
@@ -94,70 +99,17 @@ export const ADMIN_ATTEMPT_STATUSES = [
   'FAILED',
   'UNKNOWN',
 ] as const;
-export const ADMIN_TON_TRANSFER_STATUSES = [
-  'SIGNED',
-  'BROADCAST',
-  'CONFIRMED',
-  'ONCHAIN_FAILED',
-  'EXPIRED',
-  'CONSUMED_UNMATCHED',
-  'BOUNCED',
-] as const;
-
-/** A TON transaction hash as the order page and the refund body carry it (lower-case hex). */
-export const AdminTxHashSchema = z.string().regex(/^[0-9a-f]{64}$/);
-const TxHashSchema = AdminTxHashSchema;
-const LtSchema = z.string().regex(/^(0|[1-9]\d{0,19})$/);
-
 /**
- * What the panel shows of an attempt's stored JSON: an allowlist PROJECTION built by the server
- * (review SA-M4), never the JSON itself. `request` is not shown at all (it holds the
- * `recheckedProviderRef` and the payload BOC); of `response` only the TON facts the worker
- * recorded (S5: payment target, bounce, the first expiry observation, a witness conflict).
- * DRAFT: the source paths (`response.ton.*`) are checked against phase 5 in 9-B.
+ * The longest free text the order page carries in each field (SA #4): the server scrubs secrets
+ * out of it (`scrubSecretsInText`) and cuts it to this length, `[Truncated]` included.
  */
-export const AdminAttemptFactsSchema = z.strictObject({
-  ton: z
-    .strictObject({
-      toAddress: z.string().max(128).nullable(),
-      amountNanoTon: MinorUnitsStringSchema.nullable(),
-      bounce: z
-        .strictObject({
-          txHash: TxHashSchema,
-          txLt: LtSchema,
-          returnTxHash: TxHashSchema,
-          returnLt: LtSchema,
-          returnedNanoTon: MinorUnitsStringSchema,
-        })
-        .nullable(),
-      expiry: z
-        .strictObject({ seqno: z.number().int().min(0), observedAt: IsoDateTimeSchema })
-        .nullable(),
-      witnessConflict: z.boolean(),
-    })
-    .nullable(),
-});
-export type AdminAttemptFacts = z.infer<typeof AdminAttemptFactsSchema>;
-
-export const AdminTonTransferSchema = z.strictObject({
-  id: ResourceIdSchema,
-  attemptId: ResourceIdSchema,
-  status: z.enum(ADMIN_TON_TRANSFER_STATUSES),
-  network: z.enum(['mainnet', 'testnet']),
-  walletAddress: z.string(),
-  toAddress: z.string(),
-  amountNanoTon: MinorUnitsStringSchema,
-  feeNanoTon: MinorUnitsStringSchema.nullable(),
-  seqno: CountSchema,
-  validUntil: IsoDateTimeSchema,
-  extMsgHash: z.string(),
-  txHash: z.string().nullable(),
-  txLt: MinorUnitsStringSchema.nullable(),
-  /** tonviewer link built by the server for the network; null without a transaction. */
-  explorerUrl: z.string().nullable(),
-  confirmedAt: IsoDateTimeSchema.nullable(),
-  createdAt: IsoDateTimeSchema,
-});
+export const ADMIN_ORDER_TEXT_LIMITS = Object.freeze({
+  error: 2_000,
+  externalRef: 256,
+  note: 1_000,
+  actor: 128,
+} as const);
+const LIMITS = ADMIN_ORDER_TEXT_LIMITS;
 
 export const AdminOrderDetailResponseSchema = AdminOrderRowSchema.extend({
   events: z.array(
@@ -165,8 +117,8 @@ export const AdminOrderDetailResponseSchema = AdminOrderRowSchema.extend({
       from: orderStatusSchema.nullable(),
       to: orderStatusSchema,
       /** SYSTEM | RECONCILER | ADMIN | ADMIN:<id> (phase 5 transitionOrder). */
-      actor: z.string(),
-      note: z.string().nullable(),
+      actor: z.string().max(LIMITS.actor),
+      note: z.string().max(LIMITS.note).nullable(),
       createdAt: IsoDateTimeSchema,
     }),
   ),
@@ -176,8 +128,8 @@ export const AdminOrderDetailResponseSchema = AdminOrderRowSchema.extend({
       attemptNo: z.number().int().min(1),
       adapter: AdapterCodeSchema,
       status: z.enum(ADMIN_ATTEMPT_STATUSES),
-      externalRef: z.string().nullable(),
-      error: z.string().nullable(),
+      externalRef: z.string().max(LIMITS.externalRef).nullable(),
+      error: z.string().max(LIMITS.error).nullable(),
       facts: AdminAttemptFactsSchema,
       createdAt: IsoDateTimeSchema,
     }),
@@ -192,13 +144,17 @@ export const AdminOrderDetailResponseSchema = AdminOrderRowSchema.extend({
       createdAt: IsoDateTimeSchema,
     }),
   ),
-  /** Money already returned to the wallet for this order (full and partial refunds). */
+  /**
+   * Money already returned to the wallet for this order: its REFUND entries on `ORDER/<orderId>`
+   * and on `ADMIN_ACTION/<AuditLog.id>` of its partial refunds (D-78 (9)).
+   */
   refundedTiyin: TiyinStringSchema,
   quote: z.strictObject({
     id: ResourceIdSchema,
     priceTiyin: TiyinStringSchema,
-    costMinor: MinorUnitsStringSchema,
-    maxCostMinor: MinorUnitsStringSchema,
+    /** Both null for SUPPORT (D-78 (10)). */
+    costMinor: MinorUnitsStringSchema.nullable(),
+    maxCostMinor: MinorUnitsStringSchema.nullable(),
     costCurrency: z.string().max(8),
     createdAt: IsoDateTimeSchema,
     expiresAt: IsoDateTimeSchema,
@@ -206,7 +162,8 @@ export const AdminOrderDetailResponseSchema = AdminOrderRowSchema.extend({
   fxRate: z.strictObject({
     id: ResourceIdSchema,
     pair: z.string(),
-    rate: z.string(),
+    /** Null for a reader without `orders.cost` (SUPPORT, SA #1). */
+    rate: z.string().nullable(),
     source: z.string(),
     createdAt: IsoDateTimeSchema,
   }),
@@ -229,3 +186,5 @@ export const AdminReviewQueueResponseSchema = z.array(
   }),
 );
 export type AdminReviewQueueResponse = z.infer<typeof AdminReviewQueueResponseSchema>;
+
+export * from './admin-order-ton-schemas';

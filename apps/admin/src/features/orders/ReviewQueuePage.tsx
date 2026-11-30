@@ -44,7 +44,10 @@ function ReviewCard({ order }: { order: Entry }) {
             order.user.username ? `@${order.user.username}` : order.user.id,
           ],
           [t('admin.orders.col.recipient'), order.recipient.displayName ?? '—'],
-          [t('admin.orders.col.cost'), formatCost(order.costCurrency, order.costMinor)],
+          [
+            t('admin.orders.col.cost'),
+            order.costMinor === null ? '—' : formatCost(order.costCurrency, order.costMinor),
+          ],
           [
             t('admin.review.reason'),
             order.statusReason === null ? '—' : t(enumKey('orderReason', order.statusReason)),

@@ -4,7 +4,7 @@ import {
   type AdminDashboardResponse,
 } from '@repo/shared';
 import { periodDays, tashkentDay, type DashboardPeriod } from './admin-dashboard-period';
-import type { DeliveredOrderSource } from './admin-dashboard.repository';
+import type { DeliveredOrder } from './admin-dashboard.repository';
 
 export type DashboardKpi = AdminDashboardResponse['kpi'];
 export type DashboardCharts = AdminDashboardResponse['charts'];
@@ -32,20 +32,24 @@ interface Money {
 
 /**
  * Revenue and profit of one delivered order. Profit is docs/03's formula through money-pricing.ts
- * (cost converted at the order's own FX snapshot, rounded up). A row the formula refuses throws:
- * a dashboard total that silently skips an order would be a wrong number on the owner's screen.
+ * (cost converted at the order's own FX snapshot, rounded up). Money already returned by an admin
+ * partial refund (the order stays DELIVERED) is taken off both (D-78 (6)). A row the formula
+ * refuses throws: a dashboard total that silently skips an order would be a wrong number on the
+ * owner's screen.
  */
-function moneyOf(order: DeliveredOrderSource): Money {
+function moneyOf(order: DeliveredOrder): Money {
+  const returned = order.partialRefundTiyin;
   return {
-    revenue: totalAfterDiscount(order.priceTiyin, order.discountTiyin),
-    profit: orderGrossProfitTiyin({
-      priceTiyin: order.priceTiyin,
-      discountTiyin: order.discountTiyin,
-      costCurrency: order.costCurrency,
-      costMinor: order.costMinor,
-      fxPair: order.fxRate.pair,
-      rate: order.fxRate.rate,
-    }),
+    revenue: totalAfterDiscount(order.priceTiyin, order.discountTiyin) - returned,
+    profit:
+      orderGrossProfitTiyin({
+        priceTiyin: order.priceTiyin,
+        discountTiyin: order.discountTiyin,
+        costCurrency: order.costCurrency,
+        costMinor: order.costMinor,
+        fxPair: order.fxRate.pair,
+        rate: order.fxRate.rate,
+      }) - returned,
   };
 }
 
@@ -76,7 +80,7 @@ export class DashboardTally {
     );
   }
 
-  add(orders: readonly DeliveredOrderSource[]): void {
+  add(orders: readonly DeliveredOrder[]): void {
     for (const order of orders) {
       let money: Money;
       try {
@@ -154,7 +158,7 @@ export class DashboardTally {
 /** All rows at once (tests and the batch-equivalence check): the same tally, one batch. */
 export function dashboardFigures(
   period: DashboardPeriod,
-  delivered: readonly DeliveredOrderSource[],
+  delivered: readonly DeliveredOrder[],
   counts: DashboardCounts,
   productNames: ReadonlyMap<string, string>,
 ): { kpi: DashboardKpi; charts: DashboardCharts } {

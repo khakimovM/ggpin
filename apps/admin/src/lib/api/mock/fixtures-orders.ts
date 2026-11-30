@@ -123,6 +123,9 @@ export function orderDetailFixture(id: string): AdminOrderDetailResponse | undef
                 amountNanoTon: '3920000000',
                 bounce: null,
                 expiry: null,
+                lateBounce: null,
+                late: null,
+                lateDestination: null,
                 witnessConflict: false,
               }
             : null,
@@ -152,6 +155,8 @@ export function orderDetailFixture(id: string): AdminOrderDetailResponse | undef
             explorerUrl: null,
             confirmedAt: row.deliveredAt,
             createdAt: row.createdAt,
+            witnessConflict: false,
+            lateFact: null,
           },
         ]
       : [],

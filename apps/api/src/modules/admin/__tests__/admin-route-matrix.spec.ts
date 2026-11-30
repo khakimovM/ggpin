@@ -4,11 +4,13 @@ import {
   ADMIN_AUTH_ROUTES,
   ADMIN_PERMISSION_KEYS,
   ADMIN_PERMISSIONS,
+  ADMIN_ROLES,
   type AdminPermission,
 } from '@repo/shared';
 import { ADMIN_ACTION_KEY } from '../common/admin-action.decorator';
 import { AdminFallbackController } from '../common/admin-fallback.controller';
 import { AdminModule } from '../admin.module';
+import { adminReadView } from '../read/admin-read-view';
 
 // SA-S4-4 / CR n2: the routes the app serves and the shared role matrix are one list. Every
 // handler of AdminModule (what Nest's DiscoveryService would list: the module's controllers and
@@ -23,11 +25,8 @@ interface Served {
 
 const key = (method: string, path: string): string => `${method} ${path}`;
 
-/** Matrix read routes outside S4 (orders: the orders slice; infra wallet/fragment/adapters). */
+/** Matrix read routes not served yet (infra wallet/fragment/adapters). */
 const READS_NOT_YET_SERVED = [
-  'GET /admin/orders',
-  'GET /admin/orders/review-queue',
-  'GET /admin/orders/:id',
   'GET /admin/infra/wallet',
   'GET /admin/infra/fragment',
   'GET /admin/infra/adapters',
@@ -96,6 +95,17 @@ describe('admin routes vs the shared matrix', () => {
     const missing = [...matrix].filter(([route]) => !servedSet.has(route));
     const reads = missing.filter(([, permission]) => !ADMIN_PERMISSIONS[permission].write);
     expect(reads.map(([route]) => route).sort()).toEqual([...READS_NOT_YET_SERVED].sort());
+  });
+
+  it('orders.cost is field level: no route, STAFF only, and the read view takes it (D-78 (10))', () => {
+    const rule = ADMIN_PERMISSIONS['orders.cost'];
+    expect(rule).toMatchObject({ roles: ['OWNER', 'OPERATOR'], write: false, routes: [] });
+    expect(served.filter((row) => row.permission === 'orders.cost')).toEqual([]);
+    expect(ADMIN_ROLES.map((role) => [role, adminReadView(role).orderCost])).toEqual([
+      ['OWNER', true],
+      ['OPERATOR', true],
+      ['SUPPORT', false],
+    ]);
   });
 
   it('no route is served twice', () => {

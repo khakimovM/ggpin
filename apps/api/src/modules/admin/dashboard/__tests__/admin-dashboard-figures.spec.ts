@@ -6,12 +6,12 @@ import {
   tashkentDay,
   tashkentDayStart,
 } from '../admin-dashboard-period';
-import type { DeliveredOrderSource } from '../admin-dashboard.repository';
+import type { DeliveredOrder } from '../admin-dashboard.repository';
 
 const PERIOD = { from: new Date('2026-11-16T19:00:00Z'), to: new Date('2026-11-17T19:00:00Z') };
 const NAMES = new Map([['p1', 'Stars']]);
 
-const order = (over: Partial<DeliveredOrderSource> = {}): DeliveredOrderSource => ({
+const order = (over: Partial<DeliveredOrder> = {}): DeliveredOrder => ({
   id: 'o1',
   priceTiyin: 1_600_000n,
   discountTiyin: 100_000n,
@@ -21,6 +21,7 @@ const order = (over: Partial<DeliveredOrderSource> = {}): DeliveredOrderSource =
   deliveredAt: new Date('2026-11-17T05:01:30Z'),
   productId: 'p1',
   fxRate: { pair: 'USDT_UZS', rate: '12500' },
+  partialRefundTiyin: 0n,
   ...over,
 });
 
@@ -148,5 +149,20 @@ describe('dashboardFigures', () => {
     );
     expect(kpi).toMatchObject({ topupsTiyin: '175', topupsCount: 3 });
     expect(charts.topupBankShare).toEqual([{ bank: 'HUMO', amountTiyin: '125', count: 2 }]);
+  });
+
+  it('D-78 (6): a partial refund comes off the revenue and the profit, on the day and the product', () => {
+    const { kpi, charts } = dashboardFigures(
+      PERIOD,
+      [order({ partialRefundTiyin: 400_000n }), order({ id: 'o2' })],
+      counts(),
+      NAMES,
+    );
+    // Each order: revenue 1 500 000, profit 250 000; the first returned 400 000 already.
+    expect(kpi).toMatchObject({ revenueTiyin: '2600000', grossProfitTiyin: '100000' });
+    expect(charts.revenue).toEqual([
+      { day: '2026-11-17', revenueTiyin: '2600000', profitTiyin: '100000' },
+    ]);
+    expect(charts.productShare[0]).toMatchObject({ revenueTiyin: '2600000', ordersCount: 2 });
   });
 });

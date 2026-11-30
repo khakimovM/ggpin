@@ -22,6 +22,10 @@ import { AdminDashboardService } from '../dashboard/admin-dashboard.service';
 import { AdminInfraController } from '../infra/admin-infra.controller';
 import { AdminQueuesReader } from '../infra/admin-queues.reader';
 import { AdminOrderRowsRepository } from '../orders/admin-order-rows.repository';
+import { AdminOrdersController } from '../orders/admin-orders.controller';
+import { AdminOrdersReadRepository } from '../orders/admin-orders-read.repository';
+import { AdminOrdersReadService } from '../orders/admin-orders-read.service';
+import { AdminReviewQueueRepository } from '../orders/admin-review-queue.repository';
 import { AdminPaymentsController } from '../payments/admin-payments.controller';
 import { AdminPaymentsReadRepository } from '../payments/admin-payments-read.repository';
 import { AdminPaymentsReadService } from '../payments/admin-payments-read.service';
@@ -41,6 +45,7 @@ import { AdminBalancesRepository } from './admin-balances.repository';
 export const ADMIN_READ_CONTROLLERS: Type[] = [
   AdminDashboardController,
   AdminUsersController,
+  AdminOrdersController,
   AdminPaymentsController,
   AdminAuditController,
   AdminAccountsController,
@@ -52,6 +57,9 @@ export const ADMIN_READ_CONTROLLERS: Type[] = [
 export const ADMIN_READ_PROVIDERS: Provider[] = [
   AdminBalancesRepository,
   AdminOrderRowsRepository,
+  AdminOrdersReadRepository,
+  AdminReviewQueueRepository,
+  AdminOrdersReadService,
   AdminUsersReadRepository,
   AdminUsersReadService,
   // The adjust preview (S7a) reads through WalletAdminService, as the action does.

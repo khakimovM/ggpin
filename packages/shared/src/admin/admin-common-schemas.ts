@@ -10,10 +10,23 @@ export const IsoDateTimeSchema = z.iso.datetime();
 /** `?page=&limit=` of every admin list: limit 1..100 (default 20), page 1..10 000. */
 export const adminPageQueryShape = pageQueryShape;
 
+/**
+ * A range bound: an ISO date-time in the years 2000..2100 (SA #5). Year 0000 is a valid ISO string
+ * but no valid timestamp for Postgres, so without this it reached the database and came back as a
+ * 500; now it is a 400 like any other malformed query.
+ */
+const RangeBoundSchema = IsoDateTimeSchema.refine(
+  (value) => {
+    const year = new Date(value).getUTCFullYear();
+    return year >= 2000 && year <= 2100;
+  },
+  { message: 'date must be within the years 2000..2100' },
+);
+
 /** Optional `from` / `to` (ISO 8601 UTC, `from` inclusive, `to` exclusive). */
 export const adminDateRangeShape = {
-  from: IsoDateTimeSchema.optional(),
-  to: IsoDateTimeSchema.optional(),
+  from: RangeBoundSchema.optional(),
+  to: RangeBoundSchema.optional(),
 } as const;
 
 /** `from` must not be after `to`; use with `.refine` on a query object. */

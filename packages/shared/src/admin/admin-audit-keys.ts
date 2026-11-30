@@ -1,6 +1,6 @@
 // Which keys of an audit row's free JSON (`before` / `after`) the admin panel may show (docs/04
 // "Admin" — audit; review M-2 / N2). The ONE classification: the audit redactor and the response
-// schema test both call `isAuditSecretKey`. Three layers, in this order:
+// schema test both call `isAuditSecretKey`. Four layers, in this order:
 //   1. allowlist — public facts that would otherwise look like secrets (a tx hash, `otpVerified`);
 //   2. whole-key deny-list — known secret names written by the services today;
 //   3. token rule — a NEW key with a secret word among its tokens is hidden too (fail closed).
@@ -40,6 +40,8 @@ export const AUDIT_VISIBLE_KEYS = Object.freeze([
   'returnLt',
   'extMsgHash',
   'consumingTxHash',
+  // The destination's transaction of a late destination fact (facts.ton.lateDestination, S10c).
+  'destTxHash',
   'proofDigest',
   'recentAutoTopups',
   'statusReason',

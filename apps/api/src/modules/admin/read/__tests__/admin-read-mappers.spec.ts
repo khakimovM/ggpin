@@ -25,17 +25,25 @@ const message: AdminBankMessageSource = {
 };
 
 describe('admin read view (field-level permissions)', () => {
-  it('OWNER sees everything, OPERATOR the phone only, SUPPORT nothing extra', () => {
-    expect(adminReadView('OWNER')).toEqual({ phoneFull: true, bankMessageRaw: true, ipFull: true });
+  it('OWNER sees everything, OPERATOR the phone and order cost, SUPPORT nothing extra', () => {
+    expect(adminReadView('OWNER')).toEqual({
+      phoneFull: true,
+      bankMessageRaw: true,
+      ipFull: true,
+      orderCost: true,
+    });
     expect(adminReadView('OPERATOR')).toEqual({
       phoneFull: true,
       bankMessageRaw: false,
       ipFull: false,
+      orderCost: true,
     });
+    // D-78 (10): SUPPORT never sees an order's cost or profit.
     expect(adminReadView('SUPPORT')).toEqual({
       phoneFull: false,
       bankMessageRaw: false,
       ipFull: false,
+      orderCost: false,
     });
   });
 
@@ -91,18 +99,45 @@ describe('toAdminBankMessage (the only gate of the raw bank text)', () => {
 });
 
 describe('adminRecipient', () => {
-  it('display name apart, string fields only, never a photo or a secret-looking key', () => {
+  it('display name apart, allowlisted string fields only, never a photo or a secret-looking key', () => {
     expect(
       adminRecipient({
         displayName: 'Ali',
         photoUrl: 'https://x/p.png',
         username: 'ali',
         playerId: '12345',
+        zoneId: '2001',
+        serverId: 'eu-1',
+        steamLogin: 'ali_steam',
         token: 'abc',
         nested: { a: 1 },
       }),
-    ).toEqual({ displayName: 'Ali', fields: { username: 'ali', playerId: '12345' } });
+    ).toEqual({
+      displayName: 'Ali',
+      fields: {
+        username: 'ali',
+        playerId: '12345',
+        zoneId: '2001',
+        serverId: 'eu-1',
+        steamLogin: 'ali_steam',
+      },
+    });
     expect(adminRecipient('junk')).toEqual({ displayName: null, fields: {} });
+  });
+
+  it('fail closed (SA #3): an unknown key never shows, a chat id, a phone, an e-mail included', () => {
+    const shown = adminRecipient({
+      username: 'ali',
+      chatId: '987654321',
+      phone: '+998901234567',
+      email: 'ali@example.com',
+      somethingNew: 'x',
+      playerID: 'case-differs',
+    });
+    expect(shown).toEqual({ displayName: null, fields: { username: 'ali' } });
+    for (const never of ['987654321', '998901234567', 'example.com', 'case-differs']) {
+      expect([never, JSON.stringify(shown).includes(never)]).toEqual([never, false]);
+    }
   });
 });
 

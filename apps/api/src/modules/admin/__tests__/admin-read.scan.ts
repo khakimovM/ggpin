@@ -34,3 +34,32 @@ export function leaks(body: unknown, allowPanAt: readonly string[] = []): string
   walk(body, '$');
   return found;
 }
+
+// The order page (S10c, docs/04 «Urinish facts»): an attempt's `request` and raw `response`, the
+// signed BOC (as stored or as an adapter's instruction), the payload hash and the provider handle
+// the request re-checked never appear, whatever their nesting.
+const ORDER_FORBIDDEN_KEY =
+  /^(request|response|bocBase64|payloadBoc|payloadHash|recheckedProviderRef|destinationTxHash|photoUrl)$/;
+
+/** `leaks` plus the order page's own forbidden keys and any `sentinels` text anywhere. */
+export function orderLeaks(body: unknown, sentinels: readonly string[] = []): string[] {
+  const found = leaks(body);
+  const walk = (value: unknown, path: string): void => {
+    if (typeof value === 'string') {
+      for (const s of sentinels) if (value.includes(s)) found.push(`${path}: sentinel ${s}`);
+      return;
+    }
+    if (Array.isArray(value)) {
+      value.forEach((item, i) => walk(item, `${path}[${String(i)}]`));
+      return;
+    }
+    if (typeof value === 'object' && value !== null) {
+      for (const [key, inner] of Object.entries(value)) {
+        if (ORDER_FORBIDDEN_KEY.test(key)) found.push(`${path}.${key}`);
+        walk(inner, `${path}.${key}`);
+      }
+    }
+  };
+  walk(body, '$');
+  return found;
+}

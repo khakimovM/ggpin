@@ -53,8 +53,12 @@ export class AdminUsersController {
 
   @AdminAction('users.read')
   @Get(':id/orders')
-  orders(@Param('id') id: string, @Query() query: AdminUserTabQueryDto): Page<AdminOrderRow> {
-    return this.users.orders(adminResourceId(id), query);
+  orders(
+    @CurrentAdmin() principal: AdminPrincipal,
+    @Param('id') id: string,
+    @Query() query: AdminUserTabQueryDto,
+  ): Page<AdminOrderRow> {
+    return this.users.orders(adminResourceId(id), query, adminReadView(principal.admin.role));
   }
 
   @AdminAction('users.read')

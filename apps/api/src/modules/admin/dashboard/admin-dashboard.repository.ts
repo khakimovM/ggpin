@@ -21,6 +21,8 @@ const DELIVERED_SELECT = {
   fxRate: { select: { pair: true, rate: true } },
 } as const satisfies Prisma.OrderSelect;
 export type DeliveredOrderSource = Prisma.OrderGetPayload<{ select: typeof DELIVERED_SELECT }>;
+/** A delivered order and what its admin partial refunds already returned (0 when none). */
+export type DeliveredOrder = DeliveredOrderSource & { readonly partialRefundTiyin: bigint };
 
 export interface DeliveredCursor {
   readonly deliveredAt: Date;
@@ -43,13 +45,13 @@ export class AdminDashboardRepository {
 
   /**
    * One batch of the orders delivered in the period and still DELIVERED (a refunded one has left
-   * that state), oldest first, strictly after `cursor`.
+   * that state), oldest first, strictly after `cursor`, each with its partial refunds.
    */
-  deliveredBatch(
+  async deliveredBatch(
     period: DashboardPeriod,
     cursor: DeliveredCursor | null,
     take: number,
-  ): Promise<DeliveredOrderSource[]> {
+  ): Promise<DeliveredOrder[]> {
     const after: Prisma.OrderWhereInput =
       cursor === null
         ? {}
@@ -59,12 +61,32 @@ export class AdminDashboardRepository {
               { deliveredAt: cursor.deliveredAt, id: { gt: cursor.id } },
             ],
           };
-    return this.db.order.findMany({
+    const orders = await this.db.order.findMany({
       where: { AND: [{ status: 'DELIVERED', deliveredAt: range(period) }, after] },
       select: DELIVERED_SELECT,
       orderBy: [{ deliveredAt: 'asc' }, { id: 'asc' }],
       take,
     });
+    const returned = await this.partialRefunds(orders.map((order) => order.id));
+    return orders.map((order) => ({ ...order, partialRefundTiyin: returned.get(order.id) ?? 0n }));
+  }
+
+  /**
+   * The admin partial refunds of these orders, summed per order by the database: REFUND entries on
+   * `ADMIN_ACTION/<AuditLog.id>` of an ORDER_REFUND audit row on the order (the link the S10b
+   * guard G1 checks; D-78 (6)). A full refund moves the order to REFUNDED, so it is never here.
+   */
+  private async partialRefunds(orderIds: readonly string[]): Promise<Map<string, bigint>> {
+    if (orderIds.length === 0) return new Map();
+    const rows = await this.db.$queryRaw<{ orderId: string; total: string }[]>`
+      SELECT a."targetId" AS "orderId", SUM(l."amountTiyin")::text AS "total"
+      FROM "LedgerEntry" l
+      JOIN "AuditLog" a ON a."id" = l."refId"
+      WHERE l."kind" = 'REFUND' AND l."refType" = 'ADMIN_ACTION'
+        AND a."targetType" = 'Order' AND a."action" = 'ORDER_REFUND'
+        AND a."targetId" = ANY(${[...orderIds]})
+      GROUP BY a."targetId"`;
+    return new Map(rows.map((row) => [row.orderId, BigInt(row.total)]));
   }
 
   async productNames(ids: readonly string[]): Promise<Map<string, string>> {
@@ -116,16 +138,6 @@ export class AdminDashboardRepository {
         count: banks[i]?._count._all ?? 0,
       })),
     };
-  }
-
-  /** How many orders sit in `status` now, and since when the oldest last changed. */
-  async ordersIn(status: 'NEEDS_REVIEW' | 'HELD') {
-    const row = await this.db.order.aggregate({
-      where: { status },
-      _count: { _all: true },
-      _min: { updatedAt: true },
-    });
-    return { count: row._count._all, since: row._min.updatedAt };
   }
 
   async openPaymentReviews() {

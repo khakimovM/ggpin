@@ -2,6 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { scrubSecretsInText, type AdminDashboardResponse } from '@repo/shared';
 import { BankFeedHealth } from '../../payments/bank-feed-health';
 import { AdminQueuesReader } from '../infra/admin-queues.reader';
+import { AdminReviewQueueRepository } from '../orders/admin-review-queue.repository';
 import { toAdminReconcileDay } from '../payments/admin-reconcile.mapper';
 import { AdminPaymentsReadRepository } from '../payments/admin-payments-read.repository';
 import { iso, isoOrNull } from '../read/admin-read-view';
@@ -34,13 +35,16 @@ export class AdminDashboardAlerts {
     private readonly repo: AdminDashboardRepository,
     private readonly payments: AdminPaymentsReadRepository,
     private readonly queues: AdminQueuesReader,
+    private readonly orderQueue: AdminReviewQueueRepository,
     private readonly bankFeed: BankFeedHealth,
   ) {}
 
   async current(): Promise<Alert[]> {
     const [review, held, reviews, failedJobs, reconcile, feedAlive] = await Promise.all([
-      this.repo.ordersIn('NEEDS_REVIEW'),
-      this.repo.ordersIn('HELD'),
+      // `since`: when the longest waiting order ENTERED the status (its OrderEvent), not the
+      // row's updatedAt, which any later write moves (D-78, S10c).
+      this.orderQueue.waitingSince('NEEDS_REVIEW'),
+      this.orderQueue.waitingSince('HELD'),
       this.repo.openPaymentReviews(),
       this.failedJobs(),
       this.payments.reconcileRuns({ page: 1, limit: 1 }, { skip: 0, take: 1 }),

@@ -69,6 +69,17 @@ describe('admin role matrix (D-63 (3))', () => {
     }
     expect(roleHas('SUPPORT', 'users.phoneFull')).toBe(false);
     expect(roleHas('OPERATOR', 'users.phoneFull')).toBe(true);
+    // D-78 (10): cost and profit of an order are STAFF's, never SUPPORT's.
+    expect(roleHas('SUPPORT', 'orders.cost')).toBe(false);
+    expect(roleHas('OPERATOR', 'orders.cost')).toBe(true);
+    expect(roleHas('OWNER', 'orders.cost')).toBe(true);
+    expect(ADMIN_PERMISSIONS['orders.cost'].routes).toEqual([]);
+    // SA I-4: whoever reads the audit log (its before/after carry order costs) must also be
+    // allowed the cost field, or the audit view would leak what the order page hides.
+    const costRoles = ADMIN_PERMISSIONS['orders.cost'].roles;
+    for (const role of ADMIN_PERMISSIONS['audit.read'].roles) {
+      expect([role, costRoles.includes(role)]).toEqual([role, true]);
+    }
   });
 
   it('puts the operator money limit only on cancel and fail-and-refund', () => {

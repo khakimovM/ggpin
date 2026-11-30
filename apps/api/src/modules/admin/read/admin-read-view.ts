@@ -30,6 +30,11 @@ export interface AdminReadView {
   readonly bankMessageRaw: boolean;
   /** `audit.ipFull`: an audit row's IP as written; otherwise masked. */
   readonly ipFull: boolean;
+  /**
+   * `orders.cost`: an order's cost and profit (`costMinor`, `profitTiyin`, the quote's cost
+   * fields); otherwise `null` (D-78 (10)).
+   */
+  readonly orderCost: boolean;
 }
 
 export function adminReadView(role: AdminRole): AdminReadView {
@@ -37,6 +42,7 @@ export function adminReadView(role: AdminRole): AdminReadView {
     phoneFull: roleHas(role, 'users.phoneFull'),
     bankMessageRaw: roleHas(role, 'payments.bankMessageRaw'),
     ipFull: roleHas(role, 'audit.ipFull'),
+    orderCost: roleHas(role, 'orders.cost'),
   };
 }
 

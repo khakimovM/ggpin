@@ -125,6 +125,16 @@ describe('query rules', () => {
     expect(ok(a.AdminDashboardQuerySchema, { period: 'range', from, to: far })).toBe(false);
   });
 
+  it('a range bound outside the years 2000..2100 is refused, not sent to the database (SA #5)', () => {
+    for (const schema of [a.AdminOrderListQuerySchema, a.AdminUserListQuerySchema]) {
+      expect(ok(schema, { from: '0000-01-01T00:00:00.000Z' })).toBe(false);
+      expect(ok(schema, { to: '1999-12-31T23:59:59.999Z' })).toBe(false);
+      expect(ok(schema, { to: '2101-01-01T00:00:00.000Z' })).toBe(false);
+      expect(ok(schema, { from: '2000-01-01T00:00:00.000Z' })).toBe(true);
+      expect(ok(schema, { to: '2100-12-31T23:59:59.999Z' })).toBe(true);
+    }
+  });
+
   it('splits the order status list and checks the amount range without throwing', () => {
     expect(a.AdminOrderListQuerySchema.parse({ status: 'PAID,QUEUED' }).status).toEqual([
       'PAID',

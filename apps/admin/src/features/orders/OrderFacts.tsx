@@ -66,12 +66,16 @@ export function OrderFacts({ order }: { order: Order }) {
             {
               key: 'cost',
               label: t('admin.orders.col.cost'),
-              value: formatCost(order.costCurrency, order.costMinor),
+              value:
+                order.costMinor === null ? '—' : formatCost(order.costCurrency, order.costMinor),
             },
             {
               key: 'rate',
               label: t('admin.orders.detail.rate'),
-              value: `${order.fxRate.pair.replace('_', '/')} = ${order.fxRate.rate}`,
+              value:
+                order.fxRate.rate === null
+                  ? '—'
+                  : `${order.fxRate.pair.replace('_', '/')} = ${order.fxRate.rate}`,
             },
             {
               key: 'profit',

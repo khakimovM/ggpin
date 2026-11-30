@@ -8,7 +8,7 @@ import type { DashboardPeriod } from '../admin-dashboard-period';
 import type {
   AdminDashboardRepository,
   DeliveredCursor,
-  DeliveredOrderSource,
+  DeliveredOrder,
 } from '../admin-dashboard.repository';
 import { AdminDashboardService } from '../admin-dashboard.service';
 
@@ -16,7 +16,7 @@ const FROM = '2026-11-10T00:00:00.000Z';
 const TO = '2026-11-17T00:00:00.000Z';
 const RANGE = { period: 'range', from: FROM, to: TO } as const;
 
-function orders(n: number): DeliveredOrderSource[] {
+function orders(n: number): DeliveredOrder[] {
   return Array.from({ length: n }, (_, i) => ({
     id: `o${String(i).padStart(4, '0')}`,
     priceTiyin: 1_000_000n + BigInt(i) * 100n,
@@ -27,6 +27,7 @@ function orders(n: number): DeliveredOrderSource[] {
     deliveredAt: new Date(Date.parse(FROM) + i * 60_000 + 30_000 + (i % 7) * 1000),
     productId: `p${String(i % 4)}`,
     fxRate: { pair: 'USDT_UZS', rate: i % 2 === 0 ? '12500' : '12600.5' },
+    partialRefundTiyin: 0n,
   }));
 }
 
@@ -37,7 +38,7 @@ const COUNTS: DashboardCounts = {
   topups: { amountTiyin: 900n, count: 1, byBank: [{ bank: 'HUMO', amountTiyin: 900n, count: 1 }] },
 };
 
-function setup(all: DeliveredOrderSource[], batchSize: number) {
+function setup(all: DeliveredOrder[], batchSize: number) {
   const calls = { batches: [] as (DeliveredCursor | null)[], counts: 0 };
   let release: () => void = () => undefined;
   const gate = new Promise<void>((resolve) => {

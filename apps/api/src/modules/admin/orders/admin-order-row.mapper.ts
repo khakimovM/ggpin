@@ -1,21 +1,29 @@
 import {
   MoneyError,
-  isAuditSecretKey,
   orderGrossProfitTiyin,
   totalAfterDiscount,
   type AdminOrderRow,
 } from '@repo/shared';
-import { iso, isoOrNull } from '../read/admin-read-view';
+import { iso, isoOrNull, type AdminReadView } from '../read/admin-read-view';
 import type { AdminOrderRowSource } from './admin-order-rows.repository';
 
-// Keys of the stored recipient that are not input fields: the display name has its own slot and
-// the photo is a link, not something the customer typed.
-const NOT_A_FIELD = new Set(['displayName', 'photoUrl']);
+/**
+ * The recipient keys the panel may show (SA #3, fail closed): the input field keys of the
+ * products' `inputSchema` (today only `username`, packages/db seed catalog-data.ts) and the
+ * ones the planned game top-ups will ask for. Anything else the order row holds (a chat id, a
+ * phone, an e-mail, a token a future adapter might store) is never shown until it is added here.
+ */
+export const ADMIN_RECIPIENT_FIELD_KEYS: ReadonlySet<string> = new Set([
+  'username',
+  'playerId',
+  'zoneId',
+  'serverId',
+  'steamLogin',
+]);
 
 /**
  * `recipient` of an admin order row: the resolved display name and the customer's input fields
- * (username, player id, ...). Only flat string values, and never a key the audit classifier
- * calls secret (a token a future adapter might store): fail closed.
+ * of ADMIN_RECIPIENT_FIELD_KEYS, flat string values only.
  */
 export function adminRecipient(stored: unknown): AdminOrderRow['recipient'] {
   if (typeof stored !== 'object' || stored === null || Array.isArray(stored)) {
@@ -25,7 +33,7 @@ export function adminRecipient(stored: unknown): AdminOrderRow['recipient'] {
   const displayName = entries.find(([key]) => key === 'displayName')?.[1];
   const fields: Record<string, string> = {};
   for (const [key, value] of entries) {
-    if (NOT_A_FIELD.has(key) || isAuditSecretKey(key) || typeof value !== 'string') continue;
+    if (!ADMIN_RECIPIENT_FIELD_KEYS.has(key) || typeof value !== 'string') continue;
     fields[key] = value;
   }
   return { displayName: typeof displayName === 'string' ? displayName : null, fields };
@@ -53,7 +61,11 @@ function profitOf(order: AdminOrderRowSource): string | null {
   }
 }
 
-export function toAdminOrderRow(order: AdminOrderRowSource): AdminOrderRow {
+/**
+ * One admin order row. Cost and profit follow the reader's view: SUPPORT gets `null` in both
+ * (D-78 (10)), decided from the role the guard read on this request.
+ */
+export function toAdminOrderRow(order: AdminOrderRowSource, view: AdminReadView): AdminOrderRow {
   return {
     id: order.id,
     number: order.number,
@@ -67,8 +79,8 @@ export function toAdminOrderRow(order: AdminOrderRowSource): AdminOrderRow {
     discountTiyin: order.discountTiyin.toString(),
     totalTiyin: totalAfterDiscount(order.priceTiyin, order.discountTiyin).toString(),
     costCurrency: order.costCurrency,
-    costMinor: order.costMinor.toString(),
-    profitTiyin: profitOf(order),
+    costMinor: view.orderCost ? order.costMinor.toString() : null,
+    profitTiyin: view.orderCost ? profitOf(order) : null,
     status: order.status,
     statusReason: order.statusReason,
     adapter: order.attempts[0]?.adapter ?? null,

@@ -59,6 +59,7 @@ export interface AdminPermissionRule {
 export const ADMIN_PERMISSION_KEYS = Object.freeze([
   'dashboard.read',
   'orders.read',
+  'orders.cost',
   'users.read',
   'users.phoneFull',
   'users.adjustPreview',

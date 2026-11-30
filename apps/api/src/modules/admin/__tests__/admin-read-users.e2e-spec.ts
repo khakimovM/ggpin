@@ -95,7 +95,7 @@ describe('admin read: users (real app)', () => {
   });
 
   it('tabs: orders with profit, ledger summing to the balance, payments, referrals, sessions', async () => {
-    const orders = items((await get(`${A}/users/${w.user.id}/orders`, support)).body);
+    const orders = items((await get(`${A}/users/${w.user.id}/orders`, owner)).body);
     expect(orders.map((row) => [row['id'], row['status']])).toEqual([
       [w.orderId, 'DELIVERED'],
       [failedOrderId, 'FAILED'],
@@ -108,6 +108,14 @@ describe('admin read: users (real app)', () => {
       costMinor: '1000000',
       profitTiyin: '250000',
       status: 'DELIVERED',
+    });
+    // D-78 (10): SUPPORT reads the same rows without cost and profit.
+    const shown = items((await get(`${A}/users/${w.user.id}/orders`, support)).body);
+    expect(shown[0]).toMatchObject({
+      id: w.orderId,
+      totalTiyin: '1500000',
+      costMinor: null,
+      profitTiyin: null,
     });
     expect(orders[0]?.['recipient']).toEqual({
       displayName: 'Some One',

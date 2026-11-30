@@ -69,10 +69,54 @@ describe('query integers and small bodies', () => {
       amountNanoTon: '1000',
       bounce: null,
       expiry: null,
+      lateBounce: null,
+      late: null,
+      lateDestination: null,
       witnessConflict: false,
     };
     expect(ok(a.AdminAttemptFactsSchema, { ton })).toBe(true);
     expect(ok(a.AdminAttemptFactsSchema, { ton: { ...ton, payloadBoc: 'te6' } })).toBe(false);
+    // D-78 (9): the late bounce is part of the projection, with exactly its five chain fields.
+    const withoutLateBounce = {
+      toAddress: null,
+      amountNanoTon: '1000',
+      bounce: null,
+      expiry: null,
+      late: null,
+      lateDestination: null,
+      witnessConflict: false,
+    };
+    expect(ok(a.AdminAttemptFactsSchema, { ton: withoutLateBounce })).toBe(false);
+    const lateBounce = {
+      txHash: 'a'.repeat(64),
+      txLt: '48120033000001',
+      returnTxHash: 'b'.repeat(64),
+      returnLt: '48120033000009',
+      returnedNanoTon: '230000000',
+    };
+    expect(ok(a.AdminAttemptFactsSchema, { ton: { ...ton, lateBounce } })).toBe(true);
+    const extra = { ...lateBounce, destinationTxHash: 'c'.repeat(64) };
+    expect(ok(a.AdminAttemptFactsSchema, { ton: { ...ton, lateBounce: extra } })).toBe(false);
+    // SA #1: a reader without orders.cost gets the amounts as null.
+    const hidden = { ...lateBounce, returnedNanoTon: null };
+    expect(
+      ok(a.AdminAttemptFactsSchema, { ton: { ...ton, amountNanoTon: null, lateBounce: hidden } }),
+    ).toBe(true);
+    // Fulfillment #2: the late scan's find and the destination's verdict, exactly these fields.
+    const late = { outcome: 'SEQNO_HELD', txHash: 'a'.repeat(64), txLt: '48120033000001' };
+    expect(ok(a.AdminAttemptFactsSchema, { ton: { ...ton, late } })).toBe(true);
+    expect(
+      ok(a.AdminAttemptFactsSchema, { ton: { ...ton, late: { ...late, feeNanoTon: '1' } } }),
+    ).toBe(false);
+    expect(
+      ok(a.AdminAttemptFactsSchema, { ton: { ...ton, late: { ...late, outcome: 'X' } } }),
+    ).toBe(false);
+    const lateDestination = { verdict: 'NOT_PAID', destTxHash: null };
+    expect(ok(a.AdminAttemptFactsSchema, { ton: { ...ton, lateDestination } })).toBe(true);
+    const withStatus = { ...lateDestination, orderStatus: 'DELIVERED' };
+    expect(ok(a.AdminAttemptFactsSchema, { ton: { ...ton, lateDestination: withStatus } })).toBe(
+      false,
+    );
   });
 });
 

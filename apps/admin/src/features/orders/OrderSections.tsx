@@ -141,7 +141,10 @@ export function OrderHistory({ order }: { order: Order }) {
             className="m-0 rounded-[10px] bg-surface px-3 py-2 font-mono text-[11px] leading-4 break-all"
           >
             TON · {t(enumKey('tonStatus', transfer.status))} ·{' '}
-            {formatMinor('TON', transfer.amountNanoTon)} TON · seqno {transfer.seqno}
+            {transfer.amountNanoTon === null
+              ? '—'
+              : `${formatMinor('TON', transfer.amountNanoTon)} TON`}{' '}
+            · seqno {transfer.seqno}
             {transfer.txHash ? ` · tx ${shortHash(transfer.txHash)}` : ''}
           </p>
         ))}
