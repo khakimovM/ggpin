@@ -65,7 +65,7 @@ export function useSweepsE2e() {
 
   beforeAll(() => {
     state.redis = new Redis(t.env.REDIS_URL, { maxRetriesPerRequest: 1 });
-    state.notify = new Queue(QUEUES.NOTIFY, { connection: { url: t.env.REDIS_URL } });
+    state.notify = new Queue(QUEUES.NOTIFY_FULFILLMENT, { connection: { url: t.env.REDIS_URL } });
   });
 
   beforeEach(() => orders.clear());
@@ -93,7 +93,7 @@ export function useSweepsE2e() {
           WorkerConfigModule.forRoot(t.env),
           PrismaModule,
           RedisModule,
-          QueueModule,
+          QueueModule.forRole('fulfillment'),
           FulfillmentModule,
         ],
         providers: [

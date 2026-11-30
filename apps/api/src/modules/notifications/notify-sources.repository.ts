@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { cardTotals, sumBalance, type CardTotals } from '@repo/db';
 import { BANK_FEED_HEARTBEAT_KEY, RECONCILE_AUDIT, tashkentMonthStart } from '@repo/shared';
 import { PrismaService } from '../../infra/prisma/prisma.service';
+import { OVERSIZED, readBounded } from '../../infra/redis/bounded-read';
 import { RedisService } from '../../infra/redis/redis.service';
 
 const ALL_CARD_STATUSES = ['VERIFYING', 'ACTIVE', 'FULL', 'DRAINING', 'RETIRED'] as const;
@@ -143,8 +144,12 @@ export class NotifySourcesRepository {
     });
   }
 
-  /** The listener heartbeat (epoch ms) or null. */
-  heartbeat(): Promise<string | null> {
-    return this.redis.client.get(BANK_FEED_HEARTBEAT_KEY);
+  /**
+   * The listener heartbeat (epoch ms) or null. Read bounded (P11-S6 SA L-7): the bankfeed role
+   * writes it, and 64 bytes or more is never an epoch ms, so it reads as none.
+   */
+  async heartbeat(): Promise<string | null> {
+    const value = await readBounded(this.redis.client, BANK_FEED_HEARTBEAT_KEY);
+    return value === OVERSIZED ? null : value;
   }
 }

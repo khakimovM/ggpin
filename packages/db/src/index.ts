@@ -13,6 +13,7 @@ export { AUTO_CREDIT_HORIZON_MS } from './payments/auto-credit-horizon.js';
 export { hasManualCredit, manualCreditsSince } from './payments/manual-credits.js';
 export type { CreditSum, ManualCredits } from './payments/manual-credits.js';
 export { usedTopupBaseSince } from './payments/topup-usage.js';
+export { confirmedCardCreditTiyin } from './payments/card-confirmed.js';
 export {
   costSnapshotKey,
   freshCostSnapshotWindow,

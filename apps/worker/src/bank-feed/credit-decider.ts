@@ -11,6 +11,7 @@ import {
 } from './match-rules';
 import { MATCHER_HOOKS, type MatcherHooks } from './matcher-hooks';
 import { MatchWritesRepository } from './match-writes.repository';
+import { exceedsCardLimit } from './card-limit-rules';
 import { checkCreditTitle } from './title-check';
 import { TopupCardsRepository } from './topup-cards.repository';
 
@@ -69,7 +70,7 @@ export class CreditDecider {
       await this.reviewVerdict(tx, message, again, chain);
       return;
     }
-    await this.creditOrReview(tx, message, locked, chain);
+    await this.creditOrReview(tx, message, card, locked, chain);
   }
 
   /**
@@ -152,6 +153,7 @@ export class CreditDecider {
   private async creditOrReview(
     tx: Tx,
     message: ParsedOnCard,
+    card: TopupCard,
     intent: IntentWithUser,
     chain: Chain,
   ): Promise<void> {
@@ -203,6 +205,15 @@ export class CreditDecider {
     });
     if (!limit.ok) {
       await this.writes.review(tx, { ...base, kind: 'DAILY_LIMIT', note: limit.reason }, chain);
+      return;
+    }
+    // The card's lifetime receive limit (owner 2026-11-29): the database refuses an automatic
+    // credit that takes the card's CONFIRMED P2P money past receiveLimitTiyin (GG006 at COMMIT);
+    // checked here first, with the same sum, under the card lock the matcher holds, so such money
+    // (a late payment too) becomes a review instead of a failed job. The owner may credit it.
+    const confirmed = await this.cards.confirmedCredit(tx, message.cardId);
+    if (exceedsCardLimit(confirmed, message.amountTiyin, card.receiveLimitTiyin)) {
+      await this.writes.review(tx, { ...base, kind: 'CARD_LIMIT' }, chain);
       return;
     }
     // D-47 R1, the last gate before money, for every automatic credit (live, re-scan, re-queued;

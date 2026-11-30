@@ -5,6 +5,7 @@
 // SHORTENED wallet address only: never a cookie, a mnemonic, a key, a hash or a full address.
 import type { FulfillmentAlertKind } from './fulfillment/fulfillment-alerts';
 import type { OwnerAlertKind } from './notify';
+import type { NotifySource } from './notify-producers';
 
 export const FULFILLMENT_ALERT_PARAMS = {
   needsReview: ['number', 'product', 'reason', 'ref'],
@@ -76,12 +77,19 @@ export const CRITICAL_OWNER_ALERTS: readonly OwnerAlertKind[] = Object.freeze([
  * outbox job carries one: BullMQ runs a job WITHOUT a priority before every prioritized job
  * (BullMQ docs, "Prioritized"), so a critical alert can only go first if nothing is unprioritized.
  */
-export const TG_OUTBOX_PRIORITY = { critical: 1, normal: 10 } as const;
+export const TG_OUTBOX_PRIORITY = { critical: 1, workerCritical: 2, normal: 10 } as const;
 export type TgOutboxPriority = keyof typeof TG_OUTBOX_PRIORITY;
 
-/** The outbox priority of an owner alert. */
-export function ownerAlertPriority(alert: OwnerAlertKind): TgOutboxPriority {
-  return CRITICAL_OWNER_ALERTS.includes(alert) ? 'critical' : 'normal';
+/**
+ * The outbox priority of an owner alert, by kind AND by the notify queue it came from (P11-S6
+ * audit M-1): a critical alert of the api itself (workerDown, bankfeedDown, queueStuck...) and the
+ * owner's one-time code are `critical`; the same kinds from a worker role's queue are
+ * `workerCritical`, one step lower, so a flood of worker alerts can never hold an api alert or the
+ * owner code back. Ordinary alerts are `normal` whatever their source.
+ */
+export function ownerAlertPriority(alert: OwnerAlertKind, source: NotifySource): TgOutboxPriority {
+  if (!CRITICAL_OWNER_ALERTS.includes(alert)) return 'normal';
+  return source === 'api' ? 'critical' : 'workerCritical';
 }
 
 /** The HELD reasons that have an owner-readable label (`alerts.fulfillment.heldReason.<key>`). */

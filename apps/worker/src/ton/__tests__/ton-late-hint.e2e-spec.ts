@@ -17,7 +17,7 @@ const t = useTonE2e();
 const notify: { queue?: Queue } = {};
 
 beforeAll(() => {
-  notify.queue = new Queue(QUEUES.NOTIFY, { connection: { url: t.env.REDIS_URL } });
+  notify.queue = new Queue(QUEUES.NOTIFY_FULFILLMENT, { connection: { url: t.env.REDIS_URL } });
 });
 
 afterAll(async () => {

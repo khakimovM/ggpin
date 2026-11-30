@@ -128,16 +128,17 @@ RUN cd apps/worker/dist \
  && test -f main.js && test -f cli/bank-feed-login.js && test -f healthcheck/healthcheck.js
 
 # ---------------------------------------------------------------------------------------------
-# migrate: one-shot `prisma migrate deploy` (explicit deploy step, run BEFORE the new worker/api
-# start):  docker compose run --rm migrate
+# migrate: one-shot `prisma migrate deploy` + `deploy/postgres/grants.sql` (explicit deploy step,
+# run BEFORE the new worker/api start):  docker compose run --rm migrate
 # Deliberately NOT derived from `build`: it holds only the @repo/db workspace's dependencies
-# (prisma CLI + schema-engine), `packages/db/prisma` (schema + migrations) and `prisma.config.ts`.
-# No worker source, no inject CLI, no compiler. Needs DATABASE_URL only. Never `migrate reset`.
+# (prisma CLI + schema-engine), `packages/db/prisma` (schema + migrations), `prisma.config.ts` and
+# grants.sql. No worker source, no inject CLI, no compiler. Needs DATABASE_URL only, of the table
+# owner ggpin_owner (deploy/postgres/roles.sql, P11-S6). Never `migrate reset`.
 #
 # Supply-chain note: the schema-engine binary is downloaded by @prisma/engines' postinstall from
 # binaries.prisma.sh and verified only against the .sha256 file served next to it, i.e. outside
-# the lockfile's integrity chain. It runs with the migration (DDL owner) database URL, so keep
-# this container on the internal network and give it a migration role that is not the runtime one.
+# the lockfile's integrity chain. It runs with the DDL owner's database URL (ggpin_owner, never a
+# runtime role), so this container stays on the internal network.
 # The engines postinstall swallows download and checksum errors, so the build itself fails when no
 # schema-engine binary came out of it (not the first deploy). Pinning the engine's sha256 here is
 # an S11 item (S7d audit L-1).
@@ -171,12 +172,23 @@ COPY --from=migrate-deps /app/packages/db/package.json packages/db/
 COPY packages/db/prisma/schema.prisma packages/db/prisma/
 COPY packages/db/prisma/migrations packages/db/prisma/migrations
 COPY packages/db/prisma.config.ts packages/db/
-# Nothing here is owned by or writable for 10005 (the job only reads its schema and migrations).
+# P11-S6: the runtime roles' grants and the LedgerEntry/AuditLog/Payment row-level security,
+# re-applied after every migration by the same owner role (DATABASE_URL = ggpin_owner). The only
+# file of deploy/ the build context lets in (.dockerignore).
+COPY deploy/postgres/grants.sql /app/deploy/postgres/grants.sql
+# Nothing here is owned by or writable for 10005 (the job only reads its schema, migrations and grants.sql).
 RUN if find /app \( -uid 10005 -o -gid 10005 -o \( -perm -0002 ! -type l \) \) -print | grep . ; then \
-      echo 'a file in /app is owned by or writable for the migrate uid' >&2; exit 1; fi
+      echo 'a file in /app is owned by or writable for the migrate uid' >&2; exit 1; fi \
+ && test -s /app/deploy/postgres/grants.sql
 WORKDIR /app/packages/db
 USER 10005:10005
-CMD ["/app/node_modules/.bin/prisma", "migrate", "deploy"]
+# Two steps, the second only after the first succeeded: `migrate deploy` (DDL, each migration in its
+# own transaction), then grants.sql in ONE transaction through `prisma db execute` (same Prisma CLI
+# and config; this image has no psql and gets no new dependency). grants.sql refuses a table it has
+# no decision for, so a migration that adds a table without its grants fails this job before the new
+# api/worker start. A failed grants step leaves the schema migrated and the previous grants in
+# place: fix grants.sql and run the job again (both steps are idempotent).
+CMD ["/bin/sh", "-c", "/app/node_modules/.bin/prisma migrate deploy && exec /app/node_modules/.bin/prisma db execute --file /app/deploy/postgres/grants.sql"]
 
 # ---------------------------------------------------------------------------------------------
 # runtime (default target): production node_modules + compiled output, no compiler, no CLIs.

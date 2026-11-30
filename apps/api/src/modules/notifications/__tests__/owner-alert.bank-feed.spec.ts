@@ -51,6 +51,29 @@ describe('OwnerAlertRenderer: bank-feed listener and security alerts', () => {
     ).rejects.toBeInstanceOf(AlertSourceMissingError);
   });
 
+  it('cardLimit (owner 2026-11-29) names the card, the amount and the review; without the card it is not renderable', async () => {
+    const review = {
+      id: 'rev1',
+      note: null,
+      card: { bank: 'UZCARD', last4: '4321' },
+      bankMessage: { amountTiyin: 5_000_100n, rejectReason: null, last4: '4321' },
+    };
+    const text = (
+      await renderer({ review: () => Promise.resolve(review) }).render('cardLimit', 'rev1')
+    ).replace(/\s/g, ' '); // formatMoney groups with no-break spaces
+    expect(text).toBe(
+      '🛑 UZCARD kartasi ***4321 ga 50 001 so‘m keldi, lekin u kartaning qabul limitidan oshiradi: ' +
+        'avtomatik yozilmadi. Bank chegarasini tekshirib, qo‘lda hal qiling. Ko‘rib chiqish: rev1',
+    );
+    // The matcher always writes the card; a review without one has no bank to name.
+    await expect(
+      renderer({ review: () => Promise.resolve({ ...review, card: null }) }).render(
+        'cardLimit',
+        'rev1',
+      ),
+    ).rejects.toBeInstanceOf(AlertSourceMissingError);
+  });
+
   it('foreignChat (B2) names the bank of the source and reads nothing', async () => {
     const r = renderer({});
     const text = await r.render('foreignChat', 'UZCARD_BOT_123456');

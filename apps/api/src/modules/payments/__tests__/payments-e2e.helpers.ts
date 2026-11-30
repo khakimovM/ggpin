@@ -3,9 +3,15 @@ import { randomBytes } from 'node:crypto';
 import { getQueueToken } from '@nestjs/bullmq';
 import type { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { Test } from '@nestjs/testing';
-import type { CardBank, IntentStatus, TopupCard, TopupCardStatus } from '@repo/db';
-import { BANK_FEED_HEARTBEAT_KEY, PAY_TOKEN_HEADER, QUEUES, notifyJobSchema } from '@repo/shared';
-import type { Queue } from 'bullmq';
+import type { TopupCard } from '@repo/db';
+import {
+  BANK_FEED_HEARTBEAT_KEY,
+  NOTIFY_QUEUE_OF,
+  PAY_TOKEN_HEADER,
+  notifyJobSchema,
+  type QueueProcess,
+} from '@repo/shared';
+import type { JobType, Queue } from 'bullmq';
 import {
   queueJobIds,
   removeJobsAddedSince,
@@ -25,65 +31,21 @@ import { payViewLimitKey } from '../pay-view.service';
 import { topupRateKey } from '../topup-limits';
 import { prepareCardPool, retire } from './payments-e2e.cards';
 import { TEST_HOLDER, syntheticPan } from './payments.fixtures';
+import {
+  HOUR,
+  HUGE_LIMIT,
+  MINUTE,
+  createBody,
+  newKey,
+  type CardOptions,
+  type Envelope,
+  type FixtureIntent,
+  type Reply,
+  type TestUser,
+  type UserOptions,
+} from './payments-e2e.types';
 
-export interface Envelope {
-  readonly success: boolean;
-  readonly data?: unknown;
-  readonly error?: { readonly code: string; readonly details?: Record<string, unknown> };
-}
-export interface Reply {
-  readonly status: number;
-  readonly headers: Record<string, unknown>;
-  readonly body: Envelope;
-}
-export interface TestUser {
-  readonly id: string;
-  readonly bearer: Record<string, string>;
-}
-export interface UserOptions {
-  /** Account age; default 0 (a new account). */
-  readonly ageDays?: number;
-  readonly locale?: 'uz' | 'ru';
-  readonly firstName?: string;
-  readonly username?: string;
-}
-export interface CardOptions {
-  readonly bank?: CardBank;
-  readonly status?: TopupCardStatus;
-  readonly limitTiyin?: bigint;
-  readonly monthlyLimitTiyin?: bigint;
-  readonly autoCreditPaused?: boolean;
-}
-export interface FixtureIntent {
-  readonly cardId: string;
-  readonly baseTiyin: bigint;
-  readonly suffixSom: number;
-  readonly status: IntentStatus;
-  readonly createdAt: Date;
-  readonly reservedUntil: Date;
-  readonly paidAt?: Date;
-  /** Default createdAt + 30 min. */
-  readonly expiresAt?: Date;
-}
-
-export const BASE_TIYIN = 2_000_000n; // 20 000 so'm
-export const HUGE_LIMIT = 900_000_000_000_000n;
-export const MINUTE = 60_000;
-export const HOUR = 60 * MINUTE;
-export const createBody = (amountTiyin: bigint = BASE_TIYIN, extra: object = {}) => ({
-  provider: 'P2P_CARD',
-  amountTiyin: amountTiyin.toString(),
-  purpose: 'TOPUP',
-  ...extra,
-});
-export const newKey = (): string => `k_${randomBytes(12).toString('hex')}`;
-
-/** The pay token of a pay link: everything after `#t=`. */
-export function tokenOf(redirectUrl: unknown): string {
-  const match = /#t=([A-Za-z0-9_-]{43})$/.exec(String(redirectUrl));
-  if (match?.[1] === undefined) throw new Error('not a pay link');
-  return match[1];
-}
+export * from './payments-e2e.types';
 
 export interface PaymentsE2eOptions {
   readonly env?: Readonly<Record<string, string>>;
@@ -104,7 +66,12 @@ export function usePaymentsE2e(options: PaymentsE2eOptions = {}) {
   const cardIds: string[] = [];
   const liveCards: string[] = [];
   const jobIds = new Set<string>();
-  let notifyBefore = new Set<string>(); // B5: every notify job a file adds is removed after it
+  // B5: every notify job a file adds is removed after it, on each of the three notify queues.
+  const notifyBefore = new Map<string, Set<string>>();
+  const notifyQueueOf = (producer: QueueProcess): Queue =>
+    app.get<Queue>(getQueueToken(NOTIFY_QUEUE_OF[producer]));
+  const notifyQueues = (): Queue[] =>
+    Object.values(NOTIFY_QUEUE_OF).map((name) => app.get<Queue>(getQueueToken(name)));
 
   const db = (): PrismaService['client'] => app.get(PrismaService).client;
   const redis = (): RedisService['client'] => app.get(RedisService).client;
@@ -130,7 +97,7 @@ export function usePaymentsE2e(options: PaymentsE2eOptions = {}) {
     await configureApp(app);
     await app.init();
     await app.getHttpAdapter().getInstance().ready();
-    notifyBefore = await queueJobIds(app.get<Queue>(getQueueToken(QUEUES.NOTIFY)));
+    for (const q of notifyQueues()) notifyBefore.set(q.name, await queueJobIds(q));
     await prepareCardPool(db());
   });
 
@@ -153,9 +120,10 @@ export function usePaymentsE2e(options: PaymentsE2eOptions = {}) {
       ...intents.map((i) => payViewLimitKey(i.id)),
     ];
     await redis().del(...keys);
-    const queue = app.get<Queue>(getQueueToken(QUEUES.NOTIFY));
+    const queue = notifyQueueOf('api');
     for (const id of jobIds) await queue.remove(id).catch(() => 0);
-    await removeJobsAddedSince(queue, notifyBefore);
+    for (const q of notifyQueues())
+      await removeJobsAddedSince(q, notifyBefore.get(q.name) ?? new Set());
     // cardReservedHigh jobs of this file's cards (any request on a small-limit card may raise one).
     const ours = new Set(cardIds);
     for (const job of await queue.getJobs(['waiting', 'delayed', 'completed', 'failed'])) {
@@ -274,7 +242,12 @@ export function usePaymentsE2e(options: PaymentsE2eOptions = {}) {
     trackJob: (jobId: string) => {
       jobIds.add(jobId);
     },
-    notifyQueue: () => app.get<Queue>(getQueueToken(QUEUES.NOTIFY)),
+    notifyQueue: () => notifyQueueOf('api'),
+    /** The notify queue of one producer (P11-S6: worker roles add to their own). */
+    notifyQueueOf,
+    /** Jobs of all three notify queues in these states. */
+    notifyJobs: async (states: JobType[]) =>
+      (await Promise.all(notifyQueues().map((q) => q.getJobs(states)))).flat(),
     app: () => app,
     db,
     redis,

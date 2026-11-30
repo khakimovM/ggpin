@@ -26,7 +26,7 @@ let notify: Queue;
 beforeAll(async () => {
   w = await bootReconcileWorker(t.env);
   drain = w.moduleRef.get(CardDrainService);
-  notify = new Queue(QUEUES.NOTIFY, { connection: { url: t.env.REDIS_URL } });
+  notify = new Queue(QUEUES.NOTIFY_BANKFEED, { connection: { url: t.env.REDIS_URL } });
 });
 
 afterAll(async () => {

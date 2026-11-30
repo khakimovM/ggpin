@@ -109,6 +109,7 @@ exports[`owner alert templates (uz) with synthetic parameters renders every decl
   "cardDrained": "🔒 HUMO kartasi ***1234 ishdan chiqarildi: undagi barcha band summalar muddati tugadi.",
   "cardDraining": "🚰 HUMO kartasi ***1234 yopilmoqda: yangi so‘rovlar berilmaydi, mavjudlari muddatigacha yoziladi.",
   "cardFull": "🈵 HUMO kartasi ***1234 limiti to‘ldi, unga yangi so‘rovlar berilmaydi.",
+  "cardLimit": "🛑 HUMO kartasi ***1234 ga 50 000 so‘m keldi, lekin u kartaning qabul limitidan oshiradi: avtomatik yozilmadi. Bank chegarasini tekshirib, qo‘lda hal qiling. Ko‘rib chiqish: rev1",
   "cardNearLimit": "📈 HUMO kartasi ***1234: limit 85% to‘ldi.",
   "cardReservedHigh": "⏳ HUMO kartasi ***1234: to‘lanmagan band so‘rovlar qolgan limitning 85% ini egallab turibdi. Sig‘imni card:limit buyrug‘i bilan oshiring yoki shubhali akkauntlarni tekshiring.",
   "cardRetired": "📛 Faolsizlantirilgan karta ***1234 ga pul tushdi. Ko‘rib chiqish: rev1",

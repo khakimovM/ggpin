@@ -7,7 +7,7 @@
     "dev": "nest start --watch --exec \"node --env-file-if-exists=.env\"",
     "start": "node --env-file-if-exists=.env dist/main.js",
     "lint": "eslint .",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc -p test/tsconfig.json --noEmit",
     "test": "jest",
     "bank-feed:login": "node --env-file-if-exists=.env dist/cli/bank-feed-login.js",
     "bank-feed:inject": "node --env-file-if-exists=.env dist/cli/bank-feed-inject.js",
@@ -15,7 +15,8 @@
     "fragment:session-import": "node --env-file-if-exists=.env dist/cli/fragment-session-import.js",
     "ton:encrypt-mnemonic": "node --env-file-if-exists=.env dist/cli/ton-encrypt-mnemonic.js",
     "ton:selftest": "node --env-file-if-exists=.env dist/cli/ton-selftest.js",
-    "test:e2e": "node --experimental-vm-modules ../../node_modules/jest/bin/jest.js --config jest-e2e.json --runInBand"
+    "test:e2e": "node --experimental-vm-modules ../../node_modules/jest/bin/jest.js --config jest-e2e.json --runInBand",
+    "test:roles": "node test/redis-acl/run-redis-acl.mjs"
   },
   "jest": {
     "rootDir": "src",

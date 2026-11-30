@@ -51,7 +51,7 @@ async function bootReconciler(orders: ReadonlySet<string>, traps: ReconcilerTrap
         WorkerConfigModule.forRoot(t.env),
         PrismaModule,
         RedisModule,
-        QueueModule,
+        QueueModule.forRole('fulfillment'),
         OrderReconcileModule,
       ],
     }),

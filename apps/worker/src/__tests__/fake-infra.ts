@@ -1,7 +1,7 @@
 import { EventEmitter } from 'node:events';
 import { getQueueToken } from '@nestjs/bullmq';
 import type { TestingModuleBuilder } from '@nestjs/testing';
-import { QUEUE_NAMES } from '@repo/shared';
+import { queuesOfWorkerRole, type WorkerRole } from '@repo/shared';
 import { RedisService } from '../infra/redis/redis.service';
 import { BankMessageProcessor } from '../bank-feed/bank-message.processor';
 import { CardLimitProcessor } from '../bank-feed/card-limit.processor';
@@ -44,9 +44,12 @@ export function withFakeInfra(
   builder: TestingModuleBuilder,
   client: FakeRedisClient = fakeRedisClient(),
   queues: Map<string, FakeQueue> = new Map(),
+  // Only the role's queues are faked, so the fakes never stand in for a queue the role does not
+  // register (Nest ignores an override of a missing provider; the wiring test relies on that).
+  role: WorkerRole = 'all',
 ): TestingModuleBuilder {
   let result = builder.overrideProvider(RedisService).useValue({ client });
-  for (const name of QUEUE_NAMES) {
+  for (const name of queuesOfWorkerRole(role)) {
     const queue = new FakeQueue();
     queues.set(name, queue);
     result = result.overrideProvider(getQueueToken(name)).useValue(queue);

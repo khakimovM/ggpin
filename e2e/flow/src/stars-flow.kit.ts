@@ -205,10 +205,13 @@ export function starsFlowKit(deps: KitDeps) {
   async function deliveredJobs(orderId: string) {
     // tg-outbox jobs carry a BullMQ priority, so a queued one sits in 'prioritized'.
     const states = ['waiting', 'prioritized', 'delayed', 'active', 'completed', 'failed'] as const;
-    const notify = (await e2e.notifyQueue().getJobs([...states])).filter((j) => {
+    const notify = (await e2e.notifyJobs([...states])).filter((j) => {
       const data = notifyJobSchema.safeParse(j.data);
       return data.success && data.data.kind === 'ORDER_DELIVERED' && data.data.refId === orderId;
     });
+    // P11-S6 CR #3: the fulfillment role adds it to its own queue, never to the api's.
+    const producer = e2e.notifyQueueOf('fulfillment').name;
+    expect(notify.map((j) => j.queueName)).toEqual(notify.map(() => producer));
     const outbox = e2e.app().get<Queue>(getQueueToken(QUEUES.TG_OUTBOX));
     const sent = (await outbox.getJobs([...states])).filter(
       (j) => (j.id ?? '').includes(orderId) && (j.id ?? '').includes('delivered'),

@@ -1,5 +1,5 @@
 import { Module } from '@nestjs/common';
-import { QUEUES } from '@repo/shared';
+import { NOTIFY_QUEUE_OF, QUEUES } from '@repo/shared';
 import { BankFeedHealth } from '../payments/bank-feed-health';
 import { UsersModule } from '../users/users.module';
 import { BankfeedDownWatchdog } from './bankfeed-down.watchdog';
@@ -7,7 +7,13 @@ import { GrammyTgOutboxSender } from './grammy-tg-outbox.sender';
 import { FulfillmentAlertRenderer } from './fulfillment-alert.renderer';
 import { NotifySourcesRepository } from './notify-sources.repository';
 import { NotifyConsumer } from './notify.consumer';
-import { NOTIFY_QUEUE_NAME, NotifyWorker } from './notify.worker';
+import { NOTIFY_DEFER_DEFAULTS, NOTIFY_DEFER_TIMING } from './notify-defer';
+import { NotifyFailedSweeper } from './notify-failed-sweeper';
+import { NotifyRouter } from './notify-router';
+import { NotifyApiKeysRepository } from './notify-api-keys.repository';
+import { NotifyWorkerFactsRepository } from './notify-worker-facts.repository';
+import { WorkerNotifyGuard } from './notify-worker-guard';
+import { NOTIFY_QUEUE_NAMES, NotifyWorker } from './notify.worker';
 import { OrderNotifyProducer } from './order-notify.producer';
 import { OrderNotifyRenderer } from './order-notify.renderer';
 import { OwnerAlertRenderer } from './owner-alert.renderer';
@@ -19,14 +25,15 @@ import { WatchdogRepository } from './watchdog.repository';
 import { WorkerDownWatchdog } from './worker-down.watchdog';
 
 // Prisma, Redis, Clock, config and the queues come from global modules (PrismaModule,
-// RedisModule, ClockModule, AppConfigModule, QueueModule). `notify` (worker -> API) is rendered
-// here and handed to `tg-outbox`, which sends it.
+// RedisModule, ClockModule, AppConfigModule, QueueModule). `notify`, `notify-fulfillment` and
+// `notify-bankfeed` (api and worker roles -> API) are rendered here and handed to `tg-outbox`.
 @Module({
   imports: [UsersModule],
   providers: [
     { provide: TG_OUTBOX_SENDER, useClass: GrammyTgOutboxSender },
     { provide: TG_OUTBOX_QUEUE_NAME, useValue: QUEUES.TG_OUTBOX },
-    { provide: NOTIFY_QUEUE_NAME, useValue: QUEUES.NOTIFY },
+    // The api's own notify queue and one per worker role (P11-S6, Q2 = B); all three consumed here.
+    { provide: NOTIFY_QUEUE_NAMES, useValue: NOTIFY_QUEUE_OF },
     TgOutboxConsumer,
     TgOutboxWorker,
     TgOutboxEnqueuer,
@@ -35,7 +42,15 @@ import { WorkerDownWatchdog } from './worker-down.watchdog';
     FulfillmentAlertRenderer,
     OrderNotifyRenderer,
     NotifyConsumer,
+    NotifyWorkerFactsRepository,
+    NotifyApiKeysRepository,
+    WorkerNotifyGuard,
+    NotifyRouter,
     NotifyWorker,
+    // CR #1 / CR #4 (P11-S6 round 4): how a worker-queue job waits out a database outage, and
+    // the bound on the worker queues' failed sets.
+    { provide: NOTIFY_DEFER_TIMING, useValue: NOTIFY_DEFER_DEFAULTS },
+    NotifyFailedSweeper,
     // D-34 (12): one workerDown alert per worker outage, one queueStuck per stuck fulfill-order job.
     WatchdogRepository,
     WorkerDownWatchdog,

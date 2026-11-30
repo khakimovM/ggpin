@@ -42,7 +42,7 @@ describe('shutdown order with a real BullMQ worker', () => {
 
   it('drains the running job and closes the worker before Prisma disconnects', async () => {
     const moduleRef = await Test.createTestingModule({
-      imports: [AppConfigModule.forRoot(env), QueueModule],
+      imports: [AppConfigModule.forRoot(env), QueueModule.forRole('api')],
       // PrismaService sits in the ROOT module here, nearer the root than the BullMQ module, which
       // is the arrangement where Nest runs its onApplicationShutdown first. (PrismaModule is
       // @Global today, which happens to sort it last; this spec must not depend on that.)

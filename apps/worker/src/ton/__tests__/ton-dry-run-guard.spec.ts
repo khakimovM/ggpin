@@ -63,7 +63,7 @@ describe('dry run: no TonClient, no network (plan §8)', () => {
           WorkerConfigModule.forRoot(buildTestEnv()),
           PrismaModule,
           RedisModule,
-          QueueModule,
+          QueueModule.forRole('fulfillment'),
           TonModule,
         ],
       }),

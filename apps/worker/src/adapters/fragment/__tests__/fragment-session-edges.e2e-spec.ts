@@ -78,7 +78,7 @@ const row = (id: string) => state.db.fragmentSession.findUniqueOrThrow({ where: 
 beforeAll(() => {
   state.db = createPrismaClient(env.DATABASE_URL);
   state.redis = new Redis(env.REDIS_URL);
-  state.notify = new Queue(QUEUES.NOTIFY, { connection: { url: env.REDIS_URL } });
+  state.notify = new Queue(QUEUES.NOTIFY_FULFILLMENT, { connection: { url: env.REDIS_URL } });
 });
 
 beforeEach(async () => {

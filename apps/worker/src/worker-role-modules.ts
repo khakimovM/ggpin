@@ -1,5 +1,5 @@
 import type { Type } from '@nestjs/common';
-import { QUEUES, type QueueName, type WorkerRole } from '@repo/shared';
+import { consumedByWorkerRole, type QueueName, type WorkerRole } from '@repo/shared';
 import { FragmentSessionModule } from './adapters/fragment/fragment-session.module';
 import { BankFeedModule } from './bank-feed/bank-feed.module';
 import { TopupExpireModule } from './bank-feed/topup-expire.module';
@@ -41,31 +41,15 @@ export const BANK_FEED_ROLE_MODULES: readonly Type[] = [
   ReconcileModule,
 ];
 
-/** The queues each side consumes (docs/02; the wiring test checks this against the graph). */
-const FULFILLMENT_QUEUES: readonly QueueName[] = [
-  QUEUES.PRICE_SYNC,
-  QUEUES.FULFILL_ORDER,
-  QUEUES.VALIDATE_RECIPIENT,
-  QUEUES.FRAGMENT_KEEPALIVE,
-  QUEUES.RECONCILE,
-];
-const BANK_FEED_QUEUES: readonly QueueName[] = [
-  QUEUES.BANK_MESSAGE,
-  QUEUES.CARD_LIMIT,
-  QUEUES.TOPUP_EXPIRE,
-  QUEUES.PAYMENT_RECONCILE,
-];
-
 export function roleModules(role: WorkerRole): readonly Type[] {
   if (role === 'fulfillment') return FULFILLMENT_ROLE_MODULES;
   if (role === 'bankfeed') return BANK_FEED_ROLE_MODULES;
   return [...FULFILLMENT_ROLE_MODULES, ...BANK_FEED_ROLE_MODULES];
 }
 
+/** The queues each side consumes (QUEUES_BY_PROCESS; the wiring test checks this against the graph). */
 export function roleQueues(role: WorkerRole): readonly QueueName[] {
-  if (role === 'fulfillment') return FULFILLMENT_QUEUES;
-  if (role === 'bankfeed') return BANK_FEED_QUEUES;
-  return [...FULFILLMENT_QUEUES, ...BANK_FEED_QUEUES];
+  return consumedByWorkerRole(role);
 }
 
 export interface WorkerStartedFacts {

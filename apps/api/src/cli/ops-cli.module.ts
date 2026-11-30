@@ -54,7 +54,7 @@ export class OpsCliModule {
         ClockModule,
         PrismaModule,
         RedisModule,
-        QueueModule,
+        QueueModule.forRole('api'),
       ],
       providers: [
         { provide: CARD_LOCK_TIMING, useValue: DEFAULT_CARD_LOCK_TIMING },

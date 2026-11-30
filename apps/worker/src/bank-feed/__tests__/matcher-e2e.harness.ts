@@ -81,7 +81,7 @@ export async function bootMatcher(env: Env, hooks: TestHooks): Promise<MatcherIn
       WorkerConfigModule.forRoot(env),
       PrismaModule,
       RedisModule,
-      QueueModule,
+      QueueModule.forRole('bankfeed'),
       BankFeedModule,
     ],
   })
@@ -112,6 +112,9 @@ export async function bootMatcher(env: Env, hooks: TestHooks): Promise<MatcherIn
   };
 }
 
+/** Every job state a suite leaves behind (no Worker consumes in these suites). */
+const JOB_STATES = ['waiting', 'delayed', 'paused', 'prioritized', 'completed', 'failed'] as const;
+
 /**
  * Removes every notify job this run produced (they would otherwise wait in DB 15 for the next
  * API suite that runs a notify consumer): ids read back by tests plus every job whose refId
@@ -138,14 +141,7 @@ async function removeSuiteJobs(
   ]);
   const refs = new Set([...messageIds, ...reviews.map((r) => r.id), ...payments.map((p) => p.id)]);
   const cardIds = cards.map((c) => c.id);
-  const jobs = await queue.getJobs([
-    'waiting',
-    'delayed',
-    'paused',
-    'prioritized',
-    'completed',
-    'failed',
-  ]);
+  const jobs = await queue.getJobs([...JOB_STATES]);
   for (const job of jobs) {
     const data: unknown = job.data;
     const ref =
@@ -153,7 +149,13 @@ async function removeSuiteJobs(
     const mine = refs.has(ref) || cardIds.some((id) => ref === id || ref.startsWith(`${id}_`));
     if (mine || (job.id !== undefined && ids.has(job.id))) await job.remove();
   }
-  for (const id of messageIds) await (await limitQueue.getJob(cardLimitJobId(id)))?.remove();
+  // One listing instead of a getJob per stored message: `messageIds` is every run's rows of the
+  // shared DB, so a round trip each made this hook grow past its timeout as the DB filled up.
+  const limitIds = new Set(messageIds.map((id) => cardLimitJobId(id)));
+  const limitJobs = await limitQueue.getJobs([...JOB_STATES, 'active']);
+  for (const job of limitJobs) {
+    if (job.id !== undefined && limitIds.has(job.id)) await job.remove();
+  }
 }
 
 /** Shared state of one e2e file: a second matcher instance stands for a second worker process. */
@@ -181,7 +183,7 @@ export function useMatcherE2e() {
     state.a = await bootMatcher(env, new TestHooks());
     state.b = await bootMatcher(env, new TestHooks());
     state.redis = state.a.moduleRef.get(RedisService);
-    state.notify = new Queue(QUEUES.NOTIFY, { connection: { url: env.REDIS_URL } });
+    state.notify = new Queue(QUEUES.NOTIFY_BANKFEED, { connection: { url: env.REDIS_URL } });
     state.limits = new Queue(QUEUES.CARD_LIMIT, { connection: { url: env.REDIS_URL } });
   });
 

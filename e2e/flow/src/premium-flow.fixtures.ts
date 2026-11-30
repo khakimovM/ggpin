@@ -209,21 +209,44 @@ export async function premiumFlowCatalog(databaseUrl: string): Promise<PremiumFl
   }
 }
 
-/** A TOPUP entry standing for a confirmed top-up (the top-up flow is its own suite). */
+/**
+ * A confirmed top-up standing in for the top-up flow (its own suite): a CONFIRMED CLICK payment and
+ * its TOPUP entry. The database binds a TOPUP to a CONFIRMED payment of its user for its amount
+ * (LedgerEntry_topup_payment_check, migration p11_ledger_links).
+ */
 export async function fund(
   db: PrismaClient,
   dropCache: (key: string) => Promise<unknown>,
   userId: string,
   amountTiyin: bigint,
 ): Promise<void> {
-  await db.ledgerEntry.create({
+  const tag = randomBytes(8).toString('hex');
+  const intent = await db.paymentIntent.create({
     data: {
       userId,
-      kind: 'TOPUP',
+      provider: 'CLICK',
       amountTiyin,
-      refType: 'PAYMENT',
-      refId: `e2e_premium_flow_${randomBytes(8).toString('hex')}`,
+      status: 'PENDING',
+      purpose: 'TOPUP',
+      idempotencyKey: `e2e_premium_flow_${tag}`,
+      requestHash: `hash_${tag}`,
+      expiresAt: new Date('2099-01-01T00:00:00.000Z'),
     },
+  });
+  const payment = await db.payment.create({
+    data: {
+      intentId: intent.id,
+      userId,
+      provider: 'CLICK',
+      providerTxnId: `e2e_premium_flow_${tag}`,
+      amountTiyin,
+      status: 'CONFIRMED',
+      raw: {},
+      confirmedAt: new Date(),
+    },
+  });
+  await db.ledgerEntry.create({
+    data: { userId, kind: 'TOPUP', amountTiyin, refType: 'PAYMENT', refId: payment.id },
   });
   await dropCache(walletCacheKey(userId));
 }

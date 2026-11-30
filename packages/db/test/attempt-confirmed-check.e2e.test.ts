@@ -5,6 +5,7 @@ import { db } from './client';
 import { expectGuard } from './check-helpers';
 import {
   addAttempt,
+  adminRefundAudit,
   addTransfer,
   captureError,
   moveAttempt,
@@ -105,6 +106,8 @@ describe('N1: an attempt is CONFIRMED only together with the delivery', () => {
           refId: order.id,
         },
       });
+      // The owner's refund of a delivered order leaves its audit row (p11_ledger_links).
+      await adminRefundAudit(tx, order.id);
     });
     expect(await statusOf(order.id)).toBe('REFUNDED');
     expect(

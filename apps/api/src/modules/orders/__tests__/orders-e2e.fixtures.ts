@@ -190,3 +190,40 @@ export function insertPaidOrder(
     return { orderId: order.id, entryId: entry.id };
   });
 }
+
+/**
+ * A PAID order of `orderId` refunded the way a failed order is: PAID -> QUEUED -> PROCESSING ->
+ * FAILED -> REFUNDED plus its REFUND entry (`amountTiyin`, the order's price) in ONE transaction,
+ * since the database wants the entry next to REFUNDED and a REFUNDED order behind the entry
+ * (Order_refund_ledger_check, LedgerEntry_refund_order_check). Returns the REFUND entry id.
+ */
+export function refundFailedFixture(
+  db: Db,
+  userId: string,
+  orderId: string,
+  amountTiyin: bigint,
+  entryCreatedAt?: Date,
+): Promise<string> {
+  return db.$transaction(async (tx) => {
+    for (const status of ['QUEUED', 'PROCESSING'] as const) {
+      await tx.order.update({ where: { id: orderId }, data: { status } });
+    }
+    await tx.order.update({
+      where: { id: orderId },
+      data: { status: 'FAILED', statusReason: 'ADAPTER_ERROR' },
+    });
+    await tx.order.update({ where: { id: orderId }, data: { status: 'REFUNDED' } });
+    const entry = await tx.ledgerEntry.create({
+      data: {
+        userId,
+        kind: 'REFUND',
+        amountTiyin,
+        refType: 'ORDER',
+        refId: orderId,
+        ...(entryCreatedAt === undefined ? {} : { createdAt: entryCreatedAt }),
+      },
+      select: { id: true },
+    });
+    return entry.id;
+  });
+}

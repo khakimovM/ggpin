@@ -8,6 +8,7 @@
 import { z } from 'zod';
 import { FulfillmentAlertKindSchema } from './fulfillment/fulfillment-alerts';
 import { BankFeedAlertKindSchema, type BankFeedSource } from './payments/bank-feed';
+import { EPISODE_HOUR_MS, periodIndex } from './episode-periods';
 import { tgOutboxJobId } from './tg-outbox';
 
 /** The BullMQ job name of every `notify` job: one copy, so a producer cannot misspell it (N5). */
@@ -81,19 +82,19 @@ export const alertRef = {
     `${cardId}_${Math.floor(lastCreditAt.getTime() / 1000)}`,
   // One per source per hour: a misbehaving client cannot flood the owner (B2).
   foreignChat: (source: BankFeedSource, at: Date): string =>
-    `${source}_${String(Math.floor(at.getTime() / 3_600_000))}`,
+    `${source}_${String(periodIndex(at.getTime(), EPISODE_HOUR_MS))}`,
   // D-52: one per outage per hour; the outage start (the last healthy round, epoch ms) is in the
   // ref, so the API renders the minutes without a heartbeat (a stopped listener clears it).
   listenerDown: (downSince: Date, at: Date): string =>
-    `${String(downSince.getTime())}_${String(Math.floor(at.getTime() / 3_600_000))}`,
+    `${String(downSince.getTime())}_${String(periodIndex(at.getTime(), EPISODE_HOUR_MS))}`,
   listenerStopped: (reason: ListenerStopReason, at: Date): string =>
-    `${reason}_${String(Math.floor(at.getTime() / 3_600_000))}`,
+    `${reason}_${String(periodIndex(at.getTime(), EPISODE_HOUR_MS))}`,
   // One per source and reason an hour, like foreignChat (D-52 r2, review M-B): a flood of messages
   // in a bot chat is one alert, not one per message (the Telegram id stays in the log and the row).
   bankChatAnomaly: (source: BankFeedSource, reason: BankChatAnomalyReason, at: Date): string =>
-    `${source}_${reason}_${String(Math.floor(at.getTime() / 3_600_000))}`,
+    `${source}_${reason}_${String(periodIndex(at.getTime(), EPISODE_HOUR_MS))}`,
   // The listener bound a working account for the first time (D-52 r2, review L-B): the hour.
-  accountBound: (at: Date): string => String(Math.floor(at.getTime() / 3_600_000)),
+  accountBound: (at: Date): string => String(periodIndex(at.getTime(), EPISODE_HOUR_MS)),
   // One per worker outage (D-34 (12), phase 5 S6): the last time the API's watchdog saw the worker
   // heartbeat, epoch ms. Every API instance reads it from Redis, so they all build the same id.
   workerDown: (lastSeen: Date): string => String(lastSeen.getTime()),

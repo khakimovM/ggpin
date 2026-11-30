@@ -56,16 +56,9 @@ describe('REFUNDED needs its REFUND ledger entry at commit (R4)', () => {
 
   it("another order's entry, or an entry of another kind, does not count", async () => {
     const mine = await paidOrder('FAILED');
-    const theirs = await paidOrder('FAILED');
-    await db.ledgerEntry.create({
-      data: {
-        userId: theirs.user.id,
-        kind: 'REFUND',
-        amountTiyin: PRICE,
-        refType: 'ORDER',
-        refId: theirs.order.id,
-      },
-    });
+    // The other order is refunded for real (its REFUND entry needs a REFUNDED order since
+    // p11_ledger_links): walkTo writes REFUNDED and the entry in one transaction.
+    await paidOrder('REFUNDED');
     await expectGuard(
       db.order.update({ where: { id: mine.order.id }, data: { status: 'REFUNDED' } }),
       'REFUNDED without',

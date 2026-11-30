@@ -6,7 +6,7 @@ import {
   describeErrorForLog,
   notifyJobId,
   notifyJobSchema,
-  type FulfillmentAlertKind,
+  type FulfillmentNotifyAlert,
   type NotifyJob,
   type OrderEffectsPlan,
 } from '@repo/shared';
@@ -25,12 +25,12 @@ export class ReconcileNotifier {
   private readonly logger = new Logger(ReconcileNotifier.name);
 
   constructor(
-    @InjectQueue(QUEUES.NOTIFY) private readonly queue: NoticeQueue,
+    @InjectQueue(QUEUES.NOTIFY_FULFILLMENT) private readonly queue: NoticeQueue,
     private readonly wallets: WalletCacheInvalidator,
   ) {}
 
   /** One owner alert; false when it could not be queued. */
-  alert(alert: FulfillmentAlertKind, refId: string): Promise<boolean> {
+  alert(alert: FulfillmentNotifyAlert, refId: string): Promise<boolean> {
     return this.add({ kind: 'OWNER_ALERT', alert, refId });
   }
 

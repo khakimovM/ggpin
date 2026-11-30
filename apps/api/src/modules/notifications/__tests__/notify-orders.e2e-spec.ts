@@ -40,7 +40,7 @@ describe('notify consumer: order messages and fulfillment alerts (real rows)', (
 
   const handle = (data: NotifyJob) => {
     seq += 1;
-    return consumer.handle({ id: `no-${String(seq)}`, data });
+    return consumer.handle({ id: `no-${String(seq)}`, data }, 'api');
   };
   const outboxJob = async (data: NotifyJob): Promise<TgOutboxJob | undefined> => {
     const id =
@@ -63,7 +63,7 @@ describe('notify consumer: order messages and fulfillment alerts (real rows)', (
         ClockModule,
         PrismaModule,
         RedisModule,
-        QueueModule,
+        QueueModule.forRole('api'),
         NotificationsModule,
       ],
     })

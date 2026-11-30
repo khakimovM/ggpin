@@ -1326,7 +1326,8 @@
       "cardDraining": "🚰 {bank} kartasi ***{last4} yopilmoqda: yangi so‘rovlar berilmaydi, mavjudlari muddatigacha yoziladi.",
       "cardDrained": "🔒 {bank} kartasi ***{last4} ishdan chiqarildi: undagi barcha band summalar muddati tugadi.",
       "adminAction": "🛠 Ega amali: {action} ({ref}).",
-      "dailyLimit": "🛑 {amount} kunlik limitdan oshadi ({limit}), avtomatik yozilmadi. Ko‘rib chiqish: {reviewId}"
+      "dailyLimit": "🛑 {amount} kunlik limitdan oshadi ({limit}), avtomatik yozilmadi. Ko‘rib chiqish: {reviewId}",
+      "cardLimit": "🛑 {bank} kartasi ***{last4} ga {amount} keldi, lekin u kartaning qabul limitidan oshiradi: avtomatik yozilmadi. Bank chegarasini tekshirib, qo‘lda hal qiling. Ko‘rib chiqish: {reviewId}"
     },
     "bot": {
       "webhookFailed": "🔴 Bot webhook o‘rnatilmadi (urinish: {attempt}). API ishlayapti, fonda qayta uriniladi.",

@@ -12,6 +12,7 @@ import { createOrder, createUser } from './factories';
 import {
   PRICE,
   addAttempt,
+  adminRefundAudit,
   addTransfer,
   deliverLegally,
   forceAttempt,
@@ -36,7 +37,8 @@ async function orderIn(status: OrderStatus) {
 
 /**
  * The move of the pair test, with what the two commit-time checks of R4 want next to it: the REFUND
- * entry for REFUNDED, the audit row for leaving NEEDS_REVIEW. An edge that does not exist still
+ * entry for REFUNDED, the audit row for leaving NEEDS_REVIEW (and the owner's ORDER_REFUND row for
+ * DELIVERED -> REFUNDED, p11_ledger_links). An edge that does not exist still
  * fails on the status UPDATE itself.
  */
 function moveOrder(order: { id: string; userId: string }, from: OrderStatus, to: OrderStatus) {
@@ -56,6 +58,8 @@ function moveOrder(order: { id: string; userId: string }, from: OrderStatus, to:
         },
       });
     }
+    // DELIVERED -> REFUNDED is the owner's refund: its ORDER_REFUND audit row (p11_ledger_links).
+    if (from === 'DELIVERED' && to === 'REFUNDED') await adminRefundAudit(tx, order.id);
     if (from === 'NEEDS_REVIEW' && (to === 'FAILED' || to === 'DELIVERED')) {
       await tx.auditLog.create({
         data: {

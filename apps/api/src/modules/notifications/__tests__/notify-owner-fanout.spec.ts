@@ -44,7 +44,7 @@ function setup(chatIds: string | undefined, failFor: readonly string[] = []) {
 describe('owner alert fan-out (D-53)', () => {
   it('one outbox job per recipient, same text, the chat id in each job id', async () => {
     const { consumer, sent } = setup(`${PRIMARY},${PARTNER}`);
-    await expect(consumer.handle({ id: 'n1', data: ALERT })).resolves.toBe('queued');
+    await expect(consumer.handle({ id: 'n1', data: ALERT }, 'api')).resolves.toBe('queued');
     expect(sent.map((s) => s.job.chatId)).toEqual([PRIMARY, PARTNER]);
     expect(sent.map((s) => s.id)).toEqual([
       `alert-chainBreak-r9-${PRIMARY}`,
@@ -55,26 +55,26 @@ describe('owner alert fan-out (D-53)', () => {
 
   it('a single id behaves like one recipient', async () => {
     const { consumer, sent } = setup(PRIMARY);
-    await consumer.handle({ id: 'n1', data: ALERT });
+    await consumer.handle({ id: 'n1', data: ALERT }, 'api');
     expect(sent.map((s) => s.job.chatId)).toEqual([PRIMARY]);
   });
 
   it('the same id listed twice is sent once (the env parse drops repeats)', async () => {
     const { consumer, sent } = setup(`${PRIMARY},${PARTNER},${PRIMARY}`);
-    await consumer.handle({ id: 'n1', data: ALERT });
+    await consumer.handle({ id: 'n1', data: ALERT }, 'api');
     expect(sent).toHaveLength(2);
   });
 
   it('one recipient failing does not stop the others, and the job fails so it is retried', async () => {
     const { consumer, sent, attempted } = setup(`${PRIMARY},${PARTNER}`, [PRIMARY]);
-    await expect(consumer.handle({ id: 'n1', data: ALERT })).rejects.toThrow('redis hiccup');
+    await expect(consumer.handle({ id: 'n1', data: ALERT }, 'api')).rejects.toThrow('redis hiccup');
     expect(attempted).toEqual([PRIMARY, PARTNER]); // the partner was still tried
     expect(sent.map((s) => s.job.chatId)).toEqual([PARTNER]);
   });
 
   it('without a configured chat the alert job fails and nothing is queued', async () => {
     const { consumer, attempted } = setup(undefined);
-    await expect(consumer.handle({ id: 'n1', data: ALERT })).rejects.toBeInstanceOf(
+    await expect(consumer.handle({ id: 'n1', data: ALERT }, 'api')).rejects.toBeInstanceOf(
       OwnerChatMissingError,
     );
     expect(attempted).toEqual([]);

@@ -5,32 +5,12 @@ import {
   appendLedgerEntry,
   lockWallet,
   sumBalance,
-  type Tx,
 } from '../src/index';
 import { expectCheck, expectPrismaCode } from './check-helpers';
 import { db } from './client';
 import { createUser } from './factories';
-
-const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
-
-/**
- * Waits, inside the lock holder's transaction, until another session is blocked on it (a row
- * lock wait is a not-granted lock on the holder's transaction id). Reading pg_locks instead of
- * sleeping keeps the order fixed on a loaded machine, where a fixed sleep can end before the
- * other transaction has even started. E2E runs are serialised, so no foreign session waits here.
- */
-async function waitUntilBlockedOnMe(tx: Tx, timeoutMs = 10_000): Promise<void> {
-  const deadline = Date.now() + timeoutMs;
-  for (;;) {
-    const rows = await tx.$queryRaw<{ n: number }[]>`
-      SELECT count(*)::int AS n FROM pg_locks
-      WHERE locktype = 'transactionid' AND NOT granted
-        AND transactionid = pg_current_xact_id()::xid`;
-    if ((rows[0]?.n ?? 0) > 0) return;
-    if (Date.now() > deadline) throw new Error('no session blocked on this transaction');
-    await sleep(25);
-  }
-}
+import { createConfirmedPayment } from './payments-factories';
+import { sleep, waitUntilBlockedOnMe } from './race-utils';
 
 async function userWithWallet(): Promise<string> {
   const user = await createUser();
@@ -39,7 +19,8 @@ async function userWithWallet(): Promise<string> {
 }
 
 // The debits below are not PURCHASEs: since D-60 a PURCHASE needs its order (order-purchase-ledger-
-// check.e2e.test.ts). Under test here are the sum and the lock, which treat every kind alike.
+// check.e2e.test.ts), and the credits are ADJUSTMENTs: a TOPUP needs its CONFIRMED payment (p11_ledger_links).
+// Under test here are the sum and the lock, which treat every kind alike.
 describe('sumBalance', () => {
   it('is 0n for a user without entries', async () => {
     const userId = await userWithWallet();
@@ -52,9 +33,9 @@ describe('sumBalance', () => {
     await db.$transaction(async (tx) => {
       await appendLedgerEntry(tx, {
         userId,
-        kind: 'TOPUP',
+        kind: 'ADJUSTMENT',
         amountTiyin: 1_000_000n,
-        refType: 'PAYMENT',
+        refType: 'ADMIN_ACTION',
         refId: 'p1',
       });
       await appendLedgerEntry(tx, {
@@ -66,9 +47,9 @@ describe('sumBalance', () => {
       });
       await appendLedgerEntry(tx, {
         userId: otherId,
-        kind: 'TOPUP',
+        kind: 'ADJUSTMENT',
         amountTiyin: 9_999n,
-        refType: 'PAYMENT',
+        refType: 'ADMIN_ACTION',
         refId: 'p2',
       });
     });
@@ -83,16 +64,16 @@ describe('sumBalance beyond 2^53', () => {
     await db.$transaction(async (tx) => {
       await appendLedgerEntry(tx, {
         userId,
-        kind: 'TOPUP',
+        kind: 'ADJUSTMENT',
         amountTiyin: big,
-        refType: 'PAYMENT',
+        refType: 'ADMIN_ACTION',
         refId: 'big-1',
       });
       await appendLedgerEntry(tx, {
         userId,
-        kind: 'TOPUP',
+        kind: 'ADJUSTMENT',
         amountTiyin: 2n,
-        refType: 'PAYMENT',
+        refType: 'ADMIN_ACTION',
         refId: 'big-2',
       });
       await appendLedgerEntry(tx, {
@@ -112,9 +93,9 @@ describe('transaction-only helpers (M1)', () => {
   const entry = (userId: string) =>
     ({
       userId,
-      kind: 'TOPUP',
+      kind: 'ADJUSTMENT',
       amountTiyin: 100n,
-      refType: 'PAYMENT',
+      refType: 'ADMIN_ACTION',
       refId: 'root-client',
     }) as const;
 
@@ -177,12 +158,14 @@ describe('appendLedgerEntry', () => {
 
   it('rejects a repeated (refType, refId, kind) and rolls the whole transaction back', async () => {
     const userId = await userWithWallet();
+    // A TOPUP points at its CONFIRMED payment (p11_ledger_links).
+    const payment = await createConfirmedPayment(userId, 100n);
     const entry = {
       userId,
       kind: 'TOPUP',
       amountTiyin: 100n,
       refType: 'PAYMENT',
-      refId: 'same',
+      refId: payment.id,
     } as const;
     await db.$transaction((tx) => appendLedgerEntry(tx, entry));
     await expectPrismaCode(
@@ -246,9 +229,9 @@ describe('lockWallet', () => {
         await waitUntilBlockedOnMe(tx);
         await appendLedgerEntry(tx, {
           userId,
-          kind: 'TOPUP',
+          kind: 'ADJUSTMENT',
           amountTiyin: 500n,
-          refType: 'PAYMENT',
+          refType: 'ADMIN_ACTION',
           refId: 'p-first',
         });
         events.push('first done');
@@ -273,9 +256,9 @@ describe('lockWallet', () => {
     await db.$transaction((tx) =>
       appendLedgerEntry(tx, {
         userId,
-        kind: 'TOPUP',
+        kind: 'ADJUSTMENT',
         amountTiyin: 1_000n,
-        refType: 'PAYMENT',
+        refType: 'ADMIN_ACTION',
         refId: 'seed',
       }),
     );

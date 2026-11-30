@@ -172,8 +172,11 @@ services:
     pids_limit: 128
 
   # ---------------------------------------------------------------------------------------------
-  # One-shot `prisma migrate deploy`, explicit step: `--profile migrate run --rm migrate`
-  # (deploy/COMPOSE.md "Migrate").
+  # One-shot `prisma migrate deploy` + grants.sql (the image's CMD, apps/worker/Dockerfile stage
+  # `migrate`), explicit step: `--profile migrate run --rm migrate` (deploy/COMPOSE.md "Migrate").
+  # migrate.env DATABASE_URL = ggpin_owner, the table owner (P11-S6); the roles must exist first
+  # (deploy/postgres/roles.sql, run once by the superuser over the local socket). api, worker and
+  # bankfeed connect as ggpin_api, ggpin_fulfillment and ggpin_bankfeed (their env files).
   # ---------------------------------------------------------------------------------------------
   migrate:
     <<: *hardened
@@ -209,12 +212,18 @@ services:
     volumes:
       - pgdata:/var/lib/postgresql/data
       - ./postgres/postgresql.conf:/etc/postgresql/postgresql.conf:ro
+      # hba_file (P11-S6): superuser only over the local socket, app roles scram over the networks.
+      - ./postgres/pg_hba.conf:/etc/postgresql/pg_hba.conf:ro
     tmpfs:
       - /tmp:size=64m,mode=1777
       - /var/run/postgresql:size=1m,uid=70,gid=70,mode=0775
     shm_size: 256m
     networks: [data-api, data-workers]
     healthcheck:
+      # Over TCP on purpose: during first-boot initdb the temporary server listens on the socket
+      # only, so this turns healthy only once the real server accepts network clients. pg_hba.conf
+      # rejects the superuser over TCP (P11-S6); pg_isready still exits 0 on that reply (the server
+      # answered), and postgres logs one `pg_hba.conf rejects connection ... 127.0.0.1` per check.
       test: ['CMD', 'pg_isready', '-q', '-h', '127.0.0.1', '-U', 'ggpin', '-d', 'ggpin']
       interval: 10s
       timeout: 5s
