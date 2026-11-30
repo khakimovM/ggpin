@@ -31,7 +31,13 @@ import {
   writeRaw,
 } from './fragment-record-output';
 import { assertLocalPath, type PathPolicy } from './fragment-record-paths';
-import { OWNER_SEARCH_STEPS, holderCheck, nameProblem, planStaging } from './fragment-record-stage';
+import {
+  OWNER_SEARCH_STEPS,
+  giftCheck,
+  holderCheck,
+  nameProblem,
+  planStaging,
+} from './fragment-record-stage';
 import { nameCovered } from './fragment-record-strict';
 
 // `fragment:record` (plan S0b): the owner runs it on their own machine to record Fragment's
@@ -70,6 +76,8 @@ interface Inputs {
   readonly extraSecrets: SecretValue[];
   /** --premium-holder-name values: kept apart so they never stand in for the owner's (R-2). */
   readonly holderSecrets: SecretValue[];
+  /** --gift-recipient-name values: likewise never the owner's. */
+  readonly giftSecrets: SecretValue[];
 }
 
 async function loadInputs(args: FragmentRecordArgs, policy: PathPolicy): Promise<Inputs> {
@@ -101,9 +109,11 @@ async function loadInputs(args: FragmentRecordArgs, policy: PathPolicy): Promise
       recipientAgeCheck: args.recipientAgeCheck,
       tonConnect,
       premiumHolder: args.premiumHolder,
+      giftRecipient: args.giftRecipient ?? null,
     },
     extraSecrets,
     holderSecrets: args.premiumHolderNames.map((value) => ({ kind: 'name' as const, value })),
+    giftSecrets: (args.giftRecipientNames ?? []).map((value) => ({ kind: 'name' as const, value })),
   };
 }
 
@@ -154,21 +164,45 @@ async function record(
     if (result.stoppedBy !== null) say(`stopped early: ${result.stoppedBy}`);
     return 1;
   }
-  // The holder's username, names, photo and recipient are redacted in EVERY file.
-  const all = [...secrets, ...result.holderSecrets, ...inputs.holderSecrets];
+  // The gift recipient's names, checked the same way over its two searches.
+  const gift = giftCheck(args.giftRecipientNames ?? [], result.steps);
+  if (gift.state === 'partly') {
+    say(
+      `nothing staged: gift recipient name ${gift.index + 1} partly found (check --gift-recipient-name)`,
+    );
+    if (result.stoppedBy !== null) say(`stopped early: ${result.stoppedBy}`);
+    return 1;
+  }
+  // The holder's and the gift recipient's username, names, photo and recipient: redacted in
+  // EVERY file.
+  const all = [
+    ...secrets,
+    ...result.holderSecrets,
+    ...inputs.holderSecrets,
+    ...result.giftSecrets,
+    ...inputs.giftSecrets,
+  ];
   const sanitizer = createFixtureSanitizer({ secrets: all, keepAddresses: result.keepAddresses });
   const leakCheck = createLeakCheck({ secrets: all, keepAddresses: result.keepAddresses });
   const at = deps.now();
   // Rule (a) (fix round, CR F1): only a read `found.name` wholly covered by --name proves the
   // run knows the owner's full display name; else every file is staged under strict text.
   const ownerCovered = nameCovered(args.names, result.steps, OWNER_SEARCH_STEPS);
-  const plan = planStaging(result, at, { sanitizer, ownerCovered });
+  const giftCovered = gift.state === 'searched' && gift.covered;
+  const plan = planStaging(result, at, { sanitizer, ownerCovered, giftCovered });
   let withheld = plan.withheld.length;
   for (const line of plan.withheld) say(`withheld: ${line}`);
   const names = {
     ownerCovered,
     holderSearched: holder.state !== 'not-searched',
     holderCovered: holder.state === 'searched' && holder.covered,
+    // Gift keys only on a gift run: a run without it summarizes as before (bar the format).
+    ...(args.giftRecipient === undefined
+      ? {}
+      : {
+          giftRecipientSearched: gift.state !== 'not-searched',
+          giftRecipientCovered: giftCovered,
+        }),
   };
   const outputs = [...plan.outputs, { file: 'summary.json', staged: summaryOf(result, at, names) }];
   for (const { file, staged } of outputs) {

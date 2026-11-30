@@ -1,6 +1,7 @@
 import type { FixtureSanitizer } from '../adapters/fragment/fixture-sanitizer';
 import { namePresence } from '../adapters/fragment/name-presence';
 import type { FlowResult, RecordedStep, StepName } from './fragment-record-flow';
+import { GIFT_INIT_STEPS, GIFT_PURCHASE_STEPS, GIFT_SEARCH_STEPS } from './fragment-record-gift';
 import { fixtureOf, type StagedFixture } from './fragment-record-output';
 import { nameCovered, strictFixture } from './fragment-record-strict';
 
@@ -43,12 +44,28 @@ export type HolderCheck =
  * shown is likely mistyped (nothing is staged). `covered`: rule (a) of strict-text.
  */
 export function holderCheck(names: readonly string[], steps: readonly RecordedStep[]): HolderCheck {
-  const step = steps.find((s) => s.step === HOLDER_STEP);
-  if (step === undefined) return { state: 'not-searched' };
-  const presence = namePresence(names, [step.exchange.response.body]);
+  return searchedNamesCheck(names, steps, [HOLDER_STEP]);
+}
+
+/** The same check for the --gift-recipient-name values, over the gift recipient's searches. */
+export function giftCheck(names: readonly string[], steps: readonly RecordedStep[]): HolderCheck {
+  return searchedNamesCheck(names, steps, GIFT_SEARCH_STEPS);
+}
+
+function searchedNamesCheck(
+  names: readonly string[],
+  steps: readonly RecordedStep[],
+  stepNames: readonly StepName[],
+): HolderCheck {
+  const searched = steps.filter((s) => stepNames.includes(s.step));
+  if (searched.length === 0) return { state: 'not-searched' };
+  const presence = namePresence(
+    names,
+    searched.map((s) => s.exchange.response.body),
+  );
   const partly = presence.findIndex((p) => p.found > 0 && p.found < p.total);
   if (partly !== -1) return { state: 'partly', index: partly };
-  return { state: 'searched', covered: nameCovered(names, steps, [HOLDER_STEP]) };
+  return { state: 'searched', covered: nameCovered(names, steps, stepNames) };
 }
 
 export interface StagePlan {
@@ -62,6 +79,9 @@ export interface StageRules {
   /** Rule (a) for the owner: a read `found.name` is fully covered by --name. Else every file
    *  (pages too: a page header may show the name) is under strict text. */
   readonly ownerCovered: boolean;
+  /** Rule (a) for the gift recipient (its searches' `found.name` covered by
+   *  --gift-recipient-name). Else its purchase steps are under strict text too. */
+  readonly giftCovered: boolean;
 }
 
 /**
@@ -87,15 +107,20 @@ export function planStaging(result: FlowResult, at: Date, rules: StageRules): St
       continue;
     }
     const staged = fixtureOf(s, at, clean);
-    const holder = s.step === HOLDER_STEP;
+    // A third person's answer (the holder's search, the gift recipient's searches and init
+    // answers, SA L-1): strict even when its name is covered, digits withheld too.
+    const holder =
+      s.step === HOLDER_STEP ||
+      GIFT_SEARCH_STEPS.includes(s.step) ||
+      GIFT_INIT_STEPS.includes(s.step);
+    const giftUncovered = GIFT_PURCHASE_STEPS.includes(s.step) && !rules.giftCovered;
     // Round 2 (SA R7): the owner's own searches (error and free text) are strict even when rule
     // (a) holds: a patronymic or nickname there is in no --name.
     const ownerSearch = OWNER_SEARCH_STEPS.includes(s.step);
-    if (holder || ownerSearch || !rules.ownerCovered) {
+    if (holder || ownerSearch || giftUncovered || !rules.ownerCovered) {
       const strict = strictFixture(staged, sanitizeJson, { keep, digits: holder });
       if (strict.withheld > 0) {
-        const why =
-          rules.ownerCovered || holder ? 'not plain text' : 'owner name not covered by --name';
+        const why = whyStrict(holder, giftUncovered, rules.ownerCovered);
         withheld.push(`${file} values (${strict.withheld} ${why}; strict)`);
       }
       outputs.push({ file, staged: strict.staged });
@@ -104,4 +129,12 @@ export function planStaging(result: FlowResult, at: Date, rules: StageRules): St
     outputs.push({ file, staged });
   }
   return { outputs, withheld };
+}
+
+function whyStrict(thirdSearch: boolean, giftUncovered: boolean, ownerCovered: boolean): string {
+  if (thirdSearch) return 'not plain text';
+  if (!ownerCovered) return 'owner name not covered by --name';
+  return giftUncovered
+    ? 'gift recipient name not covered by --gift-recipient-name'
+    : 'not plain text';
 }
