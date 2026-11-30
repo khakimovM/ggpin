@@ -31,13 +31,20 @@ export interface FragmentRecordArgs {
   readonly premiumHolder: string | null;
   /** That account's display name(s), for redaction only; required with --premium-holder. */
   readonly premiumHolderNames: string[];
+  /** Another account that agreed to the gift steps (Stars and Premium, myself=false). Both
+   *  gift fields are absent without --gift-recipient (the result is then as before it). */
+  readonly giftRecipient?: string;
+  /** That account's display name(s), for redaction only; required with --gift-recipient. */
+  readonly giftRecipientNames?: string[];
 }
 
 export const FRAGMENT_RECORD_USAGE =
   'usage: fragment-record --cookies <file> --username <your @username> --telegram-id <digits> ' +
   '[--confirm-no-payment --wallet <address> --name <your name>] [--name ...] [--phone ...] ' +
   '[--premium-holder <username> --premium-holder-name <their name>] ' +
-  '[--premium-holder-name ...] [--recipient-age-check] [--out <dir>] [--fixtures <dir>] ' +
+  '[--premium-holder-name ...] ' +
+  '[--gift-recipient <username> --gift-recipient-name <their name>] ' +
+  '[--gift-recipient-name ...] [--recipient-age-check] [--out <dir>] [--fixtures <dir>] ' +
   '[--ton-connect <file>] [--redact <file>]';
 
 export class RecordUsageError extends Error {
@@ -74,6 +81,8 @@ function readValues(argv: readonly string[]) {
         phone: { type: 'string', multiple: true },
         'premium-holder': { type: 'string' },
         'premium-holder-name': { type: 'string', multiple: true },
+        'gift-recipient': { type: 'string' },
+        'gift-recipient-name': { type: 'string', multiple: true },
         'confirm-no-payment': { type: 'boolean', default: false },
         'recipient-age-check': { type: 'boolean', default: false },
       },
@@ -117,6 +126,46 @@ function premiumHolderArgs(
     throw new RecordUsageError('--premium-holder-name is too short');
   }
   return { premiumHolder, premiumHolderNames };
+}
+
+/**
+ * --gift-recipient and its --gift-recipient-name values: another account that agreed to have the
+ * purchase steps prepared for it (production sends to others, myself=false). Like the holder,
+ * its names must be known to be redacted and are checked against the answers. It may be the
+ * same account as --premium-holder.
+ */
+function giftRecipientArgs(
+  rawGift: string | undefined,
+  rawNames: string[] | undefined,
+  owner: string,
+  confirmNoPayment: boolean,
+): Pick<FragmentRecordArgs, 'giftRecipient' | 'giftRecipientNames'> {
+  const giftRecipientNames = (rawNames ?? []).map((n) => n.trim());
+  if (rawGift === undefined) {
+    if (giftRecipientNames.length > 0) {
+      throw new RecordUsageError('--gift-recipient-name needs --gift-recipient');
+    }
+    return {};
+  }
+  const giftRecipient = USERNAME_RE.exec(rawGift)?.[1];
+  if (giftRecipient === undefined) {
+    throw new RecordUsageError('--gift-recipient must be a Telegram username');
+  }
+  if (!confirmNoPayment) {
+    throw new RecordUsageError('--gift-recipient needs --confirm-no-payment');
+  }
+  if (giftRecipient.toLowerCase() === owner.toLowerCase()) {
+    throw new RecordUsageError('--gift-recipient must be another account than --username');
+  }
+  if (giftRecipientNames.length === 0) {
+    throw new RecordUsageError(
+      '--gift-recipient needs --gift-recipient-name (their display name, to redact it)',
+    );
+  }
+  if (giftRecipientNames.some((n) => [...n].length < 3)) {
+    throw new RecordUsageError('--gift-recipient-name is too short');
+  }
+  return { giftRecipient, giftRecipientNames };
 }
 
 export function parseFragmentRecordArgs(
@@ -172,6 +221,16 @@ export function parseFragmentRecordArgs(
     values['premium-holder-name'],
     username,
   );
+  const gift = giftRecipientArgs(
+    values['gift-recipient'],
+    values['gift-recipient-name'],
+    username,
+    confirmNoPayment,
+  );
+  // The age check re-runs the OWNER's init; a gift run has no use for it (CR medium #1).
+  if (recipientAgeCheck && gift.giftRecipient !== undefined) {
+    throw new RecordUsageError('--recipient-age-check cannot be used with --gift-recipient');
+  }
   // Every string a path is built from is checked BEFORE it is joined or resolved: off Windows,
   // `path.resolve`/`path.join` erase a UNC/device form (`//h/s` becomes `/h/s`). That covers the
   // value, the cwd it is resolved against and the home the defaults live in (a UNC cwd or home
@@ -192,6 +251,7 @@ export function parseFragmentRecordArgs(
     checked(option, path.join(checked(option, ctx.home), 'Desktop', ...parts));
   return {
     ...holder,
+    ...gift,
     cookiesFile: local('--cookies', values.cookies),
     username,
     outDir:
