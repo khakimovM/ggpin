@@ -121,6 +121,9 @@ export class NotifyConsumer {
       case 'ORDER_DELIVERED':
       case 'ORDER_REVIEW':
       case 'ORDER_REFUNDED':
+      case 'ORDER_CANCELLED':
+      case 'ORDER_REFUNDED_AFTER_DELIVERY':
+      case 'ORDER_PARTIAL_REFUND':
         return this.order(data);
     }
   }

@@ -1,6 +1,12 @@
 import { Injectable } from '@nestjs/common';
 import { cardTotals, sumBalance, type CardTotals } from '@repo/db';
-import { BANK_FEED_HEARTBEAT_KEY, RECONCILE_AUDIT, tashkentMonthStart } from '@repo/shared';
+import {
+  BANK_FEED_HEARTBEAT_KEY,
+  ORDER_REFUND_AUDIT_ACTION,
+  RECONCILE_AUDIT,
+  tashkentMonthStart,
+  type OrderStatus,
+} from '@repo/shared';
 import { PrismaService } from '../../infra/prisma/prisma.service';
 import { RedisService } from '../../infra/redis/redis.service';
 
@@ -129,6 +135,48 @@ export class NotifySourcesRepository {
   orderRefund(orderId: string) {
     return this.prisma.client.ledgerEntry.findUnique({
       where: { refType_refId_kind: { refType: 'ORDER', refId: orderId, kind: 'REFUND' } },
+      select: { amountTiyin: true },
+    });
+  }
+
+  /**
+   * Did the order ever move `from` → `to` (OrderEvent)? REFUNDED is final, so for CANCELLED →
+   * REFUNDED this is the same as "the last transition". Existence, not "latest row": the two events
+   * of one transaction share a `createdAt`, and the ids carry no order.
+   */
+  async orderMoved(orderId: string, from: OrderStatus, to: OrderStatus): Promise<boolean> {
+    const event = await this.prisma.client.orderEvent.findFirst({
+      where: { orderId, from, to },
+      select: { id: true },
+    });
+    return event !== null;
+  }
+
+  /**
+   * An admin PARTIAL refund of a delivered order: the `ADMIN_ACTION/<auditId>` REFUND entry
+   * (rules/40). It must belong to the order's owner, so an audit id of someone else's refund never
+   * tells this customer an amount that is not theirs.
+   */
+  async orderPartialRefund(orderId: string, auditId: string) {
+    // The audit row must be the ORDER_REFUND of THIS order, so a job cannot borrow another
+    // order's refund (the ledger entry alone only proves the customer, not the order).
+    const audit = await this.prisma.client.auditLog.findFirst({
+      where: {
+        id: auditId,
+        targetType: 'Order',
+        targetId: orderId,
+        action: ORDER_REFUND_AUDIT_ACTION,
+      },
+      select: { id: true },
+    });
+    if (audit === null) return null;
+    return this.prisma.client.ledgerEntry.findFirst({
+      where: {
+        refType: 'ADMIN_ACTION',
+        refId: auditId,
+        kind: 'REFUND',
+        user: { orders: { some: { id: orderId } } },
+      },
       select: { amountTiyin: true },
     });
   }

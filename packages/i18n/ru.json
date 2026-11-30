@@ -1229,6 +1229,9 @@
       "delivered": "🎉 Заказ #{number} выполнен! {product} → {recipient}",
       "reviewing": "⏳ Заказ #{number} на проверке. Обычно до 15 минут. Деньги в безопасности.",
       "failedRefunded": "⚠️ Заказ #{number} не выполнен. {amount} возвращено на ваш баланс.",
+      "cancelledRefunded": "↩️ Заказ #{number} отменён. {amount} возвращено на ваш баланс.",
+      "refundedAfterDelivery": "↩️ По заказу #{number} {amount} возвращено на ваш баланс.",
+      "partialRefund": "↩️ По заказу #{number} частично возвращено {amount}.",
       "viewButton": "Посмотреть заказ",
       "recipient": {
         "nameAndUsername": "<code>{name}</code> (@{username})",

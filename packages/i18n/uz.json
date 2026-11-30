@@ -1229,6 +1229,9 @@
       "delivered": "🎉 #{number} yetkazildi! {product} → {recipient}",
       "reviewing": "⏳ #{number} tekshirilmoqda. Odatda 15 daqiqagacha. Pul xavfsiz.",
       "failedRefunded": "⚠️ #{number} bajarilmadi. {amount} balansingizga qaytarildi.",
+      "cancelledRefunded": "↩️ #{number} buyurtma bekor qilindi. {amount} balansingizga qaytarildi.",
+      "refundedAfterDelivery": "↩️ #{number} buyurtma uchun {amount} balansingizga qaytarildi.",
+      "partialRefund": "↩️ #{number} buyurtma uchun {amount} qisman qaytarildi.",
       "viewButton": "Buyurtmani ko‘rish",
       "recipient": {
         "nameAndUsername": "<code>{name}</code> (@{username})",

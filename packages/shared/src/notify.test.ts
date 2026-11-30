@@ -5,7 +5,7 @@ import {
   LISTENER_STOP_REASONS,
   NOTIFY_JOB_NAME,
   NOTIFY_KINDS,
-  ORDER_NOTIFY_KINDS,
+  WHOLE_ORDER_NOTIFY_KINDS,
   OwnerAlertKindSchema,
   alertRef,
   notifyJobId,
@@ -171,14 +171,16 @@ describe('ownerAlertOutboxJobId (D-53)', () => {
 });
 
 describe('order notifications (phase 5)', () => {
-  it('the four kinds are part of NOTIFY_KINDS and each takes an order id and nothing else', () => {
-    expect([...ORDER_NOTIFY_KINDS]).toEqual([
+  it('the whole-order kinds are part of NOTIFY_KINDS and each takes an order id and nothing else', () => {
+    expect([...WHOLE_ORDER_NOTIFY_KINDS]).toEqual([
       'ORDER_ACCEPTED',
       'ORDER_DELIVERED',
       'ORDER_REVIEW',
       'ORDER_REFUNDED',
+      'ORDER_CANCELLED',
+      'ORDER_REFUNDED_AFTER_DELIVERY',
     ]);
-    for (const kind of ORDER_NOTIFY_KINDS) {
+    for (const kind of WHOLE_ORDER_NOTIFY_KINDS) {
       expect(NOTIFY_KINDS).toContain(kind);
       expect(notifyJobSchema.safeParse({ kind, refId: 'cm0order1' }).success).toBe(true);
       // The API reads the owner and the language from the order: no user, no amount, no text.
@@ -195,7 +197,9 @@ describe('order notifications (phase 5)', () => {
   it('every NOTIFY_KINDS entry is accepted by the schema (no kind without a shape)', () => {
     for (const kind of NOTIFY_KINDS) {
       const job =
-        kind === 'OWNER_ALERT' ? { kind, alert: 'chainBreak', refId: 'r1' } : { kind, refId: 'r1' };
+        kind === 'OWNER_ALERT'
+          ? { kind, alert: 'chainBreak', refId: 'r1' }
+          : { kind, refId: kind === 'ORDER_PARTIAL_REFUND' ? 'o1_a1' : 'r1' };
       expect(notifyJobSchema.safeParse(job).success, kind).toBe(true);
     }
   });
@@ -206,8 +210,8 @@ describe('order notifications (phase 5)', () => {
     expect(notifyJobId({ kind: 'ORDER_DELIVERED', refId: id })).toBe('order-cm0order1-delivered');
     expect(notifyJobId({ kind: 'ORDER_REVIEW', refId: id })).toBe('order-cm0order1-review');
     expect(notifyJobId({ kind: 'ORDER_REFUNDED', refId: id })).toBe('order-cm0order1-refunded');
-    const ids = new Set(ORDER_NOTIFY_KINDS.map((kind) => notifyJobId({ kind, refId: id })));
-    expect(ids.size).toBe(ORDER_NOTIFY_KINDS.length);
+    const ids = new Set(WHOLE_ORDER_NOTIFY_KINDS.map((kind) => notifyJobId({ kind, refId: id })));
+    expect(ids.size).toBe(WHOLE_ORDER_NOTIFY_KINDS.length);
   });
 
   it('an order id and a payment id never share a job id', () => {
