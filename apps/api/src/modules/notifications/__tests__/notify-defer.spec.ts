@@ -101,9 +101,12 @@ describe('runDeferringInfraErrors', () => {
       runDeferringInfraErrors(t.job, 'tok', failWith(error), t.context),
     ).rejects.toBeInstanceOf(DelayedError);
     const [until, token] = t.moveToDelayed.mock.calls[0] ?? [0, ''];
+    // The defer's own "now" (the one firstDeferredAt gets) is the base: exact, so a loaded runner
+    // cannot break a wall-clock bound (CI 2026-11-30: 105 ms passed between `before` and that now).
+    const [, now] = t.firstDeferredAt.mock.calls[0] ?? ['', 0];
     expect(token).toBe('tok');
-    expect(until - before).toBeGreaterThanOrEqual(15_000);
-    expect(until - before).toBeLessThan(15_050);
+    expect(now).toBeGreaterThanOrEqual(before);
+    expect(until - now).toBe(15_000);
     expect(t.onDefer).toHaveBeenCalledWith(15_000);
     expect(t.firstDeferredAt).toHaveBeenCalledWith('j1', expect.any(Number));
   });

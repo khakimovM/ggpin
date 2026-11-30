@@ -13,10 +13,18 @@ import {
   premiumInitResponse,
   premiumLinkResponse,
 } from '../../adapters/fragment/__tests__/premium-fakes';
+import {
+  GIFT,
+  giftFoundResponse,
+  giftPremiumInitResponse,
+  giftPremiumLinkResponse,
+  giftStarsInitResponse,
+  giftStarsLinkResponse,
+} from '../../adapters/fragment/__tests__/gift-fakes';
 
 // A fake fragment.com for the recorder tests: no socket is ever opened. It records every call
-// and answers with the made-up responses of fragment-fakes.ts and premium-fakes.ts. Every page
-// path (/stars/buy, /premium/gift) gets the same made-up page.
+// and answers with the made-up responses of fragment-fakes.ts, premium-fakes.ts and
+// gift-fakes.ts. Every page path (/stars/buy, /premium/gift) gets the same made-up page.
 
 /** A TON Connect DeviceInfo as a wallet would send it (made up). */
 export const DEVICE = {
@@ -73,22 +81,29 @@ export function fakeFragment(override: Override = () => null): FakeFragment {
       return new Response(html, { status: 200, headers: { 'content-type': 'text/html' } });
     }
     if (url.searchParams.get('hash') !== FAKE.hash) return json({ error: 'Access denied' });
+    const field = (name: string): string | null => call.form?.get(name) ?? null;
     switch (call.form?.get('method')) {
       case 'searchStarsRecipient':
+        if (field('query') === GIFT.username) return json(giftFoundResponse());
         return json(searchResponse(), {
           'set-cookie': `stel_ssid=${FAKE.refreshedSsid}; path=/; secure; HttpOnly`,
         });
       case 'initBuyStarsRequest':
+        if (field('recipient') === GIFT.recipient) return json(giftStarsInitResponse());
         return json(initResponse());
       case 'getBuyStarsLink':
+        if (field('id') === GIFT.starsReqId) return json(giftStarsLinkResponse());
         return json(linkResponse());
       case 'searchPremiumGiftRecipient':
+        if (field('query') === GIFT.username) return json(giftFoundResponse());
         return json(
           call.form?.get('query') === HOLDER.username ? holderFoundResponse() : searchResponse(),
         );
       case 'initGiftPremiumRequest':
+        if (field('recipient') === GIFT.recipient) return json(giftPremiumInitResponse());
         return json(premiumInitResponse());
       case 'getGiftPremiumLink':
+        if (field('id') === GIFT.premiumReqId) return json(giftPremiumLinkResponse());
         return json(premiumLinkResponse());
       default:
         return json({ error: 'Unknown method' });
