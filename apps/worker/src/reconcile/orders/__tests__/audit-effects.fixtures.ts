@@ -3,6 +3,7 @@ import type { WalletCacheInvalidator } from '../../../bank-feed/wallet-cache-inv
 import type { AbandonPeek } from '../../../fulfillment/abandon-counter';
 import type { FulfillEnqueuer } from '../../../fulfillment/fulfill-enqueuer';
 import { OrderLockUnavailableError, type LockedRun } from '../../../fulfillment/order-lock';
+import { NO_DELIVERY_REWARDS } from '../../../rewards/delivery-reward-effects';
 import type {
   AuditCursor,
   AuditEffectsRepository,
@@ -71,7 +72,11 @@ export function build(setup: Setup = {}) {
       return Promise.resolve();
     },
   };
-  const notifier = new ReconcileNotifier(queue, wallets as unknown as WalletCacheInvalidator);
+  const notifier = new ReconcileNotifier(
+    queue,
+    wallets as unknown as WalletCacheInvalidator,
+    NO_DELIVERY_REWARDS,
+  );
   const inLock: string[] = [];
   const enqueuer = {
     stateOf: jest.fn().mockResolvedValue(setup.state ?? 'unknown'),

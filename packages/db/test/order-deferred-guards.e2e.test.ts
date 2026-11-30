@@ -3,6 +3,8 @@ import { expectGuard } from './check-helpers';
 import { db } from './client';
 import { createOrder, createQuote, createUser } from './factories';
 import { PRICE, addAttempt, forceAttempt, orderIn, paidOrder, statusOf } from './order-fixtures';
+import { refusedAtCommit } from './promo-fixtures';
+import { decideRewards } from './reward-decision';
 
 // Review R4: the two exits that move money or decide an unknown outcome leave their trace in the
 // same transaction, checked at COMMIT (deferred constraint triggers). Audit N5: the guard functions
@@ -129,18 +131,27 @@ describe('leaving NEEDS_REVIEW needs the ORDER_REVIEW_RESOLVE audit row at commi
       const { order } = await paidOrder('NEEDS_REVIEW');
       // DELIVERED is judged by the delivery rule first (audit Y1): give the order its confirmed attempt.
       if (to === 'DELIVERED') await forceAttempt(order.id, 'CONFIRMED');
-      await expectGuard(
-        db.order.update({
-          where: { id: order.id },
-          data: {
-            status: to,
-            ...(to === 'DELIVERED'
-              ? { deliveredAt: new Date() }
-              : { statusReason: 'ADAPTER_ERROR' }),
-          },
-        }),
-        'without its ORDER_REVIEW_RESOLVE audit row',
-      );
+      if (to === 'FAILED') {
+        await expectGuard(
+          db.order.update({
+            where: { id: order.id },
+            data: { status: to, statusReason: 'ADAPTER_ERROR' },
+          }),
+          'without its ORDER_REVIEW_RESOLVE audit row',
+        );
+      } else {
+        // With its reward decision (p10_rewards_guard), so only the audit row is missing.
+        await refusedAtCommit(
+          db.$transaction(async (tx) => {
+            await tx.order.update({
+              where: { id: order.id },
+              data: { status: to, deliveredAt: new Date() },
+            });
+            await decideRewards(tx, order.id);
+          }),
+          'without its ORDER_REVIEW_RESOLVE audit row',
+        );
+      }
       expect(await statusOf(order.id)).toBe('NEEDS_REVIEW');
     },
   );
@@ -172,6 +183,7 @@ describe('leaving NEEDS_REVIEW needs the ORDER_REVIEW_RESOLVE audit row at commi
         where: { id: order.id },
         data: { status: 'DELIVERED', deliveredAt: new Date() },
       });
+      await decideRewards(tx, order.id);
       await tx.auditLog.create({
         data: {
           actorType: 'SYSTEM',

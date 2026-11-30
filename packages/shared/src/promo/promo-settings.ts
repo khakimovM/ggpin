@@ -17,6 +17,13 @@ export const PROMO_SETTING_KEYS = {
 export const PROMO_RATE_MAX_BPS = 300;
 /** Referral + cashback + the biggest active discount tier: at most 5% (D-72 (10)). */
 export const PROMO_TOTAL_MAX_BPS = 500;
+/**
+ * The value of one coin, in tiyin: from 10 so'm to 10 000 so'm (CR #9, SA L-3). Outside this range
+ * a typo (a missing or an extra zero group) would make cashback a hundred times too big or too small,
+ * so the delivery treats it as broken settings (SETTINGS_INVALID), never as a rate.
+ */
+export const COIN_UNIT_MIN_TIYIN = 1_000n;
+export const COIN_UNIT_MAX_TIYIN = 1_000_000n;
 /** A user holds at most this many unused, unexpired discount codes (D-72 (5)). */
 export const ACTIVE_DISCOUNT_CODES_MAX = 5;
 
@@ -26,16 +33,26 @@ export const PositiveTiyinSchema = TiyinStringSchema.refine((value) => value !==
   message: 'must be positive',
 });
 
+const CoinUnitTiyinSchema = TiyinStringSchema.refine(
+  (value) => BigInt(value) >= COIN_UNIT_MIN_TIYIN && BigInt(value) <= COIN_UNIT_MAX_TIYIN,
+  { message: 'coin unit out of range' },
+);
+
 /**
  * The four Setting rows (PROMO_SETTING_KEYS) put together, each under its field name: bps as JSON
- * numbers, tiyin as decimal strings.
+ * numbers, tiyin as decimal strings. Referral + cashback together stay within PROMO_TOTAL_MAX_BPS
+ * even with no discount tier (D-72 (10); each alone may reach 3%, both at once may not pass 5%).
  */
-export const PromoSettingsSchema = z.strictObject({
-  referralBps: RateBpsSchema,
-  cashbackBps: RateBpsSchema,
-  coinUnitTiyin: PositiveTiyinSchema,
-  referralDailyCapTiyin: PositiveTiyinSchema,
-});
+export const PromoSettingsSchema = z
+  .strictObject({
+    referralBps: RateBpsSchema,
+    cashbackBps: RateBpsSchema,
+    coinUnitTiyin: CoinUnitTiyinSchema,
+    referralDailyCapTiyin: PositiveTiyinSchema,
+  })
+  .refine((value) => value.referralBps + value.cashbackBps <= PROMO_TOTAL_MAX_BPS, {
+    message: 'referral + cashback above the promo budget',
+  });
 export type PromoSettingsStored = z.infer<typeof PromoSettingsSchema>;
 
 /** The parsed form the reward math takes. */

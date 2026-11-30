@@ -13,6 +13,7 @@ import {
   tonTimingOf,
 } from '../ton/ton-factories';
 import { TonWalletLock } from '../ton/ton-lock';
+import { NO_DELIVERY_REWARDS } from '../rewards/delivery-reward-effects';
 import { TonNotifier, type NoticeQueue } from '../ton/ton-notifier';
 import { TonOutcomeRepository } from '../ton/ton-outcome.repository';
 import { TonScanCursorRepository } from '../ton/ton-scan-cursor.repository';
@@ -55,7 +56,8 @@ async function main(): Promise<number> {
     transfers,
     new TonOutcomeRepository(holder),
     new TonChainReader(gateway, wallet, timing, tonExpiryWitnessesOf()),
-    new TonNotifier(printNotices),
+    // SELFTEST transfers belong to no order: nothing is ever delivered, no reward effects.
+    new TonNotifier(printNotices, NO_DELIVERY_REWARDS),
     timing,
     // SELFTEST transfers have no attempt: their scan progress stays in this process's memory.
     new TonScanCursorRepository(holder),

@@ -19,6 +19,7 @@ import {
   redeem,
   refusedAtCommit,
 } from './promo-fixtures';
+import { decidedOrder } from './reward-decision';
 
 // Phase 10 S2 (migration p10_promo_checks, D-72): the ledger kind BONUS_CODE, the discount a quote
 // locks and the order that must carry it, the write-once inviter, OrderReward and Broadcast. Every
@@ -174,6 +175,7 @@ describe('OrderReward: sane numbers, one per order, append-only', () => {
         referralTiyin: 0n,
         cashbackBps: 50,
         cashbackCoins: 1n,
+        coinUnitTiyin: 10_000n,
         ...data,
       },
     });
@@ -195,15 +197,20 @@ describe('OrderReward: sane numbers, one per order, append-only', () => {
       const order = await createOrder(buyer);
       await expectCheck(reward(order.id, buyer.id, data), 'OrderReward_values_check');
     }
-    const order = await createOrder(buyer);
-    await reward(order.id, buyer.id, { referrerId: inviter.id, referralTiyin: 5_000n });
-    await reward((await createOrder(buyer)).id, buyer.id, { skipReason: 'NO_REFERRER' });
-    await expectPrismaCode(reward(order.id, buyer.id), 'P2002');
+    // Accepted only as the decision of a delivery (migration p10_rewards_guard, phase 10 S3): the
+    // order DELIVERED, the inviter the buyer's own, the granted bonus and coins as entries.
+    const invited = await createUser();
+    await db.user.update({ where: { id: invited.id }, data: { referredById: inviter.id } });
+    const { order } = await decidedOrder(
+      { referrerId: inviter.id, referralTiyin: 5_000n, cashbackCoins: 1n, skipReason: null },
+      invited,
+    );
+    await decidedOrder({ skipReason: 'NO_REFERRER' }, buyer);
+    await expectPrismaCode(reward(order.id, invited.id), 'P2002');
   });
 
   it('is never updated or deleted (GG001)', async () => {
-    const buyer = await createUser();
-    const row = await reward((await createOrder(buyer)).id, buyer.id);
+    const { reward: row } = await decidedOrder({ cashbackCoins: 1n });
     await expectGuard(
       db.orderReward.update({ where: { id: row.id }, data: { cashbackCoins: 2n } }),
       'append-only',

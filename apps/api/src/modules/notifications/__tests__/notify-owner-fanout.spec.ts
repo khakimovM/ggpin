@@ -3,6 +3,7 @@ import { buildTestEnv } from '../../../config/__tests__/test-env';
 import type { FulfillmentAlertRenderer } from '../fulfillment-alert.renderer';
 import type { NotifySourcesRepository } from '../notify-sources.repository';
 import { NotifyConsumer, OwnerChatMissingError } from '../notify.consumer';
+import type { ReferralBonusRenderer } from '../referral-bonus.renderer';
 import type { OrderNotifyRenderer } from '../order-notify.renderer';
 import type { OwnerAlertRenderer } from '../owner-alert.renderer';
 import type { TgOutboxEnqueuer } from '../tg-outbox.enqueuer';
@@ -37,6 +38,7 @@ function setup(chatIds: string | undefined, failFor: readonly string[] = []) {
     {} as OrderNotifyRenderer,
     {} as FulfillmentAlertRenderer,
     { now: () => new Date() },
+    {} as ReferralBonusRenderer,
   );
   return { consumer, sent, attempted };
 }

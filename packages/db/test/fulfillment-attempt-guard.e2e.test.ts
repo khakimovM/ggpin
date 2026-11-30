@@ -4,6 +4,7 @@ import { expectCheck, expectGuard, expectPrismaCode } from './check-helpers';
 import { db } from './client';
 import { createOrder, createUser } from './factories';
 import { addTransfer, forceAttempt, walkTo } from './order-fixtures';
+import { decideRewards } from './reward-decision';
 
 // Audit M5: one live attempt per order, a forward-only status, a fixed identity, a write-once
 // reference, no deletes. Audit H2 part 3: "failed" needs the TON transfer to be provably EXPIRED
@@ -47,6 +48,7 @@ function confirmWithDelivery(row: { id: string; orderId: string }) {
       data: { status: 'CONFIRMED' },
     });
     await tx.order.update({ where: { id: row.orderId }, data: { status: 'DELIVERED' } });
+    await decideRewards(tx, row.orderId);
     return confirmed;
   });
 }

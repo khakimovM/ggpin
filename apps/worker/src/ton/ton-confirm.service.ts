@@ -1,5 +1,6 @@
 import { setTimeout as sleep } from 'node:timers/promises';
 import { Inject, Injectable, Logger } from '@nestjs/common';
+import { rewardCommitFailedLine, rewardCommitFailure } from '../rewards/reward-commit-failure';
 import { TonChainReader } from './ton-chain-reader';
 import type { TonVerdict } from './ton-classifier';
 import { errorKind } from './ton-db-errors';
@@ -136,7 +137,12 @@ export class TonConfirmService {
         const { state } = await this.check(transferId);
         if (isSettled(state)) return state;
       } catch (error) {
-        this.logger.error(`ton transfer ${transferId}: check failed (${errorKind(error)})`);
+        const reward = rewardCommitFailure(error);
+        this.logger.error(
+          reward === null
+            ? `ton transfer ${transferId}: check failed (${errorKind(error)})`
+            : rewardCommitFailedLine(`ton transfer ${transferId}`, reward),
+        );
       }
       const now = Date.now();
       const end = deadline === null ? hardStop : Math.min(deadline, hardStop);

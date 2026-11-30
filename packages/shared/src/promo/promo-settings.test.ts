@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   ACTIVE_DISCOUNT_CODES_MAX,
+  COIN_UNIT_MAX_TIYIN,
+  COIN_UNIT_MIN_TIYIN,
   DISCOUNT_TIERS_DEFAULT,
   PROMO_RATE_MAX_BPS,
   PROMO_SETTING_KEYS,
@@ -58,6 +60,23 @@ describe('promo settings (D-72 (3), (4), (10))', () => {
     expect(parsePromoSettings(null)).toBeNull();
     expect(parsePromoSettings('100')).toBeNull();
     expect(PromoSettingsSchema.safeParse(stored).success).toBe(true);
+  });
+
+  it('referral + cashback above 5% is broken settings (CR #9), at the edge exactly', () => {
+    expect(parsePromoSettings({ ...stored, referralBps: 300, cashbackBps: 200 })).not.toBeNull();
+    expect(parsePromoSettings({ ...stored, referralBps: 300, cashbackBps: 201 })).toBeNull();
+    expect(parsePromoSettings({ ...stored, referralBps: 201, cashbackBps: 300 })).toBeNull();
+  });
+
+  it('the coin unit is 1 000..1 000 000 tiyin (SA L-3), at both edges', () => {
+    expect([COIN_UNIT_MIN_TIYIN, COIN_UNIT_MAX_TIYIN]).toEqual([1_000n, 1_000_000n]);
+    expect(parsePromoSettings({ ...stored, coinUnitTiyin: '1000' })?.coinUnitTiyin).toBe(1_000n);
+    expect(parsePromoSettings({ ...stored, coinUnitTiyin: '1000000' })?.coinUnitTiyin).toBe(
+      1_000_000n,
+    );
+    expect(parsePromoSettings({ ...stored, coinUnitTiyin: '999' })).toBeNull();
+    expect(parsePromoSettings({ ...stored, coinUnitTiyin: '1000001' })).toBeNull();
+    expect(parsePromoSettings({ ...stored, coinUnitTiyin: '9223372036854775807' })).toBeNull();
   });
 
   it('the budget: referral + cashback + biggest tier at most 5%', () => {

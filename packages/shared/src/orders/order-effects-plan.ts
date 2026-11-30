@@ -7,6 +7,8 @@
 // order goes back to fulfillment.
 import type { NotifyJob } from '../notify';
 import type { OrderStatus } from '../order-state';
+import type { RewardSkipReason } from '../promo/reward-alerts';
+import { tashkentDayKey } from '../tashkent-time';
 import { TON_TX_HINT_ACTION } from './tx-hint';
 
 /** The audited actions that have effects (`AuditLog.action`). Anything else plans nothing. */
@@ -238,14 +240,20 @@ export function orderEffectsPlan(
 export interface DeliveryRewardFacts {
   readonly orderId: string;
   readonly buyerId: string;
-  /** Null: the buyer has no inviter, or no bonus was granted (skipReason). */
+  /** The inviter the decision looked at; null when the buyer has none (or it was the buyer). */
   readonly referrerId: string | null;
   readonly referralTiyin: bigint;
   readonly cashbackCoins: bigint;
+  readonly skipReason: RewardSkipReason | null;
+  /** OrderReward.createdAt: its Tashkent day is the refId of the settings alert. */
+  readonly decidedAt: Date;
 }
 
 export interface RewardEffectsPlan {
-  /** REFERRAL_BONUS (`referral-<orderId>`) for the inviter; nothing for cashback or a skip. */
+  /**
+   * REFERRAL_BONUS (`referral-<orderId>`) for the inviter; `rewardsSettingsInvalid` for the owner
+   * (one per Tashkent day) when the settings were broken; nothing for cashback or another skip.
+   */
   readonly notifyJobs: readonly NotifyJob[];
   /** The inviter, whose `wallet:{userId}` cache is stale after the REFERRAL_BONUS entry. */
   readonly invalidateWalletOf: string | null;
@@ -260,8 +268,14 @@ export interface RewardEffectsPlan {
  */
 export function rewardEffectsOf(facts: DeliveryRewardFacts): RewardEffectsPlan {
   const inviter = facts.referralTiyin > 0n ? facts.referrerId : null;
+  const jobs: NotifyJob[] = [];
+  if (inviter !== null) jobs.push({ kind: 'REFERRAL_BONUS', refId: facts.orderId });
+  if (facts.skipReason === 'SETTINGS_INVALID') {
+    const refId = tashkentDayKey(facts.decidedAt);
+    jobs.push({ kind: 'OWNER_ALERT', alert: 'rewardsSettingsInvalid', refId });
+  }
   return {
-    notifyJobs: inviter === null ? [] : [{ kind: 'REFERRAL_BONUS', refId: facts.orderId }],
+    notifyJobs: jobs,
     invalidateWalletOf: inviter,
     invalidateCoinsOf: facts.cashbackCoins > 0n ? facts.buyerId : null,
   };

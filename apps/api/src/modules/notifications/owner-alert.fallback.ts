@@ -5,6 +5,7 @@ import {
   FULFILLMENT_ALERT_PARAMS,
   FulfillmentAlertKindSchema,
   QUEUE_STUCK_AFTER_MS,
+  RewardAlertKindSchema,
   daytimeMinutesBetween,
   parseBankChatAnomalyRef,
   parseForeignChatAlertRef,
@@ -17,6 +18,7 @@ import {
   type OwnerAlertKind,
 } from '@repo/shared';
 import { translate } from '../../common/i18n/translate';
+import { rewardAlertText } from './reward-alert.text';
 
 const OWNER_LOCALE = 'uz' as const;
 const UNKNOWN = '?';
@@ -44,6 +46,9 @@ export function ownerAlertFallbackText(alert: OwnerAlertKind, refId: string, now
     );
     return translate(OWNER_LOCALE, `alerts.bankFeed.${bank.data}`, Object.fromEntries(params));
   }
+  // The reward alerts never read a row: their full text is the fallback.
+  const reward = RewardAlertKindSchema.safeParse(alert);
+  if (reward.success) return rewardAlertText(reward.data, refId);
   const kind = FulfillmentAlertKindSchema.parse(alert);
   const known = fulfillmentParams(kind, refId, now);
   const params = FULFILLMENT_ALERT_PARAMS[kind].map(

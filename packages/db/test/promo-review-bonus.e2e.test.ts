@@ -12,6 +12,7 @@ import {
   refusedAtCommit,
   rewardEntry,
 } from './promo-fixtures';
+import { decidedOrder } from './reward-decision';
 
 // Phase 10 S2 review round (CR #1, #2; SA M-2, L-1, L-3; migration p10_promo_checks): a bonus code is
 // fixed after creation and counts its redemptions exactly; reward and text limits; every coin entry
@@ -168,7 +169,8 @@ describe('CoinEntry: kind -> refType, and a bonus EARN or a SPEND is backed (rev
 
   it('each kind carries only its own refTypes; EXPIRE is refused for now', async () => {
     const user = await createUser();
-    await entry(user.id, 'EARN', 1n, 'ORDER');
+    // A cashback EARN/ORDER is accepted only as a delivery's decision (p10_rewards_guard, S3).
+    await decidedOrder({ cashbackCoins: 1n }, user);
     await entry(user.id, 'REVERSAL', -1n, 'ORDER');
     await entry(user.id, 'REVERSAL', -1n, 'ADMIN_ACTION');
     await entry(user.id, 'ADJUSTMENT', 1n, 'ADMIN_ACTION');

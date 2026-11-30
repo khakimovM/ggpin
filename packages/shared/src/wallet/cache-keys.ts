@@ -13,6 +13,17 @@ export function walletCacheKey(userId: string): string {
   return `wallet:${ResourceIdSchema.parse(userId)}`;
 }
 
+/**
+ * `coins:{userId}`: the cashback coin balance (SUM(CoinEntry)), cached like the wallet. Deleted
+ * right after every CoinEntry commit (phase 10: the cashback EARN of a delivery, a code purchase).
+ */
+export function coinsCacheKey(userId: string): string {
+  return `coins:${ResourceIdSchema.parse(userId)}`;
+}
+
+/** Safety net for the coin cache, as for the wallet. */
+export const COINS_CACHE_TTL_SEC = 60;
+
 /** Last successful bank-feed poll (epoch ms); the API refuses new top-up intents when it is old. */
 export const BANK_FEED_HEARTBEAT_KEY = 'bankfeed:heartbeat';
 

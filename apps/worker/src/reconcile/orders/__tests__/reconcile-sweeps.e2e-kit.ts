@@ -20,6 +20,7 @@ import { PrismaModule } from '../../../infra/prisma/prisma.module';
 import { PrismaService } from '../../../infra/prisma/prisma.service';
 import { QueueModule } from '../../../infra/queue/queue.module';
 import { RedisModule } from '../../../infra/redis/redis.module';
+import { RewardEffectsModule } from '../../../rewards/reward-effects.module';
 import { TEST_TIMING, TestSenderHooks } from '../../../ton/__tests__/ton-e2e.harness';
 import { overrideTon } from '../../../ton/__tests__/ton-overrides';
 import { TonSenderService } from '../../../ton/ton-sender.service';
@@ -95,6 +96,8 @@ export function useSweepsE2e() {
           RedisModule,
           QueueModule,
           FulfillmentModule,
+          // ReconcileNotifier runs the delivery-reward effects after ORDER_DELIVERED (phase 10 S3).
+          RewardEffectsModule,
         ],
         providers: [
           WalletCacheInvalidator,

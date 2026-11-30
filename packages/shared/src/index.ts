@@ -53,6 +53,7 @@ export * from './pricing/quote-schemas';
 export * from './promo/promo-codes';
 export * from './promo/promo-schemas';
 export * from './promo/promo-settings';
+export * from './promo/reward-alerts';
 export * from './promo/reward-math';
 export * from './queues';
 export * from './tashkent-time';

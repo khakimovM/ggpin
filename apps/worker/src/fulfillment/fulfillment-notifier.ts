@@ -1,5 +1,5 @@
 import { InjectQueue } from '@nestjs/bullmq';
-import { Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger } from '@nestjs/common';
 import {
   NOTIFY_JOB_NAME,
   QUEUES,
@@ -8,6 +8,7 @@ import {
   notifyJobSchema,
   type NotifyJob,
 } from '@repo/shared';
+import { DeliveryRewardEffects, type DeliveredHook } from '../rewards/delivery-reward-effects';
 import { noticeJob, type TonNotice } from '../ton/ton-notices';
 import type { NoticeQueue } from '../ton/ton-notifier';
 
@@ -15,15 +16,22 @@ import type { NoticeQueue } from '../ton/ton-notifier';
 // the text in uz/ru, S6). Called AFTER the state change committed. A failure is logged, never
 // thrown: the decided outcome must not turn into a job error (nothing throws after SENDING), and
 // the next replay of the job re-adds the same ids (notices come from the order's final state).
+// After an ORDER_DELIVERED notice the delivery's reward effects run too (phase 10 S3).
 
 @Injectable()
 export class FulfillmentNotifier {
   private readonly logger = new Logger(FulfillmentNotifier.name);
 
-  constructor(@InjectQueue(QUEUES.NOTIFY) private readonly queue: NoticeQueue) {}
+  constructor(
+    @InjectQueue(QUEUES.NOTIFY) private readonly queue: NoticeQueue,
+    @Inject(DeliveryRewardEffects) private readonly rewards: DeliveredHook,
+  ) {}
 
   async send(notices: readonly TonNotice[]): Promise<void> {
-    for (const notice of notices) await this.add(noticeJob(notice));
+    for (const notice of notices) {
+      await this.add(noticeJob(notice));
+      if (notice.kind === 'ORDER_DELIVERED') await this.rewards.afterDelivered(notice.orderId);
+    }
   }
 
   async refunded(orderId: string): Promise<void> {

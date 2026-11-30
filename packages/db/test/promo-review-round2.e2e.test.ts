@@ -12,6 +12,7 @@ import {
   refusedAtCommit,
   rewardEntry,
 } from './promo-fixtures';
+import { decidedOrder } from './reward-decision';
 
 // Phase 10 S2 review round 2 (CR #1-#4, SA R2-1..R2-6; migration p10_promo_checks): the coin reverse
 // guard split by WHEN, the redemption time from the DB clock, a code's expiry bound to its tier,
@@ -30,11 +31,10 @@ describe('CoinEntry reverse guards: two triggers, each with its own WHEN (CR #1,
     );
     expect(def('CoinEntry_spend_check')).toContain(`WHEN (((new.kind)::text = 'SPEND'::text))`);
     expect(rows.map((row) => row.name)).not.toContain('CoinEntry_promo_check');
-    const user = await createUser();
-    const order = await createOrder(user);
-    await db.coinEntry.create({
-      data: { userId: user.id, kind: 'EARN', coins: 5n, refType: 'ORDER', refId: order.id },
-    });
+    // Since phase 10 S3 a cashback EARN/ORDER has its own guard (p10_rewards_guard): written here
+    // as a delivery's decision, it still commits without the two promo triggers.
+    const { order } = await decidedOrder({ cashbackCoins: 5n });
+    expect(await db.coinEntry.count({ where: { refId: order.id, kind: 'EARN' } })).toBe(1);
   });
 });
 

@@ -122,6 +122,21 @@ export class NotifySourcesRepository {
     });
   }
 
+  /**
+   * The delivery-reward decision of a REFERRAL_BONUS notice (phase 10 S3): the inviter (from the
+   * OrderReward row, never the job), the granted bonus and the order's status now.
+   */
+  orderReward(orderId: string) {
+    return this.prisma.client.orderReward.findUnique({
+      where: { orderId },
+      select: {
+        referralTiyin: true,
+        order: { select: { status: true } },
+        referrer: { select: { telegramId: true, locale: true, botBlockedAt: true } },
+      },
+    });
+  }
+
   /** A TON transfer of a wallet alert: seqno, amount, destination, its order's # and status. */
   tonTransfer(id: string) {
     return this.prisma.client.tonTransfer.findUnique({

@@ -6,8 +6,8 @@
 // deduplication. The rendered text (with the amount and balance) exists only in the tg-outbox
 // job, which is kept one day.
 import { z } from 'zod';
-import { FulfillmentAlertKindSchema } from './fulfillment/fulfillment-alerts';
-import { BankFeedAlertKindSchema, type BankFeedSource } from './payments/bank-feed';
+import { OwnerAlertKindSchema } from './owner-alert-kind';
+import type { BankFeedSource } from './payments/bank-feed';
 import { tgOutboxJobId } from './tg-outbox';
 
 /** The BullMQ job name of every `notify` job: one copy, so a producer cannot misspell it (N5). */
@@ -35,9 +35,8 @@ export const NOTIFY_KINDS = [
 ] as const;
 export type NotifyKind = (typeof NOTIFY_KINDS)[number];
 
-/** Every alert the owner can receive: the bank-feed ones and the fulfillment ones. */
-export const OwnerAlertKindSchema = z.union([BankFeedAlertKindSchema, FulfillmentAlertKindSchema]);
-export type OwnerAlertKind = z.infer<typeof OwnerAlertKindSchema>;
+/** Every alert the owner can receive (owner-alert-kind.ts). */
+export { OwnerAlertKindSchema, type OwnerAlertKind } from './owner-alert-kind';
 
 // Ids end up in BullMQ job ids, which cannot take ':' or '-' segments (see tgOutboxJobId), so the
 // schema rejects what the id builder would reject. Prisma cuid ids always fit.

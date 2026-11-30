@@ -146,6 +146,7 @@ export async function premiumCatalog(db: PrismaClient): Promise<PremiumCatalog> 
 export async function premiumOrder(
   db: PrismaClient,
   months: PremiumMonths,
+  referredById: string | null = null,
 ): Promise<PremiumOrderFixture> {
   const catalog = await premiumCatalog(db);
   const skuId = catalog.skuIds[months];
@@ -162,6 +163,7 @@ export async function premiumOrder(
     data: {
       telegramId: BigInt(`6${String(Date.now()).slice(-9)}${String(counter)}`),
       referralCode: `prm${t}`,
+      referredById,
     },
   });
   // The wallet row every user gets at sign-up: the refund path locks it (rules/20).

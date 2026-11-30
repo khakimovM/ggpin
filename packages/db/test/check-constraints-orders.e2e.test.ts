@@ -4,6 +4,7 @@ import { expectCheck, expectGuard, expectPrismaCode } from './check-helpers';
 import { db } from './client';
 import { createDiscountCode, createOrder, createQuote, createUser } from './factories';
 import { bypassingGuards, forceAttempt, walkTo } from './order-fixtures';
+import { decideRewards } from './reward-decision';
 
 // Phase 5 (migration 10, part 2): the CHECK constraints, partial unique indexes and triggers of
 // FragmentSession, Order and Quote, each with an accepted and a refused case. TonTransfer,
@@ -43,9 +44,10 @@ describe('Order: delivered has a time, the purchase is immutable', () => {
     await walkTo(order.id, 'PROCESSING');
     await forceAttempt(order.id, 'CONFIRMED');
     // The caller names no delivery time, and one it names is overwritten with the database clock.
-    const delivered = await db.order.update({
-      where: { id: order.id },
-      data: { status: 'DELIVERED' },
+    const delivered = await db.$transaction(async (tx) => {
+      const row = await tx.order.update({ where: { id: order.id }, data: { status: 'DELIVERED' } });
+      await decideRewards(tx, order.id);
+      return row;
     });
     expect(delivered.deliveredAt).not.toBeNull();
     const skipped = await createOrder(await createUser());
@@ -112,9 +114,9 @@ describe('Order: delivered has a time, the purchase is immutable', () => {
       data: { status: 'PROCESSING' },
     });
     await forceAttempt(order.id, 'CONFIRMED');
-    await db.order.update({
-      where: { id: order.id },
-      data: { status: 'DELIVERED' },
+    await db.$transaction(async (tx) => {
+      await tx.order.update({ where: { id: order.id }, data: { status: 'DELIVERED' } });
+      await decideRewards(tx, order.id);
     });
     // Re-writing a column with its current value is not a change.
     await db.order.update({

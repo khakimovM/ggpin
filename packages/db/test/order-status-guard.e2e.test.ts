@@ -20,6 +20,7 @@ import {
   statusOf,
   walkTo,
 } from './order-fixtures';
+import { decideRewards } from './reward-decision';
 
 // Audit F4, H2(3), F8: the database knows which Order status edges exist, refuses to fail, hold or
 // cancel an order whose payout may have gone out, and keeps the reason list closed. All GG001 / CHECK.
@@ -45,6 +46,8 @@ function moveOrder(order: { id: string; userId: string }, from: OrderStatus, to:
       where: { id: order.id },
       data: { status: to, ...(to === 'DELIVERED' ? { deliveredAt: new Date() } : {}) },
     });
+    // A DELIVERED carries the delivery's reward decision (p10_rewards_guard, phase 10 S3).
+    if (to === 'DELIVERED') await decideRewards(tx, order.id);
     if (to === 'REFUNDED') {
       await tx.ledgerEntry.create({
         data: {

@@ -1187,6 +1187,9 @@
     "ref": {
       "link": "🎁 Sizning referal havolangiz:\n{link}\n\nUni do‘stlaringizga yuboring: ular bot orqali xarid qilganda siz bonus olasiz."
     },
+    "referral": {
+      "bonus": "🎁 Do‘stingiz xarid qildi — sizga {amount} bonus!"
+    },
     "shop": {
       "open": "🛍 Do‘konni ochish uchun quyidagi tugmani bosing.",
       "unavailable": "🛍 Do‘kon hozircha mavjud emas. Keyinroq qayta urinib ko‘ring."
@@ -1378,6 +1381,9 @@
       "orderNoPurchase": "🚨 KRITIK: #{number} buyurtmaning to‘lov (PURCHASE) yozuvi topilmadi yoki summasi mos emas: {product}. Hech narsa yuborilmadi, buyurtma to‘xtatildi. Bu pul anomaliyasi — ledgerʼni tekshiring. Buyurtma: {ref}",
       "reconcileGuardRefused": "🚨 KRITIK: reconcile #{number} buyurtmani yozolmadi — baza qo‘riqchisi rad etdi (holat: {status}). Avtomatik qayta urinilmaydi, qo‘lda tekshiring. Buyurtma: {ref}",
       "tonLateConfirmed": "🚨 KRITIK: #{number} buyurtmaning «yuborilmagan» deb hisoblangan TON transferi (seqno {seqno}, {amount} → {to}) zanjirda keyin topildi. Buyurtma holati: {status}. Pul ikki marta chiqqan bo‘lishi mumkin. Transfer: {ref}"
+    },
+    "rewards": {
+      "settingsInvalid": "⚠️ Mukofot sozlamalari noto‘g‘ri ({day}): referal bonusi va keshbek berilmadi, buyurtmalar yetkazilmoqda. Setting jadvalidagi REFERRAL_BPS, CASHBACK_BPS, COIN_UNIT_TIYIN va REFERRAL_DAILY_CAP_TIYIN qiymatlarini tekshiring."
     }
   }
 }

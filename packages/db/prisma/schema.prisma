@@ -870,11 +870,17 @@ model OrderReward {
   referralTiyin BigInt
   cashbackBps   Int
   cashbackCoins BigInt
+  // COIN_UNIT_TIYIN applied by this delivery (CR #12): a later admin refund reverses the coins with
+  // the unit they were earned at, not today's. CHECK OrderReward_coin_unit_check: 1 000..1 000 000,
+  // the COIN_UNIT_MIN/MAX_TIYIN of packages/shared promo-settings.ts (change both together).
+  coinUnitTiyin BigInt
   skipReason    String?
   createdAt     DateTime @default(now())
 
   @@index([referrerId, createdAt])
   @@index([buyerId])
+  // The reconciler's reward step pages by (createdAt, id) (fulfillment review M-1).
+  @@index([createdAt, id])
 }
 
 // ---------- Fragment / hamyon ----------

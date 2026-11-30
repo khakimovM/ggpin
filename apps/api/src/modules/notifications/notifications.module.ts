@@ -9,6 +9,7 @@ import { NOTIFY_QUEUE_NAME, NotifyWorker } from './notify.worker';
 import { OrderNotifyProducer } from './order-notify.producer';
 import { OrderNotifyRenderer } from './order-notify.renderer';
 import { OwnerAlertRenderer } from './owner-alert.renderer';
+import { ReferralBonusRenderer } from './referral-bonus.renderer';
 import { TgOutboxConsumer } from './tg-outbox.consumer';
 import { TgOutboxEnqueuer } from './tg-outbox.enqueuer';
 import { TG_OUTBOX_SENDER } from './tg-outbox.sender';
@@ -32,6 +33,8 @@ import { WorkerDownWatchdog } from './worker-down.watchdog';
     OwnerAlertRenderer,
     FulfillmentAlertRenderer,
     OrderNotifyRenderer,
+    // Phase 10 S3: the inviter's REFERRAL_BONUS message.
+    ReferralBonusRenderer,
     NotifyConsumer,
     NotifyWorker,
     // D-34 (12): one workerDown alert per worker outage, one queueStuck per stuck fulfill-order job.

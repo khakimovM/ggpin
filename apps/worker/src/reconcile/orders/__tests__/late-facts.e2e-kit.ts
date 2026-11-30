@@ -6,6 +6,9 @@ import { WalletCacheInvalidator } from '../../../bank-feed/wallet-cache-invalida
 import { OrderLock } from '../../../fulfillment/order-lock';
 import { PrismaService } from '../../../infra/prisma/prisma.service';
 import { RedisService } from '../../../infra/redis/redis.service';
+import { CoinsCacheInvalidator } from '../../../rewards/coins-cache-invalidator';
+import { DeliveryRewardEffects } from '../../../rewards/delivery-reward-effects';
+import { RewardEffectsRepository } from '../../../rewards/reward-effects.repository';
 import type { TonE2e, TonInstance } from '../../../ton/__tests__/ton-e2e.harness';
 import { lateServiceOf } from '../../../ton/__tests__/ton-late.e2e-kit';
 import type { FakeTonGateway } from '../../../ton/fake-ton.gateway';
@@ -29,7 +32,16 @@ export function lateStepOf(
   return new LateFactsStep(
     new LateFactsRepository(m.get(PrismaService)),
     lateServiceOf(m, gateway, witnesses),
-    new ReconcileNotifier(m.get(getQueueToken(QUEUES.NOTIFY)), new WalletCacheInvalidator(redis)),
+    new ReconcileNotifier(
+      m.get(getQueueToken(QUEUES.NOTIFY)),
+      new WalletCacheInvalidator(redis),
+      new DeliveryRewardEffects(
+        new RewardEffectsRepository(m.get(PrismaService)),
+        new WalletCacheInvalidator(redis),
+        new CoinsCacheInvalidator(redis),
+        m.get(getQueueToken(QUEUES.NOTIFY)),
+      ),
+    ),
     new OrderLock(new RedisLockStore(redis.client), 60_000),
     m.get<symbol, TonHotWalletAddress>(TON_HOT_WALLET_ADDRESS),
   );

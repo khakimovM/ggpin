@@ -1,5 +1,5 @@
 import { InjectQueue } from '@nestjs/bullmq';
-import { Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger } from '@nestjs/common';
 import {
   NOTIFY_JOB_NAME,
   QUEUES,
@@ -11,6 +11,7 @@ import {
   type OrderEffectsPlan,
 } from '@repo/shared';
 import { WalletCacheInvalidator } from '../../bank-feed/wallet-cache-invalidator';
+import { DeliveryRewardEffects, type DeliveredHook } from '../../rewards/delivery-reward-effects';
 import type { NoticeQueue } from '../../ton/ton-notifier';
 
 // The order reconciler's after-commit effects (phase 5 S9, plan §4.2): never inside a transaction,
@@ -18,7 +19,8 @@ import type { NoticeQueue } from '../../ton/ton-notifier';
 // commit and queue re-adds the same ids and nobody hears anything twice. The plan of a resolution
 // is the shared `effectsOf` (the same ids the API and the S9h audit sweep produce). Ids only: the
 // API renders every text. A failure is logged and reported as `false`, never thrown: the decision
-// stands (the S9h audit sweep restores lost effects from the audit row).
+// stands (the S9h audit sweep restores lost effects from the audit row). An ORDER_DELIVERED job is
+// followed by that delivery's reward effects (phase 10 S3; the reward step restores lost ones).
 
 @Injectable()
 export class ReconcileNotifier {
@@ -27,6 +29,7 @@ export class ReconcileNotifier {
   constructor(
     @InjectQueue(QUEUES.NOTIFY) private readonly queue: NoticeQueue,
     private readonly wallets: WalletCacheInvalidator,
+    @Inject(DeliveryRewardEffects) private readonly rewards: DeliveredHook,
   ) {}
 
   /** One owner alert; false when it could not be queued. */
@@ -45,7 +48,10 @@ export class ReconcileNotifier {
       }
     }
     const queued: boolean[] = [];
-    for (const job of plan.notifyJobs) queued.push(await this.add(job));
+    for (const job of plan.notifyJobs) {
+      queued.push(await this.add(job));
+      if (job.kind === 'ORDER_DELIVERED') await this.rewards.afterDelivered(job.refId);
+    }
     return queued;
   }
 

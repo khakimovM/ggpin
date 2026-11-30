@@ -12,6 +12,7 @@ import { RedisModule } from '../../../infra/redis/redis.module';
 import { NotificationsModule } from '../notifications.module';
 import { NotifySourcesRepository } from '../notify-sources.repository';
 import { NotifyConsumer } from '../notify.consumer';
+import { ReferralBonusRenderer } from '../referral-bonus.renderer';
 import { FulfillmentAlertRenderer } from '../fulfillment-alert.renderer';
 import { OrderNotifyRenderer } from '../order-notify.renderer';
 import { OwnerAlertRenderer } from '../owner-alert.renderer';
@@ -116,6 +117,7 @@ describe('notify consumer: owner alert to two partners (real Redis, private outb
       moduleRef.get(OrderNotifyRenderer),
       moduleRef.get(FulfillmentAlertRenderer),
       moduleRef.get<Clock>(CLOCK),
+      moduleRef.get(ReferralBonusRenderer),
     );
     await expect(retrying.handle({ id: 'p-flaky', data })).rejects.toThrow('redis hiccup');
     expect(await jobOf(data, PRIMARY)).toBeDefined();

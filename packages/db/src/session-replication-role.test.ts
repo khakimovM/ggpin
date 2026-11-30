@@ -1,7 +1,7 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 
 // Review p10 S2 (SA I-R2): `SET session_replication_role = replica` switches every trigger off, the
 // guards included. Only tests use it (the test role is a superuser, to build states the guards
@@ -35,12 +35,17 @@ const isTestPath = (path: string): boolean => {
   );
 };
 
+interface Scanned {
+  readonly path: string;
+  readonly text: string;
+}
+
 /** Lines outside test folders that name the setting, except SQL comment lines. */
-function offenders(): string[] {
-  return SCANNED.flatMap((top) => files(join(ROOT, top)))
-    .filter((path) => !isTestPath(path))
-    .flatMap((path) =>
-      readFileSync(path, 'utf8')
+function offenders(walked: readonly Scanned[]): string[] {
+  return walked
+    .filter(({ path }) => !isTestPath(path))
+    .flatMap(({ path, text }) =>
+      text
         .split('\n')
         .map((line, i) => ({ line, i }))
         .filter(({ line }) => WORD.test(line))
@@ -49,17 +54,39 @@ function offenders(): string[] {
     );
 }
 
+// One walk of the repository, and one read of each file, for every assertion (review CR open item
+// 4). The walk and the ~2 300 reads are I/O setup, not under test: beside every other package's
+// tests in `npm run verify` they took 6–12 s, more than a test's 5 s, so they run here with a budget
+// of their own and the tests only look at what is in memory. The file count has a ceiling: a walk
+// that suddenly sees far more files (a build or report folder no longer skipped) fails here instead
+// of slowly eating the budget.
+const SCAN_MS = 60_000;
+const MAX_FILES = 5_000;
+
 describe('session_replication_role is used by tests only', () => {
+  let walked: Scanned[] = [];
+  beforeAll(() => {
+    walked = SCANNED.flatMap((top) => files(join(ROOT, top))).map((path) => ({
+      path,
+      text: readFileSync(path, 'utf8'),
+    }));
+  }, SCAN_MS);
+
+  it('the walk stays small: fewer than MAX_FILES files', () => {
+    expect(walked.length).toBeGreaterThan(0);
+    expect(walked.length).toBeLessThan(MAX_FILES);
+  });
+
   it('no production file sets it (SQL comments aside)', () => {
-    expect(offenders()).toEqual([]);
+    expect(offenders(walked)).toEqual([]);
   });
 
   it('the scan covers docker/ and e2e/ and sees the test helpers that do use it', () => {
     expect(SCANNED).toEqual(expect.arrayContaining(['docker', 'e2e']));
-    const helpers = SCANNED.flatMap((top) => files(join(ROOT, top)))
-      .filter(isTestPath)
-      .filter((path) => WORD.test(readFileSync(path, 'utf8')));
-    expect(helpers.map((path) => relative(ROOT, path).split(sep).join('/'))).toContain(
+    const helpers = walked
+      .filter(({ path }) => isTestPath(path))
+      .filter(({ text }) => WORD.test(text));
+    expect(helpers.map(({ path }) => relative(ROOT, path).split(sep).join('/'))).toContain(
       'packages/db/test/order-fixtures.ts',
     );
   });

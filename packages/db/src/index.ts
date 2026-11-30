@@ -4,6 +4,7 @@ import { PrismaClient } from './generated/prisma/client.js';
 export * from './generated/prisma/client.js';
 export * from './ledger/index.js';
 export * from './orders/index.js';
+export * from './rewards/index.js';
 export { lockTopupCard } from './payments/card-lock.js';
 export { cardTotals } from './payments/card-totals.js';
 export type { CardTotals, CardTotalsQuery } from './payments/card-totals.js';

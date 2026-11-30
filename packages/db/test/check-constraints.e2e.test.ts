@@ -19,8 +19,10 @@ const ledger = (userId: string, kind: LedgerKind, amountTiyin: bigint) =>
 // The sign CHECK is what is under test. A PURCHASE that the CHECK accepts would still be refused at
 // COMMIT without its order (D-60, order-purchase-ledger-check.e2e.test.ts), so the accepted one is
 // written with the triggers off: CHECK constraints are not triggers and stay on.
+// Since phase 10 S3 a REFERRAL_BONUS is refused at COMMIT unless a delivery's OrderReward decided
+// it (p10_rewards_guard), so it is written the same way.
 const accepted = (userId: string, kind: LedgerKind, amountTiyin: bigint) =>
-  kind === 'PURCHASE'
+  kind === 'PURCHASE' || kind === 'REFERRAL_BONUS'
     ? bypassingGuards((tx) =>
         tx.ledgerEntry.create({
           data: { userId, kind, amountTiyin, refType: 'TEST', refId: `r${++ref}` },
@@ -53,7 +55,7 @@ describe('LedgerEntry sign per kind', () => {
 
   it.each(POSITIVE)('%s accepts + and rejects - and 0', async (kind) => {
     const { id } = await createUser();
-    await ledger(id, kind, 1n);
+    await accepted(id, kind, 1n);
     await expectCheck(ledger(id, kind, -1n), 'LedgerEntry_amount_sign_check');
     await expectCheck(ledger(id, kind, 0n), 'LedgerEntry_amount_sign_check');
   });
@@ -76,7 +78,8 @@ describe('LedgerEntry sign per kind', () => {
 describe('CoinEntry sign per kind', () => {
   it('EARN > 0; SPEND and EXPIRE < 0; ADJUSTMENT and REVERSAL <> 0', async () => {
     const { id } = await createUser();
-    await coins(id, 'EARN', 1n);
+    // A cashback EARN needs its OrderReward at COMMIT (p10_rewards_guard): triggers off here too.
+    await bypassingGuards((tx) => tx.coinEntry.create({ data: coinData(id, 'EARN', 1n) }));
     await bypassingGuards((tx) => tx.coinEntry.create({ data: coinData(id, 'SPEND', -1n) }));
     // A sign-correct EXPIRE is still refused: nothing may expire coins yet (owner 2026-11-27).
     await expectCheck(coins(id, 'EXPIRE', -1n), 'CoinEntry_ref_type_check');

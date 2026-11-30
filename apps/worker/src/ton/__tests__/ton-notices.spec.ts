@@ -8,6 +8,7 @@ import {
   walletBlockedNotice,
   witnessConflictNotice,
 } from '../ton-notices';
+import { NO_DELIVERY_REWARDS } from '../../rewards/delivery-reward-effects';
 import { TonNotifier, type NoticeQueue } from '../ton-notifier';
 import type { PayoutState } from '../ton-payout';
 
@@ -104,7 +105,7 @@ describe('TON notices come from the final rows (replay-safe)', () => {
         return Promise.resolve();
       },
     };
-    const notifier = new TonNotifier(queue);
+    const notifier = new TonNotifier(queue, NO_DELIVERY_REWARDS);
     const notices = tonNoticesFor(
       state({ transferStatus: 'BOUNCED', orderStatus: 'NEEDS_REVIEW' }),
     );

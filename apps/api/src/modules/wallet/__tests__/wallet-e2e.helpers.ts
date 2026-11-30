@@ -157,18 +157,29 @@ export function useWalletE2e(): WalletE2e {
       });
       return entryId;
     }
-    const row = await db().ledgerEntry.create({
-      data: {
-        userId,
-        kind,
-        amountTiyin,
-        refType: ref.refType,
-        refId: ref.refId,
-        ...(createdAt === undefined ? {} : { createdAt }),
-      },
-      select: { id: true },
+    const data = {
+      userId,
+      kind,
+      amountTiyin,
+      refType: ref.refType,
+      refId: ref.refId,
+      ...(createdAt === undefined ? {} : { createdAt }),
+    };
+    if (kind !== 'REFERRAL_BONUS') {
+      return (await db().ledgerEntry.create({ data, select: { id: true } })).id;
+    }
+    // Since phase 10 S3 a REFERRAL_BONUS commits only as a delivery's OrderReward decision
+    // (p10_rewards_guard). The ledger read under test needs the row alone, with its own amount and
+    // time (the real path would fix both: 1% of a price, now), so it is written with the triggers
+    // off (test role only, like packages/db/test/order-fixtures.ts bypassingGuards), but only in the
+    // shape the real one has: REFERRAL/<id> and whole so'm (review S3 open item 5).
+    if (ref.refType !== 'REFERRAL' || amountTiyin <= 0n || amountTiyin % 100n !== 0n) {
+      throw new Error('a seeded REFERRAL_BONUS is REFERRAL/<id> and a positive whole so‘m');
+    }
+    return db().$transaction(async (tx) => {
+      await tx.$executeRaw`SET LOCAL session_replication_role = 'replica'`;
+      return (await tx.ledgerEntry.create({ data, select: { id: true } })).id;
     });
-    return row.id;
   };
 
   return {

@@ -17,6 +17,7 @@ import {
   statusOf,
 } from './order-fixtures';
 import { resolve } from './order-resolve';
+import { decideRewards } from './reward-decision';
 
 // Audit Y1, L5 (review P1, P1b, auditor Q4), Y11: DELIVERED means a confirmed payout. The SQL
 // guard of `Order` and `transitionOrder` agree: at least one CONFIRMED attempt, no attempt that
@@ -91,9 +92,13 @@ describe('the SQL guard: PROCESSING -> DELIVERED needs a confirmed payout', () =
       await forceAttempt(order.id, 'CONFIRMED', { attemptNo: 2 });
       const before = Date.now();
       // A caller-supplied delivery time is overwritten: it cannot be backdated.
-      const delivered = await db.order.update({
-        where: { id: order.id },
-        data: { status: 'DELIVERED', deliveredAt: new Date('2020-01-01T00:00:00.000Z') },
+      const delivered = await db.$transaction(async (tx) => {
+        const row = await tx.order.update({
+          where: { id: order.id },
+          data: { status: 'DELIVERED', deliveredAt: new Date('2020-01-01T00:00:00.000Z') },
+        });
+        await decideRewards(tx, order.id);
+        return row;
       });
       expect(delivered.deliveredAt).not.toBeNull();
       expect(Math.abs((delivered.deliveredAt?.getTime() ?? 0) - before)).toBeLessThan(60_000);
@@ -113,6 +118,7 @@ describe('the SQL guard: PROCESSING -> DELIVERED needs a confirmed payout', () =
       });
       await tx.auditLog.create({ data: resolveAuditData(order.id, { kind: 'MANUAL' }) });
       await tx.order.update({ where: { id: order.id }, data: { status: 'DELIVERED' } });
+      await decideRewards(tx, order.id);
     });
     expect(await statusOf(order.id)).toBe('DELIVERED');
   });

@@ -12,6 +12,7 @@ import {
   resolveAuditData,
   statusOf,
 } from './order-fixtures';
+import { decideRewards } from './reward-decision';
 
 // D-59 N1 (owner decision B) and Z3: an attempt is CONFIRMED only together with the delivery, and a
 // CONFIRMED attempt whose OWN transfer did not pay is the owner's MANUAL word only. The deferred check
@@ -37,6 +38,7 @@ const confirmAndDeliver = (
     if (before !== undefined) await before(tx);
     await tx.fulfillmentAttempt.update({ where: { id: attemptId }, data: { status: 'CONFIRMED' } });
     await tx.order.update({ where: { id: orderId }, data: { status: 'DELIVERED' } });
+    await decideRewards(tx, orderId);
   });
 
 /**
@@ -87,6 +89,7 @@ describe('N1: an attempt is CONFIRMED only together with the delivery', () => {
         data: { status: 'CONFIRMED' },
       });
       await tx.order.update({ where: { id: second.order.id }, data: { status: 'DELIVERED' } });
+      await decideRewards(tx, second.order.id);
     });
     expect(await statusOf(second.order.id)).toBe('DELIVERED');
   });

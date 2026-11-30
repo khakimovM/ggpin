@@ -4,6 +4,7 @@ import { db } from './client';
 import { createOrder, createQuote, createUser } from './factories';
 import { bypassingGuards, orderIn } from './order-fixtures';
 import { boughtCode, codeOfOrder, orderFromQuote, refundAutomatic } from './promo-fixtures';
+import { decidedOrder } from './reward-decision';
 
 // Phase 10 S2 review round (CR/SA 2026-11-27, migration p10_promo_checks): one code under two
 // concurrent orders, the CANCELLED refund, the order-side "code of its own user" second line, the
@@ -136,20 +137,11 @@ describe('Broadcast.buttonUrl is an https link (review SA I-3)', () => {
 });
 
 describe('OrderReward: rates within 3%, a known skip reason (review SA L-4, CR #12)', () => {
-  it('300 bps and the five skip reasons are accepted; 301 bps and other reasons are refused', async () => {
+  it('300 bps and the six skip reasons are accepted; 301 bps and other reasons are refused', async () => {
     const buyer = await createUser();
-    const reward = async (data: Record<string, unknown>) =>
-      db.orderReward.create({
-        data: {
-          orderId: (await createOrder(buyer)).id,
-          buyerId: buyer.id,
-          referralBps: 0,
-          referralTiyin: 0n,
-          cashbackBps: 0,
-          cashbackCoins: 0n,
-          ...data,
-        },
-      });
+    // As a delivery's decision (p10_rewards_guard, S3); a broken one fails its CHECK at insert.
+    const reward = (data: Record<string, unknown>) =>
+      decidedOrder({ referralBps: 0, cashbackBps: 0, ...data }, buyer);
     await reward({ referralBps: 300, cashbackBps: 300 });
     for (const skipReason of [
       'NO_REFERRER',
@@ -157,6 +149,7 @@ describe('OrderReward: rates within 3%, a known skip reason (review SA L-4, CR #
       'DAILY_CAP',
       'RATE_ZERO',
       'SETTINGS_INVALID',
+      'BUYER_BLOCKED',
     ]) {
       await reward({ skipReason });
     }

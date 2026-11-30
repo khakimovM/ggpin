@@ -131,8 +131,9 @@ describe('S9f wiring', () => {
       'held',
       'walletBlocked',
       'late',
-      // S9h: the audit effects come last (D-64 (1) order).
+      // S9h: the audit effects, then the delivery-reward effects (phase 10 S3) come last.
       'auditEffects',
+      'rewardEffects',
     ]);
     expect(rc.moduleRef.get(TonLateService)).toBeInstanceOf(TonLateService);
   });

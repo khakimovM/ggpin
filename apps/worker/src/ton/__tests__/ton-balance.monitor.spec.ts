@@ -1,6 +1,7 @@
 import { Logger } from '@nestjs/common';
 import { parseMajor } from '@repo/shared';
 import { buildTestEnv } from '../../config/__tests__/test-env';
+import { NO_DELIVERY_REWARDS } from '../../rewards/delivery-reward-effects';
 import { tonLiveSource } from '../../config/__tests__/ton-live-env';
 import { FakeTonGateway } from '../fake-ton.gateway';
 import { LOW_BALANCE_REPEAT_MS, TonBalanceMonitor } from '../ton-balance.monitor';
@@ -66,7 +67,7 @@ class Notices extends TonNotifier {
   readonly sent: TonNotice[] = [];
 
   constructor() {
-    super({ add: () => Promise.resolve() });
+    super({ add: () => Promise.resolve() }, NO_DELIVERY_REWARDS);
   }
 
   override send(notices: readonly TonNotice[]): Promise<void> {
