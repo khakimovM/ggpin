@@ -47,6 +47,9 @@ import { AdminProbeModule } from './admin-e2e.probe';
 // one worker run one after another and each deletes exactly the keys it made.
 const ipBlock = (): number => 100 + (nextTestTelegramId() % 64);
 
+/** login() refuses past this: under the 10-minute window of AdminSession_guard (migration 14). */
+const LOGIN_CLOCK_AHEAD_MAX_MS = 9 * 60_000;
+
 // One stream per test file: nestjs-pino keeps a process-wide root logger bound to the stream of the
 // first app built, so every harness of the file must hand it the same one.
 const logs = new CaptureStream();
@@ -117,6 +120,13 @@ export function useAdminE2e(options: AdminE2eOptions = {}): AdminE2e {
     await configureApp(app);
     await app.init();
     await app.getHttpAdapter().getInstance().ready();
+  });
+
+  // Migration 14 (SA M-1): the database refuses an AdminSession whose createdAt is more than 10
+  // minutes ahead of ITS clock, and createdAt is this fake clock at login. A suite may move the
+  // clock hours ahead inside one test; the next test starts back at real time.
+  afterEach(() => {
+    clock.set(new Date());
   });
 
   afterAll(async () => {
@@ -225,6 +235,12 @@ export function useAdminE2e(options: AdminE2eOptions = {}): AdminE2e {
     verify: (nonce, code, ip) =>
       request('POST', `${ADMIN_BASE}/verify`, spa(), ip, { nonce, code }),
     login: async (admin) => {
+      // A clear failure instead of a bare 500 from the GG001 trigger (migration 14, 10-minute window).
+      if (clock.now().getTime() - Date.now() > LOGIN_CLOCK_AHEAD_MAX_MS) {
+        throw new Error(
+          'admin login with the fake clock > 9 min ahead: the DB refuses it; log in first',
+        );
+      }
       const nonce = await harness.start();
       const issued = await harness.issue(nonce, admin.telegramId);
       if (!issued.ok) throw new Error(`issueCode refused: ${issued.reason}`);

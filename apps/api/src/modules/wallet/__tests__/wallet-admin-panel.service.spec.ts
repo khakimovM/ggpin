@@ -1,6 +1,6 @@
 import type { AdminActor } from '../../../common/admin/audit-actor';
 import { checkedAdjustAmount } from '../wallet-admin.input';
-import { THRESHOLD, entry, entryByKind, payment, setup } from './wallet-admin.fixtures';
+import { NOW, THRESHOLD, entry, entryByKind, payment, setup } from './wallet-admin.fixtures';
 import { OPEN_DEADLINE } from '../../../common/admin/__tests__/admin-deadline.fixture';
 
 // The panel's own rules on the CLI's wallet services (S6 fix round): the codeless daily budget
@@ -37,6 +37,8 @@ function panelTx(opts: { own?: boolean; usage?: { count: number; sumTiyin: bigin
         adminId: 'a1',
         revokedAt: null,
         expiresAt: new Date('2100-01-01T00:00:00.000Z'),
+        createdAt: NOW,
+        lastUsedAt: NOW,
       }),
     },
   };

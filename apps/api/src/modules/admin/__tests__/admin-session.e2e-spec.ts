@@ -1,4 +1,9 @@
-import { ADMIN_SESSION_IDLE_SEC, ADMIN_SESSION_TTL_SEC } from '@repo/shared';
+import {
+  ADMIN_SESSION_CLOCK_SKEW_SEC,
+  ADMIN_SESSION_IDLE_SEC,
+  ADMIN_SESSION_TTL_SEC,
+} from '@repo/shared';
+import { hashAdminToken, newAdminToken } from '../auth/admin-session.service';
 import { ADMIN_BASE, setCookies } from './admin-e2e.api';
 import { CLI_ACTOR, cliOf } from './admin-e2e.cli';
 import { useAdminE2e } from './admin-e2e.harness';
@@ -216,6 +221,10 @@ describe('owner CLI: admin accounts (same app)', () => {
 
   it('admin:list counts only live sessions: an idle one (1 hour unused) is not counted (S2-n1)', async () => {
     const admin = await t.newAdmin('SUPPORT');
+    // Opened an idle hour back (a past createdAt is fine), so the last login below runs at real
+    // time: the database refuses a createdAt > 10 min ahead of its clock (migration 14).
+    const base = t.clock.now().getTime();
+    t.clock.set(new Date(base - ADMIN_SESSION_IDLE_SEC * 1000));
     await t.login(admin);
     await t.login(admin);
     const sessionsOf = async () =>
@@ -227,5 +236,53 @@ describe('owner CLI: admin accounts (same app)', () => {
     expect(await sessionsOf()).toContain('sessions=0');
     await t.login(admin);
     expect(await sessionsOf()).toContain('sessions=1');
+  });
+
+  // SA F-1a / M-1, CR #2: the database lets a createdAt up to 10 minutes ahead of its clock
+  // through (migration 14). Such a "planted" row is dead now and in the live-session count; it
+  // comes alive only once the clock is within ADMIN_SESSION_CLOCK_SKEW_SEC (5 min) of its
+  // createdAt, so a plant adds at most those minutes. revokeAllOf (admin:deactivate) ends it too.
+  it('a session dated ahead is dead until the clock is within the skew of it; deactivate ends it', async () => {
+    const as = (cookie: string) => t.spa({ cookie });
+    const me = (cookie: string) => t.request('GET', ME, as(cookie));
+    const owner = (await t.login(await t.newAdmin('OWNER'))).cookie;
+    const admin = await t.newAdmin('SUPPORT');
+    await t.login(admin);
+    const realNow = t.clock.now().getTime();
+    const token = newAdminToken();
+    const createdAt = new Date(realNow + 9 * 60_000);
+    const { id } = await t.db().adminSession.create({
+      data: {
+        adminId: admin.id,
+        tokenHash: hashAdminToken(token),
+        createdAt,
+        lastUsedAt: createdAt,
+        expiresAt: new Date(createdAt.getTime() + ADMIN_SESSION_TTL_SEC * 1000),
+      },
+    });
+    const planted = `${t.cookieName}=${token}`;
+    const active = async () => {
+      const res = await t.request('GET', '/api/v1/admin/admins', as(owner));
+      expect(res.statusCode).toBe(200);
+      const list = res.json<{ data: { id: string; activeSessions: number }[] }>().data;
+      return list.find((a) => a.id === admin.id)?.activeSessions;
+    };
+    const comesAliveAt = createdAt.getTime() - ADMIN_SESSION_CLOCK_SKEW_SEC * 1000;
+
+    expect((await me(planted)).statusCode).toBe(404);
+    expect(await active()).toBe(1);
+    t.clock.set(new Date(comesAliveAt - 1000));
+    expect((await me(planted)).statusCode).toBe(404);
+    expect(await active()).toBe(1);
+    t.clock.set(new Date(comesAliveAt));
+    expect((await me(planted)).statusCode).toBe(200);
+    expect(await active()).toBe(2);
+
+    const off = await run(['admin:deactivate', admin.id, ...ACTOR]);
+    expect(off.out).toEqual(expect.arrayContaining(['applied=true', 'revokedSessions=2']));
+    expect(
+      (await t.db().adminSession.findUniqueOrThrow({ where: { id } })).revokedAt,
+    ).not.toBeNull();
+    expect((await me(planted)).statusCode).toBe(404);
   });
 });

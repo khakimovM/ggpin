@@ -1,6 +1,11 @@
 import { createHash } from 'node:crypto';
 import type { AdminUser } from '@repo/db';
-import { ADMIN_SESSION_IDLE_SEC, ADMIN_SESSION_TTL_SEC, AdminMeResponseSchema } from '@repo/shared';
+import {
+  ADMIN_SESSION_CLOCK_SKEW_SEC,
+  ADMIN_SESSION_IDLE_SEC,
+  ADMIN_SESSION_TTL_SEC,
+  AdminMeResponseSchema,
+} from '@repo/shared';
 import { buildTestEnv } from '../../../config/__tests__/test-env';
 import { isAllowlisted, maskTelegramId, mayUsePanel } from '../admins/admin-allowlist';
 import { adminCookieSpec, clearAdminCookie, setAdminCookie } from '../auth/admin-cookies';
@@ -37,7 +42,12 @@ describe('admin session token', () => {
 });
 
 describe('isSessionLive (8 h absolute, 1 h idle)', () => {
-  const row = { revokedAt: null, expiresAt: at(ADMIN_SESSION_TTL_SEC), lastUsedAt: NOW };
+  const row = {
+    revokedAt: null,
+    expiresAt: at(ADMIN_SESSION_TTL_SEC),
+    lastUsedAt: NOW,
+    createdAt: NOW,
+  };
 
   it('live right after login and just before the idle limit', () => {
     expect(isSessionLive(row, NOW)).toBe(true);
@@ -50,6 +60,49 @@ describe('isSessionLive (8 h absolute, 1 h idle)', () => {
     const used = { ...row, lastUsedAt: at(ADMIN_SESSION_TTL_SEC - 10) };
     expect(isSessionLive(used, at(ADMIN_SESSION_TTL_SEC - 5))).toBe(true);
     expect(isSessionLive(used, at(ADMIN_SESSION_TTL_SEC))).toBe(false);
+  });
+
+  // SA F-1: an expiresAt written too far out does not stretch the life past createdAt + 8 h.
+  it('dead 8 h after the login even when expiresAt is later', () => {
+    const stretched = {
+      ...row,
+      expiresAt: at(10 * ADMIN_SESSION_TTL_SEC),
+      lastUsedAt: at(ADMIN_SESSION_TTL_SEC - 10),
+    };
+    expect(isSessionLive(stretched, at(ADMIN_SESSION_TTL_SEC - 5))).toBe(true);
+    expect(isSessionLive(stretched, at(ADMIN_SESSION_TTL_SEC))).toBe(false);
+    expect(isSessionLive(stretched, at(ADMIN_SESSION_TTL_SEC + 1))).toBe(false);
+  });
+
+  // SA F-1a: a forged future createdAt / lastUsedAt never makes a row live; the skew still does.
+  it('a createdAt or lastUsedAt past the clock skew is dead, inside the skew live', () => {
+    const future = new Date('2099-01-01T00:00:00Z');
+    const forged = {
+      ...row,
+      createdAt: future,
+      lastUsedAt: future,
+      expiresAt: at(10 * ADMIN_SESSION_TTL_SEC),
+    };
+    expect(isSessionLive(forged, NOW)).toBe(false);
+    expect(isSessionLive({ ...row, lastUsedAt: at(ADMIN_SESSION_CLOCK_SKEW_SEC + 1) }, NOW)).toBe(
+      false,
+    );
+    expect(
+      isSessionLive(
+        {
+          ...row,
+          createdAt: at(ADMIN_SESSION_CLOCK_SKEW_SEC + 1),
+          lastUsedAt: at(ADMIN_SESSION_CLOCK_SKEW_SEC + 1),
+        },
+        NOW,
+      ),
+    ).toBe(false);
+    const skewed = {
+      ...row,
+      createdAt: at(ADMIN_SESSION_CLOCK_SKEW_SEC),
+      lastUsedAt: at(ADMIN_SESSION_CLOCK_SKEW_SEC),
+    };
+    expect(isSessionLive(skewed, NOW)).toBe(true);
   });
 });
 

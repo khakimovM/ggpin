@@ -42,7 +42,7 @@ describe('notify consumer: adminAction "Kim" line (real Postgres + Redis)', () =
         ClockModule,
         PrismaModule,
         RedisModule,
-        QueueModule,
+        QueueModule.forRole('api'),
         NotificationsModule,
       ],
     })

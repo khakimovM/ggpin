@@ -43,6 +43,8 @@ function liveTx() {
           adminId: 'cmadmin0deadline0unit00001',
           revokedAt: null,
           expiresAt: new Date(NOW.getTime() + 3_600_000),
+          createdAt: NOW,
+          lastUsedAt: NOW,
         });
       },
     },

@@ -18,6 +18,7 @@ describe('roles and session', () => {
   it('keeps 8 h absolute and 1 h idle, and lets the panel give only OPERATOR or SUPPORT', () => {
     expect(a.ADMIN_SESSION_TTL_SEC).toBe(8 * 3600);
     expect(a.ADMIN_SESSION_IDLE_SEC).toBe(3600);
+    expect(a.ADMIN_SESSION_CLOCK_SKEW_SEC).toBe(300);
     expect(ok(a.PanelAssignableRoleSchema, 'OWNER')).toBe(false);
     expect(a.ADMIN_ROLES).toEqual(['OWNER', 'OPERATOR', 'SUPPORT']);
   });

@@ -875,8 +875,7 @@ chaqiruvchi huquqi bilan (`SECURITY INVOKER`) va `SET search_path = public, pg_t
 - **`session_replication_role = replica`** bu triggerlarni ham (hamma triggerlar kabi) o‘chiradi — faqat test fixture’lari (superuser kerak).
   Production rollari bu parametrni o‘zgartira olmaydi; `deploy/postgres/verify-roles/` `pg_parameter_acl` da birorta GRANT bo‘lsa va trigger `tgenabled <> 'O'`
   bo‘lsa FAIL beradi.
-- **Raqamlash:** p10 branch’i ham o‘z migratsiyasini qo‘shadi; «Migratsiya 12» raqami p10 bilan to‘qnashadi va merge’da (sanaga qarab) qayta
-  raqamlanadi.
+- **Raqamlash:** main’da 12 = shu migratsiya; p9 = 13 va 14; p10 va p5 merge paytida keyingi raqamlarni oladi.
 - Isbot: `packages/db/test/ledger-links.e2e.test.ts`, `order-delivered-refund-audit.e2e.test.ts`, `payment-card-cap.e2e.test.ts` (limit ichida /
   aynan limit / oshsa GG006 / review kirimlari sanaladi va o‘zi rad etilmaydi / CANCELLED sanalmaydi / boshqa karta / lock bilan poyga); rollar
   bilan — S6-C smoke (vaqtinchalik; repo testlari S6-D da).
@@ -938,6 +937,41 @@ qator o‘zgarmaydi, mavjud funksiya yoki trigger qayta yozilmaydi. Prisma fayln
 
 - Isbot: `packages/db/test/check-constraints-audit-actor.e2e.test.ts` (CHECK qabul/rad, `VALIDATE` buzuq eski qatorni rad etadi,
   indekslar `pg_indexes` da, ustun turi), `apps/api/src/modules/admin/__tests__/admin-session-user-agent.e2e-spec.ts` (512 ga kesish, bo‘sh → `null`).
+
+## Migratsiya 14 (p9): `AdminSession` qo‘riqchilari (xavfsizlik auditi F-1, ega 2026-11-30)
+
+`20261130180000_p9_admin_session_guard` — faqat xom SQL (`schema.prisma` da izoh), **qo‘shimcha**: bitta `CHECK`, bitta funksiya va bitta
+trigger; qator o‘zgarmaydi. P11-S6 dan beri `ggpin_api` `AdminSession` ga yoza oladi (INSERT, UPDATE faqat `lastUsedAt`/`revokedAt`/`updatedAt`);
+qo‘riqchilar buzilgan api jarayoni bu huquq bilan «tugamaydigan» sessiya yasay olmasligi uchun. `SET lock_timeout = '5s'`; `NOT VALID` + `VALIDATE`.
+
+| O‘zgarish                                      | Qoida                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| ---------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `AdminSession_lifetime_check` (CHECK)          | `expiresAt <= createdAt + 8 soat` (`ADMIN_SESSION_TTL_SEC` = 28 800 — env emas, konstanta) va `createdAt <= lastUsedAt <= expiresAt` (F-1b). CHECK ichida `now()` yo‘q, «`createdAt` ≈ `now()`» tekshiruvi ataylab yo‘q: `createdAt` ni ilova soati yozadi (testlarda soxta soat)                                                                                                                                                                                                       |
+| `AdminSession_guard` (BEFORE INSERT OR UPDATE) | Yangi sessiya bekor qilingan holda tug‘ilmaydi va `createdAt` DB soatidan (`timezone('UTC', clock_timestamp())`) 10 daqiqadan ko‘p oldinda bo‘lmaydi (F-1a / M-1: kelajak sanali «ekilgan» login); `revokedAt` faqat `NULL` → qiymat, bir marta; `lastUsedAt` faqat oldinga; bekor qilingan sessiyada `revokedAt` va `lastUsedAt` muzlaydi (faqat `updatedAt` o‘zgarishi mumkin); `id`, `adminId`, `tokenHash`, `expiresAt`, `ip`, `userAgent`, `createdAt` o‘zgarmas. SQLSTATE `GG001` |
+
+- Xabarlar faqat jadval va ustun nomlarini aytadi — qator `id` si ham yo‘q (CR #6).
+- Ilova: bitta qoida — `adminSessionWithinLife` / `adminSessionLifeWhere` (`apps/api/src/common/admin/admin-session-life.ts`). U uch joyda
+  ishlatiladi: `isSessionLive` (AdminGuard, + idle soati), `adminSessionOpen` (pul/akkaunt amali tranzaksiyasi ichidagi qayta tekshiruv) va
+  `liveSessionWhere` (admin ro‘yxatidagi `activeSessions`). Sessiya o‘lik, agar bekor qilingan bo‘lsa, `expiresAt` yoki `createdAt + ADMIN_SESSION_TTL_SEC`
+  o‘tgan bo‘lsa, yoki `createdAt`/`lastUsedAt` ilova soatidan `ADMIN_SESSION_CLOCK_SKEW_SEC` (300 s, `packages/shared/src/admin/admin-roles.ts`)
+  dan ko‘p oldinda bo‘lsa (F-1a). Vaqt — ilovaning (injected) soati.
+- **F-1 qanday yopiladi:** DB 8 soatdan uzun, bekor qilingandan keyin qayta tiriltirilgan yoki DB soatidan 10 daqiqadan ko‘p kelajakdagi
+  sessiyani qabul qilmaydi. 10 daqiqa ichida «ekilgan» qatorni ilova hozircha o‘lik deb hisoblaydi va u faqat soat `createdAt` ga 5 daqiqa (skew)
+  qolganda tiriladi: ekish 8 soatni ko‘pi bilan shu 10 daqiqaga cho‘zadi. `revokeAllOf` (`admin:deactivate`, panel revoke) bunday qatorni ham yopadi.
+  Qoldiq: buzilgan api haqiqiy, 8 soatlik sessiyani ochishi mumkin (login qilish huquqi o‘zi shu) — buni DB to‘xtata olmaydi.
+- Testlar: admin e2e harness (`admin-e2e.harness.ts`) har testdan keyin soxta soatni real vaqtga qaytaradi va soat 9 daqiqadan ko‘p oldinda bo‘lsa
+  `login()` ni aniq xato bilan to‘xtatadi (DB oynasi 10 daqiqa); soatni soatlab suradigan testlar login’ni surishdan oldin qiladi.
+- `deploy/postgres/verify-roles/02-functions-triggers.sql`: trigger ro‘yxatida `AdminSession|AdminSession_guard|ggpin_admin_session_guard`,
+  trigger `tgtype` aniq qiymati, funksiya tanasining md5 i (`ggpin_payment_card_cap_check` kabi) va `AdminSession_lifetime_check` ning aniq
+  `pg_get_constraintdef` satri + `convalidated = true`.
+- Isbot (repoda qayta yurgiziladi): `packages/db/test/admin-session-guard.e2e.test.ts` (har rad etish GG001 yoki CHECK 23514; 10 daqiqadan
+  oldinda `createdAt` GG001, oyna ichidagisi o‘tadi; `lastUsedAt > expiresAt`; ruxsat etilgan yo‘llar: login, touch, revoke),
+  `packages/db/test/admin-session-guard-role.e2e.test.ts` (xuddi shu qo‘riqchilar api’ning `AdminSession` huquqlari bilan vaqtinchalik rol ostida,
+  `SET LOCAL ROLE`, tranzaksiya oxirida rollback), `apps/api/src/common/admin/__tests__/admin-session-life.spec.ts` (2099 sanali qator uch joyda ham
+  o‘lik), `apps/api/src/modules/admin/__tests__/admin-session.spec.ts` va `admin-session.e2e-spec.ts` (oynadagi kelajak qatori hozir 404 va
+  sanalmaydi, skew chegarasida tiriladi, `admin:deactivate` uni ham yopadi). Haqiqiy `grants.sql` va `ggpin_api` bilan to‘liq rollar smoke’i repoda
+  yo‘q: u p9 merge paytida qo‘lda yurgizilgan (2026-11-30 va 2026-12-02, natija PASS=113 FAIL=0, repoda saqlanmagan); deploy’da `verify-roles` katalogni
+  tekshiradi.
 
 ## Seed (boshlang‘ich ma’lumotlar)
 

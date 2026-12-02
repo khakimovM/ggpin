@@ -183,6 +183,8 @@ describe('AdminWriteVoidService: the deadline before the commit (CR-2, SA L-2)',
             adminId: ADMIN_ID,
             revokedAt: null,
             expiresAt: new Date(NOW.getTime() + 3_600_000),
+            createdAt: NOW,
+            lastUsedAt: NOW,
           }),
       },
     } as unknown as Db;

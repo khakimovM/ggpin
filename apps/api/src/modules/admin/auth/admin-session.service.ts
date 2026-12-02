@@ -2,6 +2,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import type { AdminSession, AdminUser } from '@repo/db';
 import { ADMIN_SESSION_IDLE_SEC, ADMIN_SESSION_TTL_SEC } from '@repo/shared';
+import { adminSessionWithinLife } from '../../../common/admin/admin-session-life';
 import { APP_CONFIG, type AppConfig } from '../../../config/config.module';
 import type { Db } from '../../../infra/prisma/db';
 import { maskIp, truncateUserAgent } from '../../auth/mask-ip';
@@ -52,13 +53,15 @@ export function hashAdminToken(token: string): string {
   return createHash('sha256').update(token).digest('hex');
 }
 
-/** Not revoked, under its absolute life, and used within the idle limit. */
+/**
+ * Inside its absolute life (adminSessionWithinLife: not revoked, before expiresAt and
+ * createdAt + 8 h, no date past the clock skew; SA F-1 / F-1a) and used within the idle limit.
+ */
 export function isSessionLive(
-  row: Pick<AdminSession, 'revokedAt' | 'expiresAt' | 'lastUsedAt'>,
+  row: Pick<AdminSession, 'revokedAt' | 'expiresAt' | 'lastUsedAt' | 'createdAt'>,
   now: Date,
 ): boolean {
-  if (row.revokedAt !== null) return false;
-  if (row.expiresAt.getTime() <= now.getTime()) return false;
+  if (!adminSessionWithinLife(row, now)) return false;
   return row.lastUsedAt.getTime() + ADMIN_SESSION_IDLE_SEC * MS > now.getTime();
 }
 

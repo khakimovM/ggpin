@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import type { AdminUser, Prisma } from '@repo/db';
 import { ADMIN_SESSION_IDLE_SEC, type AdminAuditAction, type AdminRole } from '@repo/shared';
+import { adminSessionLifeWhere } from '../../../common/admin/admin-session-life';
 import type { Db } from '../../../infra/prisma/db';
 import { PrismaService } from '../../../infra/prisma/prisma.service';
 
@@ -48,10 +49,10 @@ export interface PanelAdminChange {
   readonly isActive?: boolean;
 }
 
-/** A live session: not revoked, not past `expiresAt`, used within the idle hour (isSessionLive). */
+/** A live session: the rules of isSessionLive (revoked, expiresAt, createdAt + TTL, idle, skew). */
 function liveSessionWhere(now: Date) {
   const idleSince = new Date(now.getTime() - ADMIN_SESSION_IDLE_SEC * 1000);
-  return { revokedAt: null, expiresAt: { gt: now }, lastUsedAt: { gt: idleSince } };
+  return adminSessionLifeWhere(now, idleSince);
 }
 
 // All Prisma access to AdminUser and the admin AuditLog rows. Writes take the caller's
@@ -185,7 +186,7 @@ export class AdminUsersRepository {
 
   /**
    * Every admin with the number of live sessions: not revoked, not past `expiresAt` and used
-   * within the idle hour (the same three rules as isSessionLive).
+   * within the idle hour, at most 8 h since the login (the rules of isSessionLive).
    */
   async list(now: Date): Promise<AdminListRow[]> {
     const rows = await this.prisma.client.adminUser.findMany({

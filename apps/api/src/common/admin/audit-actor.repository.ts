@@ -1,5 +1,6 @@
 import type { AdminRole } from '@repo/db';
 import type { Db } from '../../infra/prisma/db';
+import { adminSessionWithinLife } from './admin-session-life';
 
 // The admin rows an admin money or account action re-reads INSIDE its transaction (S2-6 TOCTOU,
 // D-63 (3)): plain functions on the caller's transaction, like @repo/db's lockWallet, so every
@@ -28,7 +29,8 @@ export async function lockAdminActor(tx: Db, adminId: string): Promise<AdminActo
 }
 
 /**
- * The session still belongs to the admin, is not revoked and not past its absolute end. Read
+ * The session still belongs to the admin and is inside its absolute life (adminSessionWithinLife:
+ * not revoked, before expiresAt and createdAt + 8 h, no forged future date; SA F-1 / F-1a). Read
  * without a lock: the guard's `lastUsedAt` touches must not wait for a money transaction. The
  * idle limit (ADMIN_SESSION_IDLE_SEC) is not re-checked here on purpose: AdminGuard checked it on
  * this very request a moment earlier, and an action must not fail half-way because the hour
@@ -42,12 +44,7 @@ export async function adminSessionOpen(
 ): Promise<boolean> {
   const row = await tx.adminSession.findUnique({
     where: { id: sessionId },
-    select: { adminId: true, revokedAt: true, expiresAt: true },
+    select: { adminId: true, revokedAt: true, expiresAt: true, createdAt: true, lastUsedAt: true },
   });
-  return (
-    row !== null &&
-    row.adminId === adminId &&
-    row.revokedAt === null &&
-    row.expiresAt.getTime() > now.getTime()
-  );
+  return row !== null && row.adminId === adminId && adminSessionWithinLife(row, now);
 }

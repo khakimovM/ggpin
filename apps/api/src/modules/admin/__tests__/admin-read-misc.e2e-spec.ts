@@ -1,4 +1,4 @@
-import { ADMIN_RETRYABLE_QUEUES, QUEUE_NAMES } from '@repo/shared';
+import { ADMIN_RETRYABLE_QUEUES, QUEUE_NAMES, queuesOfProcess } from '@repo/shared';
 import { RedisService } from '../../../infra/redis/redis.service';
 import { DASHBOARD_CACHE_PREFIX } from '../dashboard/admin-dashboard.cache';
 import { useAdminE2e } from './admin-e2e.harness';
@@ -161,9 +161,11 @@ describe('admin read: dashboard, catalog, settings, infra, admins (real app)', (
     expect((await get(`${A}/fx/history?pair=EUR_UZS`)).status).toBe(400);
   });
 
-  it('infra queues: every queue, only notify and tg-outbox retryable', async () => {
+  it('infra queues: every queue the api registers, only notify and tg-outbox retryable', async () => {
     const list = rows((await get(`${A}/infra/queues`, operator)).body);
-    expect(list.map((q) => q['name']).sort()).toEqual([...QUEUE_NAMES].sort());
+    expect(list.map((q) => q['name']).sort()).toEqual([...queuesOfProcess('api')].sort());
+    // A worker role's queue is never opened by the api (its Redis ACL refuses the meta key).
+    expect(QUEUE_NAMES.length).toBeGreaterThan(list.length);
     for (const queue of list) {
       expect(queue['retryable']).toBe(
         (ADMIN_RETRYABLE_QUEUES as readonly unknown[]).includes(queue['name']),

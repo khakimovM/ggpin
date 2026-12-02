@@ -38,7 +38,13 @@ export function setup(target: AdminUser | null = row(), opts: { stepUp?: boolean
     },
     adminSession: {
       findUnique: () =>
-        Promise.resolve({ adminId: ACTOR_ID, revokedAt: null, expiresAt: new Date(2e12) }),
+        Promise.resolve({
+          adminId: ACTOR_ID,
+          revokedAt: null,
+          expiresAt: new Date(2e12),
+          createdAt: NOW,
+          lastUsedAt: NOW,
+        }),
     },
   };
   const admins = {

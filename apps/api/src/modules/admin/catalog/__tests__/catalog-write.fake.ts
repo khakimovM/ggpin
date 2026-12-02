@@ -57,6 +57,9 @@ export function fakeTx(admin: AdminRowState): Db {
           adminId: IDS.admin,
           revokedAt: null,
           expiresAt: new Date('2999-01-01T00:00:00.000Z'),
+          // The clock of catalog-write.setup.ts: opened at that instant (adminSessionWithinLife).
+          createdAt: new Date('2026-11-22T10:00:00.000Z'),
+          lastUsedAt: new Date('2026-11-22T10:00:00.000Z'),
         }),
     },
   };

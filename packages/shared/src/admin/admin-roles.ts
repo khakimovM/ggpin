@@ -20,6 +20,13 @@ export type PanelAssignableRole = z.infer<typeof PanelAssignableRoleSchema>;
  */
 export const ADMIN_SESSION_TTL_SEC = 28_800;
 
+/**
+ * How far in the future a session row's createdAt / lastUsedAt may lie and still count as live
+ * (clock skew between api replicas). Past it the row is dead: a forged createdAt in 2099 would
+ * otherwise keep `createdAt + TTL` ahead of now for decades (SA F-1a).
+ */
+export const ADMIN_SESSION_CLOCK_SKEW_SEC = 300;
+
 /** Idle limit: a session not used for 1 hour is dead (`AdminSession.lastUsedAt`). */
 export const ADMIN_SESSION_IDLE_SEC = 3_600;
 

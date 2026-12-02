@@ -64,7 +64,7 @@ describe('NotifySourcesRepository: refund reads (real rows)', () => {
         ClockModule,
         PrismaModule,
         RedisModule,
-        QueueModule,
+        QueueModule.forRole('api'),
         NotificationsModule,
       ],
     }).compile();

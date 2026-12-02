@@ -65,7 +65,7 @@ describe('notify consumer: refund messages after the real refund writers', () =>
         ClockModule,
         PrismaModule,
         RedisModule,
-        QueueModule,
+        QueueModule.forRole('api'),
         NotificationsModule,
       ],
     })

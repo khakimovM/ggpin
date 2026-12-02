@@ -62,6 +62,8 @@ function harness(world: World) {
           adminId: ADMIN_ID,
           revokedAt: world.sessionOpen ? null : NOW,
           expiresAt: new Date(NOW.getTime() + 3_600_000),
+          createdAt: NOW,
+          lastUsedAt: NOW,
         }),
     },
   } as unknown as Db;

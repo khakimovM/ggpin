@@ -957,6 +957,11 @@ model AdminUser {
   broadcasts Broadcast[]
 }
 
+// Raw SQL (migration 20261130180000_p9_admin_session_guard): CHECK "AdminSession_lifetime_check"
+// (expiresAt <= createdAt + 8 h, createdAt <= lastUsedAt <= expiresAt) and trigger
+// "AdminSession_guard" (INSERT: not born revoked, createdAt at most 10 min ahead of the DB clock;
+// UPDATE: id, adminId, tokenHash, expiresAt, ip, userAgent, createdAt immutable, revokedAt set
+// once, lastUsedAt only forward, a revoked session frozen except updatedAt).
 model AdminSession {
   id         String    @id @default(cuid(2))
   adminId    String

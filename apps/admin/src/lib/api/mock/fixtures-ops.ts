@@ -8,6 +8,7 @@ import {
   AdminInfraWalletResponseSchema,
   AdminSessionListResponseSchema,
   QUEUES,
+  queuesOfProcess,
 } from '@repo/shared';
 import { ago, mid } from './data-common';
 
@@ -15,13 +16,13 @@ const COUNTS: Record<string, [number, number, number, number]> = {
   [QUEUES.FULFILL_ORDER]: [4, 2, 0, 1],
   [QUEUES.TG_OUTBOX]: [12, 1, 0, 3],
   [QUEUES.NOTIFY]: [0, 0, 0, 0],
-  [QUEUES.BANK_MESSAGE]: [0, 1, 0, 0],
-  [QUEUES.PRICE_SYNC]: [0, 0, 1, 0],
-  [QUEUES.RECONCILE]: [0, 0, 1, 0],
+  [QUEUES.NOTIFY_FULFILLMENT]: [0, 1, 0, 0],
+  [QUEUES.VALIDATE_RECIPIENT]: [0, 0, 1, 0],
 };
 
+// Only the queues the api registers (queuesOfProcess('api'), P11-S6), as the real API answers.
 export const QUEUE_ROWS = AdminInfraQueuesResponseSchema.parse(
-  Object.values(QUEUES).map((name) => {
+  queuesOfProcess('api').map((name) => {
     const [waiting, active, delayed, failed] = COUNTS[name] ?? [0, 0, 0, 0];
     return {
       name,

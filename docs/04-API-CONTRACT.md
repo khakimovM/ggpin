@@ -1605,6 +1605,9 @@ priority, isEnabled, health: "OK" | "DEGRADED" | "DOWN" | "UNKNOWN", healthCheck
 - `used24hNanoTon` — 24 soatlik oynadagi chiqib ketishi mumkin bo‘lgan har transfer, `EXPIRED` ham (D-60 (2)); limitlar worker
   env’idan, faqat o‘qish. Fragment sessiyasini yangilash — panelda runbook matni (CLI `fragment:session-import`).
 - `recentTransfers[].orderId` — `null` bo‘lishi mumkin (buyurtmaga bog‘lanmagan transfer).
+- `/admin/infra/queues` — faqat API jarayoni ro‘yxatdan o‘tkazgan navbatlar (`queuesOfProcess("api")`, P11-S6: `fulfill-order`,
+  `validate-recipient`, `notify`, `tg-outbox`, `notify-fulfillment`, `notify-bankfeed`); worker rollarining navbatlari (`price-sync`,
+  `bank-message` …) API’ning Redis ACL’i bilan ochilmaydi va ro‘yxatda yo‘q. Provider’i topilmagan navbat tashlab ketiladi (sahifa yiqilmaydi).
 - Retry (`reason` majburiy — mijozga xabar qayta yuboriladi) faqat `notify` va `tg-outbox` navbatlarining failed job’lari uchun (`:name` boshqa — `400`); `fulfill-order`,
   `validate-recipient`, `bank-message` — hech qachon (buyurtma uchun «retry» amali bor). `QUEUE_JOB_RETRY`.
 
