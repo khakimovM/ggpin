@@ -67,6 +67,11 @@ export class FulfillmentAlertRenderer {
         return this.orderParams(refId);
       case 'heldExpiredRefunded':
         return this.orderParams(refId, { withRefund: true });
+      case 'fragmentConfirmFailed': {
+        // Owner text 2026-12-02: `{order}` is `#<number>` (`#?` when the order cannot be read).
+        const params = await this.orderParams(refId);
+        return { order: `#${String(params['number'] ?? '?')}` };
+      }
       case 'queueStuck': {
         const params = await this.orderParams(refId);
         return { ...params, minutes: QUEUE_STUCK_AFTER_MS / 60_000 };

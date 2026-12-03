@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { Logger } from '@nestjs/common';
 import {
   fragmentProductKind,
@@ -25,7 +26,8 @@ import {
   type FragmentApi,
 } from './fragment-api-client';
 import { FRAGMENT_PRODUCT_SPECS, fragmentUnits, searchForm } from './fragment-forms';
-import { ShapeLatch, type LatchCause } from './fragment-latch';
+import { confirmPaid } from './fragment-confirm';
+import { DenialStreak, LOOKUP_SHAPE_LIMIT, ShapeLatch, type LatchCause } from './fragment-latch';
 import { checkFound, preparePayout, type CheckOutcome, type PayoutDeps } from './fragment-payout';
 
 // The REAL Fragment adapter (phase 5 S8, docs/06 "Oqim"): Telegram Stars and Premium bought on
@@ -60,9 +62,18 @@ export interface FragmentAdapterDeps {
   readonly payAddresses: ReadonlySet<string>;
   /** linkMinValiditySec(TON_SEND_VALID_SEC) in ms (ton-tokens.ts). */
   readonly linkMinValidityMs: number;
+  /**
+   * TON_WALLET_ADDRESS, raw: the wallet a link must be made out for (owner decision 4). Null (not
+   * configured, or the link lifetime does not fit TON_SEND_VALID_SEC): the adapter is DOWN.
+   */
+  readonly hotWalletRaw: string | null;
   readonly now?: () => number;
   /** Told once when the latch closes: the owner's `fragmentAdapterDown` (FragmentAlerts). */
   readonly onLatch?: (cause: LatchCause) => void;
+  /** Told when confirmReq failed every try for a DELIVERED order (the owner looks). */
+  readonly onConfirmFailed?: (orderId: string) => void;
+  /** Pause between confirmReq tries (tests pass a fake). */
+  readonly sleep?: (ms: number) => Promise<void>;
 }
 
 /** The normalized `username` field (own key only), or null. */
@@ -78,6 +89,7 @@ export class FragmentAdapter implements FulfillmentAdapter {
   readonly costCurrency = 'TON';
   private readonly logger = new Logger(FragmentAdapter.name);
   private readonly latch: ShapeLatch;
+  private readonly denials = new DenialStreak();
   private readonly now: () => number;
 
   constructor(private readonly deps: FragmentAdapterDeps) {
@@ -91,9 +103,9 @@ export class FragmentAdapter implements FulfillmentAdapter {
     });
   }
 
-  /** False when the parse layer is unverified or the latch closed: nothing is asked. */
+  /** False when the parse layer is unverified, the latch closed or no hot wallet: nothing is asked. */
   private usable(): boolean {
-    return this.deps.parser.verified && !this.latch.closed;
+    return this.deps.parser.verified && !this.latch.closed && this.deps.hotWalletRaw !== null;
   }
 
   async validateRecipient(
@@ -102,7 +114,8 @@ export class FragmentAdapter implements FulfillmentAdapter {
     signal: AbortSignal,
   ): Promise<RecipientCheckResult> {
     const kind = fragmentProductKind(product.slug);
-    if (kind === null || !this.usable()) return UNAVAILABLE;
+    // Stage 2: a product whose answers were never recorded (Premium) is not checked (owner).
+    if (kind === null || !this.usable() || !this.deps.parser.verifiedFor(kind)) return UNAVAILABLE;
     // The lookup normalized the input against the product's form; a value that is not a username
     // here is NOT_FOUND (no Telegram account can have it), a missing field UNAVAILABLE. Neither
     // costs a token.
@@ -133,17 +146,20 @@ export class FragmentAdapter implements FulfillmentAdapter {
         return UNAVAILABLE;
       }
     }
-    if (found.kind === 'SHAPE') this.lookupShape();
+    if (found.kind === 'SHAPE') this.lookupShape(username);
     return found.kind === 'RESULT' ? found.result : UNAVAILABLE;
   }
 
-  /** CR #3 / SA M-3: one odd lookup fails only itself; repeated ones close the latch. */
-  private lookupShape(): void {
-    if (this.latch.lookupShape()) return;
-    this.logger.warn(
-      `fragment check: an answer of a shape we do not know ` +
-        `(${String(this.latch.lookupShapesInWindow())} in the window)`,
-    );
+  /**
+   * CR #3 / SA M-3, stage 2 fix (SA M-1): one odd lookup fails only itself; distinct usernames are
+   * counted for the log and never close the latch (no customer can switch Fragment off).
+   */
+  private lookupShape(username: string): void {
+    const key = createHash('sha256').update(username).digest('hex');
+    const distinct = this.latch.lookupShape(key);
+    const line = `fragment check: an answer of a shape we do not know (${String(distinct)} usernames in the window)`;
+    if (distinct >= LOOKUP_SHAPE_LIMIT) this.logger.error(line);
+    else this.logger.warn(line);
   }
 
   /** Price sync uses a cost source (fragment-cost.source.ts, phase 2 of S8), not this call. */
@@ -165,13 +181,23 @@ export class FragmentAdapter implements FulfillmentAdapter {
     const username = usernameOf(context.recipient.fields);
     if (username === null) return { status: 'RECIPIENT_GONE' };
     // Health already said DOWN (the router does not pick it); a second line before any call.
-    if (!this.usable()) throw new FragmentUnavailableError('ADAPTER_DOWN');
+    const hotWalletRaw = this.deps.hotWalletRaw;
+    if (!this.usable() || hotWalletRaw === null) throw new FragmentUnavailableError('ADAPTER_DOWN');
+    // Stage 2: Premium is not verified (no recorded init/link): held, never asked (owner).
+    if (!this.deps.parser.verifiedFor(kind)) {
+      return {
+        status: 'REFUSED',
+        reason: 'fragment answers of this product are unverified',
+        code: 'PRODUCT',
+      };
+    }
     const deps: PayoutDeps = {
       client: this.deps.client,
       parser: this.deps.parser,
       payAddresses: this.deps.payAddresses,
       nowMs: this.now,
       linkMinValidityMs: this.deps.linkMinValidityMs,
+      hotWalletRaw,
     };
     const outcome = await preparePayout(deps, {
       orderId: context.orderId,
@@ -187,13 +213,42 @@ export class FragmentAdapter implements FulfillmentAdapter {
       // Nothing was sent: the job retries (and holds on its last try) or another order waits.
       throw new FragmentUnavailableError('ADAPTER_DOWN');
     }
+    if (outcome.kind === 'DENIED') return this.denied(context, outcome.method);
     const result = outcome.result;
+    if (result.status === 'READY') this.denials.reset();
     if (result.status === 'REFUSED') {
       this.logger.warn(`order ${context.orderId}: fragment refused (${result.code ?? '?'})`);
       // SA L-3: a payee outside the allowlist is the strongest sign something changed.
       if (result.code === 'PAYEE') this.latch.close('PAYEE');
     }
     return result;
+  }
+
+  /**
+   * Owner decision 2: an unknown `{"error"}` holds this order (REFUSED without a code: the existing
+   * note PROVIDER_REFUSED_UNSPECIFIED and `held` alert), nothing was sent; the streak latches.
+   */
+  private denied(context: PrepareContext, method: string): PrepareResult {
+    this.logger.warn(`order ${context.orderId}: ${method} answered an error we do not know`);
+    // SA M-3 (owner 2026-12-03): the streak counts distinct customers, never orders.
+    if (this.denials.deny(context.userId)) this.latch.close('SHAPE');
+    return { status: 'REFUSED', reason: 'fragment answered an error we do not know' };
+  }
+
+  /** Q-3 B: confirmReq after the on-chain DELIVERED; a failure only tells the owner. */
+  async afterPaid(orderId: string, request: unknown): Promise<void> {
+    const sleep = this.deps.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
+    const outcome = await confirmPaid({ client: this.deps.client, sleep }, request);
+    if (outcome.kind === 'CONFIRMED') {
+      this.logger.log(
+        `order ${orderId}: fragment confirmReq accepted (${String(outcome.unknownKeys)} unknown keys)`,
+      );
+    } else if (outcome.kind === 'FAILED') {
+      this.logger.error(
+        `order ${orderId}: fragment confirmReq failed every try; order stays DELIVERED`,
+      );
+      this.deps.onConfirmFailed?.(orderId);
+    }
   }
 
   send(): Promise<SendResult> {

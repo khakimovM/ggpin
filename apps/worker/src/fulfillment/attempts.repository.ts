@@ -6,7 +6,7 @@ import { PrismaService } from '../infra/prisma/prisma.service';
 import { isGuardRefusal } from '../ton/ton-db-errors';
 import { lockAttempt, lockOrder } from '../ton/ton-row-locks';
 import { storedObject } from './attempt-json';
-import { duplicatePayload, fragmentReqIdOf } from '../ton/ton-duplicate-payload';
+import { duplicatePayload, fragmentReqIdOf, lockPayloadKeys } from '../ton/ton-duplicate-payload';
 
 // FulfillmentAttempt writes of the core. Each runs in ONE transaction under the row locks of
 // docs/06 "Qulf tartibi" (order -> attempt), re-checks what it relies on, and lets the database
@@ -93,6 +93,7 @@ export class AttemptsRepository {
         if (purchase?.amountTiyin !== input.purchaseTiyin) return { kind: 'NO_PURCHASE' };
         const hash = input.tonPayloadHash;
         const reqId = fragmentReqIdOf(input.request);
+        if (hash !== null) await lockPayloadKeys(tx, hash, reqId);
         if (hash !== null && (await duplicatePayload(tx, input.orderId, hash, reqId))) {
           return { kind: 'DUPLICATE_PAYLOAD' };
         }

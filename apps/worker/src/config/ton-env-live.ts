@@ -123,9 +123,13 @@ export function liveTonProblems(
   if (wallet !== undefined && testOnlyOnMainnet(wallet, network)) {
     problems.push('TON_WALLET_ADDRESS: is a test-only address on mainnet');
   }
-  // D-60 (2): EXPIRED (which lets a payout be sent again or refunded) rests on one provider until
-  // a second, independent source exists; it is mandatory before mainnet, and its env comes then.
-  if (network === 'mainnet') {
+  // D-60 (2): EXPIRED (which lets a payout be sent again or refunded) needs a second, independent
+  // chain source on mainnet (owner 2026-12-02: tonapi, ton-witness-env.ts). Without it a live
+  // mainnet worker still refuses to boot; the pair itself is checked by tonWitnessSource.
+  const witnessSet =
+    source['TON_WITNESS_ENDPOINT'] !== undefined &&
+    source['TON_WITNESS_API_KEY_FILE'] !== undefined;
+  if (network === 'mainnet' && !witnessSet) {
     problems.push(
       'TON_NETWORK=mainnet: a second, independent chain source for the EXPIRED proof is mandatory first (D-60 (2))',
     );

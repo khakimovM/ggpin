@@ -107,6 +107,7 @@ async function loadInputs(args: FragmentRecordArgs, policy: PathPolicy): Promise
       username: args.username,
       confirmNoPayment: args.confirmNoPayment,
       recipientAgeCheck: args.recipientAgeCheck,
+      notFoundCheck: args.notFoundCheck,
       tonConnect,
       premiumHolder: args.premiumHolder,
       giftRecipient: args.giftRecipient ?? null,

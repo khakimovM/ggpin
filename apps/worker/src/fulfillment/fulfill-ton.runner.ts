@@ -6,10 +6,11 @@ import {
 } from '@repo/shared';
 import { Cell } from '@ton/core';
 import { FRAGMENT_ADAPTER } from '../pricing-sync/cost-sources/cost-source';
+import { fragmentReqIdOf } from '../ton/ton-duplicate-payload';
 import type { TonPayRequest, TonPayResult } from '../ton/ton-payout';
 import { AttemptsRepository, type AttemptRow, type FailHoldResult } from './attempts.repository';
 import { RetryLaterError, tonInstructionOf } from './fulfill-steps';
-import { TON_PAYER, type TonPayer } from './fulfill-tokens';
+import { FULFILL_ADAPTERS, TON_PAYER, type AdapterRegistry, type TonPayer } from './fulfill-tokens';
 import { FulfillReviewer } from './fulfill-review';
 import { FulfillmentNotifier } from './fulfillment-notifier';
 import { NOT_SENT_HOLD_NOTE, holdNotices } from './held-policy';
@@ -38,6 +39,7 @@ export class FulfillTonRunner {
     private readonly attempts: AttemptsRepository,
     private readonly notifier: FulfillmentNotifier,
     private readonly reviewer: FulfillReviewer,
+    @Inject(FULFILL_ADAPTERS) private readonly adapters: AdapterRegistry,
   ) {}
 
   async run(orderId: string, attempt: AttemptRow, final: boolean): Promise<RunStep> {
@@ -69,6 +71,8 @@ export class FulfillTonRunner {
   ): Promise<RunStep> {
     switch (result.status) {
       case 'DELIVERED':
+        await this.afterPaid(orderId, attempt);
+        return 'DONE';
       case 'HELD':
         return 'DONE';
       case 'EXPIRED':
@@ -92,6 +96,22 @@ export class FulfillTonRunner {
         return this.retryOr(final, `TON ${result.reason}`, () =>
           this.review(orderId, attempt.id, 'ADAPTER_ERROR'),
         );
+    }
+  }
+
+  /**
+   * Q-3 B (owner 2026-12-02): the provider's own "we paid" call (Fragment confirmReq) after the
+   * order is DELIVERED. Best effort: the order is final, nothing here may throw into the job.
+   */
+  private async afterPaid(orderId: string, attempt: AttemptRow): Promise<void> {
+    const adapter = this.adapters.get(attempt.adapter);
+    if (adapter?.afterPaid === undefined) return;
+    try {
+      await adapter.afterPaid(orderId, attempt.request);
+    } catch (error) {
+      this.logger.error(
+        `order ${orderId}: after-payment call failed: ${describeErrorForLog(error)}`,
+      );
     }
   }
 
@@ -169,6 +189,11 @@ export class FulfillTonRunner {
     // A Fragment link expires: without its deadline nothing could refuse a late sign (S8 round 2).
     const link = instruction.linkValidUntilSec;
     if (attempt.adapter === FRAGMENT_ADAPTER && link === undefined) return null;
+    // Stage 2 fix (CR #3 / SA L-1): a Fragment payout names its request (Ref binding, checked again
+    // under the signing locks); one without a request id is never signed: review (fail-closed).
+    if (attempt.adapter === FRAGMENT_ADAPTER && fragmentReqIdOf(attempt.request) === null) {
+      return null;
+    }
     let payload: Cell;
     try {
       payload = Cell.fromBase64(instruction.payloadBoc);

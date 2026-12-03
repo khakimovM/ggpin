@@ -83,6 +83,7 @@ describe('worker refId rules', () => {
       alert('fragmentSessionDead', `${OTHER}_1893488400000`),
       alert('fragmentAdapterDown', 'SHAPE_21915'),
       alert('fragmentAdapterDown', 'PAYEE_21915'),
+      alert('fragmentAdapterDown', 'CONFIG_21915'),
     ];
     for (const job of jobs) expect(workerRefMatch(job)?.subject).toBeNull();
     // Round 4: the hour of the bank-feed refs is read back (checked against the api's clock).

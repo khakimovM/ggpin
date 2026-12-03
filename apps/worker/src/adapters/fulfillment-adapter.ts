@@ -71,6 +71,11 @@ export function hasProviderRef(
 
 export interface PrepareContext {
   readonly orderId: string;
+  /**
+   * The customer the order belongs to (stage 2, SA M-3): an adapter may count per customer (the
+   * Fragment denial streak), never per order. Never sent to a provider, never logged.
+   */
+  readonly userId: string;
   readonly attemptNo: number;
   readonly product: ProductRef;
   readonly sku: SkuRef;
@@ -171,6 +176,11 @@ export interface AdapterBalance {
 
 export interface FulfillmentAdapter {
   readonly code: AdapterCode;
+  /**
+   * Optional, after the order is DELIVERED (Fragment's confirmReq, owner 2026-12-02 Q-3 B): tells the
+   * provider the payment went out. Never throws, never changes the order, never sends value.
+   */
+  afterPaid?(orderId: string, request: unknown): Promise<void>;
   /**
    * What the provider charges in: TON (our hot wallet, Fragment) or USDT (a supplier balance).
    * The router offers an order only to adapters of the order's own cost currency (S7 review M1):

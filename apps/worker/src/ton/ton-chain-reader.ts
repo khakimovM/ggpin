@@ -198,7 +198,7 @@ export class TonChainReader {
       databaseNowMs,
     });
     if (observation === null) return { kind: 'WAIT', detail: 'FRESH_DISAGREES' };
-    const witnessed = await this.witnessVerdict(transfer, address);
+    const witnessed = await this.witnessVerdict(transfer, address, anchor.lastTx);
     if (witnessed?.kind === 'WITNESS_CONFLICT') watch.conflict = witnessed;
     return witnessed ?? { kind: 'EXPIRY_SEEN', observation };
   }
@@ -211,6 +211,7 @@ export class TonChainReader {
   private async witnessVerdict(
     transfer: StoredTransfer,
     address: Address,
+    primaryLastTx: TonAccountState['lastTx'],
   ): Promise<TonVerdict | null> {
     const facts = transferFacts(transfer);
     for (const [witness, source] of this.witnesses.entries()) {
@@ -227,6 +228,12 @@ export class TonChainReader {
         return { kind: 'WITNESS_CONFLICT', detail: 'SEQNO_MOVED', witness };
       }
       if (seen.kind !== 'EXPIRY_CANDIDATE') return { kind: 'WAIT', detail: 'WITNESS_PENDING' };
+      // Stage 2 fix (CR #1 / SA M-2): a contradiction above always counts, but AGREEING needs the
+      // SAME account state as the primary's anchor (same last transaction): a lagging replica's
+      // older state, with a head's newer time, can never confirm an expiry. WAIT, never EXPIRED.
+      if (!sameLastTx(anchor.lastTx, primaryLastTx)) {
+        return { kind: 'WAIT', detail: 'WITNESS_PENDING' };
+      }
     }
     return null;
   }
@@ -270,4 +277,10 @@ export class TonChainReader {
   private watchOf(source: number, transferId: string): Watch {
     return this.watches.of(source, transferId);
   }
+}
+
+/** Whether two account states name the same last transaction (both none counts as the same). */
+function sameLastTx(a: TonAccountState['lastTx'], b: TonAccountState['lastTx']): boolean {
+  if (a === null || b === null) return a === b;
+  return a.lt === b.lt && a.hash === b.hash;
 }

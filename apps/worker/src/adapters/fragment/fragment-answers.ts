@@ -19,9 +19,14 @@ import type { FragmentProductKind, RecipientNotice } from '@repo/shared';
  * - KYC        — Fragment asks for a verification first: nothing can be bought (HELD + alert).
  * - WALLET     — no TON wallet is connected to the session, or it is not ours (HELD + alert).
  * - BUSY       — a transient refusal (rate limit, a server error): try again later.
+ * - DENIED     — a well-formed `{"error": "<text>"}` answer whose text we do not know (stage 2,
+ *                owner 2026-11-30 decision 2): on the payment path that ONE order is held before any
+ *                value moves and the owner hears; three in a row on different orders close the latch.
+ *                On a recipient check it is "could not tell" (UNAVAILABLE).
  * - SHAPE      — the answer is not one we know: the adapter latches DOWN.
  */
-export type FragmentFailure = 'SESSION' | 'STALE_HASH' | 'KYC' | 'WALLET' | 'BUSY' | 'SHAPE';
+export type FragmentFailure =
+  'SESSION' | 'STALE_HASH' | 'KYC' | 'WALLET' | 'BUSY' | 'DENIED' | 'SHAPE';
 
 export interface FailedAnswer {
   readonly kind: 'FAILED';
@@ -64,6 +69,16 @@ export type LinkAnswer =
       /** The link's own validity end (unix seconds), when it states one. */
       readonly validUntilSec: number | null;
       readonly messages: readonly PayMessage[];
+      /**
+       * The wallet the link is made out for (`transaction.from`, as Fragment writes it), when it
+       * states one: compared with our hot wallet before paying (owner decision 4).
+       */
+      readonly from: string | null;
+      /**
+       * The request id Fragment will be told about after paying (`confirm_params.id`), when it
+       * states one: must be the init's `req_id`.
+       */
+      readonly confirmId: string | null;
     }
   | FailedAnswer;
 
@@ -83,6 +98,11 @@ export interface FragmentParser {
    * DOWN (no recipient check, no payment): a guess is never used as an answer.
    */
   readonly verified: boolean;
+  /**
+   * Whether this product's answers were verified against recordings (stage 2: Stars only; Premium
+   * stays UNAVAILABLE until its init and link are recorded for a consenting recipient, owner).
+   */
+  verifiedFor(kind: FragmentProductKind): boolean;
   search(kind: FragmentProductKind, raw: RawAnswer): SearchAnswer;
   init(kind: FragmentProductKind, raw: RawAnswer): InitAnswer;
   link(kind: FragmentProductKind, raw: RawAnswer): LinkAnswer;
@@ -103,6 +123,7 @@ const SHAPE: FailedAnswer = Object.freeze({ kind: 'FAILED', failure: 'SHAPE' });
  */
 export const UNVERIFIED_FRAGMENT_PARSER: FragmentParser = Object.freeze({
   verified: false,
+  verifiedFor: (): boolean => false,
   search: (): SearchAnswer => SHAPE,
   init: (): InitAnswer => SHAPE,
   link: (): LinkAnswer => SHAPE,

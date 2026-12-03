@@ -1,4 +1,6 @@
 import type { Tx } from '@repo/db';
+import { Cell } from '@ton/core';
+import { payloadNamesRequest } from './ton-comment';
 import { duplicatePayload, fragmentReqIdOf } from './ton-duplicate-payload';
 import { hold, holdReasonOf } from './ton-sign-guards';
 import { linkStillValid } from './ton-tokens';
@@ -28,11 +30,59 @@ export async function orderSignRefusal(
     select: { request: true },
   });
   const reqId = fragmentReqIdOf(own?.request);
+  // Stage 2 (D-82 (4)(a), SA I-1): a Fragment payout's payload must still name its own request.
+  if (reqId !== null) assertPayloadNamesRequest(own?.request, order.payloadHash, reqId);
   if (await duplicatePayload(tx, order.orderId, order.payloadHash, reqId)) {
     await hold(tx, order.orderId, order.attemptId, 'DUPLICATE_PAYLOAD');
     return { kind: 'HELD', reason: holdReasonOf('DUPLICATE_PAYLOAD') };
   }
   return null;
+}
+
+/** The `ton.payloadBoc` an attempt's request holds (fragment-payout-link.ts writes it), or null. */
+function payloadBocOf(request: unknown): string | null {
+  if (typeof request !== 'object' || request === null || Array.isArray(request)) return null;
+  const ton: unknown = Reflect.get(request, 'ton');
+  if (typeof ton !== 'object' || ton === null || Array.isArray(ton)) return null;
+  const boc: unknown = Reflect.get(ton, 'payloadBoc');
+  return typeof boc === 'string' && boc.length > 0 ? boc : null;
+}
+
+/**
+ * The adapter refused any link whose payload does not name the request it initiated (op-0 comment,
+ * one `Ref#<req_id>`). Here, right before signing, the attempt's stored payload must be the one
+ * whose hash is signed AND still name the attempt's own `reqId`. A failure can only be a bug or a
+ * changed row, so it is a programmer error like SignedPayloadMismatchError: thrown inside the
+ * signing transaction, it rolls back, nothing is stored or broadcast; the job retries and its last
+ * try ends in NEEDS_REVIEW (no new hold code, stage 2).
+ */
+export function assertPayloadNamesRequest(
+  request: unknown,
+  payloadHash: string,
+  reqId: string,
+): void {
+  const boc = payloadBocOf(request);
+  let payload: Cell | null;
+  try {
+    payload = boc === null ? null : Cell.fromBase64(boc);
+  } catch {
+    payload = null;
+  }
+  if (
+    payload === null ||
+    payload.hash().toString('hex') !== payloadHash ||
+    !payloadNamesRequest(payload, reqId)
+  ) {
+    throw new PayloadRefMismatchError();
+  }
+}
+
+/** The stored payload does not name the attempt's Fragment request (or is not the checked one). */
+export class PayloadRefMismatchError extends Error {
+  constructor() {
+    super('the payload does not name its Fragment request: nothing stored, nothing sent');
+    this.name = 'PayloadRefMismatchError';
+  }
 }
 
 /** A programmer error: what was signed is not the payload the checks above were run for. */

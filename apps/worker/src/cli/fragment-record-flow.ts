@@ -15,6 +15,7 @@ import {
 } from './fragment-record-client';
 import { runGiftSteps, starsGiftSpec } from './fragment-record-gift';
 import { linkFields, takeLink } from './fragment-record-link';
+import { runAgeCheck, runNotFoundCheck } from './fragment-record-checks';
 import { runPremiumSteps } from './fragment-record-premium';
 import { foundSecrets, readFound, readReqId, type PayloadInfo } from './fragment-record-read';
 
@@ -23,7 +24,6 @@ import { foundSecrets, readFound, readReqId, type PayloadInfo } from './fragment
 // such code. Each raw exchange is handed to `onExchange` at once (written outside the repo).
 
 export const STARS_QUANTITY = '50';
-export const RECIPIENT_AGE_WAIT_MS = 10 * 60 * 1000;
 const TIMEOUT_MS = 20_000;
 
 export type StepName =
@@ -38,6 +38,8 @@ export type StepName =
   | 'get-gift-premium-link'
   | 'page-logged-out'
   | 'init-buy-stars-after-10min'
+  | 'search-stars-recipient-after-10min'
+  | 'search-stars-not-found'
   | 'search-stars-gift-recipient'
   | 'init-buy-stars-gift'
   | 'get-buy-stars-gift-link'
@@ -55,6 +57,8 @@ export interface FlowInput {
   readonly username: string;
   readonly confirmNoPayment: boolean;
   readonly recipientAgeCheck: boolean;
+  /** One search for a random username nobody has (Q-5): what "not found" looks like. */
+  readonly notFoundCheck?: boolean;
   readonly tonConnect: TonConnectInfo | null;
   /** An account that already has Premium (Q10), searched only when given. */
   readonly premiumHolder: string | null;
@@ -103,6 +107,8 @@ export interface FlowResult {
   readonly cookieNames: string[];
   readonly setCookieNames: string[];
   readonly linkPayloads: PerProduct<PayloadInfo>;
+  /** --recipient-age-check: whether a search 10 min later gave the same `recipient` (Q-4). */
+  recipientStable: boolean | null;
 }
 
 function cookieValue(line: string): string {
@@ -154,6 +160,7 @@ export async function runRecordingFlow(given: FlowInput, deps: FlowDeps): Promis
     cookieNames: [...input.cookies.keys()].sort(),
     setCookieNames: [],
     linkPayloads: { stars: [], premium: [], starsGift: [], premiumGift: [] },
+    recipientStable: null,
   };
   const record: RecordFn = async (step, exchange) => {
     for (const line of exchange.response.setCookies) {
@@ -202,6 +209,8 @@ async function runSteps(
   );
   const found = readFound(search.response.body);
   secrets.push(...foundSecrets(found));
+  const checks = { input, deps, result, record, client, hash };
+  await runNotFoundCheck(checks);
   const initFields = (recipient: string): Record<string, string> => ({
     recipient,
     quantity: STARS_QUANTITY,
@@ -237,7 +246,7 @@ async function runSteps(
         'get-buy-stars-link',
         await client.api(hash, 'getBuyStarsLink', linkFields(reqId, input.tonConnect)),
       );
-      const facts = takeLink(link.response.body, secrets);
+      const facts = takeLink(link.response.body, secrets, reqId);
       result.linkPayloads.stars.push(...facts.payloads);
       if (facts.payTo === null) return 'the link response does not hold exactly one message';
       result.keepAddresses.push(...facts.payTo);
@@ -252,17 +261,6 @@ async function runSteps(
   const loggedOut = await record('page-logged-out', await anonymous.page());
   result.markers.loggedOut = detectPageMarkers(loggedOut.response.body);
 
-  if (input.recipientAgeCheck && input.confirmNoPayment) {
-    if (found === null) {
-      result.skipped.push('init-buy-stars-after-10min');
-    } else {
-      deps.note('waiting 10 minutes for the recipient age check');
-      await deps.sleep(RECIPIENT_AGE_WAIT_MS);
-      await record(
-        'init-buy-stars-after-10min',
-        await client.api(hash, 'initBuyStarsRequest', initFields(found.recipient)),
-      );
-    }
-  }
+  await runAgeCheck(checks, found?.recipient ?? null, initFields);
   return null;
 }

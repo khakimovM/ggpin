@@ -79,6 +79,7 @@ export function contextOf(
 ): PrepareContext {
   return {
     orderId: order.id,
+    userId: order.userId,
     attemptNo,
     product: { id: order.productId, slug: order.productSlug },
     sku: { id: order.skuId, quantity: order.quantity },

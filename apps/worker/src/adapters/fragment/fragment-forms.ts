@@ -23,6 +23,15 @@ export const FRAGMENT_ADAPTER_METHODS = [
 ] as const;
 export type FragmentAdapterMethod = (typeof FRAGMENT_ADAPTER_METHODS)[number];
 
+/**
+ * The one call made AFTER a payment is confirmed on chain (owner 2026-12-02, Q-3 variant B): the
+ * link answer's `confirm_method` with its `confirm_params` (`id` = req_id). It carries no BOC and
+ * moves nothing; it is kept apart from FRAGMENT_ADAPTER_METHODS, the calls before a payment.
+ */
+export const FRAGMENT_CONFIRM_METHOD = 'confirmReq';
+/** Every method the client may call. */
+export type FragmentCallMethod = FragmentAdapterMethod | typeof FRAGMENT_CONFIRM_METHOD;
+
 /** The Premium gift page (guess, the recorder's PREMIUM_GIFT_PAGE_PATH). */
 export const PREMIUM_PAGE_PATH = '/premium/gift';
 

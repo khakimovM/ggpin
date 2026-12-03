@@ -54,7 +54,7 @@ async function main(): Promise<number> {
   const confirm = new TonConfirmService(
     transfers,
     new TonOutcomeRepository(holder),
-    new TonChainReader(gateway, wallet, timing, tonExpiryWitnessesOf()),
+    new TonChainReader(gateway, wallet, timing, tonExpiryWitnessesOf(env)),
     new TonNotifier(printNotices),
     timing,
     // SELFTEST transfers have no attempt: their scan progress stays in this process's memory.

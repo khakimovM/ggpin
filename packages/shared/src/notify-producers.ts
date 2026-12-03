@@ -47,6 +47,8 @@ export const FULFILLMENT_NOTIFY_ALERTS = [
   'orderNoPurchase',
   'reconcileGuardRefused',
   'tonLateConfirmed',
+  // Fragment's confirmReq after DELIVERED failed (phase 5 S8 stage 2, fragment-alerts.ts).
+  'fragmentConfirmFailed',
   'adminAction',
 ] as const satisfies readonly OwnerAlertKind[];
 export type FulfillmentNotifyAlert = (typeof FULFILLMENT_NOTIFY_ALERTS)[number];

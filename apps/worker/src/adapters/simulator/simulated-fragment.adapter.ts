@@ -108,9 +108,13 @@ export class SimulatedFragmentAdapter implements FulfillmentAdapter {
       return Promise.resolve({ status: 'REFUSED', reason: 'simulated: not a Premium term' });
     }
     const costMinor = scenario === 'PRICE_UP' ? base * 2n : base;
+    // Stage 2 parity: like a real link, the payload names its own request (`Ref#<reqId>`) and the
+    // attempt carries the request id, so the Ref binding and the one-request-one-order rule run
+    // in a dry run too.
+    const reqId = `sim-${context.orderId}-${String(context.attemptNo)}`;
     const payload = beginCell()
       .storeUint(0, 32)
-      .storeStringTail(`simulated order ${context.orderId} #${String(context.attemptNo)}`)
+      .storeStringTail(`simulated order Ref#${reqId}`)
       .endCell();
     return Promise.resolve({
       status: 'READY',
@@ -120,6 +124,7 @@ export class SimulatedFragmentAdapter implements FulfillmentAdapter {
         costMinor,
         request: {
           simulated: true,
+          fragment: { product: kind ?? 'STARS', reqId },
           ton: {
             toAddress: SIMULATED_FRAGMENT_PAY_ADDRESS,
             amountNano: costMinor.toString(),

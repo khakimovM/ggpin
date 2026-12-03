@@ -4,7 +4,7 @@ import { AesGcmError } from '../../crypto/aes-gcm';
 import { AdapterTransientError } from '../fulfillment-adapter';
 import type { RawAnswer } from './fragment-answers';
 import { applySetCookies, cookieHeader, type FragmentJar } from './fragment-cookie-jar';
-import type { FragmentAdapterMethod, FragmentProductSpec } from './fragment-forms';
+import type { FragmentCallMethod, FragmentProductSpec } from './fragment-forms';
 import { FragmentHttpError, type FragmentHttp, type FragmentResponse } from './fragment-http';
 import { fragmentPageState } from './fragment-login-state';
 import { FRAGMENT_ORIGIN } from './fragment-page';
@@ -62,7 +62,7 @@ export class FragmentUnavailableError extends AdapterTransientError {
  * never a "not now". The adapter treats it like a SHAPE answer of `method`.
  */
 export class FragmentShapeError extends Error {
-  constructor(readonly method: FragmentAdapterMethod) {
+  constructor(readonly method: FragmentCallMethod) {
     super(`an answer of ${method} could not be parsed`);
     this.name = 'FragmentShapeError';
   }
@@ -95,7 +95,7 @@ const API_ACCEPT = 'application/json, text/javascript, */*; q=0.01';
 /** One call's arguments, carried through the stale-hash repeat. */
 interface Call<A> {
   readonly spec: FragmentProductSpec;
-  readonly method: FragmentAdapterMethod;
+  readonly method: FragmentCallMethod;
   readonly fields: Readonly<Record<string, string>>;
   readonly lane: FragmentLane;
   readonly signal: AbortSignal;
@@ -122,7 +122,7 @@ export class FragmentApiClient {
    */
   async call<A>(
     spec: FragmentProductSpec,
-    method: FragmentAdapterMethod,
+    method: FragmentCallMethod,
     fields: Readonly<Record<string, string>>,
     lane: FragmentLane,
     signal: AbortSignal,
