@@ -1082,7 +1082,6 @@
         "toPay": "To‘lanadigan summa",
         "left": "{time} qoldi",
         "status": "To‘lov kutilmoqda…",
-        "reopen": "Sahifani qayta ochish",
         "cancel": "To‘lovni bekor qilish",
         "linkError": "Sahifani ochib bo‘lmadi. Qayta urinib ko‘ring.",
         "openPage": "Sahifani ochish",
@@ -1090,7 +1089,8 @@
         "notFound": {
           "title": "To‘lov topilmadi",
           "body": "Bu to‘lov mavjud emas yoki sizniki emas."
-        }
+        },
+        "reopenPayPage": "To‘lov sahifasini qayta ochish"
       },
       "credited": {
         "title": "Balans to‘ldirildi!",
@@ -1116,7 +1116,12 @@
         "own": "Faqat o‘z ggpin hisobingiz uchun.",
         "noCancelled": "Bekor qilingan so‘rovga pul o‘tkazmang."
       },
-      "pill": "To‘lov kutilmoqda · {amount} · {time}"
+      "pill": "To‘lov kutilmoqda · {amount} · {time}",
+      "site": {
+        "note": "To‘lov xavfsizlik uchun saytda amalga oshiriladi. «Saytda to‘lash» tugmasini bosing — sahifa brauzerda ochiladi. To‘lov tasdiqlangach, balansingiz shu yerda avtomatik yangilanadi.",
+        "pay": "Saytda to‘lash",
+        "payAmount": "Saytda to‘lash · {amount}"
+      }
     },
     "splash": {
       "label": "Yuklanmoqda",

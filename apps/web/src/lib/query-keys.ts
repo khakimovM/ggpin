@@ -51,6 +51,10 @@ export const qk = {
     methods: () => ['payments', 'methods'] as const,
     intents: (filters: IntentFilters) => ['payments', 'intents', filters] as const,
     intent: (id: string) => ['payments', 'intent', id] as const,
+    // The Mini App's card-less views (`TopupIntentStatus`): keys of their own, so the Mini App never
+    // reads a web-store entry that holds the card, nor the web store a card-less one.
+    tgIntent: (id: string) => ['payments', 'tg-intent', id] as const,
+    tgPending: () => ['payments', 'tg-pending'] as const,
     // The pay page's own view (capability token); the token is NOT part of the key.
     display: (id: string) => ['payments', 'display', id] as const,
   },

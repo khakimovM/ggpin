@@ -131,8 +131,13 @@ export async function installPaymentsApi(
     expiresAt: new Date(expiresAt).toISOString(),
     currency: 'UZS',
   });
-  const intent = () => ({
+  // As the server decides it (docs/04, D-84): a Mini App session (Bearer token) never gets the
+  // card, in any status; a web (cookie) session and the pay view (pay token) do while PENDING.
+  const miniApp = (route: Route): boolean =>
+    /^Bearers/i.test(route.request().headers()['authorization'] ?? '');
+  const intent = (route: Route) => ({
     ...view(),
+    ...(miniApp(route) ? { card: null } : {}),
     paidAt: status === 'PAID' ? new Date().toISOString() : null,
     creditedTiyin: status === 'PAID' ? (options.creditedTiyin ?? PAY_TIYIN) : null,
   });
@@ -227,7 +232,7 @@ export async function installPaymentsApi(
         envelope({
           ...view(),
           status: 'PENDING',
-          card,
+          card: miniApp(route) ? null : card,
           redirectUrl: link('uz'),
         }),
       );
@@ -236,12 +241,12 @@ export async function installPaymentsApi(
     if (method === 'GET' && path === 'intents') {
       const wanted = url.searchParams.get('status');
       const live = exists && (wanted === null || wanted === status);
-      return reply(route, 200, envelope(live ? [intent()] : []));
+      return reply(route, 200, envelope(live ? [intent(route)] : []));
     }
 
     if (method === 'GET' && path === `intents/${id}`) {
       return exists
-        ? reply(route, 200, envelope(intent()))
+        ? reply(route, 200, envelope(intent(route)))
         : reply(route, 404, failure('NOT_FOUND'));
     }
 

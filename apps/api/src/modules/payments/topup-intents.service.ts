@@ -8,8 +8,6 @@ import {
   type CreateTopupIntentBody,
   type IntentListQuery,
   type PayLinkResponse,
-  type TopupIntent,
-  type TopupIntentCreated,
 } from '@repo/shared';
 import { CLOCK, type Clock } from '../../common/clock/clock';
 import { AppError } from '../../common/exceptions/app-error';
@@ -17,7 +15,13 @@ import { APP_CONFIG, type AppConfig } from '../../config/config.module';
 import { BankFeedHealth } from './bank-feed-health';
 import { CardPoolService, IntentInsertRace } from './card-pool.service';
 import { CardReservedAlert } from './card-reserved-alert';
-import { toTopupIntent, toTopupIntentCreated } from './entities/intent.mapper';
+import {
+  toTopupIntent,
+  toTopupIntentCreated,
+  type IntentAudience,
+  type TopupIntentCreatedView,
+  type TopupIntentView,
+} from './entities/intent.mapper';
 import { generatePayToken, hashPayToken } from './pay-token';
 import {
   TopupIntentsRepository,
@@ -62,14 +66,15 @@ export class TopupIntentsService {
     userId: string,
     idempotencyKey: string,
     body: CreateTopupIntentBody,
-  ): Promise<TopupIntentCreated> {
+    audience: IntentAudience,
+  ): Promise<TopupIntentCreatedView> {
     const now = this.clock.now();
     const requestHash = topupRequestHash(body);
     const owner = await this.repo.findOwner(userId);
     if (owner === null) throw new AppError('UNAUTHORIZED');
-    const replayOf = async (): Promise<TopupIntentCreated | null> => {
+    const replayOf = async (): Promise<TopupIntentCreatedView | null> => {
       const known = await this.repo.findByKey(userId, idempotencyKey);
-      return known === null ? null : this.replay(known, requestHash, owner.locale, now);
+      return known === null ? null : this.replay(known, requestHash, owner.locale, now, audience);
     };
 
     // A lost INSERT race (same user, at the same moment) is resolved by reading the winner: the
@@ -80,7 +85,7 @@ export class TopupIntentsService {
       const replayed = await replayOf();
       if (replayed !== null) return replayed;
       try {
-        return await this.createOnce(owner, idempotencyKey, requestHash, body, now);
+        return await this.createOnce(owner, idempotencyKey, requestHash, body, now, audience);
       } catch (error) {
         if (!(error instanceof IntentInsertRace)) throw error;
         const raced = await replayOf();
@@ -91,17 +96,22 @@ export class TopupIntentsService {
     }
   }
 
-  async get(userId: string, intentId: string): Promise<TopupIntent> {
+  /** The card only for a web session; a Mini App session gets `card: null` (see IntentAudience). */
+  async get(userId: string, intentId: string, audience: IntentAudience): Promise<TopupIntentView> {
     await this.expireOverdue(this.clock.now(), { userId, id: intentId });
     const row = await this.repo.findOwn(userId, intentId);
     if (row === null) throw new AppError('NOT_FOUND');
-    return toTopupIntent(row);
+    return toTopupIntent(row, audience);
   }
 
-  async list(userId: string, query: IntentListQuery): Promise<TopupIntent[]> {
+  async list(
+    userId: string,
+    query: IntentListQuery,
+    audience: IntentAudience,
+  ): Promise<TopupIntentView[]> {
     await this.expireOverdue(this.clock.now(), { userId });
     const rows = await this.repo.listOwn(userId, query.status, query.limit);
-    return rows.map(toTopupIntent);
+    return rows.map((row) => toTopupIntent(row, audience));
   }
 
   /** Own, PENDING and before its deadline; anything else is 404 (docs/04). */
@@ -137,7 +147,8 @@ export class TopupIntentsService {
     requestHash: string,
     body: CreateTopupIntentBody,
     now: Date,
-  ): Promise<TopupIntentCreated> {
+    audience: IntentAudience,
+  ): Promise<TopupIntentCreatedView> {
     await this.refusePending(owner.id, idempotencyKey, now);
     await this.limits.enforceReservations(owner.id, now);
     const baseTiyin = BigInt(body.amountTiyin);
@@ -156,7 +167,7 @@ export class TopupIntentsService {
     });
     // After commit, best effort (never throws): the owner hears of a card filling with unpaid holds.
     if (created.cardId !== null) await this.reservedAlert.checkAfterCreate(created.cardId, now);
-    return toTopupIntentCreated(created, this.payLink(created.id, token, owner.locale));
+    return toTopupIntentCreated(created, this.payLink(created.id, token, owner.locale), audience);
   }
 
   // Same key: the same body gets the same intent back with a NEW token (the plain one was never
@@ -166,7 +177,8 @@ export class TopupIntentsService {
     requestHash: string,
     locale: 'uz' | 'ru',
     now: Date,
-  ): Promise<TopupIntentCreated> {
+    audience: IntentAudience,
+  ): Promise<TopupIntentCreatedView> {
     const conflict = (): AppError => new AppError('IDEMPOTENCY_CONFLICT', { intentId: known.id });
     if (known.requestHash !== requestHash || known.provider !== TOPUP_PROVIDER) throw conflict();
     const token = generatePayToken();
@@ -175,6 +187,7 @@ export class TopupIntentsService {
     return toTopupIntentCreated(
       { ...known, payTokenHash: hash },
       this.payLink(known.id, token, locale),
+      audience,
     );
   }
 

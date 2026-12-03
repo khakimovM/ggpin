@@ -1,6 +1,5 @@
 'use client';
 
-import type { TopupIntent } from '@repo/shared';
 import { Button, EmptyState, ErrorState, Icon, Skeleton } from '@repo/ui';
 import { Check, CircleX, ExternalLink, TimerOff, WalletCards } from 'lucide-react';
 import { useTranslations } from 'next-intl';
@@ -8,6 +7,7 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { isApiError } from '../../lib/api/errors';
+import type { TopupIntentStatus } from '../../lib/api/payments';
 import { Money, useFormatMoney } from '../../lib/format/money';
 import { haptics } from '../../telegram/haptics';
 import { useCountdown } from '../auth/use-countdown';
@@ -20,7 +20,7 @@ import { CancelDialog } from './CancelDialog';
 import { CountdownRing } from './CountdownRing';
 import { TopupNotes } from './TopupNotes';
 import { fromQuery, safeFrom } from './topup-from';
-import { useTopupIntent } from './use-intent-status';
+import { useTopupIntentStatus } from './use-intent-status';
 import { useCancelIntent, useOpenPayPage } from './use-open-pay-page';
 
 const LOW_MS = 5 * 60 * 1000;
@@ -38,7 +38,7 @@ function Mark({ icon, tone }: { icon: typeof Check; tone: 'info' | 'muted' }) {
   );
 }
 
-function Credited({ intent, from }: { intent: TopupIntent; from: string | null }) {
+function Credited({ intent, from }: { intent: TopupIntentStatus; from: string | null }) {
   const t = useTranslations('tg.topup');
   const formatMoney = useFormatMoney();
   const wallet = useWallet();
@@ -123,12 +123,14 @@ function Ended({ kind, from }: { kind: 'expired' | 'cancelled'; from: string | n
  * The waiting screen (`/tg/topup/<intentId>`, TopupMini.dc.html `waiting`): the payment page is open
  * in the browser, here is the amount to pay, the time left and the live status. Coming back from
  * the browser asks again at once. Credited, expired and cancelled each have their own end.
+ * The card is never here, not even in memory (`useTopupIntentStatus` drops it): the payment is
+ * made on the site. "Reopen" asks for a fresh link, which kills the one opened before.
  */
 export function TopupWaiting({ intentId }: { intentId: string }) {
   const t = useTranslations('tg.topup');
   const common = useTranslations('common');
   const from = safeFrom(useSearchParams().get('from'));
-  const query = useTopupIntent(intentId);
+  const query = useTopupIntentStatus(intentId);
   const intent = query.data;
   const msLeft = useCountdown(
     intent === undefined ? null : Date.parse(intent.expiresAt),
@@ -246,7 +248,7 @@ export function TopupWaiting({ intentId }: { intentId: string }) {
               className="w-full"
             >
               <Icon icon={ExternalLink} size={17} />
-              {t('waiting.reopen')}
+              {t('waiting.reopenPayPage')}
             </Button>
           )}
           <Button variant="outline" size="lg" onClick={() => setAsking(true)} className="w-full">

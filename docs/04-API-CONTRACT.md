@@ -626,6 +626,14 @@ bo‘yicha topiladi (`docs/05-PAYMENTS.md`). Click, Payme, Uzum va Rahmat — ke
 
 Cookie sessiyali yozuv so‘rovlarida (`POST`) `X-CSRF-Token` va ruxsat etilgan `Origin` kerak (D-26); Bearer tokenli Mini App
 so‘rovida kerak emas. Hamma javoblar `Cache-Control: no-store`. Boshqa foydalanuvchining so‘rovi — `404 NOT_FOUND`.
+
+**Mini App sessiyasida karta yo‘q (ega, 2026-12-02, D-84).** Telegram Mini App ichida karta raqami ko‘rinsa botlarni bloklayapti, shuning uchun
+Mini App to‘lovni saytda qildiradi. **Mini App sessiyasida `card` har doim `null`** — `POST /payments/intents` (`201` va idempotent takror),
+`GET /payments/intents` va `GET /payments/intents/:id` javoblarida, `PENDING` holatda ham. **Karta faqat sayt `/pay` sahifasida**
+(`GET /payments/pay/:intentId`, havola tokeni bilan) **va web sessiyada** (cookie) qaytadi. Sessiya turi klient sarlavhasidan emas, server
+tekshirgan tokendan olinadi (`typ: 'tg'` — Mini App Bearer tokeni, `typ: 'web'` — cookie; har biri o‘z kaliti bilan imzolangan). `redirectUrl`,
+`pay-link` va qolgan maydonlar ikkala sessiyada bir xil. Shared sxemalar: web — `TopupIntentCreatedSchema` / `TopupIntentSchema`
+(`PENDING` da karta majburiy), Mini App — `MiniAppTopupIntentCreatedSchema` / `MiniAppTopupIntentSchema` (`card: null` har holatda).
 Sessiyali yo‘llarda (`/payments/intents/:id`, `…/cancel`, `…/pay-link`) noto‘g‘ri shakldagi `:id` (1–64 belgi `A–Z a–z 0–9 _ -` emas)
 — `400 VALIDATION_ERROR`; sessiyasiz `GET /payments/pay/:intentId` da esa xuddi shu holat `404` (quyida, D-39, D-42 (2)).
 Bloklangan foydalanuvchi har bir sessiyali yo‘lda `403 USER_BLOCKED` oladi.
@@ -709,10 +717,11 @@ So‘rov (`.strict()`; noma’lum kalit, jumladan `quoteId` — `400`):
 - `expiresAt` — yaratilgandan 30 daqiqa (standart, `TOPUP_INTENT_TTL_SEC`). Muddat tugagach (`EXPIRED`) kelgan pul 24 soat ichida, bitta nomzod bo‘lsa, baribir avtomatik yoziladi
   va foydalanuvchiga «kech tushdi» xabari boradi. **Bekor qilingan** (`CANCELLED`) so‘rovga kelgan pul avtomatik yozilmaydi: egaga
   ko‘rib chiqishga tushadi (`CANCELLED_LATE`). Grace’dan keyingi pul ham ko‘rib chiqishga tushadi.
-- `card.number` — 16 raqam, ajratgichsiz (klient formatlaydi). Bu **bizning** qabul qiluvchi kartamiz; u faqat shu so‘rov egasiga
-  va faqat `PENDING` holatda qaytadi. `card.holderName` — **qisqa shakl** (`ALISHER KARIMOV` → `ALISHER K.`); to‘liq ism API’dan chiqmaydi.
+- `card.number` — 16 raqam, ajratgichsiz (klient formatlaydi). Bu **bizning** qabul qiluvchi kartamiz; u faqat shu so‘rov egasiga,
+  faqat `PENDING` holatda va faqat web sessiyada qaytadi. **Mini App sessiyasida `card` har doim `null`; karta faqat sayt `/pay`
+  sahifasida va web sessiyada** (yuqoridagi band). `card.holderName` — **qisqa shakl** (`ALISHER KARIMOV` → `ALISHER K.`); to‘liq ism API’dan chiqmaydi.
 - **Yopishqoq karta.** Foydalanuvchiga imkon qadar oldingi kartasi beriladi; baribir karta raqami har safar boshqacha bo‘lishi mumkin
-  (to‘lgan, bloklangan yoki bank o‘zgargan bo‘lsa). Shuning uchun Mini App va to‘lov sahifasi har safar «karta raqami har safar boshqacha
+  (to‘lgan, bloklangan yoki bank o‘zgargan bo‘lsa). Shuning uchun to‘lov sahifasi va web-do‘kon har safar «karta raqami har safar boshqacha
   bo‘lishi mumkin: eski kartaga o‘tkazmang» deb ogohlantiradi.
 - `redirectUrl` — `null` emas: `${WEB_URL}/pay/<intentId>?locale=<uz|ru>#t=<token>`. Token URL **fragmentida** (`#t=`), so‘rov qatorida emas
   (D-37 (15), D-39). Sahifa tili — `?locale=` (foydalanuvchining tili, API qo‘yadi; D-38 Q21). Mini App uni `openLink` bilan ochadi.
@@ -773,7 +782,8 @@ yaratilmaydi (fail closed). Ikki parallel so‘rov INSERT poygasida ikki marta y
 }
 ```
 
-- `card` faqat `PENDING` da bor, aks holda `null`. `paidAt` va `creditedTiyin` **aynan** `PAID` da to‘ldirilgan, aks holda `null`.
+- `card` faqat `PENDING` da bor, aks holda `null`. **Mini App sessiyasida `card` har doim `null`** (`PENDING` da ham); karta faqat sayt
+  `/pay` sahifasida va web sessiyada. `paidAt` va `creditedTiyin` **aynan** `PAID` da to‘ldirilgan, aks holda `null`.
 - Holatlar: `PENDING` (kutilmoqda) → `PAID` | `EXPIRED` | `CANCELLED`. `EXPIRED` so‘rov 24 soat ichida kech to‘lov kelsa `PAID` ga o‘tishi
   mumkin — klient `EXPIRED` ni qat’iy yakun deb hisoblamasligi va `/me/wallet` ni ham yangilashi kerak. `CANCELLED` esa avtomatik `PAID`
   bo‘lmaydi (faqat ega qo‘lda ko‘rib chiqsa).

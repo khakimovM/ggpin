@@ -1,4 +1,4 @@
-import { TopupIntentCreatedSchema } from '@repo/shared';
+import { MiniAppTopupIntentCreatedSchema, TopupIntentCreatedSchema } from '@repo/shared';
 import { BASE_TIYIN, HOUR, usePaymentsE2e } from './payments-e2e.helpers';
 
 // Three suffixes per base (1..3 so‘m) so that a card runs out of amounts in a few requests.
@@ -9,7 +9,10 @@ const amount = (suffixSom: number): string => String(BASE_TIYIN + BigInt(suffixS
 async function payAmountOf(): Promise<{ status: number; amount?: string }> {
   const res = await e2e.create(await e2e.newUser());
   if (res.status !== 201) return { status: res.status };
-  return { status: 201, amount: TopupIntentCreatedSchema.parse(res.body.data).payAmountTiyin };
+  return {
+    status: 201,
+    amount: MiniAppTopupIntentCreatedSchema.parse(res.body.data).payAmountTiyin,
+  };
 }
 
 describe('unique amounts and the grace window (docs/05 §3)', () => {
@@ -88,8 +91,9 @@ describe('unique amounts and the grace window (docs/05 §3)', () => {
         reservedUntil: new Date(Date.now() + HOUR),
       });
     }
-    const res = await e2e.create(await e2e.newUser());
-    expect(TopupIntentCreatedSchema.parse(res.body.data).card?.number).toBe(next.pan);
+    // A web session: the only one whose answer names the card.
+    const res = await e2e.create(await e2e.asWeb(await e2e.newUser()));
+    expect(TopupIntentCreatedSchema.parse(res.body.data).card.number).toBe(next.pan);
   });
 
   it('parallel requests on a card with 3 amounts: exactly 3 succeed with 3 different amounts, the rest 503', async () => {
@@ -99,7 +103,9 @@ describe('unique amounts and the grace window (docs/05 §3)', () => {
     const ok = results.filter((r) => r.status === 201);
     expect(ok).toHaveLength(3);
     expect(results.filter((r) => r.status === 503)).toHaveLength(3);
-    const amounts = ok.map((r) => TopupIntentCreatedSchema.parse(r.body.data).payAmountTiyin);
+    const amounts = ok.map(
+      (r) => MiniAppTopupIntentCreatedSchema.parse(r.body.data).payAmountTiyin,
+    );
     expect(amounts.sort()).toEqual([amount(1), amount(2), amount(3)]);
   }, 60_000);
 });
