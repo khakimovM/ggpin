@@ -21,12 +21,15 @@ import { linkMinValiditySec } from '../../../ton/ton-tokens';
 // here is a recorded or guessed Fragment shape. The payee is the simulator's keyless placeholder.
 
 export const PAYEE = SIMULATED_FRAGMENT_PAY_ADDRESS;
-export const PAYLOAD_BOC = beginCell()
-  .storeUint(0, 32)
-  .storeStringTail('synthetic payload')
-  .endCell()
-  .toBoc()
-  .toString('base64');
+/** The scripted init's request id; the payload comment names it (stage 2 Ref binding). */
+export const REQ_ID = 'req_synthetic_1';
+/** An op-0 comment naming `reqId` (a synthetic text, not Fragment's wording). */
+export function commentBoc(text: string): string {
+  return beginCell().storeUint(0, 32).storeStringTail(text).endCell().toBoc().toString('base64');
+}
+export const PAYLOAD_BOC = commentBoc(`synthetic payload Ref#${REQ_ID}`);
+/** Our synthetic hot wallet (raw), the one every scripted link is made out for. */
+export const HOT_WALLET = `0:${'ab'.repeat(32)}`;
 export const STORED_REF = 'synthetic-recipient-1';
 /** The adapters' clock (ms) and a link deadline 600 s after it. */
 export const NOW_MS = 1_900_000_000_000;
@@ -84,6 +87,8 @@ const OK_MESSAGE = { address: PAYEE, amountNano: 250_000_000n, payloadBoc: PAYLO
 /** A verified parse layer whose answers the test sets. */
 export class ScriptedParser implements FragmentParser {
   verified = true;
+  /** Products this parse layer is verified for (stage 2: the real one has Stars only). */
+  readonly verifiedKinds = new Set<FragmentProductKind>(['STARS', 'PREMIUM']);
   /** Answers given before the fixed ones below, first one first (a stale hash, then fine). */
   readonly queue: (SearchAnswer | InitAnswer | LinkAnswer)[] = [];
   searchAnswer: SearchAnswer = {
@@ -92,9 +97,19 @@ export class ScriptedParser implements FragmentParser {
     displayName: 'Synthetic Name',
     notices: [],
   };
-  initAnswer: InitAnswer = { kind: 'OK', reqId: 'req_synthetic_1', amountNano: 250_000_000n };
-  linkAnswer: LinkAnswer = { kind: 'OK', validUntilSec: LINK_VALID_UNTIL, messages: [OK_MESSAGE] };
+  initAnswer: InitAnswer = { kind: 'OK', reqId: REQ_ID, amountNano: 250_000_000n };
+  linkAnswer: LinkAnswer = {
+    kind: 'OK',
+    validUntilSec: LINK_VALID_UNTIL,
+    messages: [OK_MESSAGE],
+    from: HOT_WALLET,
+    confirmId: REQ_ID,
+  };
   readonly kinds: FragmentProductKind[] = [];
+
+  verifiedFor(kind: FragmentProductKind): boolean {
+    return this.verifiedKinds.has(kind);
+  }
 
   search(kind: FragmentProductKind): SearchAnswer {
     this.kinds.push(kind);
@@ -141,6 +156,7 @@ export function buildAdapter(nowMs = NOW_MS): Built {
       sessionHealth: () => Promise.resolve(built.sessionHealth),
       payAddresses: new Set([PAYEE]),
       linkMinValidityMs: LINK_MIN_VALIDITY_MS,
+      hotWalletRaw: HOT_WALLET,
       now: () => built.nowMs,
       onLatch: (cause) => latches.push(cause),
     }),
@@ -154,6 +170,7 @@ export const PREMIUM = { id: 'cmprodprem000000000000001', slug: 'telegram-premiu
 export function prepareContext(overrides: Partial<PrepareContext> = {}): PrepareContext {
   return {
     orderId: 'cmorder000000000000000001',
+    userId: 'cmuser0000000000000000001',
     attemptNo: 1,
     product: STARS,
     sku: { id: null, quantity: 50 },

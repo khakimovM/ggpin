@@ -3,7 +3,8 @@ import { judgePrepared, tonInstructionOf } from '../../../fulfillment/fulfill-st
 import { Cell } from '@ton/core';
 import { FragmentUnavailableError } from '../fragment-api-client';
 import {
-  LINK_MIN_VALIDITY_MS,
+  HOT_WALLET,
+  REQ_ID,
   LINK_VALID_UNTIL,
   PAYEE,
   PAYLOAD_BOC,
@@ -117,10 +118,12 @@ describe('FragmentAdapter.prepare: READY', () => {
     const friendly = parseTonAddress(PAYEE, 'payee').toString({ bounceable: true });
     built.parser.linkAnswer = {
       kind: 'OK',
+      from: HOT_WALLET,
+      confirmId: REQ_ID,
       validUntilSec: Math.floor((NOW + 10 * 60_000) / 1000),
       messages: [{ address: friendly, amountNano: 7n, payloadBoc: PAYLOAD_BOC }],
     };
-    built.parser.initAnswer = { kind: 'OK', reqId: 'r1', amountNano: 7n };
+    built.parser.initAnswer = { kind: 'OK', reqId: REQ_ID, amountNano: 7n };
     const result = await built.adapter.prepare(prepareContext());
     if (result.status !== 'READY') throw new Error(`expected READY, got ${result.status}`);
     expect(tonInstructionOf(result.prepared.request)?.toAddress).toBe(
@@ -193,76 +196,42 @@ describe('FragmentAdapter.prepare: holds, retries and the shape latch', () => {
     await expect(built.adapter.prepare(prepareContext())).rejects.toThrow('NEVER_CHECKED');
   });
 
-  it('the payee is not in FRAGMENT_PAY_ADDRESSES: REFUSED (D-56 (5))', async () => {
+  it('a request id that is no token: the shape latch', async () => {
     const built = buildAdapter(NOW);
-    const other = `0:${'b'.repeat(64)}`;
-    built.parser.linkAnswer = {
-      kind: 'OK',
-      validUntilSec: LINK_VALID_UNTIL,
-      messages: [{ address: other, amountNano: 5n, payloadBoc: PAYLOAD_BOC }],
-    };
-    await expect(built.adapter.prepare(prepareContext())).resolves.toEqual({
-      status: 'REFUSED',
-      reason: 'the payee is not in FRAGMENT_PAY_ADDRESSES',
-      code: 'PAYEE',
-    });
-  });
-
-  it('the link amount differs from the init price: REFUSED', async () => {
-    const built = buildAdapter(NOW);
-    built.parser.initAnswer = { kind: 'OK', reqId: 'r1', amountNano: 249_999_999n };
-    await expect(built.adapter.prepare(prepareContext())).resolves.toMatchObject({
-      status: 'REFUSED',
-      reason: 'the link amount differs from the init price',
-      code: 'AMOUNT_MISMATCH',
-    });
-  });
-
-  it('a link that ends too soon is not paid (throw, nothing sent)', async () => {
-    const built = buildAdapter(NOW);
-    const endsSoon = Math.floor((NOW + LINK_MIN_VALIDITY_MS - 1_000) / 1000);
-    built.parser.linkAnswer = {
-      kind: 'OK',
-      validUntilSec: endsSoon,
-      messages: [{ address: PAYEE, amountNano: 250_000_000n, payloadBoc: PAYLOAD_BOC }],
-    };
-    await expect(built.adapter.prepare(prepareContext())).rejects.toThrow('LINK_EXPIRED');
-  });
-
-  const message = { address: PAYEE, amountNano: 5n, payloadBoc: PAYLOAD_BOC };
-  it.each([
-    ['no message', { messages: [] }],
-    ['two messages', { messages: [message, message] }],
-    ['a zero amount', { messages: [{ ...message, amountNano: 0n }] }],
-    ['a payee that is no address', { messages: [{ ...message, address: 'nope' }] }],
-    ['a masterchain payee', { messages: [{ ...message, address: `-1:${'c'.repeat(64)}` }] }],
-    ['a payload that is no BOC', { messages: [{ ...message, payloadBoc: 'bm90IGEgYm9j' }] }],
-  ])('%s: the shape latch (DOWN, throw)', async (_, link) => {
-    const built = buildAdapter(NOW);
-    built.parser.linkAnswer = { kind: 'OK', validUntilSec: LINK_VALID_UNTIL, ...link };
+    built.parser.initAnswer = { kind: 'OK', reqId: 'a b', amountNano: null };
     await expect(built.adapter.prepare(prepareContext())).rejects.toBeInstanceOf(
       FragmentUnavailableError,
     );
     await expect(built.adapter.health()).resolves.toBe('DOWN');
-    expect(built.latches).toEqual(['SHAPE']);
-    // Latched: the next order asks nobody.
-    const calls = built.api.calls.length;
-    await expect(built.adapter.prepare(prepareContext())).rejects.toThrow('ADAPTER_DOWN');
-    expect(built.api.calls).toHaveLength(calls);
   });
 
+  // Stage 2 fix (SA M-1 / CR #2): the search again reads what a customer typed; an answer we do not
+  // know there holds only that order (HELD + held alert), never the whole adapter.
   it.each([
-    ['a request id that is no token', 'init'],
     ['an unknown search shape', 'search'],
+    ['a DENIED search', 'denied'],
     ['HAS_PREMIUM for Stars', 'premium'],
-  ] as const)('%s: the shape latch', async (_, what) => {
+    ['a parse throw on the search', 'throw'],
+  ] as const)('%s: only this order is refused, no latch, no streak', async (_, what) => {
     const built = buildAdapter(NOW);
-    if (what === 'init') built.parser.initAnswer = { kind: 'OK', reqId: 'a b', amountNano: null };
     if (what === 'search') built.parser.searchAnswer = { kind: 'FAILED', failure: 'SHAPE' };
+    if (what === 'denied') built.parser.searchAnswer = { kind: 'FAILED', failure: 'DENIED' };
     if (what === 'premium') built.parser.searchAnswer = { kind: 'HAS_PREMIUM' };
-    await expect(built.adapter.prepare(prepareContext())).rejects.toBeInstanceOf(
-      FragmentUnavailableError,
-    );
-    await expect(built.adapter.health()).resolves.toBe('DOWN');
+    if (what === 'throw') {
+      built.parser.search = () => {
+        throw new Error('the parser broke');
+      };
+    }
+    for (let n = 0; n < 5; n += 1) {
+      await expect(
+        built.adapter.prepare(prepareContext({ orderId: `cmorder00000000000000000${String(n)}` })),
+      ).resolves.toEqual({
+        status: 'REFUSED',
+        reason: 'the recipient search answered something we do not know',
+      });
+    }
+    await expect(built.adapter.health()).resolves.toBe('OK');
+    expect(built.latches).toEqual([]);
+    expect(built.api.methods().every((m) => m === 'searchStarsRecipient')).toBe(true);
   });
 });

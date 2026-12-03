@@ -2,6 +2,7 @@ import { UNVERIFIED_FRAGMENT_PARSER } from '../fragment-answers';
 import { FragmentUnavailableError } from '../fragment-api-client';
 import { FragmentAdapter } from '../fragment.adapter';
 import {
+  HOT_WALLET,
   NO_SIGNAL,
   PREMIUM,
   STARS,
@@ -26,6 +27,7 @@ describe('FragmentAdapter: health (fail-closed)', () => {
       sessionHealth,
       payAddresses: new Set(),
       linkMinValidityMs: 120_000,
+      hotWalletRaw: HOT_WALLET,
     });
     await expect(adapter.health()).resolves.toBe('DOWN');
     await expect(adapter.validateRecipient(STARS, USER, NO_SIGNAL)).resolves.toEqual({

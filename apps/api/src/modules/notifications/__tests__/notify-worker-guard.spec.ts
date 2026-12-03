@@ -84,7 +84,8 @@ const alert = (
     | 'tonBounced'
     | 'foreignChat'
     | 'cardLimit'
-    | 'fragmentAdapterDown',
+    | 'fragmentAdapterDown'
+    | 'fragmentConfirmFailed',
   refId: string,
 ) => ({ kind: 'OWNER_ALERT', alert: name, refId }) as const;
 
@@ -144,7 +145,7 @@ describe('WorkerNotifyGuard: fragmentAdapterDown (fulfillment role)', () => {
   // NOW (2030-01-01) is UTC day 21915.
   it('today, yesterday or tomorrow renders without a read; older is stale, later refused', async () => {
     const g = guardWith({ existing: [] });
-    for (const ref of ['SHAPE_21915', 'PAYEE_21914', 'SHAPE_21916']) {
+    for (const ref of ['SHAPE_21915', 'PAYEE_21914', 'SHAPE_21916', 'CONFIG_21915']) {
       expect(await g.check(alert('fragmentAdapterDown', ref))).toBe('ok');
     }
     expect(await g.check(alert('fragmentAdapterDown', 'SHAPE_21913'))).toBe('stale-ref');
@@ -240,5 +241,20 @@ describe('WorkerNotifyGuard: customer notices (audit L-2, round 3)', () => {
     const g = guardWith();
     expect(await g.check({ kind: 'ORDER_DELIVERED', refId: 'o1' })).toBe('bad-ref');
     expect(g.reads).toEqual([]);
+  });
+});
+
+// Phase 5 S8 stage 2 (owner 2026-12-02): confirmReq failed after DELIVERED; refId = the order.
+describe('WorkerNotifyGuard: fragmentConfirmFailed (fulfillment role)', () => {
+  it('renders for an existing order, refuses a missing one or a composite ref', async () => {
+    const g = guardWith();
+    expect(await g.check(alert('fragmentConfirmFailed', ORDER))).toBe('ok');
+    expect(g.reads).toEqual([`order:${ORDER}`]);
+    expect(await guardWith({ existing: [] }).check(alert('fragmentConfirmFailed', ORDER))).toBe(
+      'no-subject',
+    );
+    const bad = guardWith();
+    expect(await bad.check(alert('fragmentConfirmFailed', `${ORDER}_x`))).toBe('bad-ref');
+    expect(bad.reads).toEqual([]);
   });
 });

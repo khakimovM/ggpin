@@ -1,3 +1,4 @@
+import { UNVERIFIED_FRAGMENT_PARSER } from '../../adapters/fragment/fragment-answers';
 import { FragmentAdapter } from '../../adapters/fragment/fragment.adapter';
 import {
   buildLiveFragmentAdapter,
@@ -12,11 +13,14 @@ import { buildTestEnv } from '../../config/__tests__/test-env';
 import { buildAdapterRegistry } from '../adapter-registry';
 
 // Which adapters a process holds (plan §8, phase 5 S8): the real FRAGMENT adapter exists only in a
-// live worker, built by the factory the registry calls on that branch alone; until its parse
-// layer is verified from the owner's fixtures it is DOWN without asking anything.
+// live worker, built by the factory the registry calls on that branch alone; it is DOWN without
+// asking anything while its parse layer is unverified or its configuration cannot pay (stage 2).
 
 const LIVE = { ...buildTestEnv(), FULFILLMENT_DRY_RUN: false, TON_NETWORK: 'mainnet' as const };
 const LIVE_TESTNET = { ...LIVE, TON_NETWORK: 'testnet' as const };
+/** A synthetic hot wallet (raw) and the live env whose link minimum fits Fragment's ~120 s. */
+const HOT = `0:${'ab'.repeat(32)}`;
+const FITS = { ...LIVE, TON_WALLET_ADDRESS: HOT, TON_SEND_VALID_SEC: 30 };
 
 function liveDeps() {
   const fetch = jest.fn(() => Promise.reject(new Error('no network in tests')));
@@ -25,7 +29,10 @@ function liveDeps() {
   const store = { open: jest.fn(), save: jest.fn() } as unknown as FragmentSessionStore;
   const health = { liveAdapterHealth: jest.fn(() => Promise.resolve('OK' as const)) };
   const limiter = new FragmentRateLimiter();
-  const alerts = { adapterDown: jest.fn(() => Promise.resolve()) };
+  const alerts = {
+    adapterDown: jest.fn(() => Promise.resolve()),
+    confirmFailed: jest.fn(() => Promise.resolve()),
+  };
   return { fetch, sessions, active, store, health, limiter, alerts };
 }
 
@@ -61,16 +68,38 @@ describe('buildAdapterRegistry', () => {
     expect(live).toHaveBeenCalledTimes(1);
   });
 
-  it('the real adapter is DOWN until the parse layer is verified: no session read, no request', async () => {
+  it('with the default TON_SEND_VALID_SEC (60 s) the real adapter is DOWN and the owner hears CONFIG', async () => {
     const deps = liveDeps();
-    const adapter = buildLiveFragmentAdapter(LIVE, deps);
+    const adapter = buildLiveFragmentAdapter({ ...LIVE, TON_WALLET_ADDRESS: HOT }, deps);
     await expect(adapter.health()).resolves.toBe('DOWN');
     const product = { id: 'cmprodstars00000000000001', slug: 'telegram-stars' };
     await expect(
       adapter.validateRecipient(product, { username: 'u_name' }, new AbortController().signal),
     ).resolves.toEqual({ status: 'UNAVAILABLE' });
+    expect(deps.alerts.adapterDown).toHaveBeenCalledWith('CONFIG');
     expect(deps.health.liveAdapterHealth).not.toHaveBeenCalled();
     expect(deps.active).not.toHaveBeenCalled();
+    expect(deps.fetch).not.toHaveBeenCalled();
+  });
+
+  it('an unverified parse layer keeps it DOWN: no session read, no request', async () => {
+    const deps = liveDeps();
+    const adapter = buildLiveFragmentAdapter(FITS, { ...deps, parser: UNVERIFIED_FRAGMENT_PARSER });
+    await expect(adapter.health()).resolves.toBe('DOWN');
+    expect(deps.health.liveAdapterHealth).not.toHaveBeenCalled();
+    expect(deps.fetch).not.toHaveBeenCalled();
+  });
+
+  it('stage 2: TON_SEND_VALID_SEC 30 and our wallet: the recorded Stars parser, health = session', async () => {
+    const deps = liveDeps();
+    const adapter = buildLiveFragmentAdapter(FITS, deps);
+    await expect(adapter.health()).resolves.toBe('OK');
+    expect(deps.alerts.adapterDown).not.toHaveBeenCalled();
+    // Premium stays UNAVAILABLE without asking anything.
+    const premium = { id: 'cmprodprem000000000000001', slug: 'telegram-premium' };
+    await expect(
+      adapter.validateRecipient(premium, { username: 'u_name' }, new AbortController().signal),
+    ).resolves.toEqual({ status: 'UNAVAILABLE' });
     expect(deps.fetch).not.toHaveBeenCalled();
   });
 

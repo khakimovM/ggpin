@@ -1,8 +1,10 @@
 import { ADAPTER_CALL_TIMEOUT_MS, AdapterTransientError } from '../../fulfillment-adapter';
 import { FragmentUnavailableError } from '../fragment-api-client';
-import { LINK_MAX_VALIDITY_SEC } from '../fragment-payout';
+import { LINK_MAX_VALIDITY_SEC } from '../fragment-payout-link';
 import { FRAGMENT_PREPARE_TIMEOUT_MS } from '../fragment.adapter';
 import {
+  HOT_WALLET,
+  REQ_ID,
   LINK_MIN_VALIDITY_MS,
   LINK_VALID_UNTIL,
   NOW_MS,
@@ -41,7 +43,13 @@ describe('prepare: the answers that must be there (SHAPE, latched)', () => {
     ['past the longest link we know', NOW_SEC + LINK_MAX_VALIDITY_SEC + 1],
   ])('validUntilSec %s: SHAPE (SA L-2)', async (_, validUntilSec) => {
     const built = buildAdapter();
-    built.parser.linkAnswer = { kind: 'OK', validUntilSec, messages: [message] };
+    built.parser.linkAnswer = {
+      kind: 'OK',
+      from: HOT_WALLET,
+      confirmId: REQ_ID,
+      validUntilSec,
+      messages: [message],
+    };
     await expect(built.adapter.prepare(prepareContext())).rejects.toThrow('ADAPTER_DOWN');
     expect(built.latches).toEqual(['SHAPE']);
   });
@@ -50,13 +58,15 @@ describe('prepare: the answers that must be there (SHAPE, latched)', () => {
     const built = buildAdapter();
     built.parser.linkAnswer = {
       kind: 'OK',
+      from: HOT_WALLET,
+      confirmId: REQ_ID,
       validUntilSec: LINK_VALID_UNTIL,
       messages: [{ ...message, amountNano: -1n }],
     };
     await expect(built.adapter.prepare(prepareContext())).rejects.toThrow('ADAPTER_DOWN');
   });
 
-  it('a Stars search answer with a notice on the payment path: SHAPE', async () => {
+  it('a Stars search answer with a notice on the payment path: only this order (stage 2 fix)', async () => {
     const built = buildAdapter();
     built.parser.searchAnswer = {
       kind: 'FOUND',
@@ -64,8 +74,11 @@ describe('prepare: the answers that must be there (SHAPE, latched)', () => {
       displayName: 'N',
       notices: ['PREMIUM_EXTENDS'],
     };
-    await expect(built.adapter.prepare(prepareContext())).rejects.toThrow('ADAPTER_DOWN');
+    await expect(built.adapter.prepare(prepareContext())).resolves.toMatchObject({
+      status: 'REFUSED',
+    });
     expect(built.api.methods()).toEqual(['searchStarsRecipient']);
+    expect(built.latches).toEqual([]);
   });
 });
 
@@ -73,11 +86,23 @@ describe('prepare: the link deadline boundaries', () => {
   it('exactly the minimum validity is paid; one second less throws LINK_EXPIRED (transient)', async () => {
     const built = buildAdapter();
     const exact = (NOW_MS + LINK_MIN_VALIDITY_MS) / 1_000;
-    built.parser.linkAnswer = { kind: 'OK', validUntilSec: exact, messages: [message] };
+    built.parser.linkAnswer = {
+      kind: 'OK',
+      from: HOT_WALLET,
+      confirmId: REQ_ID,
+      validUntilSec: exact,
+      messages: [message],
+    };
     await expect(built.adapter.prepare(prepareContext())).resolves.toMatchObject({
       status: 'READY',
     });
-    built.parser.linkAnswer = { kind: 'OK', validUntilSec: exact - 1, messages: [message] };
+    built.parser.linkAnswer = {
+      kind: 'OK',
+      from: HOT_WALLET,
+      confirmId: REQ_ID,
+      validUntilSec: exact - 1,
+      messages: [message],
+    };
     const error: unknown = await built.adapter.prepare(prepareContext()).catch((e: unknown) => e);
     expect(error).toBeInstanceOf(AdapterTransientError);
     expect(error).toMatchObject({ code: 'LINK_EXPIRED' });
@@ -88,6 +113,8 @@ describe('prepare: the link deadline boundaries', () => {
     const built = buildAdapter();
     built.parser.linkAnswer = {
       kind: 'OK',
+      from: HOT_WALLET,
+      confirmId: REQ_ID,
       validUntilSec: NOW_SEC + LINK_MAX_VALIDITY_SEC,
       messages: [message],
     };

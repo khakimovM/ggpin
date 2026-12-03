@@ -62,12 +62,36 @@ export function useDuplicateKit(t: FulfillE2e) {
   let link: Cell = beginCell().endCell();
   let reqId = '';
   beforeEach(() => {
-    link = beginCell().storeUint(0, 32).storeStringTail(`one link ${randomUUID()}`).endCell();
     reqId = `req-${randomUUID()}`;
+    // Stage 2: a link's payload names its request (Ref binding); one link = one request id.
+    link = beginCell()
+      .storeUint(0, 32)
+      .storeStringTail(`one link ${randomUUID()} Ref#${reqId}`)
+      .endCell();
   });
   afterEach(() => jest.restoreAllMocks());
 
   const linkHash = (): string => link.hash().toString('hex');
+
+  /**
+   * Stage 2 fix (CR #9a): the payload does NOT name the attempt's request id (a bug or a changed
+   * row the adapter's own check would have refused): the signing transaction throws, nothing is
+   * stored or sent.
+   */
+  const bootRefMismatch = () =>
+    bootWith((request, ton) => ({
+      ...request,
+      fragment: { product: 'STARS', reqId },
+      ton: {
+        ...ton,
+        payloadBoc: beginCell()
+          .storeUint(0, 32)
+          .storeStringTail(`other Ref#req-${randomUUID()}`)
+          .endCell()
+          .toBoc()
+          .toString('base64'),
+      },
+    }));
 
   async function bootWith(rewrite: Rewrite) {
     const fragment = new RewritingFragment(t.env, t.script);
@@ -75,16 +99,32 @@ export function useDuplicateKit(t: FulfillE2e) {
     return t.boot({ adapters: new Map([['FRAGMENT', fragment]]) });
   }
 
-  /** Every order gets the SAME payload. */
+  /** Every order gets the SAME payload (and so the request id it names, stage 2). */
   const bootOneLink = () =>
     bootWith((request, ton) => ({
       ...request,
+      fragment: { product: 'STARS', reqId },
       ton: { ...ton, payloadBoc: link.toBoc().toString('base64') },
     }));
 
-  /** Every order keeps its own payload but gets the SAME Fragment request id (delta CR #2). */
+  /**
+   * Every order keeps its own payload but gets the SAME Fragment request id (delta CR #2). Stage 2:
+   * each payload is a comment naming that request (`Ref#<reqId>`), as the signing-time check needs.
+   */
   const bootOneReqId = () =>
-    bootWith((request) => ({ ...request, fragment: { product: 'STARS', reqId } }));
+    bootWith((request, ton) => ({
+      ...request,
+      fragment: { product: 'STARS', reqId },
+      ton: {
+        ...ton,
+        payloadBoc: beginCell()
+          .storeUint(0, 32)
+          .storeStringTail(`own ${randomUUID()} Ref#${reqId}`)
+          .endCell()
+          .toBoc()
+          .toString('base64'),
+      },
+    }));
 
   async function holdNote(orderId: string): Promise<string | null> {
     const event = await t.db.orderEvent.findFirst({
@@ -164,6 +204,7 @@ export function useDuplicateKit(t: FulfillE2e) {
     linkHash,
     bootOneLink,
     bootOneReqId,
+    bootRefMismatch,
     holdNote,
     expectHeldNoTransfer,
     expectCoreHold,

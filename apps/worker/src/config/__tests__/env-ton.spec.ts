@@ -156,9 +156,37 @@ describe('worker env: the TON hot wallet (plan §5)', () => {
     const env = loadEnv({ ...TEST_ENV_SOURCE });
     expect([env.TON_SEND_VALID_SEC, env.TON_CONFIRM_TIMEOUT_MS, env.TON_FEE_RESERVE_NANO]).toEqual([
       60,
-      300_000,
+      // CR M-1 (2026-12-03): 6 minutes, room for the witness lag too.
+      360_000,
       50_000_000n,
     ]);
+  });
+
+  it('CR M-1: with the tonapi witness the wait also covers TONAPI_MAX_LAG_SEC (60 s)', () => {
+    const witness = {
+      TON_WITNESS_ENDPOINT: 'https://testnet.tonapi.io',
+      TON_WITNESS_API_KEY_FILE: '/run/secrets/ton_witness_api_key',
+    };
+    expect(
+      problemsOf({
+        ...TEST_ENV_SOURCE,
+        ...witness,
+        TON_SEND_VALID_SEC: '60',
+        TON_CONFIRM_TIMEOUT_MS: '306000',
+      }),
+    ).toContain(
+      'TON_CONFIRM_TIMEOUT_MS: must be longer than TON_SEND_VALID_SEC + 60 s + 30 s + 90 s (clock skew at signing) + 6 s (two polls) + 60 s (witness lag)',
+    );
+    expect(
+      problemsOf({
+        ...TEST_ENV_SOURCE,
+        ...witness,
+        TON_SEND_VALID_SEC: '60',
+        TON_CONFIRM_TIMEOUT_MS: '306001',
+      }),
+    ).toBe('');
+    // The new default fits the witness with the default validity.
+    expect(problemsOf({ ...TEST_ENV_SOURCE, ...witness })).toBe('');
   });
 
   it('loadProcessEnv drops the key, its path, the blob and the API key from the process env', () => {

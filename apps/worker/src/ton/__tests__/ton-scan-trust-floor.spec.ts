@@ -113,7 +113,9 @@ describe('a witness keeps both its floors (review M1, M2)', () => {
     // witness can contradict it. The witness first serves a newer state, then falls back.
     node.frozen = old;
     witness.frozen = mid;
-    expect(await lookAt(PAST)).toBe('EXPIRY_SEEN');
+    // Stage 2 fix (CR #1 / SA M-2): a witness on ANOTHER state than the primary's anchor (here a
+    // newer one) can no longer agree: WAIT, where it used to be EXPIRY_SEEN.
+    expect(await lookAt(PAST)).toBe('WAIT:WITNESS_PENDING');
     witness.frozen = old;
     const seen = await looksFrom(PAST + 40, FROZEN_LOOKS);
     expect(seen).toEqual(Array<string>(FROZEN_LOOKS).fill('WAIT:WITNESS_PENDING'));

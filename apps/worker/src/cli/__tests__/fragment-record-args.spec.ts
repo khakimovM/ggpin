@@ -38,6 +38,7 @@ describe('fragment-record: arguments', () => {
       ),
       confirmNoPayment: false,
       recipientAgeCheck: false,
+      notFoundCheck: false,
       tonConnectFile: null,
       redactFile: null,
       telegramId: '700100200',

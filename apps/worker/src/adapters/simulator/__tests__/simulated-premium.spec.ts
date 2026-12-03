@@ -27,6 +27,7 @@ function context(
 ): PrepareContext {
   return {
     orderId,
+    userId: 'cm0user1',
     attemptNo: 1,
     product,
     sku,

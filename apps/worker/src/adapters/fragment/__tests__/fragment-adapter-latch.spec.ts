@@ -1,6 +1,8 @@
 import { FragmentUnavailableError } from '../fragment-api-client';
-import { LOOKUP_SHAPE_LIMIT, LOOKUP_SHAPE_WINDOW_MS } from '../fragment-latch';
+import { LOOKUP_SHAPE_LIMIT, LOOKUP_SHAPE_WINDOW_MS, ShapeLatch } from '../fragment-latch';
 import {
+  HOT_WALLET,
+  REQ_ID,
   NO_SIGNAL,
   PAYLOAD_BOC,
   STARS,
@@ -38,35 +40,41 @@ async function expectLatched(built: Built): Promise<void> {
   expect(built.api.calls).toHaveLength(calls);
 }
 
-describe('FragmentAdapter latch: LOOKUP answers (K in a window)', () => {
-  it(`${String(LOOKUP_SHAPE_LIMIT - 1)} unknown lookups stay open; the ${String(LOOKUP_SHAPE_LIMIT)}th closes it, once`, async () => {
+describe('FragmentAdapter latch: LOOKUP answers never close it (stage 2 fix, SA M-1)', () => {
+  it('many unknown lookups, one or many usernames: UNAVAILABLE each, the adapter stays UP', async () => {
     const built = buildAdapter();
     built.parser.searchAnswer = SHAPE;
-    await lookups(built, LOOKUP_SHAPE_LIMIT - 1, 1_000);
-    await expect(built.adapter.health()).resolves.toBe('OK');
-    expect(built.latches).toEqual([]);
-    await lookups(built, 1);
-    expect(built.latches).toEqual(['SHAPE']);
-    await expectLatched(built);
-    expect(built.latches).toEqual(['SHAPE']);
-  });
-
-  it('unknown lookups spread wider than the window never close it', async () => {
-    const built = buildAdapter();
-    built.parser.searchAnswer = SHAPE;
-    const step = Math.ceil(LOOKUP_SHAPE_WINDOW_MS / (LOOKUP_SHAPE_LIMIT - 1));
-    await lookups(built, LOOKUP_SHAPE_LIMIT * 3, step);
+    await lookups(built, LOOKUP_SHAPE_LIMIT * 3, 1_000);
+    for (let i = 0; i < LOOKUP_SHAPE_LIMIT * 2; i += 1) {
+      await expect(
+        built.adapter.validateRecipient(STARS, { username: `odd_user_${String(i)}` }, NO_SIGNAL),
+      ).resolves.toEqual({ status: 'UNAVAILABLE' });
+    }
     await expect(built.adapter.health()).resolves.toBe('OK');
     expect(built.latches).toEqual([]);
   });
 
-  it('a parse throw on a lookup counts as an unknown answer (CR #7)', async () => {
+  it('a parse throw on a lookup counts as an unknown answer (CR #7) and does not latch', async () => {
     const built = buildAdapter();
     built.parser.search = () => {
       throw new Error('the parser broke');
     };
-    await lookups(built, LOOKUP_SHAPE_LIMIT);
-    expect(built.latches).toEqual(['SHAPE']);
+    await lookups(built, LOOKUP_SHAPE_LIMIT * 2);
+    expect(built.latches).toEqual([]);
+  });
+
+  it('distinct usernames are counted in the window, a repeat once, old ones age out', () => {
+    let now = 0;
+    const latch = new ShapeLatch(
+      () => now,
+      () => undefined,
+    );
+    expect(latch.lookupShape('a')).toBe(1);
+    expect(latch.lookupShape('a')).toBe(1);
+    expect(latch.lookupShape('b')).toBe(2);
+    now += LOOKUP_SHAPE_WINDOW_MS;
+    expect(latch.lookupShape('c')).toBe(1);
+    expect(latch.closed).toBe(false);
   });
 
   it('a known failure (SESSION, BUSY) is not counted', async () => {
@@ -103,6 +111,8 @@ describe('FragmentAdapter latch: the payment path closes it at once', () => {
     const built = buildAdapter();
     built.parser.linkAnswer = {
       kind: 'OK',
+      from: HOT_WALLET,
+      confirmId: REQ_ID,
       validUntilSec: built.nowMs / 1_000 + 600,
       messages: [
         { address: `0:${'e'.repeat(64)}`, amountNano: 250_000_000n, payloadBoc: PAYLOAD_BOC },
