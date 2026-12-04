@@ -4,19 +4,25 @@ import { payloadNamesRequest } from './ton-comment';
 import { duplicatePayload, fragmentReqIdOf } from './ton-duplicate-payload';
 import { hold, holdReasonOf } from './ton-sign-guards';
 import { linkStillValid } from './ton-tokens';
-import type { NotStored, StoreOrder } from './ton-transfer.repository';
+import type { NotStored, StoreRequest } from './ton-transfer.repository';
 
 /**
  * The last checks of an ORDER payout inside the signing transaction, under the order and attempt
  * row locks, right before the message is signed (kept apart so ton-transfer.repository.ts stays one
  * readable file). Null: sign. The self-test has no order and none of these rules.
+ *
+ * It takes the whole request, not its `order`: the terminal-refund scan (packages/db) reports any
+ * value read off a member named `order` that is handed to another function, as it cannot tell the
+ * StoreOrder context from the Prisma Order delegate (9B-M round 4 CR #2).
  */
 export async function orderSignRefusal(
   tx: Tx,
-  order: StoreOrder,
-  validUntilSec: number,
+  request: StoreRequest,
   lagSec: number,
 ): Promise<NotStored | null> {
+  const order = request.order;
+  if (order === null) return null;
+  const validUntilSec = request.validUntilSec;
   // S8 round 2 (CR #1 / SA H-1): a job that waited (WALLET_BUSY backoff, a stalled worker resuming
   // its SENDING attempt) never signs a message that could reach the payee after its own deadline.
   const link = order.linkValidUntilSec;
@@ -99,6 +105,6 @@ export class SignedPayloadMismatchError extends Error {
  * unique index on the stored hash) would guard a different payload. Thrown inside the signing
  * transaction: it rolls back, nothing is stored or broadcast (fail-closed).
  */
-export function assertSignedPayload(order: StoreOrder, signedPayloadHash: string): void {
-  if (signedPayloadHash !== order.payloadHash) throw new SignedPayloadMismatchError();
+export function assertSignedPayload(checkedPayloadHash: string, signedPayloadHash: string): void {
+  if (signedPayloadHash !== checkedPayloadHash) throw new SignedPayloadMismatchError();
 }

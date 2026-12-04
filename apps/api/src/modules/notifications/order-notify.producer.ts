@@ -5,7 +5,7 @@ import {
   QUEUES,
   notifyJobId,
   notifyJobSchema,
-  type OrderNotifyKind,
+  type WHOLE_ORDER_NOTIFY_KINDS,
 } from '@repo/shared';
 import type { Queue } from 'bullmq';
 
@@ -20,7 +20,7 @@ import type { Queue } from 'bullmq';
 export class OrderNotifyProducer {
   constructor(@InjectQueue(QUEUES.NOTIFY) private readonly queue: Queue) {}
 
-  async enqueue(kind: OrderNotifyKind, orderId: string): Promise<void> {
+  async enqueue(kind: (typeof WHOLE_ORDER_NOTIFY_KINDS)[number], orderId: string): Promise<void> {
     const job = notifyJobSchema.parse({ kind, refId: orderId });
     await this.queue.add(NOTIFY_JOB_NAME, job, { jobId: notifyJobId(job) });
   }

@@ -1,11 +1,14 @@
 import { TOPUP_DEFAULTS, parseOwnerAlertChatIds, testModeOutsideJestProblem } from '@repo/shared';
 import { z } from 'zod';
+import { adminOriginProblems } from './admin-origin-env';
+import { adminWriteEnvShape } from './admin-write-env';
+import { databaseUrlProblems } from './db-url-env';
 import {
   duplicateSecretProblems,
-  isBlank,
   placeholderSecretProblems,
   productionSecretProblems,
   telegramModeProblems,
+  withoutBlanks,
   workerSecretProblems,
 } from './env-security';
 import { topupEnvProblems, topupTuningProblems, topupTuningShape } from './topup-env';
@@ -19,8 +22,7 @@ const bool = (fallback: 'true' | 'false') =>
     .default(fallback)
     .transform((v) => v === 'true');
 
-// Money and limits are BigInt minor units parsed from digit strings; Number would lose
-// precision above 2^53 (CLAUDE.md §5.1).
+// Money and limits: BigInt minor units from digit strings (Number loses precision above 2^53).
 const bigintString = (fallback: string) =>
   z
     .string()
@@ -28,8 +30,7 @@ const bigintString = (fallback: string) =>
     .default(fallback)
     .transform((v) => BigInt(v));
 
-// IPs/CIDRs of the reverse proxies allowed to set X-Forwarded-For; empty = trust none.
-// See trust-proxy.ts for why this is an allowlist and not a hop count.
+// Reverse proxies (IPs/CIDRs) that may set X-Forwarded-For; empty = none (why: trust-proxy.ts).
 const trustedProxies = z
   .string()
   .default('')
@@ -133,10 +134,11 @@ const EnvSchema = z
         return z.NEVER;
       })
       .optional(),
-    // Phase 9 (admin): allowlist and money-action thresholds.
+    // Phase 9 (admin): allowlist and money-action thresholds; S6 daily limits (admin-write-env.ts).
     ADMIN_TELEGRAM_IDS: telegramIdList,
     ADMIN_CONFIRM_THRESHOLD_TIYIN: bigintString('100000000'),
     ADMIN_OPERATOR_REFUND_MAX_TIYIN: bigintString('50000000'),
+    ...adminWriteEnvShape,
     // Phase 3 (pricing): how far the real supplier cost may rise above the quoted cost before
     // fulfillment holds the order. Basis points (300 = 3%); stored on every quote as maxCost.
     PRICE_TOLERANCE_BPS: z.coerce.number().int().min(0).max(10_000).default(300),
@@ -213,12 +215,6 @@ export class EnvValidationError extends Error {
   }
 }
 
-// An empty `FOO=` line in a .env file means "unset"; otherwise optional vars would fail
-// URL/enum checks and `.default()` would never apply.
-function withoutBlanks(source: NodeJS.ProcessEnv): Record<string, string | undefined> {
-  return Object.fromEntries(Object.entries(source).filter(([, v]) => !isBlank(v)));
-}
-
 export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
   const clean = withoutBlanks(source);
   const problems: string[] = [];
@@ -239,6 +235,7 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
   }
 
   problems.push(...workerSecretProblems(clean));
+  problems.push(...databaseUrlProblems(clean));
   problems.push(...duplicateSecretProblems(clean));
   problems.push(...telegramModeProblems(clean));
   let productionReported: readonly string[] = [];
@@ -270,6 +267,7 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
         problems.push(`${name}: must use https in production`);
       }
     }
+    problems.push(...adminOriginProblems(clean));
     // The Mini App button and bot links cannot work without it; dev may leave it empty.
     if (clean.MINI_APP_URL === undefined) problems.push('MINI_APP_URL: is required in production');
     // Bank-feed alerts (reviews, DEBITs, chain breaks) are the owner's only signal that money

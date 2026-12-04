@@ -59,6 +59,36 @@ export const REDIS_KEY_OWNERS: readonly RedisKeyOwner[] = [
     code: 'api common/admin/owner-otp/owner-otp.ts ownerOtpKey',
   },
   {
+    pattern: 'admin-otp:*',
+    sample: 'admin-otp:aclsample',
+    access: { api: 'rw' },
+    code: 'api admin/confirm/admin-otp.keys.ts adminOtpKey (admin step-up code, p9)',
+  },
+  {
+    pattern: 'admin-otp-daily:*',
+    sample: 'admin-otp-daily:aclsample:20261130',
+    access: { api: 'rw' },
+    code: 'api admin/confirm/admin-otp.keys.ts adminOtpQuotaKey (p9)',
+  },
+  {
+    pattern: 'adm:login-origin:*',
+    sample: 'adm:login-origin:aclsample',
+    access: { api: 'rw' },
+    code: 'api admin/auth/admin-login-origin.store.ts (p9)',
+  },
+  {
+    pattern: 'adm:log:*',
+    sample: 'adm:log:code-refused:aclsample',
+    access: { api: 'rw' },
+    code: 'api admin/common/admin-throttle.ts adminCodeRefusedLogKey (p9)',
+  },
+  {
+    pattern: 'adm:dash:*',
+    sample: 'adm:dash:aclsample',
+    access: { api: 'rw' },
+    code: 'api admin/dashboard/admin-dashboard.cache.ts DASHBOARD_CACHE_PREFIX (p9)',
+  },
+  {
     pattern: 'tg:login-contact:*',
     sample: 'tg:login-contact:1',
     access: { api: 'rw' },

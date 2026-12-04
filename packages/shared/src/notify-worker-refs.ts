@@ -171,6 +171,11 @@ const CUSTOMER_REFS = {
   ORDER_DELIVERED: row('order'),
   ORDER_REVIEW: row('order'),
   ORDER_REFUNDED: row('order'),
+  // The admin order outcomes (p9 S10h): only the api queues them (workerMayNotify refuses them
+  // from a worker queue first); the shapes are the api's (notify-order-kinds.ts).
+  ORDER_CANCELLED: row('order'),
+  ORDER_REFUNDED_AFTER_DELIVERY: row('order'),
+  ORDER_PARTIAL_REFUND: of(`${ID}_${ID_ONLY}`, 'order'),
 } as const satisfies Record<Exclude<NotifyJob['kind'], 'OWNER_ALERT'>, WorkerRefRule>;
 
 /** The subject row a worker job names, if any. */

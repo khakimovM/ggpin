@@ -241,10 +241,8 @@ export class TonTransferRepository {
     }
     const lagSec = await databaseLagSec(tx, request.chainTimeSec);
     if (lagSec > request.maxSignLagSec) return { kind: 'SKEWED' };
-    if (order !== null) {
-      const refused = await orderSignRefusal(tx, order, request.validUntilSec, lagSec);
-      if (refused !== null) return refused;
-    }
+    const refused = await orderSignRefusal(tx, request, lagSec);
+    if (refused !== null) return refused;
     const busy = await tx.tonTransfer.findFirst({
       where: {
         network: request.network,
@@ -261,7 +259,7 @@ export class TonTransferRepository {
       return { kind: 'HELD', reason: limits.reason };
     }
     const signed = request.sign();
-    if (order !== null) assertSignedPayload(order, signed.payloadHash);
+    if (order !== null) assertSignedPayload(order.payloadHash, signed.payloadHash);
     if (order !== null) {
       // docs/06 item 2: the reference is written once, only while the attempt is alive.
       const ref = await tx.fulfillmentAttempt.updateMany({

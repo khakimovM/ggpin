@@ -6,6 +6,11 @@ import { AppConfigModule, type AppConfig } from '../config/config.module';
 import { PrismaModule } from '../infra/prisma/prisma.module';
 import { QueueModule } from '../infra/queue/queue.module';
 import { RedisModule } from '../infra/redis/redis.module';
+import { AdminAccountsService } from '../modules/admin/admins/admin-accounts.service';
+import { AdminLifecycleService } from '../modules/admin/admins/admin-lifecycle.service';
+import { AdminUsersRepository } from '../modules/admin/admins/admin-users.repository';
+import { AdminLoginRequestRepository } from '../modules/admin/auth/admin-login-request.repository';
+import { AdminSessionRepository } from '../modules/admin/auth/admin-session.repository';
 import { CardAdminRepository } from '../modules/payments/card-admin.repository';
 import { CardAdminService } from '../modules/payments/card-admin.service';
 import { CARD_LOCK_TIMING, DEFAULT_CARD_LOCK_TIMING } from '../modules/payments/card-lock-timing';
@@ -60,6 +65,11 @@ export class OpsCliModule {
         { provide: CARD_LOCK_TIMING, useValue: DEFAULT_CARD_LOCK_TIMING },
         // The CLI channel (I-4): only this module graph provides it.
         CLI_CHANNEL_PROVIDER,
+        AdminAccountsService,
+        AdminLifecycleService,
+        AdminLoginRequestRepository,
+        AdminSessionRepository,
+        AdminUsersRepository,
         CardAdminRepository,
         CardAdminService,
         CardListing,

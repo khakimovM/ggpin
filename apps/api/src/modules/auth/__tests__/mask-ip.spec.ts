@@ -44,5 +44,9 @@ describe('truncateUserAgent', () => {
     expect(truncateUserAgent('')).toBeNull();
     expect(truncateUserAgent(undefined)).toBeNull();
     expect(truncateUserAgent(null)).toBeNull();
+    // An explicit cap (the admin session keeps 512).
+    expect(truncateUserAgent('a'.repeat(1000), 512)).toHaveLength(512);
+    expect(truncateUserAgent('abc', 512)).toBe('abc');
+    expect(truncateUserAgent('', 512)).toBeNull();
   });
 });

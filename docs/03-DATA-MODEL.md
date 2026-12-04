@@ -12,7 +12,7 @@
 > `20261105200000_p4_wallet_p2p_immutables` + `20261107090000_p4_bank_message_card_date_index` ("Migratsiya 9") va
 > `20261111100000_p5_orders_fulfillment` + `20261111100100_p5_orders_fulfillment_checks` +
 > `20261111100200_p4_bank_message_source_msg_index` ("Migratsiya 10"), `20261113120000_p5_order_purchase_ledger_check`
-> ("Migratsiya 11") va `20261128100000_p11_ledger_links` ("Migratsiya 12"). Bu hujjat sxemani tushuntiradi, nusxasini
+> ("Migratsiya 11"), `20261128100000_p11_ledger_links` ("Migratsiya 12") va `20261129100000_p9_admin_indexes` ("Migratsiya 13"). Bu hujjat sxemani tushuntiradi, nusxasini
 > saqlamaydi: ikkalasi farq qilsa, to‘g‘ri bo‘lgani — `schema.prisma`. Sxema o‘zgarsa shu fayl
 > ham o‘sha o‘zgarishda yangilanadi.
 
@@ -638,8 +638,8 @@ tozalansa asos jimgina qayta yozilardi).
   faqat egasi `user:unfreeze` bilan tushiradi (D-41).
 - **`Wallet`:** qator foydalanuvchi yaratilganda (`createMany … skipDuplicates`) qo‘shiladi; har pul harakati
   `lockWallet` (`SELECT … FOR UPDATE`) ostida.
-- **`AuditLog`** (append-only). `actorType` matn ustun (sxema izohida `ADMIN | SYSTEM`), 4-fazada yangi qiymat — `CLI`
-  (ega CLI'si) — DDL yo‘q. CLI qatori: `actorType = 'CLI'`, `actorId = NULL`, operator `after.operator` da (OS login —
+- **`AuditLog`** (append-only). `actorType` matn ustun (sxema izohida `ADMIN | SYSTEM | CLI`), 4-fazada yangi qiymat — `CLI`
+  (ega CLI'si) — 4-fazada DDL yo‘q; 9-fazada `AuditLog_actor_check` qo‘shildi (Migratsiya 13). CLI qatori: `actorType = 'CLI'`, `actorId = NULL`, operator `after.operator` da (OS login —
   `after.osUser`), `reason` majburiy.
 
   | `action`                                                                                      | `targetType`          | Kim               |
@@ -875,8 +875,7 @@ chaqiruvchi huquqi bilan (`SECURITY INVOKER`) va `SET search_path = public, pg_t
 - **`session_replication_role = replica`** bu triggerlarni ham (hamma triggerlar kabi) o‘chiradi — faqat test fixture’lari (superuser kerak).
   Production rollari bu parametrni o‘zgartira olmaydi; `deploy/postgres/verify-roles/` `pg_parameter_acl` da birorta GRANT bo‘lsa va trigger `tgenabled <> 'O'`
   bo‘lsa FAIL beradi.
-- **Raqamlash:** p10 branch’i ham o‘z migratsiyasini qo‘shadi; «Migratsiya 12» raqami p10 bilan to‘qnashadi va merge’da (sanaga qarab) qayta
-  raqamlanadi.
+- **Raqamlash:** main’da 12 = shu migratsiya; p9 = 13 va 14; p10 va p5 merge paytida keyingi raqamlarni oladi.
 - Isbot: `packages/db/test/ledger-links.e2e.test.ts`, `order-delivered-refund-audit.e2e.test.ts`, `payment-card-cap.e2e.test.ts` (limit ichida /
   aynan limit / oshsa GG006 / review kirimlari sanaladi va o‘zi rad etilmaydi / CANCELLED sanalmaydi / boshqa karta / lock bilan poyga); rollar
   bilan — S6-C smoke (vaqtinchalik; repo testlari S6-D da).
@@ -954,6 +953,60 @@ Hint'ning natijasi AuditLog'ga qaytib **yozilmaydi** (jadval append-only): u tra
 | `hint`                         | `{auditId, verdict: 'ACCEPTED' \| 'REJECTED', code?, message?}`; `message` = `OTHER_TRANSFER(<transferId>)`                                                                                                | `ton-late-writes.ts`                                      | Z6 hint'ning (`AuditLog.id` = `auditId`) worker hukmi; `code` — rad kodi (`TX_NOT_FOUND`, `FOREIGN_MESSAGE`, `OTHER_TRANSFER`, `SEQNO_MISMATCH`, `PAYEE_NOT_ALLOWED`, `AMOUNT_MISMATCH`, `PAYLOAD_MISMATCH`, `WITNESS_MISMATCH`, `DESTINATION_BOUNCED`…: `ton-tx-hint.verifier.ts`; `NO_WITNESS` hukm sifatida saqlanmaydi — guvoh ulangach o‘sha hint o‘ta oladi). `order:show` va hint takrorini aniqlash o‘qiydi |
 
 Sodda qoidalar: `late` va `lateDestination` `hasLateTonFact` (`packages/db/src/orders/payout-state.ts`) uchun «kech zanjir fakti»; `lateBounce` va `bounce` esa alohida o‘qiladi (reconciler va `order:show`). Hint holati va `late` (`OTHER_TRANSFER`) boshqa transferning urinishida bo‘lishi mumkin: hint beriladigan transfer (T) va xabari topilgan transfer (T1) bitta buyurtmaniki.
+
+## Migratsiya 13: 9-faza S10a — admin indekslari, `AdminSession.userAgent`, `AuditLog_actor_check` (D-78 (2))
+
+`20261129100000_p9_admin_indexes` — `schema.prisma` + xom SQL, **qo‘shimcha**: bitta nullable ustun, yettita indeks va bitta `CHECK`;
+qator o‘zgarmaydi, mavjud funksiya yoki trigger qayta yozilmaydi. Prisma faylni bitta tranzaksiyada bajaradi: qulflar COMMIT’gacha ushlanadi, shuning uchun boshida
+`SET lock_timeout = '5s'` va jadvallar ilova tartibida olinadi: `Payment` → `Order` → `LedgerEntry` → `AuditLog` → `User`, oxirida `AdminSession`.
+
+| O‘zgarish                                                                                | Nima uchun                                                                                                                                                                                                                                                                                           |
+| ---------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `AdminSession.userAgent String?`                                                         | Ega sessiyalar ro‘yxati (`GET /admin/admins/:id/sessions`, docs/04). Login paytida User-Agent’dan C0/C1 boshqaruv belgilari olib tashlanadi va `truncateUserAgent(…, 512)` bilan kesiladi (`storedAdminUserAgent`); bo‘sh qolsa → `NULL`; migratsiyadan oldingi sessiyalar `NULL`                    |
+| `Order (status, deliveredAt)`, `Payment (status, confirmedAt)`                           | Dashboard: davr bo‘yicha yetkazilgan buyurtmalar va tasdiqlangan to‘ldirishlar                                                                                                                                                                                                                       |
+| `LedgerEntry (kind, createdAt)`                                                          | Qo‘lda pul kunlik cheki va admin yig‘indilari `kind` bo‘yicha                                                                                                                                                                                                                                        |
+| `AuditLog (action, createdAt)`                                                           | Audit filtri `action` bo‘yicha, `ORDER_REFUND` qidiruvi                                                                                                                                                                                                                                              |
+| `User (createdAt)`, `User (lastSeenAt)`                                                  | Admin foydalanuvchilar ro‘yxati filtrlari                                                                                                                                                                                                                                                            |
+| `User_username_lower_idx` — `lower("username")` (faqat xom SQL; `schema.prisma` da izoh) | Admin `@username` qidiruvi: `lower("username") = lower($1)` (xom, parametrli; `AdminUsersReadRepository.idsByUsername`). `ILIKE` emas: u indeksni ishlatmaydi va `_`/`%` ni wildcard deb o‘qiydi                                                                                                     |
+| `AuditLog_actor_check` (faqat xom SQL)                                                   | `actorType ∈ {ADMIN, SYSTEM, CLI}`; ikki tomonlama: `ADMIN` ⇔ `actorId IS NOT NULL` (SYSTEM/CLI qatorida `actorId` bo‘lmaydi, CLI operatori `after.operator` da); `actorId` bo‘sh satr emas. `NOT VALID` + `VALIDATE`: eski qatorlar bir marta tekshiriladi, buzuq eski qator bo‘lsa deploy yiqiladi |
+
+- Isbot: `packages/db/test/check-constraints-audit-actor.e2e.test.ts` (CHECK qabul/rad, `VALIDATE` buzuq eski qatorni rad etadi,
+  indekslar `pg_indexes` da, ustun turi), `apps/api/src/modules/admin/__tests__/admin-session-user-agent.e2e-spec.ts` (512 ga kesish, bo‘sh → `null`).
+
+## Migratsiya 14 (p9): `AdminSession` qo‘riqchilari (xavfsizlik auditi F-1, ega 2026-11-30)
+
+`20261130180000_p9_admin_session_guard` — faqat xom SQL (`schema.prisma` da izoh), **qo‘shimcha**: bitta `CHECK`, bitta funksiya va bitta
+trigger; qator o‘zgarmaydi. P11-S6 dan beri `ggpin_api` `AdminSession` ga yoza oladi (INSERT, UPDATE faqat `lastUsedAt`/`revokedAt`/`updatedAt`);
+qo‘riqchilar buzilgan api jarayoni bu huquq bilan «tugamaydigan» sessiya yasay olmasligi uchun. `SET lock_timeout = '5s'`; `NOT VALID` + `VALIDATE`.
+
+| O‘zgarish                                      | Qoida                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| ---------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `AdminSession_lifetime_check` (CHECK)          | `expiresAt <= createdAt + 8 soat` (`ADMIN_SESSION_TTL_SEC` = 28 800 — env emas, konstanta) va `createdAt <= lastUsedAt <= expiresAt` (F-1b). CHECK ichida `now()` yo‘q, «`createdAt` ≈ `now()`» tekshiruvi ataylab yo‘q: `createdAt` ni ilova soati yozadi (testlarda soxta soat)                                                                                                                                                                                                       |
+| `AdminSession_guard` (BEFORE INSERT OR UPDATE) | Yangi sessiya bekor qilingan holda tug‘ilmaydi va `createdAt` DB soatidan (`timezone('UTC', clock_timestamp())`) 10 daqiqadan ko‘p oldinda bo‘lmaydi (F-1a / M-1: kelajak sanali «ekilgan» login); `revokedAt` faqat `NULL` → qiymat, bir marta; `lastUsedAt` faqat oldinga; bekor qilingan sessiyada `revokedAt` va `lastUsedAt` muzlaydi (faqat `updatedAt` o‘zgarishi mumkin); `id`, `adminId`, `tokenHash`, `expiresAt`, `ip`, `userAgent`, `createdAt` o‘zgarmas. SQLSTATE `GG001` |
+
+- Xabarlar faqat jadval va ustun nomlarini aytadi — qator `id` si ham yo‘q (CR #6).
+- Ilova: bitta qoida — `adminSessionWithinLife` / `adminSessionLifeWhere` (`apps/api/src/common/admin/admin-session-life.ts`). U uch joyda
+  ishlatiladi: `isSessionLive` (AdminGuard, + idle soati), `adminSessionOpen` (pul/akkaunt amali tranzaksiyasi ichidagi qayta tekshiruv) va
+  `liveSessionWhere` (admin ro‘yxatidagi `activeSessions`). Sessiya o‘lik, agar bekor qilingan bo‘lsa, `expiresAt` yoki `createdAt + ADMIN_SESSION_TTL_SEC`
+  o‘tgan bo‘lsa, yoki `createdAt`/`lastUsedAt` ilova soatidan `ADMIN_SESSION_CLOCK_SKEW_SEC` (300 s, `packages/shared/src/admin/admin-roles.ts`)
+  dan ko‘p oldinda bo‘lsa (F-1a). Vaqt — ilovaning (injected) soati.
+- **F-1 qanday yopiladi:** DB 8 soatdan uzun, bekor qilingandan keyin qayta tiriltirilgan yoki DB soatidan 10 daqiqadan ko‘p kelajakdagi
+  sessiyani qabul qilmaydi. 10 daqiqa ichida «ekilgan» qatorni ilova hozircha o‘lik deb hisoblaydi va u faqat soat `createdAt` ga 5 daqiqa (skew)
+  qolganda tiriladi: ekish 8 soatni ko‘pi bilan shu 10 daqiqaga cho‘zadi. `revokeAllOf` (`admin:deactivate`, panel revoke) bunday qatorni ham yopadi.
+  Qoldiq: buzilgan api haqiqiy, 8 soatlik sessiyani ochishi mumkin (login qilish huquqi o‘zi shu) — buni DB to‘xtata olmaydi.
+- Testlar: admin e2e harness (`admin-e2e.harness.ts`) har testdan keyin soxta soatni real vaqtga qaytaradi va soat 9 daqiqadan ko‘p oldinda bo‘lsa
+  `login()` ni aniq xato bilan to‘xtatadi (DB oynasi 10 daqiqa); soatni soatlab suradigan testlar login’ni surishdan oldin qiladi.
+- `deploy/postgres/verify-roles/02-functions-triggers.sql`: trigger ro‘yxatida `AdminSession|AdminSession_guard|ggpin_admin_session_guard`,
+  trigger `tgtype` aniq qiymati, funksiya tanasining md5 i (`ggpin_payment_card_cap_check` kabi) va `AdminSession_lifetime_check` ning aniq
+  `pg_get_constraintdef` satri + `convalidated = true`.
+- Isbot (repoda qayta yurgiziladi): `packages/db/test/admin-session-guard.e2e.test.ts` (har rad etish GG001 yoki CHECK 23514; 10 daqiqadan
+  oldinda `createdAt` GG001, oyna ichidagisi o‘tadi; `lastUsedAt > expiresAt`; ruxsat etilgan yo‘llar: login, touch, revoke),
+  `packages/db/test/admin-session-guard-role.e2e.test.ts` (xuddi shu qo‘riqchilar api’ning `AdminSession` huquqlari bilan vaqtinchalik rol ostida,
+  `SET LOCAL ROLE`, tranzaksiya oxirida rollback), `apps/api/src/common/admin/__tests__/admin-session-life.spec.ts` (2099 sanali qator uch joyda ham
+  o‘lik), `apps/api/src/modules/admin/__tests__/admin-session.spec.ts` va `admin-session.e2e-spec.ts` (oynadagi kelajak qatori hozir 404 va
+  sanalmaydi, skew chegarasida tiriladi, `admin:deactivate` uni ham yopadi). Haqiqiy `grants.sql` va `ggpin_api` bilan to‘liq rollar smoke’i repoda
+  yo‘q: u p9 merge paytida qo‘lda yurgizilgan (2026-11-30 va 2026-12-02, natija PASS=113 FAIL=0, repoda saqlanmagan); deploy’da `verify-roles` katalogni
+  tekshiradi.
 
 ## Seed (boshlang‘ich ma’lumotlar)
 

@@ -10,8 +10,25 @@ const ROW_FOR: Readonly<Record<OrderNotifyKind, Parameters<typeof orderRow>[0]>>
   ORDER_DELIVERED: { status: 'DELIVERED', deliveredAt: new Date('2030-01-01T09:00:00Z') },
   ORDER_REVIEW: { status: 'HELD', statusReason: 'LOW_BALANCE' },
   ORDER_REFUNDED: { status: 'REFUNDED', statusReason: 'HELD_EXPIRED' },
+  ORDER_CANCELLED: { status: 'REFUNDED' },
+  ORDER_REFUNDED_AFTER_DELIVERY: {
+    status: 'REFUNDED',
+    deliveredAt: new Date('2030-01-01T09:00:00Z'),
+  },
+  ORDER_PARTIAL_REFUND: { status: 'DELIVERED', deliveredAt: new Date('2030-01-01T09:00:00Z') },
 };
 const REFUND = { amountTiyin: 12_345_600n };
+
+// A partial refund names its audit row too: `<orderId>_<auditId>`.
+const refIdOf = (kind: OrderNotifyKind): string =>
+  kind === 'ORDER_PARTIAL_REFUND' ? 'cmorder1_cmaudit1' : 'cmorder1';
+
+const sourcesFor = (row: ReturnType<typeof orderRow>) => ({
+  order: () => Promise.resolve(row),
+  orderRefund: () => Promise.resolve(REFUND),
+  orderMoved: () => Promise.resolve(true),
+  orderPartialRefund: () => Promise.resolve(REFUND),
+});
 
 function message(result: OrderNotifyResult) {
   if (result.kind !== 'message') throw new Error(`expected a message, got ${result.kind}`);
@@ -25,11 +42,8 @@ describe('order messages (bot.order.*)', () => {
 
   it.each(cases)('%s in %s', async (kind, locale) => {
     const row = orderRow({ ...ROW_FOR[kind], user: { ...orderRow().user, locale } });
-    const renderer = orderRenderer({
-      order: () => Promise.resolve(row),
-      orderRefund: () => Promise.resolve(REFUND),
-    });
-    const job = message(await renderer.render(kind, 'cmorder1'));
+    const renderer = orderRenderer(sourcesFor(row));
+    const job = message(await renderer.render(kind, refIdOf(kind)));
     expect(job.chatId).toBe('777000111');
     expect(job.replyMarkup).toEqual({
       inline_keyboard: [
@@ -94,11 +108,10 @@ describe('order messages (bot.order.*)', () => {
       ...ROW_FOR[kind],
       user: { ...orderRow().user, botBlockedAt: new Date() },
     });
-    const renderer = orderRenderer({
-      order: () => Promise.resolve(row),
-      orderRefund: () => Promise.resolve(REFUND),
+    const renderer = orderRenderer(sourcesFor(row));
+    await expect(renderer.render(kind, refIdOf(kind))).resolves.toEqual({
+      kind: 'skipped-blocked',
     });
-    await expect(renderer.render(kind, 'cmorder1')).resolves.toEqual({ kind: 'skipped-blocked' });
   });
 
   it.each([
@@ -117,15 +130,30 @@ describe('order messages (bot.order.*)', () => {
   it('a REFUNDED order without its REFUND entry is not announced as refunded', async () => {
     const renderer = orderRenderer({
       order: () => Promise.resolve(orderRow({ status: 'REFUNDED' })),
+      orderMoved: () => Promise.resolve(true),
     });
     await expect(renderer.render('ORDER_REFUNDED', 'o')).resolves.toEqual({
       kind: 'skipped-stale',
     });
   });
 
+  it('ORDER_REFUNDED needs the FAILED to REFUNDED event: a cancelled order is stale for it', async () => {
+    const moved = jest.fn((_id: string, _from: string, _to: string) => Promise.resolve(false));
+    const renderer = orderRenderer({
+      order: () => Promise.resolve(orderRow({ status: 'REFUNDED' })),
+      orderMoved: moved,
+      orderRefund: () => Promise.resolve(REFUND),
+    });
+    await expect(renderer.render('ORDER_REFUNDED', 'cmorder1')).resolves.toEqual({
+      kind: 'skipped-stale',
+    });
+    expect(moved).toHaveBeenCalledWith('cmorder1', 'FAILED', 'REFUNDED');
+  });
+
   it('the refunded amount is the REFUND entry (what reached the wallet)', async () => {
     const renderer = orderRenderer({
       order: () => Promise.resolve(orderRow({ status: 'REFUNDED' })),
+      orderMoved: () => Promise.resolve(true),
       orderRefund: () => Promise.resolve({ amountTiyin: 5_000_000n }),
     });
     const { text } = message(await renderer.render('ORDER_REFUNDED', 'o'));

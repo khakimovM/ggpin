@@ -7,11 +7,20 @@ import {
   type LedgerEntryInput,
   type LedgerKind,
   type LedgerRefType,
+  type OrderStatus,
   type Payment,
   type Prisma,
 } from '@repo/db';
+import { ADMIN_OPEN_ORDER_STATUSES, type AdminOpenOrderStatus } from '@repo/shared';
+import { isAdminsOwnUser } from '../../common/admin/admin-target.repository';
+import { codelessBudgetFlags } from '../../common/admin/codeless-budget';
+import {
+  lockManualCredits,
+  manualCreditTotalSince,
+} from '../../common/admin/manual-credit.repository';
 import type { Db } from '../../infra/prisma/db';
 import { PrismaService } from '../../infra/prisma/prisma.service';
+import type { OpenOrder } from './wallet-open-orders';
 
 export interface LedgerPageQuery {
   readonly kind?: LedgerKind;
@@ -34,6 +43,9 @@ export interface EntryKey {
 export interface AuditEntryData {
   /** Optional caller-chosen id: a retried CLI command reuses it, which makes the write idempotent. */
   readonly id?: string;
+  /** CLI (no id, the operator name is in `after`) unless an admin acted (S6). */
+  readonly actorType?: 'CLI' | 'ADMIN';
+  readonly actorId?: string | null;
   readonly ip: string | null;
   readonly action: string;
   readonly targetType: string;
@@ -116,11 +128,29 @@ export class WalletRepository {
     });
   }
 
+  /**
+   * The user's orders still in flight (I-5), newest first: all of them (the set id covers every
+   * one). Decides only when read under the Wallet lock, which order creation also takes.
+   */
+  async openOrders(userId: string, db: Db = this.prisma.client): Promise<OpenOrder[]> {
+    const rows = await db.order.findMany({
+      where: { userId, status: { in: [...ADMIN_OPEN_ORDER_STATUSES] } },
+      orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
+      select: { id: true, number: true, status: true, priceTiyin: true, createdAt: true },
+    });
+    return rows.map((row) => ({ ...row, status: openStatus(row.status) }));
+  }
+
   /** One entry by its idempotency key, scoped to the owner. */
   findEntry(tx: Db, key: EntryKey): Promise<LedgerEntry | null> {
     return tx.ledgerEntry.findFirst({
       where: { userId: key.userId, refType: key.refType, refId: key.refId, kind: key.kind },
     });
+  }
+
+  /** The same, outside a transaction (a pre-read; the action re-reads it under the lock). */
+  findEntryUnlocked(key: EntryKey): Promise<LedgerEntry | null> {
+    return this.findEntry(this.prisma.client, key);
   }
 
   /** CONFIRMED -> CANCELLED; returns false when the payment was not CONFIRMED any more. */
@@ -157,8 +187,8 @@ export class WalletRepository {
       data: {
         ...(data.id === undefined ? {} : { id: data.id }),
         // The owner CLI is not a user session: no actor id, the operator name is in `after`.
-        actorType: 'CLI',
-        actorId: null,
+        actorType: data.actorType ?? 'CLI',
+        actorId: data.actorId ?? null,
         ip: data.ip,
         action: data.action,
         targetType: data.targetType,
@@ -193,6 +223,41 @@ export class WalletRepository {
     return count === 1;
   }
 
+  /** The daily cap of money created by hand (common/admin/manual-credit-cap.ts). */
+  lockManualCredits(tx: Db): Promise<void> {
+    return lockManualCredits(tx);
+  }
+
+  manualCreditTotalSince(tx: Db, since: Date): Promise<bigint> {
+    return manualCreditTotalSince(tx, since);
+  }
+
+  /** The same total without the cap lock: shown by the adjust preview, never deciding a write. */
+  manualCreditTotalSinceUnlocked(since: Date): Promise<bigint> {
+    return manualCreditTotalSince(this.prisma.client, since);
+  }
+
+  /** The panel's codeless-budget binding flag, read without a lock (common/admin/codeless-budget). */
+  codelessFlags(
+    adminId: string | null,
+    check: { readonly amountTiyin: bigint; readonly thresholdTiyin: bigint; readonly now: Date },
+  ): Promise<string[]> {
+    return codelessBudgetFlags(this.prisma.client, adminId, check);
+  }
+
+  async userExists(userId: string): Promise<boolean> {
+    const user = await this.prisma.client.user.findUnique({
+      where: { id: userId },
+      select: { id: true },
+    });
+    return user !== null;
+  }
+
+  /** The user's Telegram account is the admin's own (common/admin/admin-target.repository). */
+  isAdminsOwnUser(adminId: string, userId: string): Promise<boolean> {
+    return isAdminsOwnUser(this.prisma.client, adminId, userId);
+  }
+
   async isPurchaseFrozen(tx: Db, userId: string): Promise<boolean> {
     const user = await tx.user.findUnique({
       where: { id: userId },
@@ -200,6 +265,13 @@ export class WalletRepository {
     });
     return user?.purchaseFrozen ?? false;
   }
+}
+
+/** The status of a row the open-orders query returned (it filters by the same list). */
+function openStatus(status: OrderStatus): AdminOpenOrderStatus {
+  const open = ADMIN_OPEN_ORDER_STATUSES.find((candidate) => candidate === status);
+  if (open === undefined) throw new Error(`order status ${status} is not an open one`);
+  return open;
 }
 
 /** A unique index refused the write (Prisma P2002), e.g. a reused AuditLog id. */

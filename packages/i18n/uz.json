@@ -1147,11 +1147,6 @@
       }
     }
   },
-  "admin": {
-    "shell": {
-      "title": "Admin panel"
-    }
-  },
   "bot": {
     "start": {
       "welcome": "👋 Xush kelibsiz, {name}! Telegram Stars, Premium va o‘yin donatlari — tez, xavfsiz va qulay narxda.",
@@ -1213,7 +1208,12 @@
       "alreadyEnded": "ℹ️ Bu sessiya allaqachon tugatilgan."
     },
     "admin": {
-      "linkExpired": "⌛ Havola eskirgan. Qaytadan urinib ko‘ring."
+      "linkExpired": "⌛ Havola eskirgan. Qaytadan urinib ko‘ring.",
+      "code": "🛡 {brand} admin paneliga kirish kodi: <code>{code}</code>\n\n⚠️ Kodni faqat {domain} sahifasiga kiriting. Kod 3 daqiqa amal qiladi, uni hech kimga bermang.\n\nKirish so‘ralgan joy:\nQurilma: {device}\nIP: {ip}\n\nBu siz bo‘lmasangiz, pastdagi tugmani bosing.",
+      "alreadySent": "✅ Admin paneli uchun kod allaqachon yuborilgan. Yuqoridagi xabarni tekshiring.",
+      "denied": "🚫 Admin paneliga kirish bekor qilindi. Kod endi ishlamaydi.",
+      "newLogin": "🛡 {brand} admin paneliga yangi kirish\n\nQurilma: {device}\nIP: {ip}\nVaqt: {time}\n\nBu siz bo‘lmasangiz, pastdagi tugmani bosing: sessiya darhol yopiladi.",
+      "sessionEnded": "🚫 Admin sessiyasi yopildi. Bu qurilma paneldan chiqarildi."
     },
     "errors": {
       "blocked": "Hisobingiz bloklangan. Yordam xizmatiga murojaat qiling."
@@ -1229,6 +1229,9 @@
       "delivered": "🎉 #{number} yetkazildi! {product} → {recipient}",
       "reviewing": "⏳ #{number} tekshirilmoqda. Odatda 15 daqiqagacha. Pul xavfsiz.",
       "failedRefunded": "⚠️ #{number} bajarilmadi. {amount} balansingizga qaytarildi.",
+      "cancelledRefunded": "↩️ #{number} buyurtma bekor qilindi. {amount} balansingizga qaytarildi.",
+      "refundedAfterDelivery": "↩️ #{number} buyurtma uchun {amount} balansingizga qaytarildi.",
+      "partialRefund": "↩️ #{number} buyurtma uchun {amount} qisman qaytarildi.",
       "viewButton": "Buyurtmani ko‘rish",
       "recipient": {
         "nameAndUsername": "<code>{name}</code> (@{username})",
@@ -1253,6 +1256,7 @@
     "PURCHASE_FROZEN": "Xaridlar vaqtincha cheklangan. Yordam xizmatiga murojaat qiling.",
     "NOT_FOUND": "Topilmadi.",
     "IDEMPOTENCY_CONFLICT": "Bu so‘rov kaliti boshqa maʼlumot bilan allaqachon ishlatilgan.",
+    "ORDER_STATE_CONFLICT": "Buyurtma holati o‘zgardi. Sahifani yangilang.",
     "QUOTE_EXPIRED": "Narx muddati tugadi. Narxni yangilab, qayta urinib ko‘ring.",
     "QUOTE_ALREADY_USED": "Bu narx bilan buyurtma allaqachon yaratilgan. Buyurtmalaringizni tekshiring.",
     "PAYLOAD_TOO_LARGE": "So‘rov hajmi juda katta.",
@@ -1274,7 +1278,8 @@
     "RECIPIENT_CHECK_UNAVAILABLE": "Qabul qiluvchini tekshirib bo‘lmadi. Keyinroq qayta urinib ko‘ring.",
     "PRICE_UNAVAILABLE": "Narx hozircha mavjud emas. Keyinroq qayta urinib ko‘ring.",
     "TOPUP_ALREADY_PENDING": "Sizda tugallanmagan to‘ldirish so‘rovi bor. Uni yakunlang yoki bekor qiling.",
-    "PAYMENT_METHOD_UNAVAILABLE": "To‘ldirish usuli hozircha mavjud emas. Keyinroq qayta urinib ko‘ring."
+    "PAYMENT_METHOD_UNAVAILABLE": "To‘ldirish usuli hozircha mavjud emas. Keyinroq qayta urinib ko‘ring.",
+    "ADMIN_DEADLINE_EXCEEDED": "So‘rov juda uzoq davom etdi, hech narsa yozilmadi. Qayta yuborish xavfsiz."
   },
   "warnings": {
     "premiumExtends": "Bu foydalanuvchida Premium allaqachon bor. Sovg‘a muddatni uzaytiradi."
@@ -1325,13 +1330,70 @@
       "cardSilent": "🔇 {bank} kartasi ***{last4} ga uzoq vaqt pul tushmadi. Soatlar: {hours}. Tinglovchi va botni tekshiring.",
       "cardDraining": "🚰 {bank} kartasi ***{last4} yopilmoqda: yangi so‘rovlar berilmaydi, mavjudlari muddatigacha yoziladi.",
       "cardDrained": "🔒 {bank} kartasi ***{last4} ishdan chiqarildi: undagi barcha band summalar muddati tugadi.",
-      "adminAction": "🛠 Ega amali: {action} ({ref}).",
+      "adminAction": "🛠 Admin amali: {action}\nKim: {actor}\nAudit: {ref}",
       "dailyLimit": "🛑 {amount} kunlik limitdan oshadi ({limit}), avtomatik yozilmadi. Ko‘rib chiqish: {reviewId}",
       "cardLimit": "🛑 {bank} kartasi ***{last4} ga {amount} keldi, lekin u kartaning qabul limitidan oshiradi: avtomatik yozilmadi. Bank chegarasini tekshirib, qo‘lda hal qiling. Ko‘rib chiqish: {reviewId}"
     },
     "bot": {
       "webhookFailed": "🔴 Bot webhook o‘rnatilmadi (urinish: {attempt}). API ishlayapti, fonda qayta uriniladi.",
       "setupFailed": "🟠 Bot sozlamalari (buyruqlar, menyu) o‘rnatilmadi (urinish: {attempt}). Webhook o‘rnatilgan, sozlash fonda qayta uriniladi."
+    },
+    "adminConfirm": {
+      "code": "🔐 Admin amalini tasdiqlash kodi: {code}\nAmal: {action}\n{amountLabel}: {amount}\nObyekt: {target}\nBelgilar: {flags}\nKod 3 daqiqa amal qiladi, bir marta ishlatiladi va faqat siz kod so‘ragan panel sessiyasida ishlaydi. Amal, summa, obyekt yoki belgilar siz panelda kiritganingizdan farq qilsa, kodni kiritmang, uni hech kimga bermang va panel sessiyalaringizni yoping.",
+      "label": {
+        "amount": "Summa",
+        "newLimit": "Yangi limit"
+      },
+      "flag": {
+        "bankVerified": "Bank tasdiqlagan",
+        "dailyLimit": "Kunlik kodsiz limit tugagan",
+        "overrideNone": "Ogohlantirishni chetlab o‘tish so‘ralgan (hozir ogohlantirish yo‘q)",
+        "overrideUser": "Ogohlantirishlar chetlab o‘tilgan: {what}",
+        "userBlocked": "foydalanuvchi bloklangan",
+        "userOverLimit": "foydalanuvchi limitdan oshgan",
+        "overrideRecentTopups": "Ogohlantirish chetlab o‘tilgan: so‘nggi avtomatik to‘ldirishlar soni {count}, to‘plam {set}",
+        "openOrders": "Ochiq buyurtmalar bor: {count} ta, to‘plam {set}",
+        "confirmOverride": "Karta ogohlantirishlari chetlab o‘tilgan",
+        "confirmSecurityPause": "Xavfsizlik pauzasidan chiqarish tasdiqlangan",
+        "emergency": "Favqulodda",
+        "monthlyLimit": "Oylik limit: {amount}",
+        "monthlyLimitRemoved": "Oylik limit olib tashlanadi",
+        "adminRole": "Yangi rol: {role}",
+        "adminName": "Yangi ism: {name}",
+        "adminDeactivate": "Admin faolsizlantiriladi, sessiyalari yopiladi",
+        "adminReactivate": "Admin qayta faollashtiriladi"
+      },
+      "action": {
+        "orders": {
+          "cancel": "Buyurtmani bekor qilish",
+          "failAndRefund": "Buyurtmani muvaffaqiyatsiz deb belgilab, pulni qaytarish",
+          "resolve": "Tekshiruvdagi buyurtmani hal qilish",
+          "refund": "Buyurtma pulini qaytarish"
+        },
+        "users": {
+          "adjustWallet": "Hamyon balansini tuzatish"
+        },
+        "payments": {
+          "reviewCredit": "Tekshiruvdagi to‘lovni hamyonga yozish",
+          "reverse": "To‘ldirishni bekor qilish (pulni qaytarib olish)"
+        },
+        "cards": {
+          "resume": "Karta bo‘yicha avtomatik yozishni qayta yoqish",
+          "limit": "Karta limitini o‘zgartirish",
+          "retire": "Kartani ishdan chiqarish"
+        },
+        "fx": {
+          "set": "Valyuta kursini o‘rnatish"
+        },
+        "admins": {
+          "create": "Admin qo‘shish",
+          "update": "Admin maʼlumotlarini o‘zgartirish",
+          "sessionsRevoke": "Admin sessiyalarini yopish"
+        },
+        "sessions": {
+          "revoke": "Sessiyani yopish"
+        }
+      }
     },
     "ownerConfirm": {
       "code": "🔐 Ega amalini tasdiqlash kodi: {code}\nAmal: {action}, summa: {amount}, obyekt: {target}, tasdiqlanadigan belgilar: {flags}.\nKod 3 daqiqa amal qiladi va bir marta ishlatiladi. Bu amalni siz boshlamagan bo‘lsangiz, kodni hech kimga bermang va serverga kirishlarni tekshiring.",
@@ -1348,6 +1410,12 @@
     "limitReason": {
       "DAILY_LIMIT": "barcha akkaunt: kuniga {cap}",
       "NEW_ACCOUNT_DAILY_LIMIT": "yangi akkaunt: kuniga {cap}"
+    },
+    "adminLogin": "🛡 Admin paneliga kirish: {name} ({role})\nQurilma: {device}\nIP: {ip}\nVaqt: {time}",
+    "adminRole": {
+      "OWNER": "Ega",
+      "OPERATOR": "Operator",
+      "SUPPORT": "Yordamchi"
     },
     "fulfillment": {
       "needsReview": "🟠 #{number} buyurtma tekshiruvga tushdi (NEEDS_REVIEW): {product}. Sabab: {reason}. Pul chiqqan yoki chiqmagani nomaʼlum, runbook bo‘yicha tekshiring. Buyurtma: {ref}",
