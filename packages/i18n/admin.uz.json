@@ -1115,7 +1115,8 @@
         "recipientGone": "Qabul qiluvchi topilmadi",
         "adapterError": "Taʼminotchi xatosi",
         "confirmTimeout": "Blokcheyn tasdig‘i kechikdi",
-        "heldExpired": "To‘xtatish muddati tugadi"
+        "heldExpired": "To‘xtatish muddati tugadi",
+        "restoreQuarantine": "Zaxiradan tiklangandan keyin karantinda"
       },
       "deliveryType": {
         "tgUsername": "Telegram username",
@@ -1159,6 +1160,8 @@
         "orderNote": "Buyurtmaga izoh",
         "orderRetry": "Buyurtma qayta urinildi",
         "orderReviewResolve": "Buyurtma tekshiruvi yopildi",
+        "orderRestoreQuarantine": "Tiklashdan keyin karantinga olindi",
+        "orderRestoreDeliver": "Tiklashdan keyin dalil bilan yetkazildi",
         "orderCancel": "Buyurtma bekor qilindi",
         "orderFailRefund": "Buyurtma bajarilmadi, pul qaytarildi",
         "orderRefund": "Buyurtma puli qaytarildi",

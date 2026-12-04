@@ -4,6 +4,7 @@ import {
   OrderNotFoundError,
   PurchaseEntryMismatchError,
   PurchaseEntryMissingError,
+  RestoreDeliverError,
   ReviewProofError,
   StaleOrderStateError,
 } from '@repo/db';
@@ -84,6 +85,15 @@ export function asRefusal(error: unknown): unknown {
   if (error instanceof AppError) return error;
   if (error instanceof OrderNotFoundError) return new AppError('NOT_FOUND');
   if (error instanceof ReviewProofError) return validationError('proof', error.problem);
+  // The restore delivery (owner 2026-12-04): the evidence's own problems name the evidence.
+  if (error instanceof RestoreDeliverError) {
+    const onEvidence = error.problem === 'EVIDENCE_USED' || error.problem === 'INVALID_EVIDENCE';
+    return validationError(onEvidence ? 'evidence' : 'order', error.problem);
+  }
+  // Two runs racing with the same evidence: the unique (adapter, externalRef) stops the second.
+  if (isUniqueViolation(error, 'FulfillmentAttempt_adapter_externalRef_key')) {
+    return validationError('evidence', 'EVIDENCE_USED');
+  }
   if (error instanceof StaleOrderStateError) return validationError('order', 'STATE_CHANGED');
   if (error instanceof LivePayoutError) return validationError('order', 'LIVE_PAYOUT');
   if (error instanceof DeliveryNotProvenError) {

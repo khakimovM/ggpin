@@ -134,7 +134,11 @@ export type ReviewProofProblem =
   /** The proof does not match the order's own attempts and transfers (or names none of them). */
   | 'MISMATCH'
   /** The proof matches, but another payout of the order may still have gone out. */
-  | 'LIVE_PAYOUT';
+  | 'LIVE_PAYOUT'
+  /** A restore-quarantined order is refunded only with an owner's MANUAL evidence (audit M-1). */
+  | 'QUARANTINE_NEEDS_MANUAL'
+  /** ... and the owner's RESTORE_CHECKED statement (hot wallet and Fragment checked after T). */
+  | 'RESTORE_CHECK_REQUIRED';
 
 /** `resolveNeedsReview` was called without a proof that justifies the exit. Nothing was written. */
 export class ReviewProofError extends Error {

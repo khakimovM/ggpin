@@ -3,7 +3,9 @@ import { OrderAdminReadService } from '../../modules/orders/admin/order-admin-re
 import { OrderRetryService } from '../../modules/orders/admin/order-retry.service';
 import { TonHintService } from '../../modules/orders/admin/tx-hint.service';
 import { printList, printShow, transferIdsOf } from '../order-view';
+import { ORDER_QUARANTINE_COMMAND } from './order-quarantine.command';
 import { ORDER_RESOLVE_COMMAND } from './order-resolve.command';
+import { ORDER_RESTORE_DELIVER_COMMAND } from './order-restore-deliver.command';
 import { TON_HINT_COMMAND } from './tx-hint.command';
 import {
   ACTOR_OPTIONS,
@@ -104,5 +106,7 @@ export const ORDER_COMMANDS: readonly CliCommand[] = [
   show,
   retry,
   ORDER_RESOLVE_COMMAND,
+  ORDER_QUARANTINE_COMMAND,
+  ORDER_RESTORE_DELIVER_COMMAND,
   TON_HINT_COMMAND,
 ];

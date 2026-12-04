@@ -26,7 +26,7 @@ DECLARE
     'DiscountCode|-|-|-',
     'DiscountTier|-|-|-',
     'FragmentSession|-|SIU|-',
-    'FulfillmentAttempt|SU|SIU|-',
+    'FulfillmentAttempt|SIU|SIU|-',
     'FxRate|SI|SI|-',
     'LedgerEntry|SI|SI|SI',
     'LoginRequest|SIU|-|-',

@@ -22,6 +22,8 @@ export type { OrderTransitionInput, ReasonedStatus } from './order-transition-co
  * decides an unknown outcome and has its own helper that checks what this one cannot:
  * - leaving NEEDS_REVIEW: only `resolveNeedsReview`, with a proof bound to the order's rows;
  * - entering REFUNDED: only `refundFailedOrder` / `failAndRefundOrder`, which write the ledger entry.
+ * Nor is the restore quarantine (actor `restore_quarantine`, reason RESTORE_QUARANTINE): only
+ * `quarantineOrderAfterRestore`, which writes the owner's audit row with the move.
  *
  * Entering FAILED, HELD or CANCELLED is "not sent" by definition, so it is checked under lock
  * (wallet, then order row) against the order's own rows: no attempt SENDING / SENT / UNKNOWN /
@@ -46,7 +48,14 @@ export async function transitionOrder(
   assertInTransaction(tx, 'transitionOrder');
   // The illegal edge is the more useful answer, so the state machine speaks first.
   assertTransition(input.from, input.to, input.actor);
-  if (input.from === 'NEEDS_REVIEW' || input.to === 'REFUNDED') {
+  // The restore quarantine has its own helper (quarantineOrderAfterRestore), which writes the
+  // owner's audit row with the move; its reason is its mark and nobody else's.
+  if (
+    input.from === 'NEEDS_REVIEW' ||
+    input.to === 'REFUNDED' ||
+    input.actor === 'restore_quarantine' ||
+    input.reason === 'RESTORE_QUARANTINE'
+  ) {
     throw new RestrictedTransitionError(input.from, input.to);
   }
   if (input.to === 'FAILED' || input.to === 'HELD' || input.to === 'CANCELLED') {

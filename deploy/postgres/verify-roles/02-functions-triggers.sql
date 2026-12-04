@@ -3,7 +3,7 @@
 DO $verify$
 DECLARE
   runtime CONSTANT text[] := ARRAY['ggpin_api', 'ggpin_fulfillment', 'ggpin_bankfeed'];
-  -- Table | trigger | function: every user trigger of schema public (migrations 2-14). A trigger
+  -- Table | trigger | function: every user trigger of schema public (migrations 2-15). A trigger
   -- dropped, renamed, added or disabled (ALTER TABLE ... DISABLE TRIGGER: tgenabled <> 'O') turns a
   -- money guard off without any error, so the list is exact.
   expected_triggers CONSTANT text[] := ARRAY[
@@ -20,6 +20,7 @@ DECLARE
     'FulfillmentAttempt|FulfillmentAttempt_confirmed_insert_check|ggpin_attempt_confirmed_check',
     'FulfillmentAttempt|FulfillmentAttempt_guard|ggpin_attempt_guard',
     'FulfillmentAttempt|FulfillmentAttempt_no_delete|ggpin_forbid_delete_guard',
+    'FulfillmentAttempt|FulfillmentAttempt_restore_evidence_check|ggpin_attempt_restore_evidence_check',
     'FxRate|FxRate_no_update|ggpin_forbid_mutation',
     'LedgerEntry|LedgerEntry_append_only|ggpin_forbid_mutation',
     'LedgerEntry|LedgerEntry_purchase_order_check|ggpin_ledger_purchase_order_check',
@@ -29,6 +30,10 @@ DECLARE
     'Order|Order_immutable_guard|ggpin_order_immutable_guard',
     'Order|Order_no_delete|ggpin_order_no_delete_guard',
     'Order|Order_purchase_ledger_check|ggpin_order_purchase_ledger_check',
+    -- Migration 15 (restore_quarantine, owner 2026-12-04).
+    'Order|Order_quarantine_audit_check|ggpin_order_quarantine_audit_check',
+    'Order|Order_quarantine_exit_check|ggpin_order_quarantine_exit_check',
+    'Order|Order_quarantine_guard|ggpin_order_quarantine_guard',
     'Order|Order_refund_ledger_check|ggpin_order_refund_ledger_check',
     'Order|Order_review_audit_check|ggpin_order_review_audit_check',
     'Order|Order_special_transfer_check|ggpin_order_special_transfer_check',
