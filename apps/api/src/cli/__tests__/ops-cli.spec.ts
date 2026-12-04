@@ -34,6 +34,8 @@ describe('owner CLI (no database)', () => {
       'order:show',
       'order:retry',
       'order:resolve',
+      'order:quarantine-after-restore',
+      'order:deliver-after-restore',
       'ton:hint',
       'fx:set',
     ]);
@@ -47,7 +49,8 @@ describe('owner CLI (no database)', () => {
     const changing = OPS_COMMANDS.filter((c) => c.usage.includes('--reason'));
     // + admin:add, admin:deactivate, admin:reactivate, admin:set-role (phase 9 S2)
     // + order:retry, order:resolve, ton:hint, fx:set (phase 5)
-    expect(changing.length).toBe(20);
+    // + order:quarantine-after-restore, order:deliver-after-restore (owner 2026-12-04)
+    expect(changing.length).toBe(22);
     for (const command of changing) {
       const positional = command.usage.startsWith(`${command.name} <`)
         ? ['cm0000000000000000000000']
