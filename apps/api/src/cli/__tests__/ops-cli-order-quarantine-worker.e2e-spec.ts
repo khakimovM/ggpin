@@ -29,9 +29,11 @@ describe('order:quarantine-after-restore and the worker (M-2)', () => {
     } finally {
       await redis.del(WORKER_HEARTBEAT_KEY);
     }
-    // Stopped (the key gone): the command reads the scope again.
+    // Stopped (the key gone): the command reads the scope again. Other suites may leave open
+    // orders, so it can go on to ask for the code and print its usage, which names WORKER_RUNNING:
+    // assert the refusal line itself is gone, not the word.
     const after = await t.run(['order:quarantine-after-restore', ...WHO]);
-    expect(after.err.join('\n')).not.toContain('WORKER_RUNNING');
+    expect(after.err.join('\n')).not.toContain('stop it first');
   });
 
   it('Redis unreachable: WORKER_STATE_UNKNOWN, no override', async () => {
