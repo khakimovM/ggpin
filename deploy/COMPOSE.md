@@ -196,7 +196,8 @@ its notifier swallows the error: the owner's alert is lost silently. Runbook: P1
 | `bankfeed`    | queues `bank-message`, `card-limit`, `topup-expire`, `payment-reconcile`, `notify-bankfeed`; `bankfeed:*`, `lock:bank-feed`; only `DEL` on `wallet:*`                                                                                                                      | P2P role (D-76)                                                                            |
 
 api's own keys: `worker:watchdog:*`, `wallet:*`, `rl:*`, `rcpt:*`, `owner-otp:*`, `tg:login-contact:*`,
-`tg-outbox:chat:*`, `payments:methods`. A queue is `~bull:<name>:*` (BullMQ default prefix `bull`, every
+`tg-outbox:chat:*`, `payments:methods`, and the admin panel's `admin-otp:*`, `admin-otp-daily:*`,
+`adm:login-origin:*`, `adm:log:*`, `adm:dash:*` (p9). A queue is `~bull:<name>:*` (BullMQ default prefix `bull`, every
 key of a queue sits under it). Queue names: `packages/shared/src/queues.ts`. Key owners (who reads,
 writes or only deletes each prefix): `packages/shared/src/redis-key-owners.ts`; its unit test fails when a
 role line's `~`/`%R~`/selector/`&` tokens differ from the map by even one token or carry a wildcard

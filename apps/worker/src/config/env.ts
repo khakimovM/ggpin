@@ -1,3 +1,4 @@
+import { databaseUrlSessionProblem } from '@repo/db';
 import {
   testModeOutsideJestProblem,
   workerRoleSecretProblems,
@@ -178,6 +179,9 @@ export function loadEnv(
   // The worker must not see the API's payment/session/bot secrets (the mirror of the API's
   // worker-secret check): refused in every environment, not only production.
   problems.push(...apiSecretProblems(clean));
+  // 9B-M SA F1: a URL session parameter would override the session limits (every environment).
+  const sessionProblem = databaseUrlSessionProblem('DATABASE_URL', clean.DATABASE_URL);
+  if (sessionProblem !== null) problems.push(sessionProblem);
   if (production) problems.push(...productionSecretProblems(clean));
   // D-52 D3: the session key comes from its Docker-secret file (or inline outside production).
   const key = bankFeed ? bankFeedKeySource(clean, production, readSecret) : NOT_READ;

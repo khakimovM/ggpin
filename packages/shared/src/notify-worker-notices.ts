@@ -64,7 +64,8 @@ function age(at: Date | null, nowMs: number): WorkerNoticeVerdict {
  * - ORDER_DELIVERED: delivered at most 48 h ago;
  * - ORDER_REFUNDED: its REFUND ledger entry written at most 48 h ago (not the order's updatedAt);
  * - ORDER_REVIEW: NEEDS_REVIEW or HELD, last written at most 48 h ago;
- * - ORDER_ACCEPTED: never (only the api queues it).
+ * - ORDER_ACCEPTED and the admin outcomes (CANCELLED, REFUNDED_AFTER_DELIVERY, PARTIAL_REFUND):
+ *   never (only the api queues them).
  */
 export function workerNoticeVerdict(
   job: CustomerJob,
@@ -85,7 +86,11 @@ export function workerNoticeVerdict(
     case 'ORDER_REVIEW':
       if (!('status' in facts)) return 'refused';
       return WORKER_REVIEW_STATUSES.includes(facts.status) ? age(facts.updatedAt, nowMs) : 'stale';
+    // Only the api queues these: the checkout and the admin order outcomes (p9 S10h).
     case 'ORDER_ACCEPTED':
+    case 'ORDER_CANCELLED':
+    case 'ORDER_REFUNDED_AFTER_DELIVERY':
+    case 'ORDER_PARTIAL_REFUND':
       return 'refused';
   }
 }

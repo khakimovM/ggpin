@@ -7,6 +7,7 @@
 // order goes back to fulfillment.
 import type { NotifyJob } from '../notify';
 import type { OrderStatus } from '../order-state';
+import { refundNotice } from './order-refund-notice';
 import { TON_TX_HINT_ACTION } from './tx-hint';
 
 /** The audited actions that have effects (`AuditLog.action`). Anything else plans nothing. */
@@ -112,6 +113,44 @@ export type OrderEffectsFacts =
       readonly byOperator: boolean;
     }
   | {
+      /**
+       * An admin cancelled the order (CANCELLED to REFUNDED, S10e): the REFUND entry went to the
+       * wallet in the action's own transaction.
+       */
+      readonly kind: 'CANCELLED';
+      readonly orderId: string;
+      readonly auditId: string;
+      readonly userId: string;
+      readonly byOperator: boolean;
+    }
+  | {
+      /**
+       * An admin failed a HELD order into a refund (HELD to FAILED to REFUNDED, S10e): the customer
+       * hears the automatic "did not work out" text (ORDER_REFUNDED), not "cancelled".
+       */
+      readonly kind: 'FAIL_REFUNDED';
+      readonly orderId: string;
+      readonly auditId: string;
+      readonly userId: string;
+      readonly byOperator: boolean;
+    }
+  | {
+      /** An admin refunded a DELIVERED order in full (REFUND `ORDER/<orderId>`, S10f). */
+      readonly kind: 'DELIVERED_REFUNDED';
+      readonly orderId: string;
+      readonly auditId: string;
+      readonly userId: string;
+      readonly byOperator: boolean;
+    }
+  | {
+      /** An admin refunded part of a DELIVERED order (REFUND `ADMIN_ACTION/<auditId>`, S10f). */
+      readonly kind: 'PARTIAL_REFUNDED';
+      readonly orderId: string;
+      readonly auditId: string;
+      readonly userId: string;
+      readonly byOperator: boolean;
+    }
+  | {
       /** Any other audited owner action (FX_SET, TON_TX_HINT): the owner's own alert only. */
       readonly kind: 'ADMIN_ACTION';
       readonly auditId: string;
@@ -151,6 +190,17 @@ export function effectsOf(facts: OrderEffectsFacts): OrderEffectsPlan {
       return {
         notifyJobs: jobs,
         invalidateWalletOf: facts.refunded ? facts.userId : null,
+        requeueOrderId: null,
+      };
+    }
+    case 'CANCELLED':
+    case 'FAIL_REFUNDED':
+    case 'DELIVERED_REFUNDED':
+    case 'PARTIAL_REFUNDED': {
+      const notice = refundNotice(facts);
+      return {
+        notifyJobs: [notice, ...owner],
+        invalidateWalletOf: facts.userId,
         requeueOrderId: null,
       };
     }

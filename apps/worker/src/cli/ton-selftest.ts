@@ -21,6 +21,7 @@ import { TON_WALLET_LOCK_KEY, signLagMaxSec } from '../ton/ton-tokens';
 import { TonSecretError } from '../ton/ton-mnemonic';
 import { TonTransferRepository } from '../ton/ton-transfer.repository';
 import { TonWalletError } from '../ton/ton-wallet';
+import { WORKER_SESSION_TIMEOUTS } from '../infra/prisma/worker-session-timeouts';
 
 // The TESTNET self-test of the TON module (plan S5 CLI, S12 step 1), for the owner, with the
 // owner's explicit approval only. Needs the worker's env with TON_NETWORK=testnet,
@@ -48,7 +49,8 @@ async function main(): Promise<number> {
   const wallet = await buildTonWallet(env);
   const gateway = buildTonGateway(env, wallet);
   const timing = tonTimingOf(env);
-  const holder = { client: createPrismaClient(env.DATABASE_URL) };
+  // Network waits and sleeps run outside transactions (only local signing is inside one).
+  const holder = { client: createPrismaClient(env.DATABASE_URL, WORKER_SESSION_TIMEOUTS) };
   const redis = new Redis(env.REDIS_URL, { lazyConnect: true, maxRetriesPerRequest: 1 });
   const transfers = new TonTransferRepository(holder);
   const confirm = new TonConfirmService(

@@ -1,11 +1,13 @@
 import { Inject, Injectable, type OnApplicationShutdown, type OnModuleInit } from '@nestjs/common';
 import {
   assertProductionDatabase,
+  assertSessionTimeouts,
   assertUtcTimeZone,
   createPrismaClient,
   type PrismaClient,
 } from '@repo/db';
 import { APP_CONFIG, type AppConfig } from '../../config/config.module';
+import { API_SESSION_TIMEOUTS } from './api-session-timeouts';
 
 // Repositories are the only consumers (rules/20-database-prisma.md): they use `prisma.client`.
 // Composition instead of `extends PrismaClient`: the one client is built by @repo/db, which owns
@@ -17,7 +19,8 @@ export class PrismaService implements OnModuleInit, OnApplicationShutdown {
   private readonly production: boolean;
 
   constructor(@Inject(APP_CONFIG) config: AppConfig) {
-    this.client = createPrismaClient(config.DATABASE_URL);
+    // Every API session (HTTP, bot, the API's queue consumers, the owner CLI) gets the API limits.
+    this.client = createPrismaClient(config.DATABASE_URL, API_SESSION_TIMEOUTS);
     this.production = config.NODE_ENV === 'production';
   }
 
@@ -26,11 +29,14 @@ export class PrismaService implements OnModuleInit, OnApplicationShutdown {
   // pointed at a dev/test database (or the reverse mix-up) fails loudly at boot. Only production
   // connects here; dev and test keep the lazy connection. The same boot also checks the session's
   // TimeZone is UTC (audit L1): `createPrismaClient` pins it, this catches a URL option or a proxy that
-  // overrode the pin.
+  // overrode the pin. The session limits are read back the same way (9B-M SA F1): a URL parameter
+  // is already refused by loadEnv in every environment; this catches what the config cannot see,
+  // such as a pooler or proxy that rewrites the startup options.
   async onModuleInit(): Promise<void> {
     if (!this.production) return;
     await assertProductionDatabase(this.client);
     await assertUtcTimeZone(this.client);
+    await assertSessionTimeouts(this.client, API_SESSION_TIMEOUTS);
   }
 
   // onApplicationShutdown, not onModuleDestroy: Nest calls onModuleDestroy FIRST, while the HTTP

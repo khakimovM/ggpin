@@ -107,14 +107,33 @@ GRANT SELECT, INSERT, UPDATE ON "User", "Quote", "Order", "PaymentIntent", "Paym
 GRANT SELECT, INSERT ON "FxRate", "OrderEvent", "LedgerEntry", "AuditLog" TO ggpin_api;
 GRANT SELECT, UPDATE ON "FulfillmentAttempt", "PaymentReview" TO ggpin_api;
 GRANT SELECT ON "Category", "Product", "Sku", "Voucher", "CostSnapshot", "TonTransfer",
-  "WalletSnapshot", "BankMessage", "BankMessageText" TO ggpin_api;
+  "WalletSnapshot", "BankMessage", "BankMessageText", "ProductRoute" TO ggpin_api;
 -- Wallet: created with the user; locked FOR UPDATE by lockWallet (UPDATE on one harmless column).
 GRANT SELECT, INSERT ON "Wallet" TO ggpin_api;
 GRANT UPDATE ("createdAt") ON "Wallet" TO ggpin_api;
--- AdminUser: read FOR SHARE by the review resolver (packages/db review-resolver.ts); no writer yet.
--- FOR SHARE needs UPDATE on one column: the harmless "updatedAt", never role / isActive.
-GRANT SELECT ON "AdminUser" TO ggpin_api;
-GRANT UPDATE ("updatedAt") ON "AdminUser" TO ggpin_api;
+-- Admin catalog (p9 S8a, admin-catalog-write.*.ts): only the fields the panel edits (categoryFields,
+-- productFields, skuFields, routeFields) + Prisma's @updatedAt, never id / slug / keys / adapter /
+-- deliveryType / inputSchema / isAuto / allowCustomQty / minQty / maxQty; they also carry the FOR NO
+-- KEY UPDATE locks. A new package (createSku) is a whole row.
+GRANT UPDATE ("nameUz", "nameRu", "sort", "updatedAt") ON "Category" TO ggpin_api;
+GRANT UPDATE ("nameUz", "nameRu", "descriptionUz", "descriptionRu", "helpUz", "helpRu",
+  "regionBadge", "imageUrl", "isActive", "isFeatured", "sort", "updatedAt") ON "Product" TO ggpin_api;
+GRANT INSERT ON "Sku" TO ggpin_api;
+GRANT UPDATE ("tab", "labelUz", "labelRu", "quantity", "supplierSku", "markupBps",
+  "minMarginTiyin", "isActive", "sort", "updatedAt") ON "Sku" TO ggpin_api;
+GRANT UPDATE ("priority", "isEnabled", "updatedAt") ON "ProductRoute" TO ggpin_api;
+-- AdminUser (p9 S1/S9a, admin-users.repository.ts; the ops CLI runs as this role too): the panel's
+-- and the CLI's new admin (create), deactivate / reactivate / role (CLI), name / role / isActive of
+-- a non-OWNER row (panel updateNonOwner) and Prisma's @updatedAt. Never "telegramId" or "id": an
+-- admin's identity is fixed once created. The FOR UPDATE / FOR SHARE locks (lockActiveOwners,
+-- lockById, lockForLogin, audit-actor.repository.ts, review-resolver.ts) ride on these columns.
+GRANT SELECT, INSERT ON "AdminUser" TO ggpin_api;
+GRANT UPDATE ("name", "role", "isActive", "updatedAt") ON "AdminUser" TO ggpin_api;
+-- AdminSession (p9 S1, admin-session.repository.ts; D-78 (19)): login = create, touch = "lastUsedAt",
+-- logout / revoke = "revokedAt", + Prisma's "updatedAt". Never DELETE, never a later change of
+-- "tokenHash", "adminId", "expiresAt", "ip" or "userAgent".
+GRANT SELECT, INSERT ON "AdminSession" TO ggpin_api;
+GRANT UPDATE ("lastUsedAt", "revokedAt", "updatedAt") ON "AdminSession" TO ggpin_api;
 -- Order.number (SERIAL): only the api creates orders.
 GRANT USAGE ON SEQUENCE "Order_number_seq" TO ggpin_api;
 
@@ -152,8 +171,8 @@ GRANT SELECT ON "Wallet" TO ggpin_bankfeed;
 GRANT UPDATE ("createdAt") ON "Wallet" TO ggpin_bankfeed;
 
 -- No runtime access at all (no code reads or writes them yet; their feature adds the line):
--- CoinEntry, BonusCode, BonusRedemption, DiscountTier, DiscountCode, AdminSession, Broadcast,
--- Setting, _prisma_migrations.
+-- CoinEntry, BonusCode, BonusRedemption, DiscountTier, DiscountCode, Broadcast, Setting,
+-- _prisma_migrations.
 
 -- ---- Row-level security: which rows each role may write ------------------------------------------
 -- The owner (migrations) and ggpin_backup (BYPASSRLS) are not filtered. Every runtime role that may

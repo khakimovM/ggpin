@@ -132,16 +132,33 @@ describe('ValidateRecipientProcessor', () => {
   });
 
   it('a hanging adapter is cut at the deadline (timestamp + wait - margin)', async () => {
-    const validate = () => new Promise<never>(() => undefined);
-    const { processor, logs } = build({ adapters: [stubAdapter('FRAGMENT', { validate })] });
-    const timestamp = Date.now();
-    await expect(processor.process(job(request(), timestamp))).resolves.toEqual({
-      status: 'UNAVAILABLE',
-    });
-    const ended = Date.now() - timestamp;
-    expect(ended).toBeGreaterThanOrEqual(TIMING.waitMs - TIMING.replyMarginMs - 20);
-    expect(ended).toBeLessThan(TIMING.waitMs);
-    expect(logs.join('\n')).toContain('UNAVAILABLE (TIMEOUT) adapter=FRAGMENT');
+    // Fake clock (flake fix): a wall-clock bound failed under load. The cut is exact: one
+    // millisecond before wait - margin the adapter still holds the slot, at it the answer is out.
+    jest.useFakeTimers({ now: 5_000_000 });
+    try {
+      let seen: AbortSignal | undefined;
+      const validate = (_product: unknown, _input: unknown, signal: AbortSignal) => {
+        seen = signal;
+        return new Promise<never>(() => undefined);
+      };
+      const { processor, logs } = build({ adapters: [stubAdapter('FRAGMENT', { validate })] });
+      const cut = TIMING.waitMs - TIMING.replyMarginMs;
+      let answer: unknown = 'pending';
+      const run = processor.process(job(request(), Date.now())).then((value) => {
+        answer = value;
+      });
+      await jest.advanceTimersByTimeAsync(cut - 1);
+      expect(answer).toBe('pending');
+      expect(seen?.aborted).toBe(false);
+      await jest.advanceTimersByTimeAsync(1);
+      await run;
+      expect(answer).toEqual({ status: 'UNAVAILABLE' });
+      expect(seen?.aborted).toBe(true);
+      expect(logs.join('\n')).toContain('UNAVAILABLE (TIMEOUT) adapter=FRAGMENT');
+      expect(logs.join('\n')).toContain(`${String(cut)} ms`);
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   it('a hanging database is cut at the deadline too', async () => {

@@ -99,7 +99,9 @@ Balans: 150 000 so‘m",
 exports[`owner alert templates (uz) with synthetic parameters renders every declared alert 1`] = `
 {
   "accountBound": "ℹ️ Bank xabarlari tinglovchisi ishchi akkauntga birinchi marta bog‘landi. Endi faqat shu akkaunt ishlaydi; boshqa akkaunt sessiyasi bilan tinglovchi to‘xtaydi. Buni siz kutmagan bo‘lsangiz, runbook bo‘yicha harakat qiling.",
-  "adminAction": "🛠 Ega amali: REFUND (aud1).",
+  "adminAction": "🛠 Admin amali: REFUND
+Kim: Aziz (Ega)
+Audit: aud1",
   "ambiguous": "⚠️ 50 000 so‘m to‘lov bir nechta so‘rovga mos keldi. Ko‘rib chiqish: rev1",
   "amountReallocated": "⚠️ HUMO kartasi ***1234 ga 50 000 so‘m kech keldi, lekin bu summa allaqachon boshqa so‘rovga berilgan: kimniki ekanini aniqlab, qo‘lda yozing. Ko‘rib chiqish: rev1",
   "authorizationsBaseline": "🚨 Ishchi akkaunt sessiyalari ro‘yxati bazada yo‘q edi va hozir yozildi. Barcha kartalarda avtomatik yozish to‘xtatildi. Telegram → Devices bo‘limida faqat sizlarning (ega va sherik) qurilmalaringiz va worker sessiyasi borligini tekshirib, har bir karta uchun card:resume qiling.",

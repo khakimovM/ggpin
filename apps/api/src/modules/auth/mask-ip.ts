@@ -15,10 +15,16 @@ export function maskIp(ip: string | null | undefined): string | null {
   return null;
 }
 
-/** Stored UA: bounded, so a hostile header cannot bloat the table; empty -> null. */
-export function truncateUserAgent(userAgent: string | null | undefined): string | null {
+/**
+ * Stored UA: bounded, so a hostile header cannot bloat the table; empty -> null. `max` defaults
+ * to the web session's 256; the admin session keeps 512 (p9 S10a).
+ */
+export function truncateUserAgent(
+  userAgent: string | null | undefined,
+  max: number = MAX_USER_AGENT_LENGTH,
+): string | null {
   if (userAgent === null || userAgent === undefined || userAgent === '') return null;
-  return userAgent.slice(0, MAX_USER_AGENT_LENGTH);
+  return userAgent.slice(0, max);
 }
 
 function maskV4(address: string): string {

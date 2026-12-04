@@ -107,6 +107,7 @@ describe('owner alert templates (uz) with synthetic parameters', () => {
     minutes: 12,
     userId: 'usr1',
     action: 'REFUND',
+    actor: 'Aziz (Ega)',
     ref: 'aud1',
     day: '20301231',
     count: 3,

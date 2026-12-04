@@ -8,20 +8,20 @@
 import { z } from 'zod';
 import { FulfillmentAlertKindSchema } from './fulfillment/fulfillment-alerts';
 import { BankFeedAlertKindSchema, type BankFeedSource } from './payments/bank-feed';
+import {
+  NotifyIdSegmentSchema,
+  ORDER_NOTIFY_KINDS,
+  orderNotifyJobId,
+  partialRefundNotifySchema,
+  wholeOrderNotifySchema,
+} from './notify-order-kinds';
 import { EPISODE_HOUR_MS, periodIndex } from './episode-periods';
 import { tgOutboxJobId } from './tg-outbox';
 
+export * from './notify-order-kinds';
+
 /** The BullMQ job name of every `notify` job: one copy, so a producer cannot misspell it (N5). */
 export const NOTIFY_JOB_NAME = 'notify';
-
-/** Order events the customer hears about (phase 5): `refId` is the order id. */
-export const ORDER_NOTIFY_KINDS = [
-  'ORDER_ACCEPTED',
-  'ORDER_DELIVERED',
-  'ORDER_REVIEW',
-  'ORDER_REFUNDED',
-] as const;
-export type OrderNotifyKind = (typeof ORDER_NOTIFY_KINDS)[number];
 
 export const NOTIFY_KINDS = [
   'TOPUP_CREDITED',
@@ -35,22 +35,12 @@ export type NotifyKind = (typeof NOTIFY_KINDS)[number];
 export const OwnerAlertKindSchema = z.union([BankFeedAlertKindSchema, FulfillmentAlertKindSchema]);
 export type OwnerAlertKind = z.infer<typeof OwnerAlertKindSchema>;
 
-// Ids end up in BullMQ job ids, which cannot take ':' or '-' segments (see tgOutboxJobId), so the
-// schema rejects what the id builder would reject. Prisma cuid ids always fit.
-const IdSegmentSchema = z.string().regex(/^[A-Za-z0-9_]{1,64}$/);
+const IdSegmentSchema = NotifyIdSegmentSchema;
 
 const topupNotifySchema = z.strictObject({
   kind: z.enum(['TOPUP_CREDITED', 'TOPUP_LATE_CREDITED']),
   // No userId: the API reads it from the Payment row, so a job can never address another user.
   /** The Payment that credited the wallet. */
-  refId: IdSegmentSchema,
-});
-
-// No userId either: the API reads the order's owner and language from the Order row, so a job can
-// never address another user. No amount: the API reads it from the database (ids only, above).
-const orderNotifySchema = z.strictObject({
-  kind: z.enum(ORDER_NOTIFY_KINDS),
-  /** The Order the customer is told about. */
   refId: IdSegmentSchema,
 });
 
@@ -63,7 +53,8 @@ const ownerAlertSchema = z.strictObject({
 
 export const notifyJobSchema = z.discriminatedUnion('kind', [
   topupNotifySchema,
-  orderNotifySchema,
+  wholeOrderNotifySchema,
+  partialRefundNotifySchema,
   ownerAlertSchema,
 ]);
 export type NotifyJob = z.infer<typeof notifyJobSchema>;
@@ -174,14 +165,6 @@ export function refIdSubject(refId: string): string | null {
   return match?.[1] ?? null;
 }
 
-/** The id suffix of each order notification: one message per order and event. */
-const ORDER_NOTIFY_SUFFIX: Readonly<Record<OrderNotifyKind, string>> = Object.freeze({
-  ORDER_ACCEPTED: 'accepted',
-  ORDER_DELIVERED: 'delivered',
-  ORDER_REVIEW: 'review',
-  ORDER_REFUNDED: 'refunded',
-});
-
 /**
  * Stable per logical notification: `topup-<paymentId>`, `order-<orderId>-<event>` and
  * `alert-<alert>-<refId>`. BullMQ drops an `add()` whose id still exists, so a retried producer
@@ -196,11 +179,8 @@ export function notifyJobId(job: NotifyJob): string {
     case 'TOPUP_CREDITED':
     case 'TOPUP_LATE_CREDITED':
       return tgOutboxJobId('topup', job.refId);
-    case 'ORDER_ACCEPTED':
-    case 'ORDER_DELIVERED':
-    case 'ORDER_REVIEW':
-    case 'ORDER_REFUNDED':
-      return tgOutboxJobId('order', job.refId, ORDER_NOTIFY_SUFFIX[job.kind]);
+    default:
+      return orderNotifyJobId(job);
   }
 }
 

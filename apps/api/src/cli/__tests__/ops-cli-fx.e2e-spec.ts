@@ -153,6 +153,8 @@ describe('fx:set (real Postgres)', () => {
     // Re-review N2: the owner's alert reads this audit row's before/after from the database.
     const alert = await ownerAlerts().render('adminAction', fields(small.out)['audit'] ?? '');
     expect(alert).toContain('FX_SET USDT_UZS: 12800 → 13000 (157 bps)');
+    // 9B-M3: the "Kim" line comes from the same row (AuditLog.after.operator).
+    expect(alert).toContain(`\nKim: CLI (${ACTOR.operator})\nAudit: `);
 
     await removeManualRows();
     await seed('USDT_UZS', '12800', 2 * MIN);

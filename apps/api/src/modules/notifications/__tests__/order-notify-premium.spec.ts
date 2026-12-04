@@ -1,4 +1,4 @@
-import { ORDER_NOTIFY_KINDS, tgOutboxJobSchema, type OrderNotifyKind } from '@repo/shared';
+import { WHOLE_ORDER_NOTIFY_KINDS, tgOutboxJobSchema, type OrderNotifyKind } from '@repo/shared';
 import type { OrderNotifyResult } from '../order-notify.renderer';
 import { norm, orderRenderer, orderRow } from './order-notify.test-fixtures';
 
@@ -11,7 +11,17 @@ const PACKS = [
 const NAME = 'Telegram Premium';
 const REFUND = { amountTiyin: 12_345_600n };
 
-const ROW_FOR: Readonly<Record<OrderNotifyKind, Parameters<typeof orderRow>[0]>> = {
+// The cancel and refund kinds (S10h) print no product: their texts are in order-notify-refunds.spec.ts.
+type ProductKind = Exclude<
+  OrderNotifyKind,
+  'ORDER_CANCELLED' | 'ORDER_REFUNDED_AFTER_DELIVERY' | 'ORDER_PARTIAL_REFUND'
+>;
+const PRODUCT_KINDS: readonly ProductKind[] = WHOLE_ORDER_NOTIFY_KINDS.filter(
+  (kind): kind is ProductKind =>
+    kind !== 'ORDER_CANCELLED' && kind !== 'ORDER_REFUNDED_AFTER_DELIVERY',
+);
+
+const ROW_FOR: Readonly<Record<ProductKind, Parameters<typeof orderRow>[0]>> = {
   ORDER_ACCEPTED: { status: 'PAID' },
   ORDER_DELIVERED: { status: 'DELIVERED', deliveredAt: new Date('2030-01-01T09:00:00Z') },
   ORDER_REVIEW: { status: 'HELD', statusReason: 'LOW_BALANCE' },
@@ -37,16 +47,17 @@ function premiumRow(
   });
 }
 
-async function render(kind: OrderNotifyKind, row: ReturnType<typeof orderRow>) {
+async function render(kind: ProductKind, row: ReturnType<typeof orderRow>) {
   const renderer = orderRenderer({
     order: () => Promise.resolve(row),
     orderRefund: () => Promise.resolve(REFUND),
+    orderMoved: () => Promise.resolve(true),
   });
   return message(await renderer.render(kind, 'cmorder1'));
 }
 
 describe('Premium order messages (bot.order.*)', () => {
-  const cases = ORDER_NOTIFY_KINDS.flatMap((kind) =>
+  const cases = PRODUCT_KINDS.flatMap((kind) =>
     PACKS.flatMap((pack) => (['uz', 'ru'] as const).map((l) => [kind, pack.months, l] as const)),
   );
 

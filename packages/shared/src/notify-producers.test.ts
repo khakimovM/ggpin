@@ -65,6 +65,11 @@ describe('notify producers (P11-S6 variant E)', () => {
     ['ORDER_ACCEPTED', 'bankfeed'],
     ['ORDER_DELIVERED', 'bankfeed'],
     ['TOPUP_CREDITED', 'fulfillment'],
+    // The admin order outcomes (p9 S10h): only the api queues them.
+    ['ORDER_CANCELLED', 'fulfillment'],
+    ['ORDER_REFUNDED_AFTER_DELIVERY', 'fulfillment'],
+    ['ORDER_PARTIAL_REFUND', 'fulfillment'],
+    ['ORDER_CANCELLED', 'bankfeed'],
   ] as const)('refuses %s from %s', (kind, producer) => {
     expect(workerMayNotify(producer, { kind, refId: 'r1' })).toBe(false);
   });

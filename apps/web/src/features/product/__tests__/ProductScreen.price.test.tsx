@@ -1,7 +1,9 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { QUOTE_TTL_MS } from '@repo/shared';
 import { ApiError } from '../../../lib/api/errors';
+import { takeOverClock } from '../../auth/__tests__/test-utils';
 import {
   FOUND,
   PREMIUM,
@@ -25,20 +27,13 @@ vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), replace: 
 vi.mock('../../../lib/api/catalog', () => ({ getProduct: api.getProduct }));
 vi.mock('../../../lib/api/recipients', () => ({ validateRecipient: api.validateRecipient }));
 vi.mock('../../../lib/api/quotes', () => ({ createQuote: api.createQuote }));
-// The quote's lifetime is a constant of the shared package; a test shortens it by setting `ttl.ms`.
-const ttl = vi.hoisted(() => ({ ms: 600_000 }));
-vi.mock('@repo/shared', async (importOriginal) => {
-  const original = await importOriginal<typeof import('@repo/shared')>();
-  return Object.defineProperty({ ...original }, 'QUOTE_TTL_MS', {
-    get: () => ttl.ms,
-    enumerable: true,
-  });
-});
 vi.mock('../../../lib/api/me', () => ({ getMe: api.getMe, getWallet: api.getWallet }));
 
 beforeEach(() => {
   resetApi(api);
-  ttl.ms = 600_000;
+});
+afterEach(() => {
+  vi.useRealTimers();
 });
 
 describe('the price', () => {
@@ -58,13 +53,15 @@ describe('the price', () => {
   });
 
   it('an expired quote turns the button off and offers "Narxni yangilash"', async () => {
-    ttl.ms = 1200;
-    const user = userEvent.setup();
+    const clock = takeOverClock();
+    const user = clock.user();
     open();
     await screen.findByRole('heading', { level: 1, name: 'Telegram Stars' });
     await confirmRecipient(user);
     await waitFor(() => expectBuy(true));
-    expect(await screen.findAllByText('Narx eskirdi', {}, { timeout: 4000 })).not.toHaveLength(0);
+    // The quote lives QUOTE_TTL_MS: jump over it instead of waiting; the next countdown tick shows it.
+    clock.jump(QUOTE_TTL_MS + 1);
+    expect(await screen.findAllByText('Narx eskirdi')).not.toHaveLength(0);
     expectBuy(false);
     // Not renewed on its own:
     expect(api.createQuote).toHaveBeenCalledTimes(1);
@@ -172,13 +169,14 @@ describe('answers that say the page is out of date', () => {
   const EXPIRED_NOTE = 'Tasdiq muddati tugadi. Qabul qiluvchini qayta tekshiring.';
 
   it('a stale price refreshed with a dead recipient token sends the visitor back to confirm again', async () => {
-    ttl.ms = 1200;
-    const user = userEvent.setup();
+    const clock = takeOverClock();
+    const user = clock.user();
     open();
     await screen.findByRole('heading', { level: 1, name: 'Telegram Stars' });
     await confirmRecipient(user);
     await waitFor(() => expectBuy(true));
-    await screen.findAllByText('Narx eskirdi', {}, { timeout: 4000 });
+    clock.jump(QUOTE_TTL_MS + 1);
+    await screen.findAllByText('Narx eskirdi');
 
     // The server no longer knows the token (it lives 10 minutes, the quote a little longer).
     api.createQuote.mockRejectedValueOnce(new ApiError({ status: 422, code: 'RECIPIENT_INVALID' }));
@@ -192,7 +190,8 @@ describe('answers that say the page is out of date', () => {
     expectBuy(false);
     expect(buyButtons()[0]).toHaveTextContent('Avval qabul qiluvchini tasdiqlang');
     // One request for the refresh, and none by itself afterwards (no dead-end retry loop).
-    await new Promise((resolve) => setTimeout(resolve, 600));
+    clock.jump(600);
+    await clock.settle();
     expect(api.createQuote).toHaveBeenCalledTimes(2);
 
     // The way out: look up, confirm, and the price comes with the NEW token.
