@@ -18,6 +18,8 @@ import { asRefusal, retryOnDeadlock } from './order-admin-errors';
 import { OrderAdminRepository, type OrderDetailRow } from './order-admin.repository';
 import {
   OUTSIDE_SYSTEM_FLAG,
+  RESTORE_CHECKED_FLAG,
+  restoreCheckApplies,
   assertBounceRecorded,
   deliversOutsideSystem,
   parseProof,
@@ -37,6 +39,8 @@ export interface ResolveRequest {
   /** The parsed JSON the owner typed; validated here and again by @repo/db. */
   readonly proof: unknown;
   readonly reason: string;
+  /** `--restore-checked`: the owner's RESTORE_CHECKED statement (refund of a quarantined order). */
+  readonly confirmRestoreChecked?: boolean;
 }
 
 export interface ResolveInput extends ResolveRequest {
@@ -61,6 +65,8 @@ export interface ResolvePreview {
   readonly otpTarget: string;
   readonly otpFlags: string;
   readonly outsideSystem: boolean;
+  /** A restore-quarantined order refunded with the owner's RESTORE_CHECKED statement (audit M-1). */
+  readonly restoreChecked: boolean;
 }
 
 export interface ResolveOutcome {
@@ -129,7 +135,19 @@ export class OrderReviewService {
     const proof = parseProof(request.proof, checkedReason(request.reason), request.to);
     const order = await this.repo.detail(orderId);
     if (order === null) throw new AppError('NOT_FOUND');
-    return this.previewOf(order, request.to, proof);
+    // SA I-2: judged only while the order is in review; a re-run after it left review is a replay.
+    const restoreChecked =
+      order.status === 'NEEDS_REVIEW' &&
+      restoreCheckApplies(
+        order.statusReason === 'RESTORE_QUARANTINE',
+        request.to,
+        proof,
+        request.confirmRestoreChecked === true,
+      );
+    return {
+      ...this.previewOf(order, request.to, proof),
+      ...this.withRestoreCheck(restoreChecked),
+    };
   }
 
   async resolve(input: ResolveInput): Promise<ResolveOutcome> {
@@ -159,9 +177,11 @@ export class OrderReviewService {
             proof: p.proof,
             resolver,
             // Audit L-4: the owner's "delivered outside the system" is kept in the audit row.
-            ...(input.confirmOutsideSystem && input.to === 'DELIVERED' && p.proof.kind === 'MANUAL'
-              ? { acknowledgements: ['DELIVERED_OUTSIDE_SYSTEM'] as const }
-              : {}),
+            ...(p.restoreChecked
+              ? { acknowledgements: ['RESTORE_CHECKED'] as const }
+              : input.confirmOutsideSystem && input.to === 'DELIVERED' && p.proof.kind === 'MANUAL'
+                ? { acknowledgements: ['DELIVERED_OUTSIDE_SYSTEM'] as const }
+                : {}),
           });
           // I-8 again, under the locks resolveNeedsReview holds: the attempts it just closed.
           const outside =
@@ -208,6 +228,13 @@ export class OrderReviewService {
     };
   }
 
+  /** The statement joins the code's flags (it is what the owner confirms on top of the proof). */
+  private withRestoreCheck(restoreChecked: boolean): Pick<ResolvePreview, 'restoreChecked'> & {
+    otpFlags?: string;
+  } {
+    return restoreChecked ? { restoreChecked, otpFlags: RESTORE_CHECKED_FLAG } : { restoreChecked };
+  }
+
   private previewOf(
     order: OrderDetailRow,
     to: NeedsReviewOutcome,
@@ -225,6 +252,7 @@ export class OrderReviewService {
       needsOtp: proofNeedsOwnerOtp(proof) || totalTiyin > this.config.ADMIN_CONFIRM_THRESHOLD_TIYIN,
       otpTarget: resolveOtpTarget(order.id, to, proof),
       otpFlags: outsideSystem ? OUTSIDE_SYSTEM_FLAG : '',
+      restoreChecked: false,
       outsideSystem,
     };
   }

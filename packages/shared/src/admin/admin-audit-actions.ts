@@ -72,6 +72,9 @@ export const NON_PANEL_AUDIT_ACTIONS = [
   'REVIEW_ACCEPT_CHAIN',
   'CARD_RETIRE_DRAINED',
   'PAYMENT_RECONCILE',
+  // The restore quarantine and the restore delivery (owner CLI, owner decision 2026-12-04).
+  'ORDER_RESTORE_QUARANTINE',
+  'ORDER_RESTORE_DELIVER',
 ] as const;
 
 /**

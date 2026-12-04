@@ -25,7 +25,11 @@ const LEGAL: ReadonlyArray<readonly [OrderStatus, OrderStatus, readonly OrderAct
   ['PROCESSING', 'DELIVERED', ['system']],
   ['PROCESSING', 'FAILED', ['system']],
   ['PROCESSING', 'HELD', ['system']],
-  ['PROCESSING', 'NEEDS_REVIEW', ['system']],
+  ['PROCESSING', 'NEEDS_REVIEW', ['system', 'restore_quarantine']],
+  // The restore quarantine (owner decision 2026-12-04): only its own actor parks a live order.
+  ['PAID', 'NEEDS_REVIEW', ['restore_quarantine']],
+  ['QUEUED', 'NEEDS_REVIEW', ['restore_quarantine']],
+  ['HELD', 'NEEDS_REVIEW', ['restore_quarantine']],
   ['HELD', 'QUEUED', ['system', 'admin']],
   ['HELD', 'FAILED', ['system', 'admin']],
   ['HELD', 'CANCELLED', ['admin']],

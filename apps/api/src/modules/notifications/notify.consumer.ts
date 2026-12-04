@@ -192,6 +192,8 @@ export class NotifyConsumer {
       this.logger.error('owner alert not sent: OWNER_ALERT_CHAT_ID is not configured');
       throw new OwnerChatMissingError();
     }
+    // Review M3: a fulfillment alert the restore quarantine silences is completed unsent.
+    if (await this.silencedByQuarantine(job)) return 'skipped-stale';
     const text = await this.ownerAlertText(job, raw, source);
     const priority = ownerAlertPriority(job.alert, source);
     // Every recipient is tried even if one enqueue fails; the job then fails and is retried, and
@@ -204,6 +206,20 @@ export class NotifyConsumer {
     const failed = results.find((r): r is PromiseRejectedResult => r.status === 'rejected');
     if (failed !== undefined) throw failed.reason;
     return 'queued';
+  }
+
+  /**
+   * The rows could not be read: not silenced. The alert then takes its usual way (its retries and
+   * the last-attempt fallback), so a database outage never swallows an owner alert.
+   */
+  private async silencedByQuarantine(job: OwnerAlertJob): Promise<boolean> {
+    const alert = FulfillmentAlertKindSchema.safeParse(job.alert);
+    if (!alert.success) return false;
+    try {
+      return await this.fulfillment.silenced(alert.data, job.refId);
+    } catch {
+      return false;
+    }
   }
 
   private async ownerAlertText(

@@ -1,5 +1,6 @@
 // `applyTransition` (order-transition-core.ts) is deliberately NOT exported: it is the unrestricted
-// writer that only `resolveNeedsReview` and the refund helpers may use (audit H2).
+// writer that only `resolveNeedsReview`, the refund helpers and `quarantineOrderAfterRestore` may
+// use (audit H2).
 export {
   ActorRefRequiredError,
   DeliveryNotProvenError,
@@ -26,3 +27,16 @@ export type { FailAndRefundInput, RefundFailedOrderInput, RefundOutcome } from '
 export { transitionOrder } from './order-transition.js';
 export { TON_LATE_FACT_KEYS, hasLateTonFact } from './payout-state.js';
 export type { OrderTransitionInput, ReasonedStatus } from './order-transition.js';
+export { QUARANTINABLE_STATUSES, quarantineOrderAfterRestore } from './restore-quarantine.js';
+export type {
+  QuarantinableStatus,
+  QuarantineOperator,
+  QuarantineOrderInput,
+  QuarantinedOrder,
+} from './restore-quarantine.js';
+export { RestoreDeliverError, deliverQuarantinedOrder } from './restore-deliver.js';
+export type {
+  RestoreDeliverInput,
+  RestoreDeliverProblem,
+  RestoreDeliverResult,
+} from './restore-deliver.js';

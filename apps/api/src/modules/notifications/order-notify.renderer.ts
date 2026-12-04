@@ -6,6 +6,7 @@ import {
   storedRecipientView,
   type Locale,
   type OrderNotifyKind,
+  isRestoreQuarantined,
   parsePartialRefundRef,
   type OrderStatus,
   type TgInlineKeyboard,
@@ -127,6 +128,9 @@ export class OrderNotifyRenderer {
       case 'ORDER_ACCEPTED':
       case 'ORDER_REVIEW':
         if (ENDED.includes(order.status)) return null;
+        // Owner 2026-12-04 (review M3): a restore-quarantined order is not announced to the customer
+        // (whoever queued the notice: the worker's resend, its sweeps, a replay); its outcome is.
+        if (isRestoreQuarantined(order)) return null;
         return kind === 'ORDER_REVIEW'
           ? { text: { number } }
           : this.withProduct(number, order, locale);

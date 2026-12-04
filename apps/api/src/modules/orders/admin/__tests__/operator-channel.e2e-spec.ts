@@ -3,6 +3,8 @@ import { join, relative, sep } from 'node:path';
 import type { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { createHttpTestApp } from '../../../../common/__tests__/create-http-test-app';
 import { FxAdminService } from '../../../fx-admin/fx-admin.service';
+import { OrderQuarantineService } from '../order-quarantine.service';
+import { OrderRestoreDeliverService } from '../order-restore-deliver.service';
 import { OrderRetryService } from '../order-retry.service';
 import { OrderReviewService } from '../order-review.service';
 import { OPERATOR_CHANNEL } from '../operator-channel';
@@ -46,6 +48,8 @@ const OWNER_SERVICES = [
   'api/src/modules/fx-admin/fx-admin.service.ts',
   CHANNEL,
   'api/src/modules/orders/admin/order-admin-read.service.ts',
+  'api/src/modules/orders/admin/order-quarantine.service.ts',
+  'api/src/modules/orders/admin/order-restore-deliver.service.ts',
   'api/src/modules/orders/admin/order-retry.service.ts',
   'api/src/modules/orders/admin/order-review.service.ts',
   'api/src/modules/orders/admin/tx-hint.service.ts',
@@ -62,7 +66,14 @@ describe('I-4: the CLI channel never exists in the HTTP application', () => {
   });
 
   it('AppModule provides no OPERATOR_CHANNEL and none of the owner services', () => {
-    for (const token of [OPERATOR_CHANNEL, OrderReviewService, OrderRetryService, FxAdminService]) {
+    for (const token of [
+      OPERATOR_CHANNEL,
+      OrderReviewService,
+      OrderRetryService,
+      OrderQuarantineService,
+      OrderRestoreDeliverService,
+      FxAdminService,
+    ]) {
       expect(() => app.get(token, { strict: false })).toThrow();
     }
   });

@@ -35,10 +35,14 @@ import { FxAdminService } from '../modules/fx-admin/fx-admin.service';
 import { OrderAdminEffects } from '../modules/orders/admin/order-admin-effects';
 import { OrderAdminReadService } from '../modules/orders/admin/order-admin-read.service';
 import { OrderAdminRepository } from '../modules/orders/admin/order-admin.repository';
+import { OrderQuarantineRepository } from '../modules/orders/admin/order-quarantine.repository';
+import { OrderQuarantineService } from '../modules/orders/admin/order-quarantine.service';
+import { OrderRestoreDeliverService } from '../modules/orders/admin/order-restore-deliver.service';
 import { OrderRetryService } from '../modules/orders/admin/order-retry.service';
 import { OrderReviewService } from '../modules/orders/admin/order-review.service';
 import { TonHintRepository } from '../modules/orders/admin/tx-hint.repository';
 import { TonHintService } from '../modules/orders/admin/tx-hint.service';
+import { WorkerLiveness } from '../modules/orders/admin/worker-liveness';
 import { CardListing } from './card-listing';
 import { CLI_CHANNEL_PROVIDER } from './cli-channel';
 
@@ -81,10 +85,14 @@ export class OpsCliModule {
         OrderAdminEffects,
         OrderAdminReadService,
         OrderAdminRepository,
+        OrderQuarantineRepository,
+        OrderQuarantineService,
+        OrderRestoreDeliverService,
         OrderRetryService,
         OrderReviewService,
         TonHintRepository,
         TonHintService,
+        WorkerLiveness,
         OwnerOtpIssuer,
         OwnerOtpVerifier,
         PaymentsAlerts,

@@ -69,6 +69,34 @@ export function resolveOtpTarget(
 
 export const OUTSIDE_SYSTEM_FLAG = 'delivered-outside-system';
 
+/** In the owner's code when a restore-quarantined order is refunded (security audit M-1). */
+export const RESTORE_CHECKED_FLAG = 'restore-checked';
+
+/** The statement `--restore-checked` stands for, printed by the CLI and kept with the refund. */
+export const RESTORE_CHECKED_STATEMENT =
+  "the hot wallet's outgoing transactions after the restore point and the Fragment history were checked";
+
+/**
+ * Security audit M-1 (owner 2026-12-04): a restore-quarantined order is refunded only with MANUAL
+ * evidence (an owner's code, always) and the RESTORE_CHECKED statement; the automatic proofs read only
+ * the rows the restore kept. The statement is refused where it does not apply, so the audit row
+ * never carries it for anything else. Returns whether it is part of this resolution.
+ */
+export function restoreCheckApplies(
+  quarantined: boolean,
+  to: NeedsReviewOutcome,
+  proof: NeedsReviewProof,
+  confirmed: boolean,
+): boolean {
+  const refund = quarantined && to === 'FAILED';
+  if (refund && proof.kind !== 'MANUAL') throw validationError('proof', 'QUARANTINE_NEEDS_MANUAL');
+  if (refund && !confirmed) {
+    throw validationError('confirmRestoreChecked', 'RESTORE_CHECK_REQUIRED');
+  }
+  if (!refund && confirmed) throw validationError('confirmRestoreChecked', 'NOT_APPLICABLE');
+  return refund;
+}
+
 const UNRESOLVED = ['SENDING', 'SENT', 'UNKNOWN'];
 
 /** A transfer in these states never left the wallet (docs/06 Z3). */

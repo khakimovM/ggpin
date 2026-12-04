@@ -1,4 +1,5 @@
 import type { NeedsReviewOutcome } from '@repo/shared';
+import { RESTORE_CHECKED_STATEMENT } from '../../modules/orders/admin/order-review.input';
 import { OrderReviewService } from '../../modules/orders/admin/order-review.service';
 import {
   ACTOR_OPTIONS,
@@ -17,7 +18,7 @@ import {
 
 const USAGE =
   `order:resolve <orderId> (--delivered | --failed) --proof <json> ${ACTOR_USAGE} ` +
-  '[--delivered-outside-system]\n' +
+  '[--delivered-outside-system] [--restore-checked]\n' +
   '   Only a NEEDS_REVIEW order. --proof is one proof of packages/shared review-proof.ts\n' +
   '   (TON_TX, FRAGMENT_STATUS, MANUAL -> --delivered; TON_NOT_SENT, TON_NOT_DEBITED,\n' +
   '   TON_BOUNCED, TON_UNMATCHED_RESOLVED, MANUAL -> --failed, which refunds the order).\n' +
@@ -25,7 +26,11 @@ const USAGE =
   "   MANUAL and the TON_NOT_DEBITED / TON_BOUNCED / TON_UNMATCHED_RESOLVED proofs need the owner's\n" +
   '   code at any amount; every proof needs it above the confirmation threshold.\n' +
   '   --delivered-outside-system  a MANUAL delivery while the system never saw the TON leave:\n' +
-  '                               you delivered outside the system (refused without it)';
+  '                               you delivered outside the system (refused without it)\n' +
+  '   --restore-checked  required to refund (--failed) an order the restore quarantine parked,\n' +
+  '                      and only with MANUAL evidence: you state that\n' +
+  `                      ${RESTORE_CHECKED_STATEMENT}.\n` +
+  '                      TON_NOT_SENT and the other automatic proofs are refused for such an order.';
 
 function outcomeOf(delivered: boolean, failed: boolean): NeedsReviewOutcome {
   if (delivered === failed) throw new UsageError('give exactly one of --delivered or --failed');
@@ -58,6 +63,7 @@ export const ORDER_RESOLVE_COMMAND: CliCommand = {
         failed: { type: 'boolean' },
         proof: { type: 'string' },
         'delivered-outside-system': { type: 'boolean' },
+        'restore-checked': { type: 'boolean' },
       },
       1,
     );
@@ -66,9 +72,11 @@ export const ORDER_RESOLVE_COMMAND: CliCommand = {
     const { reason, actor } = actorOf(ctx, p);
     const orderId = positional(p, 0);
     const confirmOutsideSystem = flag(p, 'delivered-outside-system');
+    const confirmRestoreChecked = flag(p, 'restore-checked');
     const reviews = ctx.app.get(OrderReviewService);
 
-    const preview = await reviews.preview({ orderId, to, proof, reason });
+    const preview = await reviews.preview({ orderId, to, proof, reason, confirmRestoreChecked });
+    if (preview.restoreChecked) ctx.io.err(`you state: ${RESTORE_CHECKED_STATEMENT}`);
     report(ctx, {
       order: preview.orderId,
       number: preview.number,
@@ -112,6 +120,7 @@ export const ORDER_RESOLVE_COMMAND: CliCommand = {
         ip: actor.ip ?? null,
         osUser: actor.osUser ?? null,
         confirmOutsideSystem,
+        confirmRestoreChecked,
         ...confirmation.fields,
       });
       const effects = done.effects;
