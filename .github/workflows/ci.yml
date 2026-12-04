@@ -38,7 +38,7 @@ jobs:
   e2e-web:
     runs-on: ubuntu-latest
     # The full matrix (about 2,500 tests on 2 workers) needs about 35 minutes plus the builds.
-    timeout-minutes: 60
+    timeout-minutes: 90
     # Journey 4 runs against the real API: it needs Postgres and Redis. The e2e database is
     # created and migrated by the Playwright setup project (it is not ggpin_test, which the backend
     # suites clear); Redis DB 13 is used by the test API.
