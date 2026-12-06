@@ -9,7 +9,13 @@ import {
 } from '@repo/shared';
 import { Cell } from '@ton/core';
 import { z } from 'zod';
-import type { PreparedFulfillment } from '../adapters/fulfillment-adapter';
+import {
+  AdapterTransientError,
+  type AttemptJson,
+  type PrepareResult,
+  type PreparedFulfillment,
+} from '../adapters/fulfillment-adapter';
+import { FRAGMENT_ADAPTER } from '../pricing-sync/cost-sources/cost-source';
 import { TonAddressError, parseOrderPayoutAddress, rawAddress } from '../ton/ton-address';
 
 // Pure decisions of the fulfillment core (plan 6.6), kept apart from the I/O so each rule has a
@@ -21,6 +27,9 @@ import { TonAddressError, parseOrderPayoutAddress, rawAddress } from '../ton/ton
 // and a false one would pay twice. A second "not sent" in a row says something is wrong, and a
 // human or the reconciler (refund after HELD_MAX_AGE, D-56 (4)) decides.
 
+/** 2100-01-01: a deadline beyond this is not a unix time any payee means. */
+const LINK_DEADLINE_MAX_SEC = 4_102_444_800;
+
 /** The TON payment instruction an adapter hands over in `PreparedFulfillment.request.ton`. */
 export const TonInstructionSchema = z.strictObject({
   /** Raw or user-friendly; the TON module checks it against FRAGMENT_PAY_ADDRESSES. */
@@ -29,6 +38,12 @@ export const TonInstructionSchema = z.strictObject({
   amountNano: z.string().regex(/^[1-9][0-9]{0,30}$/),
   /** The message body the payee asked for, a BOC in base64. */
   payloadBoc: z.string().min(1).max(8_192),
+  /**
+   * The payee's own deadline (unix s): Fragment's link expiry (S8 round 2, CR #1 / SA H-1). The
+   * TON module does not sign once a message could land after it. Required for FRAGMENT
+   * (judgePrepared, the runner); the self-test and the TON module's own tests have none.
+   */
+  linkValidUntilSec: z.number().int().positive().max(LINK_DEADLINE_MAX_SEC).optional(),
 });
 export type TonInstruction = z.infer<typeof TonInstructionSchema>;
 
@@ -62,7 +77,7 @@ export type PreparedVerdict =
   | { readonly kind: 'SEND' }
   | { readonly kind: 'HOLD'; readonly reason: OrderStatusReason; readonly why: string };
 
-function hold(reason: OrderStatusReason, why: string): PreparedVerdict {
+function hold(reason: OrderStatusReason, why: string): Extract<PreparedVerdict, { kind: 'HOLD' }> {
   return { kind: 'HOLD', reason, why };
 }
 
@@ -92,6 +107,10 @@ export function judgePrepared(
     // The amount that is signed is the amount that was compared with the ceiling.
     if (BigInt(ton.amountNano) !== prepared.costMinor) {
       return hold('ADAPTER_ERROR', 'the TON amount differs from the prepared cost');
+    }
+    // A Fragment link expires; without its deadline the TON module could not refuse a late sign.
+    if (prepared.adapter === FRAGMENT_ADAPTER && ton.linkValidUntilSec === undefined) {
+      return hold('ADAPTER_ERROR', 'a Fragment payout without the link deadline');
     }
     // The TON module writes the signed message hash itself (S5): the attempt starts without one.
     if (prepared.externalRef !== null) return hold('ADAPTER_ERROR', 'a TON attempt with a ref');
@@ -127,6 +146,67 @@ function tonInstructionProblem(ton: TonInstruction, payAddresses: ReadonlySet<st
     return 'the payload is not a BOC';
   }
   return null;
+}
+
+/** The cell hash (hex) of a TON instruction's payload, or null (not TON-paid, no valid BOC). */
+export function tonPayloadHashOf(request: unknown): string | null {
+  const ton = tonInstructionOf(request);
+  if (ton === null) return null;
+  try {
+    return Cell.fromBase64(ton.payloadBoc).hash().toString('hex');
+  } catch {
+    return null;
+  }
+}
+
+/** Delta CR #4: a TON-paid order whose payload hash cannot be read is held before any attempt. */
+export const TON_PAYLOAD_UNREADABLE = hold('ADAPTER_ERROR', 'the TON payload hash cannot be read');
+
+/**
+ * The payload hash a TON-paid attempt is keyed by (one payload = one order); null when the order
+ * is not TON-paid; undefined when it is TON-paid but the hash cannot be read (fail-closed: the
+ * caller holds the order, never sends a payload no duplicate check could see).
+ */
+export function payloadHashFor(
+  currency: CostCurrency,
+  request: unknown,
+): string | null | undefined {
+  if (!isTonPaid(currency)) return null;
+  return tonPayloadHashOf(request) ?? undefined;
+}
+
+/**
+ * The attempt's `request`: the adapter's, plus the re-checked handle (fulfill-recipient.ts) and the
+ * TON payload hash when there are any; null when the request is not an object to carry them.
+ */
+export function attemptRequestOf(
+  request: AttemptJson,
+  extra: Readonly<Record<string, string | null>>,
+): AttemptJson | null {
+  const keys = Object.entries(extra).filter(
+    (entry): entry is [string, string] => entry[1] !== null,
+  );
+  if (keys.length === 0) return request;
+  if (typeof request !== 'object' || request === null || Array.isArray(request)) return null;
+  return { ...request, ...Object.fromEntries(keys) };
+}
+
+/**
+ * The hold of a prepare that threw through the job's last try (S8 round 2, owner 2026-11-30): a
+ * transient adapter failure (AdapterTransientError, by class) is NO_ADAPTER, released by the order
+ * reconciler once a route is healthy; anything else ADAPTER_ERROR (an owner looks).
+ */
+export function prepareFailureHold(error: unknown): Extract<PreparedVerdict, { kind: 'HOLD' }> {
+  return error instanceof AdapterTransientError
+    ? hold('NO_ADAPTER', 'the provider stayed unavailable through the last retry')
+    : hold('ADAPTER_ERROR', 'prepare failed through the last retry');
+}
+
+/** The hold of a REFUSED prepare: ADAPTER_ERROR with the adapter's fixed code (CR #14). */
+export function refusedHold(
+  result: Extract<PrepareResult, { status: 'REFUSED' }>,
+): Extract<PreparedVerdict, { kind: 'HOLD' }> {
+  return hold('ADAPTER_ERROR', `PROVIDER_REFUSED_${result.code ?? 'UNSPECIFIED'}`);
 }
 
 /**

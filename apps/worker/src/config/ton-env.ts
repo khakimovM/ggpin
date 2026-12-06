@@ -1,3 +1,4 @@
+import { TONAPI_MAX_LAG_SEC } from '../ton/tonapi-witness';
 import { TON_NOT_SENT_MARGIN_MS } from '@repo/shared';
 import { Address } from '@ton/core';
 import { z } from 'zod';
@@ -61,7 +62,7 @@ export const workerTonShape = {
     .int()
     .min(60_000)
     .max(TON_CONFIRM_TIMEOUT_MAX_MS)
-    .default(300_000),
+    .default(360_000),
   TON_FEE_RESERVE_NANO: nanoString('50000000'),
   FRAGMENT_PAY_ADDRESSES: z.string().optional(),
 } as const;
@@ -137,15 +138,20 @@ export function workerTonProblems(
   // worst case, or every lost message would end in NEEDS_REVIEW instead of a proven EXPIRED; two
   // polls of reserve, since each observation may come one poll late (review RR2 #4).
   const skewSec = signLagMaxSec({ maxClockSkewSec: DEFAULT_MAX_CLOCK_SKEW_SEC });
+  // Stage 2 (CR M-1): with the tonapi witness, its state's chain time is the head's minus
+  // TONAPI_MAX_LAG_SEC, so the witness agrees that much later: the wait must cover it too.
+  const witnessLagSec = source['TON_WITNESS_ENDPOINT'] === undefined ? 0 : TONAPI_MAX_LAG_SEC;
   const proofMs =
     env.TON_SEND_VALID_SEC * 1_000 +
     TON_NOT_SENT_MARGIN_MS +
     DEFAULT_EXPIRY_GAP_SEC * 1_000 +
     skewSec * 1_000 +
-    CONFIRM_POLL_RESERVE_MS;
+    CONFIRM_POLL_RESERVE_MS +
+    witnessLagSec * 1_000;
   if (env.TON_CONFIRM_TIMEOUT_MS <= proofMs) {
+    const witness = witnessLagSec === 0 ? '' : ` + ${String(witnessLagSec)} s (witness lag)`;
     problems.push(
-      `TON_CONFIRM_TIMEOUT_MS: must be longer than TON_SEND_VALID_SEC + ${String(TON_NOT_SENT_MARGIN_MS / 1_000)} s + ${String(DEFAULT_EXPIRY_GAP_SEC)} s + ${String(skewSec)} s (clock skew at signing) + ${String(CONFIRM_POLL_RESERVE_MS / 1_000)} s (two polls)`,
+      `TON_CONFIRM_TIMEOUT_MS: must be longer than TON_SEND_VALID_SEC + ${String(TON_NOT_SENT_MARGIN_MS / 1_000)} s + ${String(DEFAULT_EXPIRY_GAP_SEC)} s + ${String(skewSec)} s (clock skew at signing) + ${String(CONFIRM_POLL_RESERVE_MS / 1_000)} s (two polls)${witness}`,
     );
   }
   problems.push(...parsePayAddresses(env.FRAGMENT_PAY_ADDRESSES, env.TON_NETWORK).problems);

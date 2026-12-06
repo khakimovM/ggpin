@@ -113,10 +113,10 @@ describe('--gift-recipient: the steps', () => {
     expect(staged).toContain('get-gift-premium-gift-link.json');
   });
 
-  it('summary: format 5, gift pay addresses and payloads, gift names checked', async () => {
+  it('summary: format 6, gift pay addresses and payloads, gift names checked', async () => {
     await run();
     expect(summaryOf()).toMatchObject({
-      format: 5,
+      format: 6,
       tonSent: false,
       stoppedBy: null,
       skipped: [
@@ -157,7 +157,7 @@ describe('--gift-recipient: the steps', () => {
       const value = summary[key];
       return typeof value === 'object' && value !== null ? Object.keys(value) : [];
     };
-    expect(summary['format']).toBe(5);
+    expect(summary['format']).toBe(6);
     expect(keysOf('payAddresses')).toEqual(['stars', 'premium']);
     expect(keysOf('linkPayloads')).toEqual(['stars', 'premium']);
     expect(keysOf('names')).toEqual(['ownerCovered', 'holderSearched', 'holderCovered']);

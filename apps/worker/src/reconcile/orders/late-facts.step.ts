@@ -6,12 +6,8 @@ import { otherTransferLateNotices } from '../../ton/ton-notices';
 import { TonLateService, type LateCheck } from '../../ton/ton-late.service';
 import { TON_HOT_WALLET_ADDRESS, type TonHotWalletAddress } from '../../ton/ton-tokens';
 import { episodeRef } from './guard-ref';
-import {
-  LateFactsRepository,
-  type LateCursor,
-  type LateItem,
-  type LatePage,
-} from './late-facts.repository';
+import type { LateCursor, LateItem, LatePage } from './late-facts-pages';
+import { LateFactsRepository } from './late-facts.repository';
 import { ReconcileNotifier } from './reconcile-notifier';
 import { RECONCILE_ORDER_LOCK, type ReconcileOrderLock } from './reconcile-order-lock';
 import {
@@ -31,8 +27,9 @@ import {
 // never reads the chain, never moves money, never closes an order). A refused write (GG001, or a
 // live transfer holding the seqno) is the owner's `reconcileGuardRefused`, one per order and hour,
 // never silent. A recorded `late` / `lateBounce` fact re-queues its alert under the same job id,
-// so a lost enqueue after the commit is made good by the next tick. A `lateDestination` fact (the
-// destination aborted, or the transaction did not pay: owner 2026-11-18) is heard on the existing
+// so a lost enqueue after the commit is made good by the next tick; so does a scan mark kept on
+// an EXPIRED / CONSUMED_UNMATCHED transfer (SEQNO_HELD, SUSPECT: SA M-1). A `lateDestination` fact
+// (the destination aborted, or the transaction did not pay: owner 2026-11-18) is heard on the existing
 // `reconcileGuardRefused` episode (`<orderId>_ton_<hour>`), at most hourly while the transfer is
 // inside the watch window, from the database fact (no in-memory "settled" can silence it). A hint
 // kept as FOREIGN_MESSAGE re-queues its `tonSeqnoUnmatched` (foreignRef) on every lap of the hint
@@ -43,7 +40,7 @@ import {
 /** Each list's share of the tick's batch. */
 const PAGE = Math.floor(RECONCILE_BATCH_LIMIT / 4);
 
-type Walk = 'failed' | 'hints' | 'notSent' | 'confirmed';
+type Walk = 'failed' | 'hints' | 'notSent' | 'scanMarks' | 'confirmed';
 
 @Injectable()
 export class LateFactsStep implements ReconcileStep {
@@ -53,6 +50,7 @@ export class LateFactsStep implements ReconcileStep {
     failed: null,
     hints: null,
     notSent: null,
+    scanMarks: null,
     confirmed: null,
   };
 
@@ -98,6 +96,13 @@ export class LateFactsStep implements ReconcileStep {
     for (const item of notSent) {
       await this.one(item, tally, context, () => this.late.lateConfirm(item.transferId));
     }
+    // SA M-1 (S8 r7): a scan mark kept on a "not sent" transfer (SEQNO_HELD, SUSPECT) queues its
+    // `tonLateConfirmed` again under the same id, like a late CONFIRMED one below.
+    const marked = this.advance(
+      'scanMarks',
+      await this.repository.scanMarkPage(scope, context.nowMs, this.cursors.scanMarks, PAGE),
+    );
+    for (const item of marked) await this.notifier.alert('tonLateConfirmed', item.transferId);
     const confirmed = this.advance(
       'confirmed',
       await this.repository.confirmedPage(scope, context.nowMs, this.cursors.confirmed, PAGE),

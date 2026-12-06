@@ -71,6 +71,11 @@ export function hasProviderRef(
 
 export interface PrepareContext {
   readonly orderId: string;
+  /**
+   * The customer the order belongs to (stage 2, SA M-3): an adapter may count per customer (the
+   * Fragment denial streak), never per order. Never sent to a provider, never logged.
+   */
+  readonly userId: string;
   readonly attemptNo: number;
   readonly product: ProductRef;
   readonly sku: SkuRef;
@@ -108,8 +113,34 @@ export type PrepareResult =
    * (fulfill-eligibility.ts), never HELD and never paid.
    */
   | { readonly status: 'RECIPIENT_REFUSED' }
-  /** The provider asked for something we refuse (unknown pay address...): HELD, never paid. */
-  | { readonly status: 'REFUSED'; readonly reason: string };
+  /**
+   * The provider asked for something we refuse (unknown pay address...): HELD (ADAPTER_ERROR),
+   * never paid. `code` goes into the hold's note (S8 CR #14); `reason` is for the log only.
+   */
+  | { readonly status: 'REFUSED'; readonly reason: string; readonly code?: PrepareRefusalCode };
+
+/**
+ * Why a provider's prepare was refused, as a fixed code in the hold note (S8 CR #14): a KYC
+ * demand, no usable wallet on the provider's side, a payee outside the allowlist, a link amount
+ * that differs from the price, a product or a quantity the provider does not sell.
+ */
+export type PrepareRefusalCode =
+  'KYC' | 'WALLET' | 'PAYEE' | 'AMOUNT_MISMATCH' | 'PRODUCT' | 'UNITS';
+
+/**
+ * A prepare failure that only says "not now" (S8 round 2, owner 2026-11-30, CR #10 / SA L-4): the
+ * provider could not be asked or answered (session, rate limit, 429/5xx, a stale hash, an expired
+ * link, the adapter is DOWN). Nothing was sent. The queue retries; on the last try the order is
+ * HELD with NO_ADAPTER, which the order reconciler releases once a route is healthy again. Any
+ * other throw of prepare holds with ADAPTER_ERROR (an owner looks). The class, never a message, is
+ * what the core reads.
+ */
+export class AdapterTransientError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'AdapterTransientError';
+  }
+}
 
 export type SendResult =
   /** Handed to the provider / the chain. Not yet confirmed. */
@@ -145,6 +176,11 @@ export interface AdapterBalance {
 
 export interface FulfillmentAdapter {
   readonly code: AdapterCode;
+  /**
+   * Optional, after the order is DELIVERED (Fragment's confirmReq, owner 2026-12-02 Q-3 B): tells the
+   * provider the payment went out. Never throws, never changes the order, never sends value.
+   */
+  afterPaid?(orderId: string, request: unknown): Promise<void>;
   /**
    * What the provider charges in: TON (our hot wallet, Fragment) or USDT (a supplier balance).
    * The router offers an order only to adapters of the order's own cost currency (S7 review M1):

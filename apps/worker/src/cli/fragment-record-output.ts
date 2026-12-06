@@ -144,7 +144,8 @@ export function summaryOf(result: FlowResult, at: Date, names: NameSummary): Sta
   const value = {
     tool: 'fragment-record',
     // 5: gift runs add payAddresses/linkPayloads starsGift + premiumGift, names.giftRecipient*.
-    format: 5,
+    // 6: linkPayloads[].comment, the payload's comment with the request id replaced (Q-2).
+    format: 6,
     recordedAt: at.toISOString(),
     steps: result.steps.map((s) => ({
       step: s.step,
@@ -161,6 +162,8 @@ export function summaryOf(result: FlowResult, at: Date, names: NameSummary): Sta
     // Fragment's pay addresses per product (a Premium address may differ: R10, E5).
     payAddresses: perProduct(result.payAddresses, names.giftRecipientSearched !== undefined),
     linkPayloads: perProduct(result.linkPayloads, names.giftRecipientSearched !== undefined),
+    // 6: --recipient-age-check's answer to "is `recipient` the same 10 minutes later" (Q-4).
+    recipientStable: result.recipientStable,
     names,
     tonSent: false,
   };

@@ -61,6 +61,7 @@ class StubAdapter implements FulfillmentAdapter {
 
 const context: PrepareContext = {
   orderId: 'cm0order1',
+  userId: 'cm0user1',
   attemptNo: 1,
   product: { id: 'cm0prod1', slug: 'telegram-stars' },
   sku: { id: null, quantity: 50 },

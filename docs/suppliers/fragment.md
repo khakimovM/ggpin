@@ -350,6 +350,8 @@ v`, `{'stel_x':'v'}`, `["stel_x","v"]`, `name=stel_x&value=v`, `&equals;` va h.k
 - Production image’da yo‘q: `apps/worker/Dockerfile` `dist/cli/fragment-record*` va
   `dist/config/fragment-record-env.*` ni o‘chiradi va iz qolsa build’ni yiqitadi.
 
+- **Format 6 (2026-12-02, egasi Q-2/Q-4/Q-5).** `summary.json` → `linkPayloads[].comment`: link payload’ining op = 0 izohi, request id o‘rnida `Ref#<REQ_ID>` (init’dagidan boshqa id — `Ref#<OTHER_REF>`); qolgan qism sanitizer va leak-tekshiruvdan o‘tadi. Dekoder vositaning o‘zida (TON kutubxonasisiz, `fragment-record-comment.ts`). `--recipient-age-check` endi 10 daqiqadan keyin qidiruvni ham takrorlaydi (`search-stars-recipient-after-10min.json`) va `summary.recipientStable` (bir xil `recipient`mi) yozadi. **`--not-found-check`** (ixtiyoriy): tasodifiy, hech kimga tegishli bo‘lmagan username (`nf` + 22 belgi) bilan bitta `searchStarsRecipient` — topilmagan javob shakli (`search-stars-not-found.json`). Pul yubormaydi.
+
 ## 11. Ega uchun yo‘riqnoma
 
 **Chatga (yoki boshqa joyga) hech qachon yozilmaydi:** cookie qiymatlari, username, Telegram id,

@@ -880,6 +880,41 @@ chaqiruvchi huquqi bilan (`SECURITY INVOKER`) va `SET search_path = public, pg_t
   aynan limit / oshsa GG006 / review kirimlari sanaladi va o‘zi rad etilmaydi / CANCELLED sanalmaydi / boshqa karta / lock bilan poyga); rollar
   bilan — S6-C smoke (vaqtinchalik; repo testlari S6-D da).
 
+## Migratsiya 13: bitta to‘lov havolasi — bitta jonli transfer (5-faza S8 2-tur, SA M-2)
+
+`20261130120000_p5_ton_transfer_payload_unique` — faqat SQL, **qo‘shimcha**: bitta qisman unique indeks; ustun, qator, enum o‘zgarmaydi.
+`schema.prisma` da faqat izoh (Prisma qisman indeksni e’lon qila olmaydi). Ega roziligi 2026-11-30.
+
+```sql
+CREATE UNIQUE INDEX "TonTransfer_order_payloadHash_active_key" ON "TonTransfer" ("payloadHash")
+  WHERE "purpose" = 'ORDER' AND "status" NOT IN ('EXPIRED', 'ONCHAIN_FAILED');
+```
+
+- Sabab: Fragment havolasining payload’i (ichida so‘rov id’si bilan) bitta xaridga tegishli; ikki jonli ORDER transferida bitta payload —
+  bitta havola ikki marta to‘lanadi, Fragment esa bir marta yetkazadi. Worker buni SENDING commit’ida buyurtma qulfi ostida tekshiradi
+  (`ton-duplicate-payload.ts`, urinish `request.tonPayloadHash`); bu indeks shu tekshiruvdan birga o‘tib ketgan ikki buyurtma uchun to‘siq:
+  ikkinchi imzo tranzaksiyasi indeksga uriladi, rollback — xabar hech qayerga ketmaydi, TON moduli `DUPLICATE_PAYLOAD` bilan HELD qiladi
+  (`ton-db-errors.ts` `isOrderPayloadDuplicate`).
+- **Bitta payload hash — bitta buyurtma** (bosh sessiya qarori, S8 2-tur delta qayta ko‘rigi). Worker tekshiruvi boshqa buyurtmaning shu hash’li
+  har qanday urinishini yoki ORDER transferini **holatidan qat’i nazar** to‘sadi (`EXPIRED` kech faktli ham, faktsiz ham, `ONCHAIN_FAILED`,
+  FAILED urinish ham): kech fakt 72 soatlik oynada keyin chiqishi mumkin, «hozir isbotlangan» — «to‘lanmagan» emas; ikki buyurtmada bir
+  payload’ning qonuniy sababi yo‘q, ortiqcha to‘sish narxi faqat HELD. `EXPIRED` dan keyingi qayta imzo faqat **o‘sha buyurtmada**: indeks
+  `EXPIRED` va `ONCHAIN_FAILED` ni o‘tkazib yuboradi, o‘sha buyurtmaning oldingi to‘lovlarini imzo gate’i hal qiladi (`earlierLivePayout`,
+  `expiredProvenUnsent`: kech faktsiz `EXPIRED` gina isbotlangan). `SELFTEST` (testnet o‘z-o‘zini tekshirish) indeksdan tashqarida. Qolgan
+  holatlar (`SIGNED`, `BROADCAST`, `CONFIRMED`, `CONSUMED_UNMATCHED`, `BOUNCED`) indeksda sanaladi.
+- Worker tekshiruvi ikki joyda: SENDING commit’ida va imzo tranzaksiyasida (imzodan oldin, `ton-order-sign-checks.ts`). Ikkinchisi bir vaqtdagi
+  ikki SENDING commit’ini ushlaydi — commit tartibi tufayli (har buyurtmaning urinishi imzo tranzaksiyasidan oldin commit qilinadi, shuning
+  uchun keyin tekshirgan buyurtma birinchisining urinishini ko‘radi; hamyon soniga bog‘liq emas, docs/06 «Bitta havola»). Fragment `reqId`
+  (`request.fragment.reqId`) ham xuddi shunday ikkinchi kalit (delta CR №2, indekssiz).
+  Indeks — ikkala tekshiruv ortidagi DB to‘sig‘i.
+  Holat filtrisiz so‘rov qisman indeksni ishlata olmaydi — launch’da jadval kichik; oddiy `TonTransfer(payloadHash) WHERE purpose='ORDER'`
+  indeksi — keyingi sxema o‘zgarishi, egadan so‘raladi.
+- Mavjud qatorlar ham indekslanadi; production’da hali ORDER transferi yo‘q. Test fixture’lari har transferga o‘z payload’ini beradi.
+- Raqamlash: p10 branch’i bilan merge’da (sanaga qarab) qayta raqamlanishi mumkin.
+- Isbot: `packages/db/test/ton-transfer-payload-unique.e2e.test.ts` (indeks ta’rifi; har jonli holatda ikkinchi buyurtma `P2002`; to‘g‘ridan-to‘g‘ri
+  `INSERT` xatosida indeks nomi; EXPIRED/ONCHAIN_FAILED dan keyin o‘tadi; o‘sha buyurtmaning EXPIRED dan keyingi urinishi; SELFTEST takrori),
+  worker `fulfill-duplicate-payload.e2e-spec.ts` (kod tekshiruvi o‘chirilgan mutantni ham indeks ushlaydi).
+
 ## 5-faza S9: `FulfillmentAttempt.response.ton` kalitlari va yangi AuditLog action'lari
 
 Sxema, migratsiya, enum va indeks **o‘zgarmaydi** (D-64 (1)): S9 faqat mavjud `FulfillmentAttempt.response` (`Json`) ichidagi `ton` obyektiga kalit qo‘shadi va mavjud `AuditLog` jadvaliga yangi `action` yozadi.

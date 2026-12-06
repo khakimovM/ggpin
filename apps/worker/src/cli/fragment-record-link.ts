@@ -32,8 +32,8 @@ export interface LinkFacts {
 }
 
 /** Reads a link answer; the sending wallet it names is pushed to `secrets` first (KEEP1). */
-export function takeLink(body: string, secrets: SecretValue[]): LinkFacts {
-  const payloads = readPayloadInfo(body);
+export function takeLink(body: string, secrets: SecretValue[], reqId: string): LinkFacts {
+  const payloads = readPayloadInfo(body, reqId);
   // The sending wallet named by the link is the owner's: never kept, even with a wrong --wallet.
   const from = readFromAddress(body);
   if (from !== null) secrets.push({ kind: 'address', value: from });

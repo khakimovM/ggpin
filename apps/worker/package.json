@@ -15,7 +15,7 @@
     "fragment:session-import": "node --env-file-if-exists=.env dist/cli/fragment-session-import.js",
     "ton:encrypt-mnemonic": "node --env-file-if-exists=.env dist/cli/ton-encrypt-mnemonic.js",
     "ton:selftest": "node --env-file-if-exists=.env dist/cli/ton-selftest.js",
-    "test:e2e": "node --experimental-vm-modules ../../node_modules/jest/bin/jest.js --config jest-e2e.json --runInBand",
+    "test:e2e": "node --experimental-vm-modules ../../node_modules/jest/bin/jest.js --config jest-e2e.json",
     "test:roles": "node test/redis-acl/run-redis-acl.mjs"
   },
   "jest": {

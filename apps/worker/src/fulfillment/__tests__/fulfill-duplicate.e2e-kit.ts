@@ -1,0 +1,213 @@
+import { randomBytes, randomUUID } from 'node:crypto';
+import { beginCell, type Cell } from '@ton/core';
+import { coreHoldNote } from '@repo/shared';
+import type {
+  AttemptJson,
+  PrepareContext,
+  PrepareResult,
+} from '../../adapters/fulfillment-adapter';
+import { SimulatedFragmentAdapter } from '../../adapters/simulator/simulated-fragment.adapter';
+import * as duplicates from '../../ton/ton-duplicate-payload';
+import { tonInstructionOf, type TonInstruction } from '../fulfill-steps';
+import { attemptsOf, orderRow, transfersOf } from './fulfill-e2e.fixtures';
+import type { FulfillE2e } from './fulfill-e2e.harness';
+
+// The shared parts of the "one payment link is paid once" suites (S8 round 2 + delta CR):
+// fulfill-duplicate-payload.e2e-spec.ts (the payload hash) and fulfill-duplicate-keys.e2e-spec.ts
+// (the Fragment request id, the fail-closed hash, replays and races).
+
+export const hex64 = (): string => randomBytes(32).toString('hex');
+
+/** A late chain fact as the reconciler writes it (fulfill-late-payout.e2e-spec.ts, S9f). */
+const SEQNO_HELD = {
+  late: { from: 'EXPIRED', outcome: 'SEQNO_HELD', via: 'SCAN', txHash: hex64(), txLt: '7' },
+};
+
+/** How another order's earlier payout was left (`SENDING_ONLY`: alive, not signed yet). */
+export type EarlierPayout =
+  'EXPIRED_LATE' | 'EXPIRED' | 'ONCHAIN_FAILED' | 'ATTEMPT_ONLY' | 'SENDING_ONLY';
+
+type JsonObject = { readonly [key: string]: AttemptJson };
+
+/** Rewrites the simulator's prepared request (TON instruction included). */
+type Rewrite = (request: JsonObject, ton: TonInstruction) => JsonObject;
+
+function isJsonObject(value: AttemptJson): value is JsonObject {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/** The simulator with its prepared request rewritten (a confused or replayed provider). */
+class RewritingFragment extends SimulatedFragmentAdapter {
+  rewrite: Rewrite = (request) => request;
+
+  override async prepare(context: PrepareContext): Promise<PrepareResult> {
+    const result = await super.prepare(context);
+    if (result.status !== 'READY') return result;
+    const request = result.prepared.request;
+    const ton = tonInstructionOf(request);
+    if (ton === null || !isJsonObject(request)) {
+      throw new Error('the simulator gave no TON instruction');
+    }
+    const next = this.rewrite(request, ton);
+    return { ...result, prepared: { ...result.prepared, request: next } };
+  }
+}
+
+/**
+ * The helpers of one suite. Each test (and each run on a reused test database) gets its own
+ * payload and request id: the test database keeps the earlier tests' rows, and a key they carry
+ * would hold this test's FIRST order already, before the step the test is about.
+ */
+export function useDuplicateKit(t: FulfillE2e) {
+  let link: Cell = beginCell().endCell();
+  let reqId = '';
+  beforeEach(() => {
+    reqId = `req-${randomUUID()}`;
+    // Stage 2: a link's payload names its request (Ref binding); one link = one request id.
+    link = beginCell()
+      .storeUint(0, 32)
+      .storeStringTail(`one link ${randomUUID()} Ref#${reqId}`)
+      .endCell();
+  });
+  afterEach(() => jest.restoreAllMocks());
+
+  const linkHash = (): string => link.hash().toString('hex');
+
+  /**
+   * Stage 2 fix (CR #9a): the payload does NOT name the attempt's request id (a bug or a changed
+   * row the adapter's own check would have refused): the signing transaction throws, nothing is
+   * stored or sent.
+   */
+  const bootRefMismatch = () =>
+    bootWith((request, ton) => ({
+      ...request,
+      fragment: { product: 'STARS', reqId },
+      ton: {
+        ...ton,
+        payloadBoc: beginCell()
+          .storeUint(0, 32)
+          .storeStringTail(`other Ref#req-${randomUUID()}`)
+          .endCell()
+          .toBoc()
+          .toString('base64'),
+      },
+    }));
+
+  async function bootWith(rewrite: Rewrite) {
+    const fragment = new RewritingFragment(t.env, t.script);
+    fragment.rewrite = rewrite;
+    return t.boot({ adapters: new Map([['FRAGMENT', fragment]]) });
+  }
+
+  /** Every order gets the SAME payload (and so the request id it names, stage 2). */
+  const bootOneLink = () =>
+    bootWith((request, ton) => ({
+      ...request,
+      fragment: { product: 'STARS', reqId },
+      ton: { ...ton, payloadBoc: link.toBoc().toString('base64') },
+    }));
+
+  /**
+   * Every order keeps its own payload but gets the SAME Fragment request id (delta CR #2). Stage 2:
+   * each payload is a comment naming that request (`Ref#<reqId>`), as the signing-time check needs.
+   */
+  const bootOneReqId = () =>
+    bootWith((request, ton) => ({
+      ...request,
+      fragment: { product: 'STARS', reqId },
+      ton: {
+        ...ton,
+        payloadBoc: beginCell()
+          .storeUint(0, 32)
+          .storeStringTail(`own ${randomUUID()} Ref#${reqId}`)
+          .endCell()
+          .toBoc()
+          .toString('base64'),
+      },
+    }));
+
+  async function holdNote(orderId: string): Promise<string | null> {
+    const event = await t.db.orderEvent.findFirst({
+      where: { orderId, to: 'HELD' },
+      select: { note: true },
+    });
+    return event?.note ?? null;
+  }
+
+  async function expectHeldNoTransfer(orderId: string): Promise<void> {
+    expect(await orderRow(t.db, orderId)).toEqual(
+      expect.objectContaining({ status: 'HELD', statusReason: 'ADAPTER_ERROR' }),
+    );
+    expect(await transfersOf(t.db, orderId)).toHaveLength(0);
+  }
+
+  /** The core's check (SENDING commit): a core hold whose note names the cause; no attempt. */
+  async function expectCoreHold(orderId: string, why = 'DUPLICATE_PAYLOAD'): Promise<void> {
+    await expectHeldNoTransfer(orderId);
+    expect(await holdNote(orderId)).toBe(coreHoldNote('ADAPTER_ERROR', why));
+    expect(await attemptsOf(t.db, orderId)).toHaveLength(0);
+  }
+
+  /**
+   * Another order's earlier payout of THIS test's payload (or, with `byReqId`, of its request id
+   * only), as the TON module and the reconciler leave it: attempt FAILED (or still SENDING) with
+   * the key on its request; its transfer EXPIRED (with or without a late fact on the attempt) or
+   * ONCHAIN_FAILED, or no transfer at all. Made with the guards off (tests only).
+   */
+  async function earlierPayoutOf(
+    orderId: string,
+    kind: EarlierPayout,
+    byReqId = false,
+  ): Promise<void> {
+    const late = kind === 'EXPIRED_LATE';
+    const payloadHash = byReqId ? hex64() : linkHash();
+    const request = byReqId
+      ? { fragment: { product: 'STARS', reqId }, [duplicates.TON_PAYLOAD_HASH_KEY]: payloadHash }
+      : { [duplicates.TON_PAYLOAD_HASH_KEY]: payloadHash };
+    await t.db.$transaction(async (tx) => {
+      await tx.$executeRawUnsafe('SET LOCAL session_replication_role = replica');
+      const attempt = await tx.fulfillmentAttempt.create({
+        data: {
+          orderId,
+          attemptNo: 1,
+          adapter: 'FRAGMENT',
+          status: kind === 'SENDING_ONLY' ? 'SENDING' : 'FAILED',
+          request,
+          ...(late ? { response: { ton: SEQNO_HELD } } : {}),
+        },
+        select: { id: true },
+      });
+      if (kind === 'ATTEMPT_ONLY' || kind === 'SENDING_ONLY') return;
+      await tx.tonTransfer.create({
+        data: {
+          purpose: 'ORDER',
+          attemptId: attempt.id,
+          network: 'testnet',
+          walletAddress: `0:${hex64()}`,
+          seqno: 1,
+          validUntil: new Date(Date.now() - 3_600_000),
+          toAddress: `0:${hex64()}`,
+          amountNanoTon: 1_000_000n,
+          payloadHash,
+          extMsgHash: hex64(),
+          bocBase64: 'te6cckE=',
+          // A chain-seen ONCHAIN_FAILED carries its transaction (TonTransfer_chain_tx/lt checks).
+          ...(kind === 'ONCHAIN_FAILED'
+            ? { status: 'ONCHAIN_FAILED' as const, txHash: hex64(), txLt: 7n }
+            : { status: 'EXPIRED' as const }),
+        },
+      });
+    });
+  }
+
+  return {
+    linkHash,
+    bootOneLink,
+    bootOneReqId,
+    bootRefMismatch,
+    holdNote,
+    expectHeldNoTransfer,
+    expectCoreHold,
+    earlierPayoutOf,
+  };
+}

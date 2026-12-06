@@ -15,6 +15,8 @@ const PAYLOAD = beginCell().storeUint(0, 32).endCell().toBoc().toString('base64'
 const TON_ORDER = { costCurrency: 'TON', costMinor: 1_000n, maxCostMinor: 1_100n } as const;
 const USDT_ORDER = { costCurrency: 'USDT', costMinor: 1_000n, maxCostMinor: 1_100n } as const;
 const PAYEE = `0:${'ab'.repeat(32)}`;
+/** A Fragment instruction carries its link deadline (S8 round 2). */
+const LINK = 2_000_000_000;
 const LIMITS = { supplierMaxPerOrderMicroUsdt: 1_050n, payAddresses: new Set([PAYEE]) };
 const HOLD_ADAPTER_ERROR: unknown = expect.objectContaining({
   kind: 'HOLD',
@@ -26,7 +28,14 @@ function tonPrepared(amount: bigint, overrides: Partial<PreparedFulfillment> = {
     adapter: 'FRAGMENT',
     costCurrency: 'TON',
     costMinor: amount,
-    request: { ton: { toAddress: PAYEE, amountNano: amount.toString(), payloadBoc: PAYLOAD } },
+    request: {
+      ton: {
+        toAddress: PAYEE,
+        amountNano: amount.toString(),
+        payloadBoc: PAYLOAD,
+        linkValidUntilSec: LINK,
+      },
+    },
     externalRef: null,
     ...overrides,
   } satisfies PreparedFulfillment;
@@ -74,7 +83,13 @@ describe('judgePrepared: what may get a SENDING row (rules/45 steps 3-5)', () =>
     const ton = (patch: Record<string, string>) =>
       tonPrepared(1_000n, {
         request: {
-          ton: { toAddress: PAYEE, amountNano: '1000', payloadBoc: PAYLOAD, ...patch },
+          ton: {
+            toAddress: PAYEE,
+            amountNano: '1000',
+            payloadBoc: PAYLOAD,
+            linkValidUntilSec: LINK,
+            ...patch,
+          },
         },
       });
     const verdict = (patch: Record<string, string>) => judgePrepared(TON_ORDER, ton(patch), LIMITS);

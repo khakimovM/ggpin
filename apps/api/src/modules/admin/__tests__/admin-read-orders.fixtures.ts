@@ -188,7 +188,9 @@ export async function tonOrder(
       validUntil: VALID_UNTIL,
       toAddress,
       amountNanoTon: 235_000_000n,
-      payloadHash: 'd'.repeat(64),
+      // One payload = one order (D-82): a live ORDER transfer's payload hash is unique
+      // (TonTransfer_order_payloadHash_active_key), so every order of a test gets its own.
+      payloadHash: hex64(),
       extMsgHash: hex64(),
       bocBase64: SENTINEL_BOC,
       status: 'SIGNED',

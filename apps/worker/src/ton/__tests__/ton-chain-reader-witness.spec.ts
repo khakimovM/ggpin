@@ -180,3 +180,26 @@ describe('TonChainReader: expiry witnesses (review m3)', () => {
     });
   });
 });
+
+// Stage 2 fix (CR #1 / SA M-2): a witness whose account view is BEHIND the primary's anchor (a
+// lagging replica answering with a newer head time) never confirms an expiry.
+describe('TonChainReader: a lagging witness (stage 2 fix)', () => {
+  it('the primary saw a newer transaction than the witness: WAIT, never EXPIRY_SEEN', async () => {
+    const c = lostMessage();
+    // An incoming transfer the witness's replica has not indexed yet (seqno unchanged).
+    c.primary.receiveSpam(c.wallet.address, 1);
+    expect(await lookPast(c, [witnessOf(c.other)])).toEqual({
+      kind: 'WAIT',
+      detail: 'WITNESS_PENDING',
+    });
+  });
+
+  it('a witness AHEAD of the primary (another last transaction) cannot confirm either', async () => {
+    const c = lostMessage();
+    c.other.receiveSpam(c.wallet.address, 1);
+    expect(await lookPast(c, [witnessOf(c.other)])).toEqual({
+      kind: 'WAIT',
+      detail: 'WITNESS_PENDING',
+    });
+  });
+});

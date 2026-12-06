@@ -17,6 +17,7 @@ export interface FragmentRecordArgs {
   readonly fixturesDir: string;
   readonly confirmNoPayment: boolean;
   readonly recipientAgeCheck: boolean;
+  readonly notFoundCheck: boolean;
   readonly tonConnectFile: string | null;
   readonly redactFile: string | null;
   /** Always required (N10): only a known id is redacted everywhere. */
@@ -44,7 +45,7 @@ export const FRAGMENT_RECORD_USAGE =
   '[--premium-holder <username> --premium-holder-name <their name>] ' +
   '[--premium-holder-name ...] ' +
   '[--gift-recipient <username> --gift-recipient-name <their name>] ' +
-  '[--gift-recipient-name ...] [--recipient-age-check] [--out <dir>] [--fixtures <dir>] ' +
+  '[--gift-recipient-name ...] [--recipient-age-check] [--not-found-check] [--out <dir>] [--fixtures <dir>] ' +
   '[--ton-connect <file>] [--redact <file>]';
 
 export class RecordUsageError extends Error {
@@ -85,6 +86,7 @@ function readValues(argv: readonly string[]) {
         'gift-recipient-name': { type: 'string', multiple: true },
         'confirm-no-payment': { type: 'boolean', default: false },
         'recipient-age-check': { type: 'boolean', default: false },
+        'not-found-check': { type: 'boolean', default: false },
       },
       strict: true,
       allowPositionals: false,
@@ -262,6 +264,7 @@ export function parseFragmentRecordArgs(
       byDefault('--fixtures', 'ggpin-fixtures-staging', stamp(ctx)),
     confirmNoPayment,
     recipientAgeCheck,
+    notFoundCheck: values['not-found-check'] === true,
     tonConnectFile: resolve('--ton-connect', values['ton-connect']),
     redactFile: resolve('--redact', values.redact),
     telegramId,

@@ -26,12 +26,15 @@ import {
 
 // Edges of the Fragment session (phase 5 S7 fix round) on the real database and Redis DB 15:
 // a lost dead alert is sent again on the next look (review m1), a session imported after a death
-// is healthy for the worker at once (m2), an import wipes the cookies of every older row (audit
+// is healthy for the worker at once (m2; for the REAL adapter only after the keep-alive's first OK,
+// S8 gate N9), an import wipes the cookies of every older row (audit
 // I-2) and a refresh never writes over a wiped or newer blob (N-1), and a missing or wrong key
 // is its own log code (L-4). No fetch ever runs here.
 
 const env = buildE2eEnv();
 const PERIOD = 1_200_000;
+/** The real adapter's window for the keep-alive's last OK (fragment-live.ts: three periods). */
+const LIVE_MAX_OK_AGE = 3 * PERIOD;
 const newKey = () => new FragmentSessionKey(randomBytes(32).toString('base64'));
 const KEY = newKey();
 const JAR = { cookies: new Map([['stel_ssid', 'sess-one']]), pageHash: null };
@@ -144,11 +147,15 @@ describe('Fragment session edges (S7 fix round)', () => {
     await expect(state.redis.get(FRAGMENT_HEALTH_KEY)).resolves.toBe('down');
     // ... but the worker decides by the rows: the new session is used now.
     await expect(health.read()).resolves.toBe('ok');
-    await expect(health.liveAdapterHealth()).resolves.toBe('OK');
     await expect(health.simulatedAdapterHealth()).resolves.toBe('OK');
+    // S8 gate (S7 re-review N9): the REAL adapter pays only from a session the keep-alive has
+    // SEEN logged in, so the fresh import is DOWN for it until the next look says OK.
+    await expect(health.liveAdapterHealth(LIVE_MAX_OK_AGE)).resolves.toBe('DOWN');
+    await expect(health.liveReadiness(LIVE_MAX_OK_AGE)).resolves.toBe('NEVER_CHECKED');
     probe.outcome = { kind: 'OK' };
     await expect(service.tick()).resolves.toBe('OK');
     await expect(state.redis.get(FRAGMENT_HEALTH_KEY)).resolves.toBe('ok');
+    await expect(health.liveAdapterHealth(LIVE_MAX_OK_AGE)).resolves.toBe('OK');
   });
 
   it('I-2: an import wipes the cookies of the replaced row and of every older dead row', async () => {

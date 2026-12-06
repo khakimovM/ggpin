@@ -40,9 +40,9 @@ const insertTransfer = (attemptId: string): QueryConfig => ({
   text: `INSERT INTO "TonTransfer" ("id", "purpose", "attemptId", "network", "walletAddress", "seqno", "validUntil",
       "toAddress", "amountNanoTon", "payloadHash", "extMsgHash", "bocBase64", "status", "updatedAt")
     VALUES ('race-h-transfer-' || $1::text, 'ORDER', $1::text, 'mainnet', '0:' || $2::text, 41,
-      now() + interval '1 minute', '0:' || repeat('c', 64), 235000000, repeat('d', 64), $3::text,
+      now() + interval '1 minute', '0:' || repeat('c', 64), 235000000, $4::text, $3::text,
       'te6cc', 'SIGNED', now())`,
-  values: [attemptId, hex(), hex()],
+  values: [attemptId, hex(), hex(), hex()],
 });
 
 const failHelper = (tx: Tx, orderId: string) =>

@@ -885,6 +885,8 @@ model TonTransfer {
   confirmedAt   DateTime?
   createdAt     DateTime            @default(now())
   updatedAt     DateTime            @updatedAt
+  // Migration 13 (raw SQL, partial): "TonTransfer_order_payloadHash_active_key" UNIQUE (payloadHash)
+  // WHERE purpose = 'ORDER' AND status NOT IN (EXPIRED, ONCHAIN_FAILED): one live payment per link.
 
   @@index([walletAddress, createdAt]) // rolling 24 h limit sum
 }

@@ -8,6 +8,7 @@
 //   foreignChat            2  one per bot an hour
 //   fragmentSessionDead    2  fragment-keepalive.service.ts: one per dead session (a dead session
 //   fragmentSessionRestored 2   is re-imported at most a time or two an hour)
+//   fragmentAdapterDown    3  fragment-alerts.ts: one per cause (SHAPE, PAYEE, CONFIG) and UTC day
 //   newAuthorization       3  authorizations-watch.ts: one per new Telegram session (rare)
 //   listenerDown           1  listener-alerts.ts: one per outage an hour
 //   accountBound           1  listener-start.ts: one per hour
@@ -21,6 +22,7 @@ export const ROWLESS_HONEST_HOURLY_MAX: Readonly<Record<string, number>> = Objec
   foreignChat: 2,
   fragmentSessionDead: 2,
   fragmentSessionRestored: 2,
+  fragmentAdapterDown: 3,
   newAuthorization: 3,
   listenerDown: 1,
   accountBound: 1,

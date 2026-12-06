@@ -19,7 +19,15 @@ export const FRAGMENT_HTTP_TIMEOUT_MS = 8_000;
 export const FRAGMENT_MAX_BODY_BYTES = 2 * 1024 * 1024;
 
 export type FragmentHttpErrorCode =
-  'FOREIGN_HOST' | 'REDIRECT' | 'TIMEOUT' | 'ABORTED' | 'NETWORK' | 'TOO_LARGE';
+  'FOREIGN_HOST' | 'BAD_HEADER' | 'REDIRECT' | 'TIMEOUT' | 'ABORTED' | 'NETWORK' | 'TOO_LARGE';
+
+/** A header value with a CR or LF (header injection), refused before anything is sent (CR #13). */
+class BadHeaderError extends Error {
+  constructor() {
+    super('a fragment.com header value holds a line break');
+    this.name = 'BadHeaderError';
+  }
+}
 
 export class FragmentHttpError extends Error {
   constructor(readonly code: FragmentHttpErrorCode) {
@@ -35,7 +43,34 @@ export interface FragmentRequest {
   readonly cookieHeader: string;
   /** `application/x-www-form-urlencoded` body of a POST. */
   readonly form?: Readonly<Record<string, string>>;
+  /**
+   * The browser headers of an internal API call (S8, docs/suppliers/fragment.md §3). Only these
+   * names; `origin` and `referer` must be fragment.com URLs (checked like the request URL).
+   */
+  readonly headers?: Readonly<Partial<Record<FragmentExtraHeader, string>>>;
   readonly signal?: AbortSignal;
+}
+
+export type FragmentExtraHeader = 'accept' | 'origin' | 'referer' | 'x-requested-with';
+const EXTRA_HEADERS: readonly FragmentExtraHeader[] = [
+  'accept',
+  'origin',
+  'referer',
+  'x-requested-with',
+];
+
+/** The allowed extra headers; an `origin`/`referer` off fragment.com or a CR/LF throws. */
+function extraHeaders(given: FragmentRequest['headers']): Record<string, string> {
+  const out: Record<string, string> = {};
+  if (given === undefined) return out;
+  for (const name of EXTRA_HEADERS) {
+    const value = given[name];
+    if (value === undefined) continue;
+    if (/[\r\n]/.test(value)) throw new BadHeaderError();
+    if (name === 'origin' || name === 'referer') assertFragmentUrl(value);
+    out[name] = value;
+  }
+  return out;
 }
 
 export interface FragmentResponse {
@@ -89,10 +124,13 @@ export class FragmentHttp {
 
   async request(request: FragmentRequest): Promise<FragmentResponse> {
     let url: URL;
+    let extra: Record<string, string>;
     try {
       url = assertFragmentUrl(request.path);
+      extra = extraHeaders(request.headers);
     } catch (error) {
       if (error instanceof ForeignHostError) throw new FragmentHttpError('FOREIGN_HOST');
+      if (error instanceof BadHeaderError) throw new FragmentHttpError('BAD_HEADER');
       throw error;
     }
     const timeout = AbortSignal.timeout(this.timeoutMs);
@@ -100,7 +138,7 @@ export class FragmentHttp {
       request.signal === undefined ? timeout : AbortSignal.any([timeout, request.signal]);
     const failure = (): FragmentHttpError =>
       new FragmentHttpError(timeout.aborted ? 'TIMEOUT' : signal.aborted ? 'ABORTED' : 'NETWORK');
-    const headers: Record<string, string> = { 'user-agent': USER_AGENT, accept: '*/*' };
+    const headers: Record<string, string> = { 'user-agent': USER_AGENT, accept: '*/*', ...extra };
     if (request.cookieHeader !== '') headers['cookie'] = request.cookieHeader;
     let body: string | undefined;
     if (request.form !== undefined) {

@@ -17,13 +17,24 @@ import {
 import { parseProviderRef } from '../adapters/provider-ref';
 import { WalletCacheInvalidator } from '../bank-feed/wallet-cache-invalidator';
 import { WORKER_CONFIG, type WorkerConfig } from '../config/config.module';
+import { TON_PAYLOAD_HASH_KEY } from '../ton/ton-duplicate-payload';
 import { TON_PAY_ADDRESSES, type TonPayAddresses } from '../ton/ton-tokens';
 import { AdapterRouter } from './adapter-router';
 import { toAttemptJson } from './attempt-json';
 import { AttemptsRepository, type AttemptRow } from './attempts.repository';
 import { FulfillReviewer } from './fulfill-review';
 import { FulfillSupplierRunner } from './fulfill-supplier.runner';
-import { isLiveAttempt, isTonPaid, judgePrepared, purchaseAmountOf } from './fulfill-steps';
+import {
+  attemptRequestOf,
+  isLiveAttempt,
+  isTonPaid,
+  judgePrepared,
+  payloadHashFor,
+  prepareFailureHold,
+  purchaseAmountOf,
+  refusedHold,
+  TON_PAYLOAD_UNREADABLE,
+} from './fulfill-steps';
 import { FulfillTonRunner, type RunStep } from './fulfill-ton.runner';
 import { recipientRefund, type RecipientRefund } from './fulfill-eligibility';
 import { FULFILL_HOOKS, type FulfillHooks } from './fulfill-tokens';
@@ -36,7 +47,8 @@ import { OrderStateRepository, type RunOrder } from './order-state.repository';
 // A new attempt of a PROCESSING order that has no unresolved attempt (plan 6.6 steps 5-9). Up to
 // the SENDING commit nothing has left, so every refusal is a HOLD (with the owner's alert) or, for
 // a recipient that is gone or changed, FAILED + REFUND. A throw of the router or of `prepare` is
-// retried by the queue; on the job's last attempt it holds the order (ADAPTER_ERROR, D-56 (4)).
+// retried by the queue; on the job's last attempt it holds the order (D-56 (4); S8 round 2: a
+// transient adapter failure NO_ADAPTER, released by the reconciler, anything else ADAPTER_ERROR).
 // The route offers the order only to adapters of its cost currency (S7 review M1: a TON order
 // with Fragment DOWN is HELD, NO_ADAPTER, before any provider is asked), then prefers the adapter
 // that issued the recipient handle; another adapter checks the recipient again first
@@ -55,6 +67,8 @@ type Decision =
       readonly context: PrepareContext;
       /** The attempt's `request`, with the re-checked handle when there was a re-check. */
       readonly request: AttemptJson;
+      /** The TON payload's hash (TON-paid orders), checked for duplicates at the SENDING commit. */
+      readonly tonPayloadHash: string | null;
     };
 
 /** `providerRef`: the handle the adapter compares (default: the stored one). */
@@ -65,18 +79,12 @@ export function contextOf(
 ): PrepareContext {
   return {
     orderId: order.id,
+    userId: order.userId,
     attemptNo,
     product: { id: order.productId, slug: order.productSlug },
     sku: { id: order.skuId, quantity: order.quantity },
     recipient: { fields: order.fields, providerRef },
   };
-}
-
-/** `request` plus the re-checked handle; null when `request` is not an object to carry it. */
-function withRecheckedRef(request: AttemptJson, recheckedRef: string | null): AttemptJson | null {
-  if (recheckedRef === null) return request;
-  if (typeof request !== 'object' || request === null || Array.isArray(request)) return null;
-  return { ...request, [RECHECKED_REF_KEY]: recheckedRef };
 }
 
 @Injectable()
@@ -114,10 +122,9 @@ export class FreshAttempt {
       decision = await this.decide(order, previous.at(-1)?.adapter ?? null, context);
     } catch (error) {
       if (!final) throw error;
-      this.logger.error(
-        `order ${order.id}: prepare failed on the last retry: ${describeErrorForLog(error)}`,
-      );
-      return this.hold(order.id, 'ADAPTER_ERROR', 'prepare failed through the last retry');
+      this.logger.error(`order ${order.id}: prepare failed: ${describeErrorForLog(error)}`);
+      const failed = prepareFailureHold(error);
+      return this.hold(order.id, failed.reason, failed.why);
     }
     if (decision.kind === 'HOLD') return this.hold(order.id, decision.reason, decision.why);
     if (decision.kind === 'REFUND') return this.refund(order.id, decision);
@@ -130,8 +137,12 @@ export class FreshAttempt {
       externalRef: isTonPaid(order.costCurrency) ? null : prepared.externalRef,
       costMinor: prepared.costMinor,
       purchaseTiyin: purchaseAmountOf(order),
+      tonPayloadHash: decision.tonPayloadHash,
     });
     if (created.kind === 'STALE') return this.afterStale(order.id);
+    // SA M-2: another order's live attempt or transfer carries this payload: never paid twice.
+    if (created.kind === 'DUPLICATE_PAYLOAD')
+      return this.hold(order.id, 'ADAPTER_ERROR', 'DUPLICATE_PAYLOAD');
     if (created.kind === 'NO_PURCHASE') {
       this.logger.error(`order ${order.id}: no matching PURCHASE debit, nothing is sent`);
       const step = await this.hold(order.id, 'ADAPTER_ERROR', 'no matching PURCHASE debit');
@@ -172,12 +183,8 @@ export class FreshAttempt {
   ): Promise<Decision> {
     const stored = order.providerRef ?? '';
     const issuer = parseProviderRef(stored)?.adapter ?? null;
-    const adapter = await this.router.pick(
-      order.productId,
-      previousAdapter,
-      issuer,
-      order.costCurrency,
-    );
+    const currency = order.costCurrency;
+    const adapter = await this.router.pick(order.productId, previousAdapter, issuer, currency);
     if (adapter === null) {
       return { kind: 'HOLD', reason: 'NO_ADAPTER', why: `no healthy ${order.costCurrency} route` };
     }
@@ -211,7 +218,7 @@ export class FreshAttempt {
         return recipientRefund(result.status);
       case 'REFUSED':
         this.logger.warn(`order ${order.id}: adapter ${adapter.code} refused to prepare`);
-        return { kind: 'HOLD', reason: 'ADAPTER_ERROR', why: 'the provider refused' };
+        return refusedHold(result);
       case 'READY':
         break;
     }
@@ -223,7 +230,12 @@ export class FreshAttempt {
       payAddresses: this.payAddresses,
     });
     if (verdict.kind === 'HOLD') return verdict;
-    const request = withRecheckedRef(result.prepared.request, recipient.recheckedRef);
+    const tonPayloadHash = payloadHashFor(order.costCurrency, result.prepared.request);
+    if (tonPayloadHash === undefined) return TON_PAYLOAD_UNREADABLE;
+    const request = attemptRequestOf(result.prepared.request, {
+      [RECHECKED_REF_KEY]: recipient.recheckedRef,
+      [TON_PAYLOAD_HASH_KEY]: tonPayloadHash,
+    });
     if (request === null) {
       return {
         kind: 'HOLD',
@@ -231,7 +243,8 @@ export class FreshAttempt {
         why: 'the request cannot carry the re-check',
       };
     }
-    return { kind: 'READY', adapter, prepared: result.prepared, context: own, request };
+    const prepared = result.prepared;
+    return { kind: 'READY', adapter, prepared, context: own, request, tonPayloadHash };
   }
 
   /**
