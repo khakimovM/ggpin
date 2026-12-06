@@ -190,7 +190,12 @@ describe('payment-reconcile (real Postgres + Redis, fake bank-feed client)', () 
     });
     expect(stale.reservedUntil?.getTime() ?? Infinity).toBeLessThan(NOW.getTime());
     // lateOverLimit: paid 1.5 h after expiry (past the 1 h hold) on a card now over its limit.
-    const smallCard = await createCard(t.db, { limitTiyin: 1_000_000n });
+    // Over its MONTHLY limit: the lifetime limit stays above the payment, because an automatic
+    // credit past the lifetime limit is not credited at all (migration 12 card cap, CARD_LIMIT).
+    const smallCard = await createCard(t.db, {
+      limitTiyin: 1_000_000_000n,
+      monthlyLimitTiyin: 1_000_000n,
+    });
     const lateUser = await createUser(t.db);
     const lateAmount = uniqueAmount();
     await createIntent(t.db, lateUser.id, smallCard.id, {

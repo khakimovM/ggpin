@@ -7,6 +7,7 @@ import { createOrder, createUser } from './factories';
 import {
   OPERATOR,
   addAttempt,
+  adminRefundAudit,
   addTransfer,
   captureError,
   forceAttempt,
@@ -266,6 +267,8 @@ describe('Z1 (probe Q1): deliveredAt is set by the move to DELIVERED and never c
             refId: order.id,
           },
         });
+        // The owner's refund of a delivered order leaves its audit row (p11_ledger_links).
+        await adminRefundAudit(tx, order.id);
       });
     const { order } = await paidOrder('DELIVERED');
     await expect(refund(order, null)).rejects.toThrow(ROW);

@@ -52,7 +52,7 @@ describe('notify consumer (real Postgres + Redis, private outbox queue)', () => 
 
   const handle = (data: NotifyJob) => {
     jobSeq += 1;
-    return consumer.handle({ id: `n-${String(jobSeq)}`, data });
+    return consumer.handle({ id: `n-${String(jobSeq)}`, data }, 'api');
   };
   // An owner alert is one outbox job per recipient (D-53): this reads the primary's.
   const outboxJob = async (data: NotifyJob): Promise<TgOutboxJob | undefined> => {
@@ -69,7 +69,7 @@ describe('notify consumer (real Postgres + Redis, private outbox queue)', () => 
         ClockModule,
         PrismaModule,
         RedisModule,
-        QueueModule,
+        QueueModule.forRole('api'),
         NotificationsModule,
       ],
     })
@@ -155,7 +155,7 @@ describe('notify consumer (real Postgres + Redis, private outbox queue)', () => 
       UnrecoverableError,
     );
     await expect(
-      consumer.handle({ id: 'bad', data: { kind: 'TOPUP_CREDITED', refId: 'a:b' } }),
+      consumer.handle({ id: 'bad', data: { kind: 'TOPUP_CREDITED', refId: 'a:b' } }, 'api'),
     ).rejects.toBeInstanceOf(UnrecoverableError);
   });
 
@@ -288,7 +288,7 @@ describe('notify consumer (real Postgres + Redis, private outbox queue)', () => 
       moduleRef.get(ReferralBonusRenderer),
     );
     const data = { kind: 'OWNER_ALERT', alert: 'sessionRevoked', refId: 'x1' } as const;
-    const result = bare.handle({ id: 'n-bare', data });
+    const result = bare.handle({ id: 'n-bare', data }, 'api');
     await expect(result).rejects.toBeInstanceOf(OwnerChatMissingError);
     // A normal error, not UnrecoverableError: BullMQ retries it and keeps it in the failed set.
     await expect(result).rejects.not.toBeInstanceOf(UnrecoverableError);

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { notifyJobId, notifyJobSchema } from '../notify';
 import { REWARD_SKIP_REASONS } from '../promo/reward-alerts';
-import { rewardEffectsOf, type DeliveryRewardFacts } from './order-effects-plan';
+import { rewardEffectsOf, type DeliveryRewardFacts } from './reward-effects-plan';
 
 // Synthetic ids only. 2026-11-29 20:30 UTC is 2026-11-30 01:30 in Tashkent.
 const facts: DeliveryRewardFacts = {

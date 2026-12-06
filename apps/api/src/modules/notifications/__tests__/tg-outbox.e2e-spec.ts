@@ -13,9 +13,16 @@ import { RedisModule } from '../../../infra/redis/redis.module';
 import { UsersService } from '../../users/users.service';
 import { NotificationsModule } from '../notifications.module';
 import { TgOutboxEnqueuer } from '../tg-outbox.enqueuer';
-import { NOTIFY_QUEUE_NAME } from '../notify.worker';
+import { NOTIFY_QUEUE_NAMES } from '../notify.worker';
 import { TG_OUTBOX_SENDER } from '../tg-outbox.sender';
-import { FakeSender, telegramError, wait, waitFor } from './tg-outbox.e2e-helpers';
+import {
+  FakeSender,
+  obliterateNotifyQueues,
+  privateNotifyQueueNames,
+  telegramError,
+  wait,
+  waitFor,
+} from './tg-outbox.e2e-helpers';
 import {
   TG_OUTBOX_CONCURRENCY,
   TG_OUTBOX_LIMITER,
@@ -39,7 +46,7 @@ describe('tg-outbox consumer (real Redis + Postgres, fake transport)', () => {
     MINI_APP_URL: 'https://app.ggpin.test/tg',
   };
   const queueName = `tg-outbox-e2e-${randomUUID()}`;
-  const notifyQueueName = `notify-e2e-${randomUUID()}`;
+  const notifyQueueNames = privateNotifyQueueNames('e2e');
   const createdTelegramIds: bigint[] = [];
   let seq = 0;
 
@@ -57,7 +64,7 @@ describe('tg-outbox consumer (real Redis + Postgres, fake transport)', () => {
         ClockModule,
         PrismaModule,
         RedisModule,
-        QueueModule,
+        QueueModule.forRole('api'),
         NotificationsModule,
       ],
     })
@@ -65,9 +72,9 @@ describe('tg-outbox consumer (real Redis + Postgres, fake transport)', () => {
       .useValue(sender)
       .overrideProvider(TG_OUTBOX_QUEUE_NAME)
       .useValue(queueName)
-      // NotificationsModule also starts the notify consumer: never on the shared queue here.
-      .overrideProvider(NOTIFY_QUEUE_NAME)
-      .useValue(notifyQueueName)
+      // NotificationsModule also starts the notify consumers: never on the shared queues here.
+      .overrideProvider(NOTIFY_QUEUE_NAMES)
+      .useValue(notifyQueueNames)
       .compile();
     moduleRef.useLogger(false);
     await moduleRef.init();
@@ -275,9 +282,7 @@ describe('tg-outbox consumer (real Redis + Postgres, fake transport)', () => {
   afterAll(async () => {
     await queue.obliterate({ force: true });
     await queue.close();
-    const notifyQueue = new Queue(notifyQueueName, { connection: { url: env.REDIS_URL } });
-    await notifyQueue.obliterate({ force: true });
-    await notifyQueue.close();
+    await obliterateNotifyQueues(notifyQueueNames, env.REDIS_URL);
     const app = await Test.createTestingModule({
       imports: [AppConfigModule.forRoot(env), PrismaModule],
     }).compile();

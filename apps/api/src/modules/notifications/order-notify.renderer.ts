@@ -6,6 +6,8 @@ import {
   storedRecipientView,
   type Locale,
   type OrderNotifyKind,
+  isRestoreQuarantined,
+  parsePartialRefundRef,
   type OrderStatus,
   type TgInlineKeyboard,
   type TgOutboxJob,
@@ -54,6 +56,9 @@ const TEXT_KEY: Readonly<Record<OrderNotifyKind, string>> = {
   ORDER_DELIVERED: 'bot.order.delivered',
   ORDER_REVIEW: 'bot.order.reviewing',
   ORDER_REFUNDED: 'bot.order.failedRefunded',
+  ORDER_CANCELLED: 'bot.order.cancelledRefunded',
+  ORDER_REFUNDED_AFTER_DELIVERY: 'bot.order.refundedAfterDelivery',
+  ORDER_PARTIAL_REFUND: 'bot.order.partialRefund',
 };
 
 // An order that already ended: "accepted" or "being checked" would now be false or confusing, and
@@ -89,12 +94,16 @@ export class OrderNotifyRenderer {
     @Inject(APP_CONFIG) private readonly config: AppConfig,
   ) {}
 
-  async render(kind: OrderNotifyKind, orderId: string): Promise<OrderNotifyResult> {
-    const order = await this.sources.order(orderId);
+  /** `refId` is the order id, or `<orderId>_<auditId>` for a partial refund (notify-order-kinds). */
+  async render(kind: OrderNotifyKind, refId: string): Promise<OrderNotifyResult> {
+    const partial = kind === 'ORDER_PARTIAL_REFUND' ? parsePartialRefundRef(refId) : null;
+    // A partial-refund job whose ref is not `<orderId>_<auditId>` names no order: never retried.
+    if (kind === 'ORDER_PARTIAL_REFUND' && partial === null) throw new OrderSourceMissingError();
+    const order = await this.sources.order(partial?.orderId ?? refId);
     if (order === null) throw new OrderSourceMissingError();
     if (order.user.botBlockedAt !== null) return { kind: 'skipped-blocked' };
     const locale = order.user.locale;
-    const params = await this.params(kind, order, locale);
+    const params = await this.params(kind, order, locale, partial?.auditId ?? null);
     if (params === null) return { kind: 'skipped-stale' };
     const text = withRecipient(translate(locale, TEXT_KEY[kind], params.text), params.recipient);
     const replyMarkup = this.viewButton(order.id, locale);
@@ -112,12 +121,16 @@ export class OrderNotifyRenderer {
     kind: OrderNotifyKind,
     order: OrderRow,
     locale: Locale,
+    auditId: string | null,
   ): Promise<Params | null> {
     const number = String(order.number);
     switch (kind) {
       case 'ORDER_ACCEPTED':
       case 'ORDER_REVIEW':
         if (ENDED.includes(order.status)) return null;
+        // Owner 2026-12-04 (review M3): a restore-quarantined order is not announced to the customer
+        // (whoever queued the notice: the worker's resend, its sweeps, a replay); its outcome is.
+        if (isRestoreQuarantined(order)) return null;
         return kind === 'ORDER_REVIEW'
           ? { text: { number } }
           : this.withProduct(number, order, locale);
@@ -126,14 +139,46 @@ export class OrderNotifyRenderer {
         return this.withProduct(number, order, locale);
       case 'ORDER_REFUNDED': {
         // A delivered order refunded later is an ADMIN refund (S6 review M1): "it did not work
-        // out" would be false. Its own message (and a partial refund's) comes with S10.
+        // out" would be false. It has its own message (ORDER_REFUNDED_AFTER_DELIVERY, S10h).
         if (order.status !== 'REFUNDED' || order.deliveredAt !== null) return null;
+        // FAILED to REFUNDED only: a cancelled order has its own message (a stale job says nothing).
+        if (!(await this.sources.orderMoved(order.id, 'FAILED', 'REFUNDED'))) return null;
         // The amount is the REFUND entry itself (what reached the wallet), never recomputed.
         const refund = await this.sources.orderRefund(order.id);
         if (refund === null) return null;
         return { text: { number, amount: moneyText(refund.amountTiyin, locale) } };
       }
+      case 'ORDER_CANCELLED': {
+        // Cancelled and refunded, never delivered. REFUNDED alone is not enough: a FAILED order
+        // is REFUNDED too, and "cancelled" would be false for it.
+        if (order.status !== 'REFUNDED' || order.deliveredAt !== null) return null;
+        if (!(await this.sources.orderMoved(order.id, 'CANCELLED', 'REFUNDED'))) return null;
+        return this.refundParams(number, await this.sources.orderRefund(order.id), locale);
+      }
+      case 'ORDER_REFUNDED_AFTER_DELIVERY': {
+        if (order.status !== 'REFUNDED' || order.deliveredAt === null) return null;
+        // A second guard (SA I-7): deliveredAt alone is a column; the DELIVERED to REFUNDED event
+        // is the refund of THIS delivery that the message speaks of.
+        if (!(await this.sources.orderMoved(order.id, 'DELIVERED', 'REFUNDED'))) return null;
+        return this.refundParams(number, await this.sources.orderRefund(order.id), locale);
+      }
+      case 'ORDER_PARTIAL_REFUND': {
+        // A partial refund leaves the order DELIVERED (D-78 (1)); the entry is the audit row's own.
+        if (order.status !== 'DELIVERED' || auditId === null) return null;
+        const refund = await this.sources.orderPartialRefund(order.id, auditId);
+        return this.refundParams(number, refund, locale);
+      }
     }
+  }
+
+  /** The amount is the ledger entry itself (what reached the wallet), never the job's. */
+  private refundParams(
+    number: string,
+    refund: { readonly amountTiyin: bigint } | null,
+    locale: Locale,
+  ): Params | null {
+    if (refund === null) return null;
+    return { text: { number, amount: moneyText(refund.amountTiyin, locale) } };
   }
 
   private withProduct(number: string, order: OrderRow, locale: Locale): Params {

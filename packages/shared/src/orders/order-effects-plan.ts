@@ -7,8 +7,7 @@
 // order goes back to fulfillment.
 import type { NotifyJob } from '../notify';
 import type { OrderStatus } from '../order-state';
-import type { RewardSkipReason } from '../promo/reward-alerts';
-import { tashkentDayKey } from '../tashkent-time';
+import { refundNotice } from './order-refund-notice';
 import { TON_TX_HINT_ACTION } from './tx-hint';
 
 /** The audited actions that have effects (`AuditLog.action`). Anything else plans nothing. */
@@ -19,6 +18,15 @@ export const ORDER_EFFECTS_ACTIONS = {
   tonTxHint: TON_TX_HINT_ACTION,
 } as const;
 type OrderEffectsAction = (typeof ORDER_EFFECTS_ACTIONS)[keyof typeof ORDER_EFFECTS_ACTIONS];
+
+/**
+ * `AuditLog.action` of the owner's refund of a DELIVERED order (admin panel or owner CLI, p9 S10).
+ * The database lets an order leave DELIVERED for REFUNDED only with this row in the same
+ * transaction (migration 20261128100000_p11_ledger_links, ggpin_order_delivered_refund_audit_check,
+ * which spells the literal; packages/db holds the two equal in a unit test). Not in
+ * ORDER_EFFECTS_ACTIONS: its effects are planned by the refund feature itself.
+ */
+export const ORDER_REFUND_AUDIT_ACTION = 'ORDER_REFUND';
 
 /**
  * The `AuditLog.targetType` each action is written with (order-admin.repository.ts,
@@ -33,9 +41,16 @@ const TARGET_TYPE_OF: Readonly<Record<OrderEffectsAction, string>> = Object.free
 });
 
 /** The row's action when it is one with effects AND written on its own target type, else null. */
-function effectsActionOf(audit: EffectsAuditRow): OrderEffectsAction | null {
+function effectsActionOf(
+  audit: Pick<EffectsAuditRow, 'action' | 'targetType'>,
+): OrderEffectsAction | null {
   const action = Object.values(ORDER_EFFECTS_ACTIONS).find((known) => known === audit.action);
   return action !== undefined && TARGET_TYPE_OF[action] === audit.targetType ? action : null;
+}
+
+/** True for a row whose effects the audit-effects sweep replays (action on its own target type). */
+export function hasOrderEffects(audit: Pick<EffectsAuditRow, 'action' | 'targetType'>): boolean {
+  return effectsActionOf(audit) !== null;
 }
 
 /** `AuditLog.actorType` of a row the system wrote (the reconciler): no `adminAction` alert. */
@@ -98,6 +113,44 @@ export type OrderEffectsFacts =
       readonly byOperator: boolean;
     }
   | {
+      /**
+       * An admin cancelled the order (CANCELLED to REFUNDED, S10e): the REFUND entry went to the
+       * wallet in the action's own transaction.
+       */
+      readonly kind: 'CANCELLED';
+      readonly orderId: string;
+      readonly auditId: string;
+      readonly userId: string;
+      readonly byOperator: boolean;
+    }
+  | {
+      /**
+       * An admin failed a HELD order into a refund (HELD to FAILED to REFUNDED, S10e): the customer
+       * hears the automatic "did not work out" text (ORDER_REFUNDED), not "cancelled".
+       */
+      readonly kind: 'FAIL_REFUNDED';
+      readonly orderId: string;
+      readonly auditId: string;
+      readonly userId: string;
+      readonly byOperator: boolean;
+    }
+  | {
+      /** An admin refunded a DELIVERED order in full (REFUND `ORDER/<orderId>`, S10f). */
+      readonly kind: 'DELIVERED_REFUNDED';
+      readonly orderId: string;
+      readonly auditId: string;
+      readonly userId: string;
+      readonly byOperator: boolean;
+    }
+  | {
+      /** An admin refunded part of a DELIVERED order (REFUND `ADMIN_ACTION/<auditId>`, S10f). */
+      readonly kind: 'PARTIAL_REFUNDED';
+      readonly orderId: string;
+      readonly auditId: string;
+      readonly userId: string;
+      readonly byOperator: boolean;
+    }
+  | {
       /** Any other audited owner action (FX_SET, TON_TX_HINT): the owner's own alert only. */
       readonly kind: 'ADMIN_ACTION';
       readonly auditId: string;
@@ -137,6 +190,17 @@ export function effectsOf(facts: OrderEffectsFacts): OrderEffectsPlan {
       return {
         notifyJobs: jobs,
         invalidateWalletOf: facts.refunded ? facts.userId : null,
+        requeueOrderId: null,
+      };
+    }
+    case 'CANCELLED':
+    case 'FAIL_REFUNDED':
+    case 'DELIVERED_REFUNDED':
+    case 'PARTIAL_REFUNDED': {
+      const notice = refundNotice(facts);
+      return {
+        notifyJobs: [notice, ...owner],
+        invalidateWalletOf: facts.userId,
         requeueOrderId: null,
       };
     }
@@ -234,49 +298,4 @@ export function orderEffectsPlan(
     case ORDER_EFFECTS_ACTIONS.tonTxHint:
       return effectsOf({ kind: 'ADMIN_ACTION', auditId: audit.id, byOperator });
   }
-}
-
-/** What a DELIVERED transition granted (its OrderReward row, phase 10 S3), after its commit. */
-export interface DeliveryRewardFacts {
-  readonly orderId: string;
-  readonly buyerId: string;
-  /** The inviter the decision looked at; null when the buyer has none (or it was the buyer). */
-  readonly referrerId: string | null;
-  readonly referralTiyin: bigint;
-  readonly cashbackCoins: bigint;
-  readonly skipReason: RewardSkipReason | null;
-  /** OrderReward.createdAt: its Tashkent day is the refId of the settings alert. */
-  readonly decidedAt: Date;
-}
-
-export interface RewardEffectsPlan {
-  /**
-   * REFERRAL_BONUS (`referral-<orderId>`) for the inviter; `rewardsSettingsInvalid` for the owner
-   * (one per Tashkent day) when the settings were broken; nothing for cashback or another skip.
-   */
-  readonly notifyJobs: readonly NotifyJob[];
-  /** The inviter, whose `wallet:{userId}` cache is stale after the REFERRAL_BONUS entry. */
-  readonly invalidateWalletOf: string | null;
-  /** The buyer, whose coin balance cache is stale after the cashback EARN entry. */
-  readonly invalidateCoinsOf: string | null;
-}
-
-/**
- * The after-commit effects of the rewards of one delivery (plan 3.1). Pure, so the delivery path
- * and the reconciler's replay from the OrderReward row queue the same ids. Zero amounts plan
- * nothing: no message about a bonus of 0, no cache to delete.
- */
-export function rewardEffectsOf(facts: DeliveryRewardFacts): RewardEffectsPlan {
-  const inviter = facts.referralTiyin > 0n ? facts.referrerId : null;
-  const jobs: NotifyJob[] = [];
-  if (inviter !== null) jobs.push({ kind: 'REFERRAL_BONUS', refId: facts.orderId });
-  if (facts.skipReason === 'SETTINGS_INVALID') {
-    const refId = tashkentDayKey(facts.decidedAt);
-    jobs.push({ kind: 'OWNER_ALERT', alert: 'rewardsSettingsInvalid', refId });
-  }
-  return {
-    notifyJobs: jobs,
-    invalidateWalletOf: inviter,
-    invalidateCoinsOf: facts.cashbackCoins > 0n ? facts.buyerId : null,
-  };
 }

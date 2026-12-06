@@ -12,6 +12,8 @@ export const ERROR_CODES = [
   'PURCHASE_FROZEN',
   'NOT_FOUND',
   'IDEMPOTENCY_CONFLICT',
+  // Admin action on an order whose state changed meanwhile (phase 9, D-63 (2)).
+  'ORDER_STATE_CONFLICT',
   'QUOTE_EXPIRED',
   'QUOTE_ALREADY_USED',
   'PAYLOAD_TOO_LARGE',
@@ -34,6 +36,8 @@ export const ERROR_CODES = [
   'RECIPIENT_CHECK_UNAVAILABLE',
   'PRICE_UNAVAILABLE',
   'PAYMENT_METHOD_UNAVAILABLE',
+  // An admin write past its server deadline: nothing written, the key stays free (9-B M-1).
+  'ADMIN_DEADLINE_EXCEEDED',
 ] as const;
 
 export const errorCodeSchema = z.enum(ERROR_CODES);
@@ -50,6 +54,7 @@ export const ERROR_HTTP_STATUS: Record<ErrorCode, number> = {
   PURCHASE_FROZEN: 403,
   NOT_FOUND: 404,
   IDEMPOTENCY_CONFLICT: 409,
+  ORDER_STATE_CONFLICT: 409,
   QUOTE_EXPIRED: 410,
   QUOTE_ALREADY_USED: 409,
   PAYLOAD_TOO_LARGE: 413,
@@ -72,6 +77,7 @@ export const ERROR_HTTP_STATUS: Record<ErrorCode, number> = {
   RECIPIENT_CHECK_UNAVAILABLE: 503,
   PRICE_UNAVAILABLE: 503,
   PAYMENT_METHOD_UNAVAILABLE: 503,
+  ADMIN_DEADLINE_EXCEEDED: 503,
 };
 
 /** The wire `message` for an error: the i18n key, never user-facing text. */

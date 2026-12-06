@@ -60,7 +60,7 @@ describe('TOPUP_CREDITED / TOPUP_LATE_CREDITED messages', () => {
     ['ru', 'TOPUP_LATE_CREDITED'],
   ] as const)('%s %s with the Mini App button', async (locale, kind) => {
     const { consumer, sent } = setup(locale, MINI_APP);
-    await expect(consumer.handle({ id: 'j1', data: { kind, refId: 'pay1' } })).resolves.toBe(
+    await expect(consumer.handle({ id: 'j1', data: { kind, refId: 'pay1' } }, 'api')).resolves.toBe(
       'queued',
     );
     expect(sent[0]?.id).toBe('topup-pay1');
@@ -69,14 +69,14 @@ describe('TOPUP_CREDITED / TOPUP_LATE_CREDITED messages', () => {
 
   it.each(['uz', 'ru'] as const)('%s without MINI_APP_URL has no button', async (locale) => {
     const { consumer, sent } = setup(locale, undefined);
-    await consumer.handle({ id: 'j1', data: { kind: 'TOPUP_CREDITED', refId: 'pay1' } });
+    await consumer.handle({ id: 'j1', data: { kind: 'TOPUP_CREDITED', refId: 'pay1' } }, 'api');
     expect(sent[0]?.job.replyMarkup).toBeUndefined();
     expect(norm(sent[0]?.job)).toMatchSnapshot();
   });
 
   it('keeps the query of MINI_APP_URL and a trailing slash out of the button url', async () => {
     const { consumer, sent } = setup('uz', 'https://app.ggpin.test/tg/?x=1');
-    await consumer.handle({ id: 'j1', data: { kind: 'TOPUP_CREDITED', refId: 'pay1' } });
+    await consumer.handle({ id: 'j1', data: { kind: 'TOPUP_CREDITED', refId: 'pay1' } }, 'api');
     expect(sent[0]?.job.replyMarkup).toEqual({
       inline_keyboard: [
         [
@@ -91,7 +91,7 @@ describe('TOPUP_CREDITED / TOPUP_LATE_CREDITED messages', () => {
 
   it('sends no button for a non-https MINI_APP_URL', async () => {
     const { consumer, sent } = setup('uz', 'http://localhost:3000/tg');
-    await consumer.handle({ id: 'j1', data: { kind: 'TOPUP_CREDITED', refId: 'pay1' } });
+    await consumer.handle({ id: 'j1', data: { kind: 'TOPUP_CREDITED', refId: 'pay1' } }, 'api');
     expect(sent[0]?.job.replyMarkup).toBeUndefined();
   });
 });
@@ -109,6 +109,7 @@ describe('owner alert templates (uz) with synthetic parameters', () => {
     minutes: 12,
     userId: 'usr1',
     action: 'REFUND',
+    actor: 'Aziz (Ega)',
     ref: 'aud1',
     day: '20301231',
     count: 3,

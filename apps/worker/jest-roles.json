@@ -1,0 +1,13 @@
+{
+  "rootDir": "test",
+  "testEnvironment": "node",
+  "testRegex": ".*\\.roles-spec\\.ts$",
+  "moduleFileExtensions": ["ts", "js", "json"],
+  "moduleNameMapper": {
+    "^@repo/shared$": "<rootDir>/../../../packages/shared/src/index.ts"
+  },
+  "transform": {
+    "^.+\\.ts$": ["ts-jest", { "tsconfig": "<rootDir>/tsconfig.json" }]
+  },
+  "testTimeout": 30000
+}

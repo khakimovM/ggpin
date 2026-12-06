@@ -33,13 +33,13 @@ export function lateStepOf(
     new LateFactsRepository(m.get(PrismaService)),
     lateServiceOf(m, gateway, witnesses),
     new ReconcileNotifier(
-      m.get(getQueueToken(QUEUES.NOTIFY)),
+      m.get(getQueueToken(QUEUES.NOTIFY_FULFILLMENT)),
       new WalletCacheInvalidator(redis),
       new DeliveryRewardEffects(
         new RewardEffectsRepository(m.get(PrismaService)),
         new WalletCacheInvalidator(redis),
         new CoinsCacheInvalidator(redis),
-        m.get(getQueueToken(QUEUES.NOTIFY)),
+        m.get(getQueueToken(QUEUES.NOTIFY_FULFILLMENT)),
       ),
     ),
     new OrderLock(new RedisLockStore(redis.client), 60_000),
@@ -49,6 +49,12 @@ export function lateStepOf(
 
 /** The `after.actor` the owner CLI channel writes (CLI_OWNER_AUDIT_ACTOR). */
 export const OWNER_ACTOR = { type: 'CLI', role: 'OWNER' };
+
+/**
+ * The AdminUser id an ADMIN-channel row names. AuditLog_actor_check (p9 S10a) requires one on
+ * every ADMIN row; actorId has no FK, so no AdminUser row is needed.
+ */
+const ADMIN_ACTOR_ID = 'cmadminlatefactse2e0001';
 
 /** An owner hint as `ton:hint` writes it (AuditLog TON_TX_HINT), or as another channel would. */
 export function ownerHintRow(
@@ -61,7 +67,7 @@ export function ownerHintRow(
   return t.db.auditLog.create({
     data: {
       actorType,
-      actorId: null,
+      actorId: actorType === 'ADMIN' ? ADMIN_ACTOR_ID : null,
       action: 'TON_TX_HINT',
       targetType: 'TonTransfer',
       targetId: transferId,
@@ -80,7 +86,7 @@ export function ownerHintRow(
  * job BullMQ keeps.
  */
 export function failFirstAdd(t: TonE2e, jobId: string, failFirst = true) {
-  const queue = t.ton.moduleRef.get<string, Queue>(getQueueToken(QUEUES.NOTIFY));
+  const queue = t.ton.moduleRef.get<string, Queue>(getQueueToken(QUEUES.NOTIFY_FULFILLMENT));
   const add = queue.add.bind(queue);
   let adds = 0;
   const spy = jest.spyOn(queue, 'add').mockImplementation((name, data, options) => {

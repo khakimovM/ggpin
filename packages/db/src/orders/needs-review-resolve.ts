@@ -18,6 +18,7 @@ import {
 } from './payout-state.js';
 import { bindProof } from './review-proof-binding.js';
 import { assertProofHashesFresh } from './review-proof-hashes.js';
+import { assertQuarantineExit, isQuarantinedOrder } from './review-quarantine-rule.js';
 import { verifyResolver, type ReviewResolver } from './review-resolver.js';
 
 export type { ReviewResolver } from './review-resolver.js';
@@ -25,9 +26,10 @@ export type { ReviewResolver } from './review-resolver.js';
 /**
  * What the operator explicitly confirmed on top of the proof, kept in the audit row (audit L-4):
  * DELIVERED_OUTSIDE_SYSTEM is the owner's "yes, I delivered it outside the system" (I-8, docs/06 Z3)
- * for a MANUAL delivery whose attempt's own transfer never left the wallet. A closed list.
+ * for a MANUAL delivery whose attempt's own transfer never left the wallet; RESTORE_CHECKED is the
+ * owner's statement that refunds a restore-quarantined order (review-quarantine-rule.ts). A closed list.
  */
-export const REVIEW_ACKNOWLEDGEMENTS = ['DELIVERED_OUTSIDE_SYSTEM'] as const;
+export const REVIEW_ACKNOWLEDGEMENTS = ['DELIVERED_OUTSIDE_SYSTEM', 'RESTORE_CHECKED'] as const;
 export type ReviewAcknowledgement = (typeof REVIEW_ACKNOWLEDGEMENTS)[number];
 
 /** The critical alert a resolution asks its caller to raise after commit (owner decision A3). */
@@ -145,6 +147,11 @@ export async function resolveNeedsReviewAt(
   });
   if (order === null) throw new OrderNotFoundError(orderId);
   if (order.status !== 'NEEDS_REVIEW') throw new StaleOrderStateError(orderId, 'NEEDS_REVIEW');
+  // A restore-quarantined order (owner 2026-12-04): an operator's decision, a refund only with the
+  // owner's MANUAL evidence and the RESTORE_CHECKED statement (review M1, security audit M-1).
+  if (await isQuarantinedOrder(tx, orderId, order.statusReason)) {
+    assertQuarantineExit({ orderId, to, proof, resolver, acknowledgements });
+  }
 
   await assertProofHashesFresh(tx, orderId, proof);
   const binding = bindProof({

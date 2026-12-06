@@ -12,7 +12,7 @@ import { DeliveryRewardEffects, type DeliveredHook } from '../rewards/delivery-r
 import { noticeJob, type TonNotice } from '../ton/ton-notices';
 import type { NoticeQueue } from '../ton/ton-notifier';
 
-// Worker -> API notifications of the fulfillment core (`notify` queue; ids only, the API renders
+// Worker -> API notifications of the fulfillment core (`notify-fulfillment` queue; ids only, the API renders
 // the text in uz/ru, S6). Called AFTER the state change committed. A failure is logged, never
 // thrown: the decided outcome must not turn into a job error (nothing throws after SENDING), and
 // the next replay of the job re-adds the same ids (notices come from the order's final state).
@@ -23,7 +23,7 @@ export class FulfillmentNotifier {
   private readonly logger = new Logger(FulfillmentNotifier.name);
 
   constructor(
-    @InjectQueue(QUEUES.NOTIFY) private readonly queue: NoticeQueue,
+    @InjectQueue(QUEUES.NOTIFY_FULFILLMENT) private readonly queue: NoticeQueue,
     @Inject(DeliveryRewardEffects) private readonly rewards: DeliveredHook,
   ) {}
 

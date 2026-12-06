@@ -1,7 +1,9 @@
-import { act, screen, waitFor, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { QUOTE_TTL_MS } from '@repo/shared';
 import { ApiError } from '../../../lib/api/errors';
+import { takeOverClock } from '../../auth/__tests__/test-utils';
 import {
   FOUND,
   PREMIUM,
@@ -25,49 +27,14 @@ vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), replace: 
 vi.mock('../../../lib/api/catalog', () => ({ getProduct: api.getProduct }));
 vi.mock('../../../lib/api/recipients', () => ({ validateRecipient: api.validateRecipient }));
 vi.mock('../../../lib/api/quotes', () => ({ createQuote: api.createQuote }));
-// The quote's lifetime is a constant of the shared package; a test shortens it by setting `ttl.ms`.
-const ttl = vi.hoisted(() => ({ ms: 600_000 }));
-vi.mock('@repo/shared', async (importOriginal) => {
-  const original = await importOriginal<typeof import('@repo/shared')>();
-  return Object.defineProperty({ ...original }, 'QUOTE_TTL_MS', {
-    get: () => ttl.ms,
-    enumerable: true,
-  });
-});
 vi.mock('../../../lib/api/me', () => ({ getMe: api.getMe, getWallet: api.getWallet }));
-
-// The first render of the page, with the first look-up, confirmation and quote, is the slow one
-// (cold code, a loaded machine): it is paid once, here, with a timeout of its own, instead of making
-// the first test of the file hit its 5 s limit under `npm run verify`.
-beforeAll(async () => {
-  resetApi(api);
-  const user = userEvent.setup();
-  const view = open();
-  await screen.findByRole('heading', { level: 1, name: 'Telegram Stars' }, { timeout: 25_000 });
-  await user.type(await screen.findByRole('textbox', { name: /username/i }), 'aziz_k');
-  await user.click(screen.getByRole('button', { name: 'Tekshirish' }));
-  await user.click(await screen.findByRole('button', { name: 'Ha, shu' }, { timeout: 25_000 }));
-  await waitFor(() => expectBuy(true), { timeout: 25_000 });
-  view.unmount();
-}, 30_000);
 
 beforeEach(() => {
   resetApi(api);
-  ttl.ms = 600_000;
 });
 afterEach(() => {
   vi.useRealTimers();
 });
-
-// The quote's lifetime in the expiry tests: a minute of FAKE time, moved on by the test, so a slow
-// machine neither eats into it (real time still runs alongside) nor makes the test wait for it.
-const SHORT_TTL_MS = 60_000;
-function fakeClock() {
-  vi.useFakeTimers({ shouldAdvanceTime: true });
-  ttl.ms = SHORT_TTL_MS;
-  return userEvent.setup({ advanceTimers: vi.advanceTimersByTime.bind(vi) });
-}
-const outliveTheQuote = () => act(() => vi.advanceTimersByTimeAsync(SHORT_TTL_MS + 1000));
 
 describe('the price', () => {
   it('503 PRICE_UNAVAILABLE: no price, a message and a retry that gets one', async () => {
@@ -86,12 +53,14 @@ describe('the price', () => {
   });
 
   it('an expired quote turns the button off and offers "Narxni yangilash"', async () => {
-    const user = fakeClock();
+    const clock = takeOverClock();
+    const user = clock.user();
     open();
     await screen.findByRole('heading', { level: 1, name: 'Telegram Stars' });
     await confirmRecipient(user);
     await waitFor(() => expectBuy(true));
-    await outliveTheQuote();
+    // The quote lives QUOTE_TTL_MS: jump over it instead of waiting; the next countdown tick shows it.
+    clock.jump(QUOTE_TTL_MS + 1);
     expect(await screen.findAllByText('Narx eskirdi')).not.toHaveLength(0);
     expectBuy(false);
     // Not renewed on its own:
@@ -200,12 +169,13 @@ describe('answers that say the page is out of date', () => {
   const EXPIRED_NOTE = 'Tasdiq muddati tugadi. Qabul qiluvchini qayta tekshiring.';
 
   it('a stale price refreshed with a dead recipient token sends the visitor back to confirm again', async () => {
-    const user = fakeClock();
+    const clock = takeOverClock();
+    const user = clock.user();
     open();
     await screen.findByRole('heading', { level: 1, name: 'Telegram Stars' });
     await confirmRecipient(user);
     await waitFor(() => expectBuy(true));
-    await outliveTheQuote();
+    clock.jump(QUOTE_TTL_MS + 1);
     await screen.findAllByText('Narx eskirdi');
 
     // The server no longer knows the token (it lives 10 minutes, the quote a little longer).
@@ -220,7 +190,8 @@ describe('answers that say the page is out of date', () => {
     expectBuy(false);
     expect(buyButtons()[0]).toHaveTextContent('Avval qabul qiluvchini tasdiqlang');
     // One request for the refresh, and none by itself afterwards (no dead-end retry loop).
-    await act(() => vi.advanceTimersByTimeAsync(600));
+    clock.jump(600);
+    await clock.settle();
     expect(api.createQuote).toHaveBeenCalledTimes(2);
 
     // The way out: look up, confirm, and the price comes with the NEW token.

@@ -38,7 +38,10 @@ describe('owner alert fallback text', () => {
 
   it('message, audit and user ids, the silent hours and the reconcile day come from the refId', () => {
     expect(ownerAlertFallbackText('messageStuck', 'cmmsg1', NOW)).toContain('xabari cmmsg1');
-    expect(ownerAlertFallbackText('adminAction', 'cmaudit1', NOW)).toContain('(cmaudit1)');
+    // 9B-M3: the action and the actor need the AuditLog row; only the audit id is known.
+    expect(ownerAlertFallbackText('adminAction', 'cmaudit1', NOW)).toBe(
+      '🛠 Admin amali: ?\nKim: ?\nAudit: cmaudit1',
+    );
     const frozen = alertRef.walletFrozen('cmuser1', 'cmentry1');
     expect(ownerAlertFallbackText('walletFrozen', frozen, NOW)).toContain('cmuser1');
     expect(ownerAlertFallbackText('walletFrozen', frozen, NOW)).not.toContain('cmentry1');
@@ -51,6 +54,8 @@ describe('owner alert fallback text', () => {
     );
     const down = alertRef.workerDown(minutesAgo(7));
     expect(ownerAlertFallbackText('workerDown', down, NOW)).toContain(' 7 daqiqadan');
+    const feed = ownerAlertFallbackText('bankfeedDown', alertRef.bankfeedDown(minutesAgo(4)), NOW);
+    expect(feed).toContain('Bank xabarlari konteyneri 4 daqiqadan');
     const stuck = ownerAlertFallbackText('queueStuck', `cmorder1_${String(NOW.getTime())}`, NOW);
     expect(stuck).toContain('5 daqiqadan');
     expect(stuck).toContain('#?');

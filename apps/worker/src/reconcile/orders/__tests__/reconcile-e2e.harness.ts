@@ -93,7 +93,7 @@ export function useReconcileE2e() {
 
   beforeAll(() => {
     state.redis = new Redis(t.env.REDIS_URL, { maxRetriesPerRequest: 1 });
-    state.notify = new Queue(QUEUES.NOTIFY, { connection: { url: t.env.REDIS_URL } });
+    state.notify = new Queue(QUEUES.NOTIFY_FULFILLMENT, { connection: { url: t.env.REDIS_URL } });
   });
 
   // The lists are scoped to the CURRENT test's orders: an earlier test's order (another
@@ -124,7 +124,7 @@ export function useReconcileE2e() {
           WorkerConfigModule.forRoot(t.env),
           PrismaModule,
           RedisModule,
-          QueueModule,
+          QueueModule.forRole('fulfillment'),
           OrderReconcileModule,
         ],
       }),

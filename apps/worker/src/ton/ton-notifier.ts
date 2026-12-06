@@ -11,13 +11,13 @@ import { DeliveryRewardEffects, type DeliveredHook } from '../rewards/delivery-r
 import { errorKind } from './ton-db-errors';
 import { noticeJob, type TonNotice } from './ton-notices';
 
-/** The part of the `notify` queue the module uses (BullMQ's Queue; a printer in the self-test). */
+/** The part of the `notify-fulfillment` queue the module uses (BullMQ's Queue; a printer in the self-test). */
 export interface NoticeQueue {
   add(name: string, data: NotifyJob, options: { readonly jobId: string }): Promise<unknown>;
 }
 
 /**
- * Worker -> API notifications of the TON module (`notify` queue; ids only, the API renders the
+ * Worker -> API notifications of the TON module (`notify-fulfillment` queue; ids only, the API renders the
  * text, S6). Called AFTER the state change committed: a failure here must not turn a decided
  * payout into an error of the job (rules/45: nothing throws after SENDING), so it is logged with
  * the job id and the next replay re-adds the same id (the notices come from the final rows).
@@ -29,7 +29,7 @@ export class TonNotifier {
   private readonly logger = new Logger(TonNotifier.name);
 
   constructor(
-    @InjectQueue(QUEUES.NOTIFY) private readonly queue: NoticeQueue,
+    @InjectQueue(QUEUES.NOTIFY_FULFILLMENT) private readonly queue: NoticeQueue,
     @Inject(DeliveryRewardEffects) private readonly rewards: DeliveredHook,
   ) {}
 

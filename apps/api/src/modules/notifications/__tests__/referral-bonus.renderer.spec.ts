@@ -97,8 +97,8 @@ describe('NotifyConsumer routes REFERRAL_BONUS', () => {
   it('queues ONE outbox message under the notify job id', async () => {
     const { consumer, sent } = consumerOf(reward());
     const data = { kind: 'REFERRAL_BONUS', refId: 'cmorder1abc' } as const;
-    await expect(consumer.handle({ id: 'n1', data })).resolves.toBe('queued');
-    await expect(consumer.handle({ id: 'n1', data })).resolves.toBe('queued');
+    await expect(consumer.handle({ id: 'n1', data }, 'api')).resolves.toBe('queued');
+    await expect(consumer.handle({ id: 'n1', data }, 'api')).resolves.toBe('queued');
     expect(new Set(sent.map((s) => s.id))).toEqual(new Set(['referral-cmorder1abc']));
     expect(info).toHaveBeenCalledWith('job=n1 outcome=queued');
   });
@@ -106,14 +106,16 @@ describe('NotifyConsumer routes REFERRAL_BONUS', () => {
   it('a skip completes the job, nothing queued', async () => {
     const { consumer, sent } = consumerOf(reward({ referralTiyin: 0n }));
     const data = { kind: 'REFERRAL_BONUS', refId: 'cmorder1abc' } as const;
-    await expect(consumer.handle({ id: 'n1', data })).resolves.toBe('skipped-stale');
+    await expect(consumer.handle({ id: 'n1', data }, 'api')).resolves.toBe('skipped-stale');
     expect(sent).toEqual([]);
   });
 
   it('a missing OrderReward fails for good', async () => {
     const { consumer, sent } = consumerOf(null);
     const data = { kind: 'REFERRAL_BONUS', refId: 'cmgone1abc' } as const;
-    await expect(consumer.handle({ id: 'n1', data })).rejects.toBeInstanceOf(UnrecoverableError);
+    await expect(consumer.handle({ id: 'n1', data }, 'api')).rejects.toBeInstanceOf(
+      UnrecoverableError,
+    );
     expect(sent).toEqual([]);
     expect(info).toHaveBeenCalledWith('job=n1 outcome=source-missing');
   });

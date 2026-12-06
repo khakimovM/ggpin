@@ -1,13 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import type { TonTransferStatus, Tx } from '../src/index';
 import { db } from './client';
 import { expectCheck, expectGuard } from './check-helpers';
 import {
-  PRICE,
   addAttempt,
-  bouncedProof,
-  notDebitedProof,
-  unmatchedProof,
+  adminRefundAudit,
   bypassingGuards,
   addTransfer,
   forceAttempt,
@@ -21,30 +17,12 @@ import {
   uniqueHash,
 } from './order-fixtures';
 import { confirmAndDeliver } from './reward-decision';
+import { REVIEW_ONLY, refundIn } from './order-onchain-fixtures';
 
 // Owner decisions A1-A4 (D-59), the database side: a transfer that failed ON THE CHAIN, was BOUNCED
 // or lost its seqno to an unknown transaction (the three "review-only" ones) lets an order go
 // NEEDS_REVIEW -> FAILED and FAILED -> REFUNDED, and nothing else; the proof's audit row is demanded
 // at COMMIT. The proofs themselves are in needs-review-*.e2e.test.ts.
-
-// The full proof of each transfer, as resolveNeedsReview writes it into the audit row (I-1: the SQL
-// check compares the transaction, the return transaction and the resolver type, not just the kind).
-const REVIEW_ONLY = [
-  ['ONCHAIN_FAILED', 'TON_NOT_DEBITED', notDebitedProof],
-  ['BOUNCED', 'TON_BOUNCED', bouncedProof],
-  ['CONSUMED_UNMATCHED', 'TON_UNMATCHED_RESOLVED', unmatchedProof],
-] as const satisfies readonly (readonly [TonTransferStatus, string, unknown])[];
-
-const refundIn = (tx: Tx, order: { id: string; userId: string }) =>
-  tx.ledgerEntry.create({
-    data: {
-      userId: order.userId,
-      kind: 'REFUND',
-      amountTiyin: PRICE,
-      refType: 'ORDER',
-      refId: order.id,
-    },
-  });
 
 describe.each(REVIEW_ONLY)(
   'a %s transfer: the exception is only the review resolution',
@@ -189,6 +167,8 @@ describe('DELIVERED -> REFUNDED (audit Y1, L5, Q4)', () => {
     db.$transaction(async (tx) => {
       await tx.order.update({ where: { id: order.id }, data: { status: 'REFUNDED' } });
       await refundIn(tx, order);
+      // The owner's refund of a delivered order leaves its audit row (p11_ledger_links).
+      await adminRefundAudit(tx, order.id);
     });
 
   it('an admin may refund a DELIVERED order: its CONFIRMED attempt and transfer are not a "not sent" claim', async () => {

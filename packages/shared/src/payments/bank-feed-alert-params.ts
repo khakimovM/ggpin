@@ -34,6 +34,9 @@ export const BANK_FEED_ALERT_PARAMS: Readonly<Record<BankFeedAlertKind, readonly
     timeSkew: ['reviewId'],
     cancelledLate: ['reviewId', 'amount'],
     dailyLimit: ['reviewId', 'amount', 'limit'],
+    // Owner 2026-11-29: the credit would take the card past its lifetime receive limit (the DB card
+    // cap, migration 12), so it waits for the owner (refId = the CARD_LIMIT PaymentReview).
+    cardLimit: ['reviewId', 'bank', 'last4', 'amount'],
     possibleReversal: ['reviewId', 'last4', 'amount'],
     userBlocked: ['reviewId', 'amount'],
     // Every DEBIT on a receiving card is reported (D-37 (8)): money leaving it is never routine.
@@ -43,8 +46,9 @@ export const BANK_FEED_ALERT_PARAMS: Readonly<Record<BankFeedAlertKind, readonly
     cardDraining: ['bank', 'last4'],
     // The worker's sweep retired a DRAINING card whose reservations all ended (refId = card id).
     cardDrained: ['bank', 'last4'],
-    // Every money or card operation by the owner CLI (D-37 (9)).
-    adminAction: ['action', 'ref'],
+    // Every money or card operation by the owner CLI or an admin (D-37 (9)). `actor` is read from
+    // the AuditLog row at render time (9B-M3): the job still carries the audit id only.
+    adminAction: ['action', 'actor', 'ref'],
     cardVerified: ['bank', 'last4'],
     cardNearLimit: ['bank', 'last4', 'percent'],
     cardFull: ['bank', 'last4'],

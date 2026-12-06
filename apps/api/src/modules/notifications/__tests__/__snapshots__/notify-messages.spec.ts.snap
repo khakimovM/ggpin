@@ -99,7 +99,9 @@ Balans: 150 000 so‘m",
 exports[`owner alert templates (uz) with synthetic parameters renders every declared alert 1`] = `
 {
   "accountBound": "ℹ️ Bank xabarlari tinglovchisi ishchi akkauntga birinchi marta bog‘landi. Endi faqat shu akkaunt ishlaydi; boshqa akkaunt sessiyasi bilan tinglovchi to‘xtaydi. Buni siz kutmagan bo‘lsangiz, runbook bo‘yicha harakat qiling.",
-  "adminAction": "🛠 Ega amali: REFUND (aud1).",
+  "adminAction": "🛠 Admin amali: REFUND
+Kim: Aziz (Ega)
+Audit: aud1",
   "ambiguous": "⚠️ 50 000 so‘m to‘lov bir nechta so‘rovga mos keldi. Ko‘rib chiqish: rev1",
   "amountReallocated": "⚠️ HUMO kartasi ***1234 ga 50 000 so‘m kech keldi, lekin bu summa allaqachon boshqa so‘rovga berilgan: kimniki ekanini aniqlab, qo‘lda yozing. Ko‘rib chiqish: rev1",
   "authorizationsBaseline": "🚨 Ishchi akkaunt sessiyalari ro‘yxati bazada yo‘q edi va hozir yozildi. Barcha kartalarda avtomatik yozish to‘xtatildi. Telegram → Devices bo‘limida faqat sizlarning (ega va sherik) qurilmalaringiz va worker sessiyasi borligini tekshirib, har bir karta uchun card:resume qiling.",
@@ -109,6 +111,7 @@ exports[`owner alert templates (uz) with synthetic parameters renders every decl
   "cardDrained": "🔒 HUMO kartasi ***1234 ishdan chiqarildi: undagi barcha band summalar muddati tugadi.",
   "cardDraining": "🚰 HUMO kartasi ***1234 yopilmoqda: yangi so‘rovlar berilmaydi, mavjudlari muddatigacha yoziladi.",
   "cardFull": "🈵 HUMO kartasi ***1234 limiti to‘ldi, unga yangi so‘rovlar berilmaydi.",
+  "cardLimit": "🛑 HUMO kartasi ***1234 ga 50 000 so‘m keldi, lekin u kartaning qabul limitidan oshiradi: avtomatik yozilmadi. Bank chegarasini tekshirib, qo‘lda hal qiling. Ko‘rib chiqish: rev1",
   "cardNearLimit": "📈 HUMO kartasi ***1234: limit 85% to‘ldi.",
   "cardReservedHigh": "⏳ HUMO kartasi ***1234: to‘lanmagan band so‘rovlar qolgan limitning 85% ini egallab turibdi. Sig‘imni card:limit buyrug‘i bilan oshiring yoki shubhali akkauntlarni tekshiring.",
   "cardRetired": "📛 Faolsizlantirilgan karta ***1234 ga pul tushdi. Ko‘rib chiqish: rev1",

@@ -6,7 +6,8 @@ import { RewardEffectsRepository } from './reward-effects.repository';
 
 // The after-commit effects of the delivery rewards (phase 10 S3). Imported by the modules whose
 // notifiers send ORDER_DELIVERED (TON, fulfillment core, order reconciler); Prisma, Redis and the
-// `notify` queue come from the worker's global modules.
+// `notify-fulfillment` queue (the fulfillment role's notify queue, P11-S6) come from the worker's
+// global modules.
 @Module({
   providers: [
     RewardEffectsRepository,

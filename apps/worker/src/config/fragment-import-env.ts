@@ -1,3 +1,4 @@
+import { databaseUrlSessionProblem } from '@repo/db';
 import { z } from 'zod';
 import { EnvValidationError } from './env';
 import {
@@ -37,6 +38,8 @@ export function loadFragmentImportEnv(
       `DATABASE_URL: ${clean.DATABASE_URL === undefined ? 'is required but not set' : 'must be a postgres URL'}`,
     );
   }
+  const sessionProblem = databaseUrlSessionProblem('DATABASE_URL', clean.DATABASE_URL);
+  if (sessionProblem !== null) problems.push(sessionProblem);
   if (key.key === undefined && key.problems.length === 0) {
     problems.push(
       'FRAGMENT_SESSION_ENC_KEY_FILE (or FRAGMENT_SESSION_ENC_KEY outside production): is required but not set',

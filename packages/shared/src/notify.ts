@@ -8,19 +8,20 @@
 import { z } from 'zod';
 import { OwnerAlertKindSchema } from './owner-alert-kind';
 import type { BankFeedSource } from './payments/bank-feed';
+import {
+  NotifyIdSegmentSchema,
+  ORDER_NOTIFY_KINDS,
+  orderNotifyJobId,
+  partialRefundNotifySchema,
+  wholeOrderNotifySchema,
+} from './notify-order-kinds';
+import { EPISODE_HOUR_MS, periodIndex } from './episode-periods';
 import { tgOutboxJobId } from './tg-outbox';
+
+export * from './notify-order-kinds';
 
 /** The BullMQ job name of every `notify` job: one copy, so a producer cannot misspell it (N5). */
 export const NOTIFY_JOB_NAME = 'notify';
-
-/** Order events the customer hears about (phase 5): `refId` is the order id. */
-export const ORDER_NOTIFY_KINDS = [
-  'ORDER_ACCEPTED',
-  'ORDER_DELIVERED',
-  'ORDER_REVIEW',
-  'ORDER_REFUNDED',
-] as const;
-export type OrderNotifyKind = (typeof ORDER_NOTIFY_KINDS)[number];
 
 /** Phase 10 (D-72): `refId` = the delivered order / the BonusRedemption. A reversal sends nothing. */
 export const PROMO_NOTIFY_KINDS = ['REFERRAL_BONUS', 'BONUS_REDEEMED'] as const;
@@ -38,9 +39,7 @@ export type NotifyKind = (typeof NOTIFY_KINDS)[number];
 /** Every alert the owner can receive (owner-alert-kind.ts). */
 export { OwnerAlertKindSchema, type OwnerAlertKind } from './owner-alert-kind';
 
-// Ids end up in BullMQ job ids, which cannot take ':' or '-' segments (see tgOutboxJobId), so the
-// schema rejects what the id builder would reject. Prisma cuid ids always fit.
-const IdSegmentSchema = z.string().regex(/^[A-Za-z0-9_]{1,64}$/);
+const IdSegmentSchema = NotifyIdSegmentSchema;
 
 const topupNotifySchema = z.strictObject({
   kind: z.enum(['TOPUP_CREDITED', 'TOPUP_LATE_CREDITED']),
@@ -49,15 +48,8 @@ const topupNotifySchema = z.strictObject({
   refId: IdSegmentSchema,
 });
 
-// No userId either: the API reads the order's owner and language from the Order row, so a job can
-// never address another user. No amount: the API reads it from the database (ids only, above).
-const orderNotifySchema = z.strictObject({
-  kind: z.enum(ORDER_NOTIFY_KINDS),
-  /** The Order the customer is told about. */
-  refId: IdSegmentSchema,
-});
-
-// No userId and no amount, as above: the API reads both from the OrderReward / BonusRedemption row.
+// No userId and no amount, as for the order kinds: the API reads both from the OrderReward /
+// BonusRedemption row.
 const promoNotifySchema = z.strictObject({
   kind: z.enum(PROMO_NOTIFY_KINDS),
   refId: IdSegmentSchema,
@@ -72,7 +64,8 @@ const ownerAlertSchema = z.strictObject({
 
 export const notifyJobSchema = z.discriminatedUnion('kind', [
   topupNotifySchema,
-  orderNotifySchema,
+  wholeOrderNotifySchema,
+  partialRefundNotifySchema,
   promoNotifySchema,
   ownerAlertSchema,
 ]);
@@ -92,22 +85,25 @@ export const alertRef = {
     `${cardId}_${Math.floor(lastCreditAt.getTime() / 1000)}`,
   // One per source per hour: a misbehaving client cannot flood the owner (B2).
   foreignChat: (source: BankFeedSource, at: Date): string =>
-    `${source}_${String(Math.floor(at.getTime() / 3_600_000))}`,
+    `${source}_${String(periodIndex(at.getTime(), EPISODE_HOUR_MS))}`,
   // D-52: one per outage per hour; the outage start (the last healthy round, epoch ms) is in the
   // ref, so the API renders the minutes without a heartbeat (a stopped listener clears it).
   listenerDown: (downSince: Date, at: Date): string =>
-    `${String(downSince.getTime())}_${String(Math.floor(at.getTime() / 3_600_000))}`,
+    `${String(downSince.getTime())}_${String(periodIndex(at.getTime(), EPISODE_HOUR_MS))}`,
   listenerStopped: (reason: ListenerStopReason, at: Date): string =>
-    `${reason}_${String(Math.floor(at.getTime() / 3_600_000))}`,
+    `${reason}_${String(periodIndex(at.getTime(), EPISODE_HOUR_MS))}`,
   // One per source and reason an hour, like foreignChat (D-52 r2, review M-B): a flood of messages
   // in a bot chat is one alert, not one per message (the Telegram id stays in the log and the row).
   bankChatAnomaly: (source: BankFeedSource, reason: BankChatAnomalyReason, at: Date): string =>
-    `${source}_${reason}_${String(Math.floor(at.getTime() / 3_600_000))}`,
+    `${source}_${reason}_${String(periodIndex(at.getTime(), EPISODE_HOUR_MS))}`,
   // The listener bound a working account for the first time (D-52 r2, review L-B): the hour.
-  accountBound: (at: Date): string => String(Math.floor(at.getTime() / 3_600_000)),
+  accountBound: (at: Date): string => String(periodIndex(at.getTime(), EPISODE_HOUR_MS)),
   // One per worker outage (D-34 (12), phase 5 S6): the last time the API's watchdog saw the worker
   // heartbeat, epoch ms. Every API instance reads it from Redis, so they all build the same id.
   workerDown: (lastSeen: Date): string => String(lastSeen.getTime()),
+  // The same per outage of the bankfeed container (D-76 (4)): the last sighting of
+  // `bankfeed:process-heartbeat`. Its own alert kind keeps the notify job ids apart.
+  bankfeedDown: (lastSeen: Date): string => String(lastSeen.getTime()),
   // One per stuck episode (S6 review M2, re-review): the job id (= the order id) and when the
   // API watchdog first saw it waiting (Redis clock), so the same order waiting again later (a
   // retry, a re-enqueue) is a new alert. A job id that is not a plain id is never copied into the
@@ -181,14 +177,6 @@ export function refIdSubject(refId: string): string | null {
   return match?.[1] ?? null;
 }
 
-/** The id suffix of each order notification: one message per order and event. */
-const ORDER_NOTIFY_SUFFIX: Readonly<Record<OrderNotifyKind, string>> = Object.freeze({
-  ORDER_ACCEPTED: 'accepted',
-  ORDER_DELIVERED: 'delivered',
-  ORDER_REVIEW: 'review',
-  ORDER_REFUNDED: 'refunded',
-});
-
 /**
  * Stable per logical notification: `topup-<paymentId>`, `order-<orderId>-<event>`,
  * `referral-<orderId>`, `bonus-<redemptionId>` and `alert-<alert>-<refId>`. BullMQ drops an `add()` whose id still exists, so a retried producer
@@ -203,15 +191,12 @@ export function notifyJobId(job: NotifyJob): string {
     case 'TOPUP_CREDITED':
     case 'TOPUP_LATE_CREDITED':
       return tgOutboxJobId('topup', job.refId);
-    case 'ORDER_ACCEPTED':
-    case 'ORDER_DELIVERED':
-    case 'ORDER_REVIEW':
-    case 'ORDER_REFUNDED':
-      return tgOutboxJobId('order', job.refId, ORDER_NOTIFY_SUFFIX[job.kind]);
     case 'REFERRAL_BONUS':
       return tgOutboxJobId('referral', job.refId);
     case 'BONUS_REDEEMED':
       return tgOutboxJobId('bonus', job.refId);
+    default:
+      return orderNotifyJobId(job);
   }
 }
 

@@ -142,8 +142,11 @@ describe('P2P top-up, the whole flow (fake bank feed, fake Telegram)', () => {
     const payments = await e2e.db().payment.findMany({ where: { userId: user.id } });
     expect(payments).toHaveLength(1);
     expect(await walletOf(user)).toBe(amount.toString());
-    const jobs = await e2e.notifyQueue().getJobs(['waiting', 'delayed', 'completed', 'failed']);
-    expect(jobs.filter((j) => j.id === `topup-${payments[0]?.id ?? ''}`)).toHaveLength(1);
+    const jobs = await e2e.notifyJobs(['waiting', 'delayed', 'completed', 'failed']);
+    // One job, on the bankfeed role's own queue (P11-S6 CR #3).
+    expect(
+      jobs.filter((j) => j.id === `topup-${payments[0]?.id ?? ''}`).map((j) => j.queueName),
+    ).toEqual([e2e.notifyQueueOf('bankfeed').name]);
   });
 
   it('a wrong amount credits nothing: a NO_MATCH review, the request stays PENDING, the owner is told', async () => {
@@ -163,12 +166,13 @@ describe('P2P top-up, the whole flow (fake bank feed, fake Telegram)', () => {
     expect(row.status).toBe('PENDING');
 
     // The owner alert names ids and a short reason only, and goes to the owner chat.
-    const jobs = await e2e.notifyQueue().getJobs(['waiting', 'delayed']);
+    const jobs = await e2e.notifyJobs(['waiting', 'delayed']);
     const alert = jobs.find((j) => {
       const data = notifyJobSchema.safeParse(j.data);
       return data.success && data.data.refId === outcome.review?.id;
     });
     expect(notifyJobSchema.parse(alert?.data)).toMatchObject({ kind: 'OWNER_ALERT' });
+    expect(alert?.queueName).toBe(e2e.notifyQueueOf('bankfeed').name);
     await deliver(String(alert?.id));
     const text = sender.deliveriesTo(OWNER_CHAT).at(-1)?.job.text ?? '';
     expect(text).not.toContain(card.pan);

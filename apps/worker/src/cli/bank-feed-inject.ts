@@ -33,7 +33,12 @@ class InjectModule {
   static register(env: Env): DynamicModule {
     return {
       module: InjectModule,
-      imports: [WorkerConfigModule.forRoot(env), PrismaModule, RedisModule, QueueModule],
+      imports: [
+        WorkerConfigModule.forRoot(env),
+        PrismaModule,
+        RedisModule,
+        QueueModule.forRole('bankfeed'),
+      ],
       providers: [
         IngestService,
         BankFeedNotifier,

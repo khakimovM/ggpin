@@ -10,6 +10,7 @@ import {
   queueJobIds,
   removeJobsAddedSince,
 } from '../../../infra/queue/__tests__/queue-jobs-cleanup';
+import { createConfirmedPayment } from '../../../__tests__/confirmed-payment';
 import { AppModule } from '../../../app.module';
 import { configureApp } from '../../../app.setup';
 import { createHttpAdapter } from '../../../common/http/create-http-adapter';
@@ -22,6 +23,7 @@ import {
   buildOrdersCatalog,
   insertPaidOrder,
   insertQuote,
+  refundFailedFixture,
   type OrdersCatalog,
 } from '../../orders/__tests__/orders-e2e.fixtures';
 import { WalletAdminService } from '../wallet-admin.service';
@@ -63,9 +65,16 @@ export interface WalletE2e {
     user: TestUser | null,
   ) => Promise<{ status: number; headers: Record<string, unknown>; body: Envelope }>;
   /**
-   * A direct ledger insert (the test is the "other code path" that writes the ledger). A PURCHASE
-   * (refType ORDER) comes with its order, id = refId, in the same transaction: the database refuses
-   * a debit without its order of that user and amount (D-60).
+   * A direct ledger insert (the test is the "other code path" that writes the ledger), plus the
+   * cause rows the database demands for some kinds (it binds money to its cause), so it may write
+   * MORE than one entry. Returns the id of the entry of `kind`:
+   * - PURCHASE / ORDER: Order(PAID, id = refId) + its PURCHASE entry, one transaction (D-60);
+   * - TOPUP / PAYMENT: a CONFIRMED payment (id = refId, unless the test made it) + the TOPUP;
+   * - REFUND / ORDER (code review #7): a whole refunded order, i.e. Order(PAID) + PURCHASE of
+   *   -amountTiyin, then FAILED -> REFUNDED + REFUND of +amountTiyin. The balance moves by 0 net,
+   *   not by +amountTiyin, and the ledger gets TWO rows: a test that sums the ledger or counts
+   *   entries must account for the PURCHASE (migration p11_ledger_links).
+   * Any other kind: the entry alone.
    */
   readonly seedEntry: (
     userId: string,
@@ -156,6 +165,19 @@ export function useWalletE2e(): WalletE2e {
         ...(createdAt === undefined ? {} : { entryCreatedAt: createdAt }),
       });
       return entryId;
+    }
+    // The database binds a credit to its cause (migration p11_ledger_links): a TOPUP to a CONFIRMED
+    // payment of its user for its amount, an ORDER REFUND to a REFUNDED order. The seed writes that
+    // cause first under the id the test asserts on, unless the test made it (p2pPayment, clickPayment).
+    if (kind === 'TOPUP' && ref.refType === 'PAYMENT') {
+      const exists = await db().payment.count({ where: { id: ref.refId } });
+      if (exists === 0) await createConfirmedPayment(db(), userId, amountTiyin, ref.refId);
+    }
+    if (kind === 'REFUND' && ref.refType === 'ORDER') {
+      ordersCatalog ??= await buildOrdersCatalog(db(), runTag);
+      const quote = await insertQuote(db(), ordersCatalog, userId, { priceTiyin: amountTiyin });
+      await insertPaidOrder(db(), quote, { id: ref.refId });
+      return refundFailedFixture(db(), userId, ref.refId, amountTiyin, createdAt);
     }
     const data = {
       userId,

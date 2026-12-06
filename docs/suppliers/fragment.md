@@ -196,6 +196,41 @@ partly found` — N tartib raqami, qiymat chiqmaydi; odatda imlo xatosi), stagin
   Holder ismlari egasining ismi o‘rnini bosmaydi (`no display name is known` tekshiruvi faqat
   egasi tomonida). Holder javobida biror ismning so‘zlari qisman bor (`nothing staged: premium
 holder name N partly found`) → staging’ga hech narsa yozilmaydi, exit 1 (odatda imlo xatosi).
+- **`--gift-recipient <username>`** (ixtiyoriy, 2026-11-30): sotib olish so‘rovi va to‘lov havolasi
+  TAVSIFINI egasining o‘ziga emas, **rozilik bergan BOSHQA akkauntga** yozadi. Sabab: 1-yozuvda
+  (2026-11-30) `initGiftPremiumRequest` egasining O‘Z akkauntiga `{"error":"Access denied"}`
+  qaytardi (akkauntda Premium yo‘q; sababi tasdiqlanmagan — ehtimol o‘ziga sovg‘a taqiqlangan),
+  ishlab chiqarishda esa Stars ham, Premium ham boshqa foydalanuvchiga ketadi (`myself=false`).
+  Egasi qarori (2026-11-30): rozilik bergan akkaunt bilan, pulsiz qayta yoziladi.
+  - Qoidalar: kamida bitta `--gift-recipient-name "<ko‘rinadigan ism>"` (takrorlanadi, har biri
+    ≥ 3 belgi) majburiy; `--confirm-no-payment` siz, `--username` bilan bir xil (katta-kichik harf
+    va `@` hisobga olinmaydi) yoki username shaklida bo‘lmasa — exit 2, hech qanday so‘rov
+    ketmaydi; `--premium-holder` bilan bir akkaunt bo‘lishi mumkin.
+  - Qadamlar: egasining ikki qidiruvi (`search-stars-recipient`, `search-premium-recipient`)
+    avvalgidek qoladi (login va `myself` shaklini isbotlaydi). Stars: `search-stars-gift-recipient`
+    (`searchStarsRecipient`, `quantity=''`) → `init-buy-stars-gift` (`initBuyStarsRequest`, topilgan
+    `recipient`, `quantity=50`, `payment_method=ton`) → `get-buy-stars-gift-link` (`getBuyStarsLink`).
+    Premium: `search-premium-gift-recipient` (`searchPremiumGiftRecipient`, `months=3`) →
+    `init-gift-premium-gift` (`initGiftPremiumRequest`) → `get-gift-premium-gift-link`
+    (`getGiftPremiumLink`). Egasining o‘ziga `init-buy-stars`/`get-buy-stars-link` va
+    `init-gift-premium`/`get-gift-premium-link` bu holatda yurgizilmaydi (`skipped`, stdout’da
+    `--gift-recipient given`; o‘ziga Stars 1-yozuvda bor).
+  - Qidiruvda `recipient` yoki init’da `req_id` bo‘lmasa keyingi qadamlar `skipped` (izoh bilan),
+    taxmin qilinmaydi. Har link javobida jo‘natuvchi hamyon (`from`) egasining sirlari qatoriga
+    qo‘shiladi va faqat aniq bitta xabar (Fragment pay address) saqlanadi; aks holda
+    `stopped early: the stars gift link response does not hold exactly one message` (yoki
+    `premium gift`), exit 1.
+  - Gift recipient’ning username’i, `--gift-recipient-name` qiymatlari, javobdagi ismi, rasmi va
+    `recipient` qiymati HAMMA fayllarda yashiriladi va leak-tekshiruvdan o‘tadi; konsolga
+    chiqmaydi; uning ismlari egasining ismi o‘rnini bosmaydi. Gift qidiruvlarida biror ism qisman
+    bor (`nothing staged: gift recipient name N partly found`) → staging’ga hech narsa yozilmaydi,
+    exit 1.
+  - `summary.json` `format: 5`: gift run’da `payAddresses`/`linkPayloads` ga `starsGift`,
+    `premiumGift`, `names` ga `giftRecipientSearched`, `giftRecipientCovered` qo‘shiladi;
+    bayroqsiz run’da bu kalitlar yo‘q va xatti-harakat o‘zgarmagan.
+  - `--recipient-age-check` bilan birga berilmaydi: exit 2
+    (`--recipient-age-check cannot be used with --gift-recipient`), hech qanday so‘rov ketmaydi
+    (2-yozuvga age check kerak emas; u egasining o‘z `init` ini qayta yurgizadi).
 - **Qat’iy matn (strict text; P6-S0a tuzatish raundi, CR F1/F3, SA F1/F2/F7).** Ism faqat qisman
   berilsa (masalan faqat ism), javobdagi familiya, otasining ismi, taxallus yoki boshqa yozuvdagi
   shakl hech qanday berilgan qiymatga mos kelmaydi va sanitizer uni bilmaydi. Shuning uchun javobdagi
@@ -222,6 +257,17 @@ holder name N partly found`) → staging’ga hech narsa yozilmaydi, exit 1 (oda
   - **Holder javobi** (uchinchi shaxs) — (a) bajarilsa ham HAR DOIM qat’iy matnda. Unda yana ≥5
     raqamli qator (bo‘shliq, nuqta, vergul yoki tire bilan ajratilgan bo‘lsa ham: `712-345-6789`)
     bor har satr `<REDACTED:secret>`, moduli ≥ 10000 bo‘lgan har son `0`.
+  - **Gift recipient qidiruvlari** (`search-stars-gift-recipient`,
+    `search-premium-gift-recipient`) — holder javobi kabi HAR DOIM qat’iy matnda, ≥5 raqam qoidasi
+    bilan. **Gift init fayllari** (`init-buy-stars-gift`, `init-gift-premium-gift`) ham ism
+    qoplangan bo‘lsa-da HAR DOIM qat’iy matnda, ≥5 raqam qoidasi bilan (SA L-1: erkin matnda
+    uchinchi shaxsning noma’lum raqami bo‘lishi mumkin); shuning uchun gift run odatda
+    `withheld: init-*-gift.json values (N not plain text; strict)` va **exit 1** bilan tugaydi —
+    bu kutilgan holat. **Gift link fayllari** (`get-*-gift-link`) — (a) gift recipient
+    uchun bajarilmasa (gift qidiruvlaridan `found.name` o‘qilmadi yoki unda `--gift-recipient-name`
+    larda yo‘q so‘z bor; `giftRecipientCovered: false`) qat’iy matnda:
+    `withheld: <fayl> values (<N> gift recipient name not covered by --gift-recipient-name; strict)`,
+    exit 1. Init javobidagi `content`/`button` HTML’ida qabul qiluvchining ismi bor (1-yozuv shakli).
   - **Egasining qidiruvlari** (`search-stars-recipient`, `search-premium-recipient`) — (a)
     bajarilsa ham HAR DOIM qat’iy matnda: `error` va boshqa erkin matnda otasining ismi yoki
     taxallus bo‘lishi mumkin, u hech bir `--name` da yo‘q.
@@ -345,7 +391,7 @@ kerak emas.
    PowerShell oynasida. Buyruqdan OLDIN shu oynada tarix yozishni o‘chiring:
    `Set-PSReadLineOption -HistorySaveStyle SaveNothing`.
    ```
-   node apps\worker\dist\cli\fragment-record.js --cookies $env:USERPROFILE\Desktop\ggpin-secrets\fragment-cookies.txt --username <username> --telegram-id <id> --confirm-no-payment --wallet <manzil> --phone <raqam> --name "<to‘liq ism>" --name "<ism>" --name "<familiya>" [--premium-holder <holder username> --premium-holder-name "<holder to‘liq ismi>" --premium-holder-name "<ism>" --premium-holder-name "<familiya>"] [--redact $env:USERPROFILE\Desktop\ggpin-secrets\redact.txt] [--recipient-age-check]
+   node apps\worker\dist\cli\fragment-record.js --cookies $env:USERPROFILE\Desktop\ggpin-secrets\fragment-cookies.txt --username <username> --telegram-id <id> --confirm-no-payment --wallet <manzil> --phone <raqam> --name "<to‘liq ism>" --name "<ism>" --name "<familiya>" [--premium-holder <holder username> --premium-holder-name "<holder to‘liq ismi>" --premium-holder-name "<ism>" --premium-holder-name "<familiya>"] [--gift-recipient <sherik username> --gift-recipient-name "<sherik to‘liq ismi>" --gift-recipient-name "<ism>" --gift-recipient-name "<familiya>"] [--redact $env:USERPROFILE\Desktop\ggpin-secrets\redact.txt] [--recipient-age-check]
    ```
    - Premium qadamlari (`/premium/gift` sahifasi, o‘z username’ingiz bo‘yicha 3 oylik qidiruv,
      `--confirm-no-payment` bilan 3 oylik sovg‘a so‘rovi va to‘lov havolasi TAVSIFI) har run’da
@@ -355,6 +401,17 @@ kerak emas.
      `--premium-holder-name` majburiy: uning Telegram profilidagi ismi **aynan nusxalab** —
      to‘liq ism, ism va familiya alohida (o‘zingizning `--name` kabi). Uning akkauntiga hech qanday
      so‘rov ketmaydi, faqat Fragment’da bitta qidiruv; sovg‘a so‘rovi unga yaratilmaydi.
+   - `--gift-recipient` (2-yozuv uchun): bunga **rozilik bergan** sherikning username’i, `@` siz.
+     Fragment’da unga 50 Stars va 3 oylik Premium uchun so‘rov va to‘lov havolasi TAVSIFI
+     yaratiladi — **hech narsa to‘lanmaydi, imzolanmaydi, yuborilmaydi**. Uning akkauntiga vosita
+     hech qanday so‘rov yubormaydi. `--gift-recipient-name` majburiy — holder ismi kabi profil ismi
+     aynan nusxalanadi (to‘liq ism, ism, familiya alohida).
+     `nothing staged: gift recipient name N partly found` → N-chi ismni qayta nusxalang.
+     `withheld: <fayl> values (N gift recipient name not covered by --gift-recipient-name; strict)`
+     → Fragment ko‘rsatgan ismda berilmagan so‘z bor: to‘liq ismni qo‘shib, qayta ishga tushiring.
+     `withheld: init-buy-stars-gift.json values (N not plain text; strict)` (va Premium init) va exit 1
+     — kutilgan holat, qayta ishga tushirish shart emas. `--recipient-age-check` bilan birga bermang
+     (exit 2).
    - **Holder ismi — profil ismi, kontakt nomi emas.** U sizning kontaktlaringizda bo‘lsa, Telegram
      unga siz saqlagan nomni ko‘rsatadi — bu Fragment ko‘rsatadigan profil ismidan farq qiladi.
      Ismni holderning o‘zidan so‘rang (profilidagi aynan yozilishi) yoki kontakt nomini vaqtincha
@@ -387,14 +444,17 @@ kerak emas.
    (`$env:USERPROFILE\Desktop\ggpin-fixtures-staging\<vaqt>`) qidiring: username (oddiy va
    `%40<username>`), Telegram id, hamyon manzilining birinchi 4–6 va oxirgi 8 belgisi,
    ismingizdagi har so‘z, telefon raqamingiz; `--premium-holder` berilgan bo‘lsa, holder
-   username’i (oddiy va `%40<username>`) va ismidagi har so‘z ham (lotin va kirill yozuvida). Hech narsa topilmasa —
+   username’i (oddiy va `%40<username>`) va ismidagi har so‘z ham (lotin va kirill yozuvida); `--gift-recipient` berilgan bo‘lsa, uning
+   username’i (oddiy va `%40<username>`) va ismidagi har so‘z ham (lotin va kirill yozuvida). Hech
+   narsa topilmasa —
    «tayyor» deysiz; bosh sessiya ko‘rib chiqadi.
 9. Bosh sessiya ko‘rib chiqqandan keyin **barcha** `$env:USERPROFILE\Desktop\ggpin-secrets\fragment-raw\<vaqt>`
    run papkalarini o‘chiring (bir necha marta ishga tushirilgan bo‘lsa — har birini). Cookie fayli
    S7 importidan keyin o‘chiriladi.
 10. Izlarni tozalash: `Clear-History`, so‘ng `(Get-PSReadLineOption).HistorySavePath` faylidan
     shu qiymatlar bor qatorlarni qidirib o‘chiring: cookie, Telegram id, hamyon manzili, telefon,
-    **sizning va holderning username’lari** (oddiy va `%40<username>`) va **ikkalasining ismlari**
+    **sizning, holderning va gift recipient’ning username’lari** (oddiy va `%40<username>`) va
+    **ularning ismlari**
     (har so‘zi). 7-banddagi `SaveNothing` yoqilgan bo‘lsa ham tekshiring (u faqat o‘sha oynada,
     yoqilgan paytdan boshlab amal qiladi). npm ishlatilgan bo‘lsa,
     `$env:LocalAppData\npm-cache\_logs` ichidagi shu vaqtdagi log fayllarini o‘chiring.

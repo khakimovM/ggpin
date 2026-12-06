@@ -11,7 +11,9 @@
 > `20261105090000_p4_wallet_p2p_hardening` + `20261105160000_p4_wallet_p2p_guards` +
 > `20261105200000_p4_wallet_p2p_immutables` + `20261107090000_p4_bank_message_card_date_index` ("Migratsiya 9") va
 > `20261111100000_p5_orders_fulfillment` + `20261111100100_p5_orders_fulfillment_checks` +
-> `20261111100200_p4_bank_message_source_msg_index` ("Migratsiya 10"). Bu hujjat sxemani tushuntiradi, nusxasini
+> `20261111100200_p4_bank_message_source_msg_index` ("Migratsiya 10"), `20261113120000_p5_order_purchase_ledger_check`
+> ("Migratsiya 11"), `20261128100000_p11_ledger_links` ("Migratsiya 12"), `20261129100000_p9_admin_indexes` ("Migratsiya 13") va
+> `20261127100000_p10_promo` + `20261127100100_p10_promo_checks` + `20261130100000_p10_rewards_guard` ("Migratsiya 16"). Bu hujjat sxemani tushuntiradi, nusxasini
 > saqlamaydi: ikkalasi farq qilsa, to‘g‘ri bo‘lgani — `schema.prisma`. Sxema o‘zgarsa shu fayl
 > ham o‘sha o‘zgarishda yangilanadi.
 
@@ -319,6 +321,7 @@ NULL natija berib o‘tib ketmaydi. Partial indeks predikatlari enum literalini 
 | `GG003` | `BankMessage.cardId` xabarga mos emas                                                            |
 | `GG004` | `Payment` o‘z intenti yoki bank xabari bilan ziddiyatli                                          |
 | `GG005` | `BankMessageOutcome` boshqa bank xabariga tegishli to‘lov yoki review'ni nomlaydi (5-migratsiya) |
+| `GG006` | avtomatik P2P kirim kartani umrlik qabul limitidan oshiradi (Migratsiya 12)                      |
 
 **Qoida (5-faza S2 review N2):** `GG*` xabari (`RAISE EXCEPTION` matni, `DETAIL`, `HINT`) faqat **id**, **holat / enum kodi**
 (`status`, `bank`, `source`, `provider`), jadval va ustun **nomlari** hamda o‘zgarmas sozlama qiymatini (masalan
@@ -329,19 +332,19 @@ tekshiriladi.
 
 ### Enum'lar (10 yangi + 1 qiymat)
 
-| Enum                      | Qiymatlar                                                                                                                                                                                                                |
-| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `CardBank`                | `HUMO`, `UZCARD`                                                                                                                                                                                                         |
-| `TopupCardStatus`         | `VERIFYING`, `ACTIVE`, `DRAINING`, `FULL`, `RETIRED`                                                                                                                                                                     |
-| `BankFeedSource`          | `HUMO_BOT`, `UZCARD_BOT`                                                                                                                                                                                                 |
-| `BankParseStatus`         | `PARSED`, `UNRECOGNIZED`, `REJECTED`                                                                                                                                                                                     |
-| `BankDirection`           | `CREDIT`, `DEBIT`                                                                                                                                                                                                        |
-| `ChainStatus`             | `FIRST`, `OK`, `BREAK`, `NOT_APPLICABLE`                                                                                                                                                                                 |
-| `BankOutcome`             | `CREDITED`, `CARD_VERIFIED`, `DEBIT_RECORDED`, `REVIEW`                                                                                                                                                                  |
-| `PaymentReviewKind`       | `UNRECOGNIZED`, `REJECTED`, `CARD_UNKNOWN`, `CARD_RETIRED`, `CHAIN_BREAK`, `AUTO_CREDIT_PAUSED`, `NO_MATCH`, `AMBIGUOUS`, `DUPLICATE`, `TIME_SKEW`, `CANCELLED_LATE`, `DAILY_LIMIT`, `POSSIBLE_REVERSAL`, `USER_BLOCKED` |
-| `PaymentReviewStatus`     | `OPEN`, `RESOLVED`                                                                                                                                                                                                       |
-| `PaymentReviewResolution` | `CREDITED_USER`, `IGNORED`, `RETURNED_OFFLINE`, `CHAIN_ACCEPTED`                                                                                                                                                         |
-| `PaymentProviderCode`     | mavjud enum'ga `P2P_CARD` qo‘shildi                                                                                                                                                                                      |
+| Enum                      | Qiymatlar                                                                                                                                                                                                                                              |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `CardBank`                | `HUMO`, `UZCARD`                                                                                                                                                                                                                                       |
+| `TopupCardStatus`         | `VERIFYING`, `ACTIVE`, `DRAINING`, `FULL`, `RETIRED`                                                                                                                                                                                                   |
+| `BankFeedSource`          | `HUMO_BOT`, `UZCARD_BOT`                                                                                                                                                                                                                               |
+| `BankParseStatus`         | `PARSED`, `UNRECOGNIZED`, `REJECTED`                                                                                                                                                                                                                   |
+| `BankDirection`           | `CREDIT`, `DEBIT`                                                                                                                                                                                                                                      |
+| `ChainStatus`             | `FIRST`, `OK`, `BREAK`, `NOT_APPLICABLE`                                                                                                                                                                                                               |
+| `BankOutcome`             | `CREDITED`, `CARD_VERIFIED`, `DEBIT_RECORDED`, `REVIEW`                                                                                                                                                                                                |
+| `PaymentReviewKind`       | `UNRECOGNIZED`, `REJECTED`, `CARD_UNKNOWN`, `CARD_RETIRED`, `CHAIN_BREAK`, `AUTO_CREDIT_PAUSED`, `NO_MATCH`, `AMBIGUOUS`, `DUPLICATE`, `TIME_SKEW`, `CANCELLED_LATE`, `DAILY_LIMIT`, `POSSIBLE_REVERSAL`, `USER_BLOCKED`, `CARD_LIMIT` (Migratsiya 12) |
+| `PaymentReviewStatus`     | `OPEN`, `RESOLVED`                                                                                                                                                                                                                                     |
+| `PaymentReviewResolution` | `CREDITED_USER`, `IGNORED`, `RETURNED_OFFLINE`, `CHAIN_ACCEPTED`                                                                                                                                                                                       |
+| `PaymentProviderCode`     | mavjud enum'ga `P2P_CARD` qo‘shildi                                                                                                                                                                                                                    |
 
 - `DAILY_LIMIT` bitta tur bilan ikkala kunlik chekni qamraydi (yangi akkaunt va barcha akkauntlar); qaysi biri oshgani
   `PaymentReview.note` da kod bilan yoziladi (`DAILY_LIMIT` yoki `NEW_ACCOUNT_DAILY_LIMIT`).
@@ -636,8 +639,8 @@ tozalansa asos jimgina qayta yozilardi).
   faqat egasi `user:unfreeze` bilan tushiradi (D-41).
 - **`Wallet`:** qator foydalanuvchi yaratilganda (`createMany … skipDuplicates`) qo‘shiladi; har pul harakati
   `lockWallet` (`SELECT … FOR UPDATE`) ostida.
-- **`AuditLog`** (append-only). `actorType` matn ustun (sxema izohida `ADMIN | SYSTEM`), 4-fazada yangi qiymat — `CLI`
-  (ega CLI'si) — DDL yo‘q. CLI qatori: `actorType = 'CLI'`, `actorId = NULL`, operator `after.operator` da (OS login —
+- **`AuditLog`** (append-only). `actorType` matn ustun (sxema izohida `ADMIN | SYSTEM | CLI`), 4-fazada yangi qiymat — `CLI`
+  (ega CLI'si) — 4-fazada DDL yo‘q; 9-fazada `AuditLog_actor_check` qo‘shildi (Migratsiya 13). CLI qatori: `actorType = 'CLI'`, `actorId = NULL`, operator `after.operator` da (OS login —
   `after.osUser`), `reason` majburiy.
 
   | `action`                                                                                      | `targetType`          | Kim               |
@@ -836,6 +839,48 @@ va keyin to‘liq refund orqali pul yaratishi mumkin edi.
 - Isbot: `packages/db/test/order-identity-guard.e2e.test.ts` — id UPDATE (klient va SQL), D11b ssenariysi (balans boshlang‘ich qiymatga qaytadi,
   bitta refund), bolasiz va REFUNDED buyurtma DELETE / `deleteMany` / SQL `DELETE` rad etiladi, `TRUNCATE` ishlaydi.
 
+## Migratsiya 12: kirim va refund o‘z sababiga bog‘lanadi, karta cheki (P11-S6-C)
+
+`20261128100000_p11_ledger_links` — SQL va `schema.prisma` da bitta yangi enum qiymati (`PaymentReviewKind.CARD_LIMIT`), **qo‘shimcha**: 4 funksiya, 5 deferred constraint trigger,
+1 qisman unique indeks va 1 enum qiymati; ustun va qator o‘zgarmaydi, triggerlar faqat yangi qatorlarda ishlaydi (eski qatorlar qayta tekshirilmaydi). Sabab: P11-S6
+production rollari (`deploy/postgres/grants.sql`) har workerga faqat bitta turdagi kirim yozishni beradi; o‘g‘irlangan worker ulanishi pul yarata
+olmasligini shu tekshiruvlar ta’minlaydi (code review M1, security audit H-1/H-2, M-1; ega 2026-11-27 va 2026-11-29). Hammasi `COMMIT` da,
+chaqiruvchi huquqi bilan (`SECURITY INVOKER`) va `SET search_path = public, pg_temp` bilan ishlaydi.
+
+- **`Payment_intentId_confirmed_key`** — `UNIQUE ("intentId") WHERE status = 'CONFIRMED' AND "intentId" IS NOT NULL`: bitta so‘rovga ko‘pi bilan
+  bitta CONFIRMED to‘lov. Bekor qilingan (reversal, `CANCELLED`) to‘lov sanalmaydi; reversal’dan keyin bankfeed yangi CONFIRMED yoza olmasligini
+  `grants.sql` dagi `payment_insert_bankfeed` siyosati ta’minlaydi (so‘rov `PAID` qoladi, `PAID` dan chiqish yo‘q).
+- **`LedgerEntry_topup_payment_check`** (`ggpin_ledger_topup_payment_check()`, `AFTER INSERT ON "LedgerEntry"` faqat `kind = TOPUP`, `GG001`):
+  TOPUP faqat `refType = PAYMENT`, `refId` — o‘sha `userId` ning aynan shu summadagi CONFIRMED to‘lovi.
+- **`LedgerEntry_refund_order_check`** (`ggpin_ledger_refund_order_check()`, faqat `kind = REFUND` va `refType = ORDER`, `GG001`): `refId` —
+  o‘sha foydalanuvchining `REFUNDED` buyurtmasi, summa `priceTiyin − discountTiyin`. Admin qisman refundlari (`ADMIN_ACTION/<AuditLog.id>`) tegilmaydi.
+- **`Order_delivered_refund_audit_check`** (`ggpin_order_delivered_refund_audit_check()`, `AFTER UPDATE OF status ON "Order"`, faqat
+  `DELIVERED → REFUNDED`, `GG001`): shu tranzaksiyada (`xmin`) yozilgan, `actorType` ADMIN yoki CLI bo‘lgan `ORDER_REFUND` audit qatori shart.
+  Action nomi — shared `ORDER_REFUND_AUDIT_ACTION` (`packages/shared/src/orders/order-effects-plan.ts`); `packages/db` unit testi
+  (`order-refund-audit-action.test.ts`) migratsiyadagi literal bilan tengligini ushlab turadi. p9 S10 refundlari shu nomni yozadi.
+- **Karta cheki** — `Payment_card_cap_check` (`AFTER INSERT`) va `Payment_card_cap_update_check` (`AFTER UPDATE OF status`, boshqa holatdan
+  CONFIRMED ga), funksiya `ggpin_payment_card_cap_check()`, `GG006` (ega 2026-11-29, SA M-1 (2)): faqat **avtomatik** kirim uchun
+  (`provider = P2P_CARD`, `status = CONFIRMED`, `reviewId IS NULL` — matcher’niki). Kartaning (to‘lov bank xabarining `cardId` si, bo‘lmasa
+  so‘rovniki) barcha CONFIRMED P2P_CARD to‘lovlari yig‘indisi — review orqali yozilganlari ham — `TopupCard.receiveLimitTiyin` dan oshmasligi
+  shart. Review orqali operator yozgan pul cheklanmaydi (ega: «operator qo‘lda yozadi»), lekin yig‘indiga kiradi. Funksiya kartaning advisory
+  lock’ini oladi (`topupCardLockKey`, matcher uni allaqachon ushlab turadi — qayta kirish mumkin), shuning uchun bir kartadagi ikki avtomatik
+  kirim navbat bilan sanaladi — faqat READ COMMITTED da: REPEATABLE READ yoki SERIALIZABLE tranzaksiyadagi avtomatik kirim (snapshot
+  lock’dan oldin olingan, parallel kirimni ko‘rmaydi; SSI faqat ikkala tranzaksiya SERIALIZABLE bo‘lsa ushlaydi) `GG006` bilan rad etiladi
+  (SA C2-1 / C2-1r, round 6–7). Matcher xuddi shu yig‘indini (`confirmedCardCreditTiyin`, `packages/db/src/payments/card-confirmed.ts`) karta
+  lock’i ostida oldindan tekshiradi va oshadigan pulni (kech to‘lov ham) review `CARD_LIMIT` ga yuboradi (ega 2026-11-29). DB cheki ikkinchi
+  chiziq: poyga yoki soxta worker yozuvi `COMMIT` da rad etiladi, matcher job’i urinishlardan keyin fail-closed bo‘ladi (review
+  `UNRECOGNIZED/PROCESSING_FAILED`, karta pauza, alert), xabar yo‘qolmaydi. Band (to‘lanmagan) summalar so‘rov darajasida karta sig‘imiga
+  sanaladi (D-42, D-45), DB cheki esa faqat tasdiqlangan pulni sanaydi.
+- **`PaymentReviewKind.CARD_LIMIT`** — `ALTER TYPE ... ADD VALUE` migratsiya oxirida; migratsiyaning o‘zida bu qiymat ishlatilmaydi (PostgreSQL
+  qo‘shilgan qiymatni o‘sha tranzaksiyada ishlatishga yo‘l qo‘ymaydi).
+- **`session_replication_role = replica`** bu triggerlarni ham (hamma triggerlar kabi) o‘chiradi — faqat test fixture’lari (superuser kerak).
+  Production rollari bu parametrni o‘zgartira olmaydi; `deploy/postgres/verify-roles/` `pg_parameter_acl` da birorta GRANT bo‘lsa va trigger `tgenabled <> 'O'`
+  bo‘lsa FAIL beradi.
+- **Raqamlash:** main’da 12 = shu migratsiya; p9 = 13 va 14; p10 va p5 merge paytida keyingi raqamlarni oladi.
+- Isbot: `packages/db/test/ledger-links.e2e.test.ts`, `order-delivered-refund-audit.e2e.test.ts`, `payment-card-cap.e2e.test.ts` (limit ichida /
+  aynan limit / oshsa GG006 / review kirimlari sanaladi va o‘zi rad etilmaydi / CANCELLED sanalmaydi / boshqa karta / lock bilan poyga); rollar
+  bilan — S6-C smoke (vaqtinchalik; repo testlari S6-D da).
+
 ## 5-faza S9: `FulfillmentAttempt.response.ton` kalitlari va yangi AuditLog action'lari
 
 Sxema, migratsiya, enum va indeks **o‘zgarmaydi** (D-64 (1)): S9 faqat mavjud `FulfillmentAttempt.response` (`Json`) ichidagi `ton` obyektiga kalit qo‘shadi va mavjud `AuditLog` jadvaliga yangi `action` yozadi.
@@ -875,7 +920,155 @@ Hint'ning natijasi AuditLog'ga qaytib **yozilmaydi** (jadval append-only): u tra
 
 Sodda qoidalar: `late` va `lateDestination` `hasLateTonFact` (`packages/db/src/orders/payout-state.ts`) uchun «kech zanjir fakti»; `lateBounce` va `bounce` esa alohida o‘qiladi (reconciler va `order:show`). Hint holati va `late` (`OTHER_TRANSFER`) boshqa transferning urinishida bo‘lishi mumkin: hint beriladigan transfer (T) va xabari topilgan transfer (T1) bitta buyurtmaniki.
 
-## Migratsiya 12: 10-bosqich — promo (`20261127100000_p10_promo` + `20261127100100_p10_promo_checks`)
+## Migratsiya 13: 9-faza S10a — admin indekslari, `AdminSession.userAgent`, `AuditLog_actor_check` (D-78 (2))
+
+`20261129100000_p9_admin_indexes` — `schema.prisma` + xom SQL, **qo‘shimcha**: bitta nullable ustun, yettita indeks va bitta `CHECK`;
+qator o‘zgarmaydi, mavjud funksiya yoki trigger qayta yozilmaydi. Prisma faylni bitta tranzaksiyada bajaradi: qulflar COMMIT’gacha ushlanadi, shuning uchun boshida
+`SET lock_timeout = '5s'` va jadvallar ilova tartibida olinadi: `Payment` → `Order` → `LedgerEntry` → `AuditLog` → `User`, oxirida `AdminSession`.
+
+| O‘zgarish                                                                                | Nima uchun                                                                                                                                                                                                                                                                                           |
+| ---------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `AdminSession.userAgent String?`                                                         | Ega sessiyalar ro‘yxati (`GET /admin/admins/:id/sessions`, docs/04). Login paytida User-Agent’dan C0/C1 boshqaruv belgilari olib tashlanadi va `truncateUserAgent(…, 512)` bilan kesiladi (`storedAdminUserAgent`); bo‘sh qolsa → `NULL`; migratsiyadan oldingi sessiyalar `NULL`                    |
+| `Order (status, deliveredAt)`, `Payment (status, confirmedAt)`                           | Dashboard: davr bo‘yicha yetkazilgan buyurtmalar va tasdiqlangan to‘ldirishlar                                                                                                                                                                                                                       |
+| `LedgerEntry (kind, createdAt)`                                                          | Qo‘lda pul kunlik cheki va admin yig‘indilari `kind` bo‘yicha                                                                                                                                                                                                                                        |
+| `AuditLog (action, createdAt)`                                                           | Audit filtri `action` bo‘yicha, `ORDER_REFUND` qidiruvi                                                                                                                                                                                                                                              |
+| `User (createdAt)`, `User (lastSeenAt)`                                                  | Admin foydalanuvchilar ro‘yxati filtrlari                                                                                                                                                                                                                                                            |
+| `User_username_lower_idx` — `lower("username")` (faqat xom SQL; `schema.prisma` da izoh) | Admin `@username` qidiruvi: `lower("username") = lower($1)` (xom, parametrli; `AdminUsersReadRepository.idsByUsername`). `ILIKE` emas: u indeksni ishlatmaydi va `_`/`%` ni wildcard deb o‘qiydi                                                                                                     |
+| `AuditLog_actor_check` (faqat xom SQL)                                                   | `actorType ∈ {ADMIN, SYSTEM, CLI}`; ikki tomonlama: `ADMIN` ⇔ `actorId IS NOT NULL` (SYSTEM/CLI qatorida `actorId` bo‘lmaydi, CLI operatori `after.operator` da); `actorId` bo‘sh satr emas. `NOT VALID` + `VALIDATE`: eski qatorlar bir marta tekshiriladi, buzuq eski qator bo‘lsa deploy yiqiladi |
+
+- Isbot: `packages/db/test/check-constraints-audit-actor.e2e.test.ts` (CHECK qabul/rad, `VALIDATE` buzuq eski qatorni rad etadi,
+  indekslar `pg_indexes` da, ustun turi), `apps/api/src/modules/admin/__tests__/admin-session-user-agent.e2e-spec.ts` (512 ga kesish, bo‘sh → `null`).
+
+## Migratsiya 14 (p9): `AdminSession` qo‘riqchilari (xavfsizlik auditi F-1, ega 2026-11-30)
+
+`20261130180000_p9_admin_session_guard` — faqat xom SQL (`schema.prisma` da izoh), **qo‘shimcha**: bitta `CHECK`, bitta funksiya va bitta
+trigger; qator o‘zgarmaydi. P11-S6 dan beri `ggpin_api` `AdminSession` ga yoza oladi (INSERT, UPDATE faqat `lastUsedAt`/`revokedAt`/`updatedAt`);
+qo‘riqchilar buzilgan api jarayoni bu huquq bilan «tugamaydigan» sessiya yasay olmasligi uchun. `SET lock_timeout = '5s'`; `NOT VALID` + `VALIDATE`.
+
+| O‘zgarish                                      | Qoida                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| ---------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `AdminSession_lifetime_check` (CHECK)          | `expiresAt <= createdAt + 8 soat` (`ADMIN_SESSION_TTL_SEC` = 28 800 — env emas, konstanta) va `createdAt <= lastUsedAt <= expiresAt` (F-1b). CHECK ichida `now()` yo‘q, «`createdAt` ≈ `now()`» tekshiruvi ataylab yo‘q: `createdAt` ni ilova soati yozadi (testlarda soxta soat)                                                                                                                                                                                                       |
+| `AdminSession_guard` (BEFORE INSERT OR UPDATE) | Yangi sessiya bekor qilingan holda tug‘ilmaydi va `createdAt` DB soatidan (`timezone('UTC', clock_timestamp())`) 10 daqiqadan ko‘p oldinda bo‘lmaydi (F-1a / M-1: kelajak sanali «ekilgan» login); `revokedAt` faqat `NULL` → qiymat, bir marta; `lastUsedAt` faqat oldinga; bekor qilingan sessiyada `revokedAt` va `lastUsedAt` muzlaydi (faqat `updatedAt` o‘zgarishi mumkin); `id`, `adminId`, `tokenHash`, `expiresAt`, `ip`, `userAgent`, `createdAt` o‘zgarmas. SQLSTATE `GG001` |
+
+- Xabarlar faqat jadval va ustun nomlarini aytadi — qator `id` si ham yo‘q (CR #6).
+- Ilova: bitta qoida — `adminSessionWithinLife` / `adminSessionLifeWhere` (`apps/api/src/common/admin/admin-session-life.ts`). U uch joyda
+  ishlatiladi: `isSessionLive` (AdminGuard, + idle soati), `adminSessionOpen` (pul/akkaunt amali tranzaksiyasi ichidagi qayta tekshiruv) va
+  `liveSessionWhere` (admin ro‘yxatidagi `activeSessions`). Sessiya o‘lik, agar bekor qilingan bo‘lsa, `expiresAt` yoki `createdAt + ADMIN_SESSION_TTL_SEC`
+  o‘tgan bo‘lsa, yoki `createdAt`/`lastUsedAt` ilova soatidan `ADMIN_SESSION_CLOCK_SKEW_SEC` (300 s, `packages/shared/src/admin/admin-roles.ts`)
+  dan ko‘p oldinda bo‘lsa (F-1a). Vaqt — ilovaning (injected) soati.
+- **F-1 qanday yopiladi:** DB 8 soatdan uzun, bekor qilingandan keyin qayta tiriltirilgan yoki DB soatidan 10 daqiqadan ko‘p kelajakdagi
+  sessiyani qabul qilmaydi. 10 daqiqa ichida «ekilgan» qatorni ilova hozircha o‘lik deb hisoblaydi va u faqat soat `createdAt` ga 5 daqiqa (skew)
+  qolganda tiriladi: ekish 8 soatni ko‘pi bilan shu 10 daqiqaga cho‘zadi. `revokeAllOf` (`admin:deactivate`, panel revoke) bunday qatorni ham yopadi.
+  Qoldiq: buzilgan api haqiqiy, 8 soatlik sessiyani ochishi mumkin (login qilish huquqi o‘zi shu) — buni DB to‘xtata olmaydi.
+- Testlar: admin e2e harness (`admin-e2e.harness.ts`) har testdan keyin soxta soatni real vaqtga qaytaradi va soat 9 daqiqadan ko‘p oldinda bo‘lsa
+  `login()` ni aniq xato bilan to‘xtatadi (DB oynasi 10 daqiqa); soatni soatlab suradigan testlar login’ni surishdan oldin qiladi.
+- `deploy/postgres/verify-roles/02-functions-triggers.sql`: trigger ro‘yxatida `AdminSession|AdminSession_guard|ggpin_admin_session_guard`,
+  trigger `tgtype` aniq qiymati, funksiya tanasining md5 i (`ggpin_payment_card_cap_check` kabi) va `AdminSession_lifetime_check` ning aniq
+  `pg_get_constraintdef` satri + `convalidated = true`.
+- Isbot (repoda qayta yurgiziladi): `packages/db/test/admin-session-guard.e2e.test.ts` (har rad etish GG001 yoki CHECK 23514; 10 daqiqadan
+  oldinda `createdAt` GG001, oyna ichidagisi o‘tadi; `lastUsedAt > expiresAt`; ruxsat etilgan yo‘llar: login, touch, revoke),
+  `packages/db/test/admin-session-guard-role.e2e.test.ts` (xuddi shu qo‘riqchilar api’ning `AdminSession` huquqlari bilan vaqtinchalik rol ostida,
+  `SET LOCAL ROLE`, tranzaksiya oxirida rollback), `apps/api/src/common/admin/__tests__/admin-session-life.spec.ts` (2099 sanali qator uch joyda ham
+  o‘lik), `apps/api/src/modules/admin/__tests__/admin-session.spec.ts` va `admin-session.e2e-spec.ts` (oynadagi kelajak qatori hozir 404 va
+  sanalmaydi, skew chegarasida tiriladi, `admin:deactivate` uni ham yopadi). Haqiqiy `grants.sql` va `ggpin_api` bilan to‘liq rollar smoke’i repoda
+  yo‘q: u p9 merge paytida qo‘lda yurgizilgan (2026-11-30 va 2026-12-02, natija PASS=113 FAIL=0, repoda saqlanmagan); deploy’da `verify-roles` katalogni
+  tekshiradi.
+
+## Migratsiya 15: backup’dan tiklashdan keyingi karantin (ega qarori 2026-12-04, launch’dan oldin)
+
+`20261204100000_restore_quarantine` — faqat xom SQL, **qo‘shimcha**: ustun, jadval, indeks yoki qator o‘chirilmaydi va o‘zgarmaydi.
+Muammo: PITR yoki dump restore bazani T nuqtaga qaytaradi; T dan keyin aslida yetkazilgan buyurtma yana PAID, QUEUED, HELD yoki PROCESSING
+bo‘lib ko‘rinadi, uning T dan keyingi `FulfillmentAttempt` va `TonTransfer` qatorlari yo‘qolgan — worker uni ikkinchi marta to‘laydi. Ega CLI’si
+`order:quarantine-after-restore` (docs/09) ularning hammasini bitta tranzaksiyada `NEEDS_REVIEW` ga o‘tkazadi; keyin har biri `order:resolve`
+bilan dalil asosida hal qilinadi. `SET lock_timeout = '5s'`.
+
+| O‘zgarish                                                                                            | Qoida                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| ---------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ggpin_order_edge_allowed` (`CREATE OR REPLACE`)                                                     | Migratsiya 10 dagi tana so‘zma-so‘z + uchta qirra: PAID, QUEUED, HELD → NEEDS_REVIEW (PROCESSING → NEEDS_REVIEW avvaldan bor). Hamon `ORDER_TRANSITIONS` ning barcha aktorlar bo‘yicha birlashmasi (test har juftlikni solishtiradi). Uni chaqiradigan `ggpin_order_status_guard` ga (p10 `p10_promo_checks` uni qayta yozadi) tegilmaydi                                                                                                                                                                                                                                                                                                                                                                                       |
+| `Order_status_reason_check` (qayta yaratildi)                                                        | Migratsiya 10 ro‘yxati + `RESTORE_QUARANTINE` (`ORDER_STATUS_REASONS` bilan teng, test solishtiradi). `NOT VALID` + `VALIDATE`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| `Order_quarantine_guard` (BEFORE UPDATE)                                                             | PAID / QUEUED / HELD → NEEDS_REVIEW faqat `statusReason = 'RESTORE_QUARANTINE'` bilan; bu sabab faqat PAID / QUEUED / HELD / PROCESSING → NEEDS_REVIEW o‘tishida qo‘yiladi va holat o‘zgarmaguncha o‘zgartirilmaydi ham, olib tashlanmaydi ham (review M1: sababni o‘chirib karantindan chiqib bo‘lmaydi). DELIVERED uni tozalaydi, FAILED va refund saqlaydi. GG001                                                                                                                                                                                                                                                                                                                                                            |
+| `Order_quarantine_audit_check` (DEFERRED, COMMIT’da)                                                 | Shu o‘tish o‘sha tranzaksiyada `AuditLog(action = 'ORDER_RESTORE_QUARANTINE', targetType = 'Order', targetId = buyurtma)` talab qiladi: `actorType = 'CLI'`, `after.operator.role = 'OWNER'`, `after.otpVerified = true`, `after.from` = chiqib ketgan holat. GG001                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| `Order_quarantine_exit_check` (DEFERRED)                                                             | `ORDER_RESTORE_QUARANTINE` audit qatori bor buyurtma (review M1: sababga emas, qatorga bog‘langan) NEEDS_REVIEW dan faqat operator qarori bilan chiqadi: `ORDER_REVIEW_RESOLVE` qatorida `after.resolver = 'operator'`, yoki (faqat DELIVERED ga) eganing `ORDER_RESTORE_DELIVER` qatori. Reconciler’niki rad etiladi — u tiklangan zanjir qatorlarini o‘qiydi, T dan oldingi EXPIRED transfer T dan keyingi to‘lov haqida hech narsa demaydi. `resolveNeedsReview` ham sabab **yoki** audit qatori bo‘yicha reconciler’ni rad etadi. Refund (FAILED) uchun qator `proof.kind = MANUAL`, `otpVerified = true`, `operator.role = OWNER` va `acknowledgements` da `RESTORE_CHECKED` bo‘lishi shart (xavfsizlik auditi M-1). GG001 |
+| `ggpin_restore_deliver_audit_ok` (yangi, STABLE)                                                     | `ORDER_RESTORE_DELIVER` qatori: `actorType = 'CLI'`, `after.operator.role = 'OWNER'`, `after.otpVerified = true`, berilsa `after.attemptId` = urinish. Uch tekshiruv shu bitta joydan foydalanadi                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| `ggpin_attempt_guard` (`CREATE OR REPLACE`)                                                          | Migratsiya 10 tanasi so‘zma-so‘z + bitta qoida: `adapter = 'RESTORE_EVIDENCE'` urinish faqat karantindagi buyurtma (NEEDS_REVIEW + `RESTORE_QUARANTINE`) uchun tug‘iladi (hamon SENDING); boshqa har urinish hamon faqat PROCESSING buyurtmaga; PROCESSING buyurtmaga RESTORE_EVIDENCE urinish bo‘lmaydi. p10 va boshqa tarmoqlar bu funksiyaga tegmaydi                                                                                                                                                                                                                                                                                                                                                                        |
+| `ggpin_order_review_audit_check` (`CREATE OR REPLACE`)                                               | Migratsiya 10 tanasi + bitta chiqish: `OLD.statusReason = RESTORE_QUARANTINE` buyurtma NEEDS_REVIEW → DELIVERED ga `ORDER_REVIEW_RESOLVE` o‘rniga eganing `ORDER_RESTORE_DELIVER` qatori bilan chiqadi. p10 va boshqa tarmoqlar tegmaydi                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| `FulfillmentAttempt_restore_evidence_check` (DEFERRED, AFTER INSERT, `adapter = 'RESTORE_EVIDENCE'`) | COMMIT’da urinish CONFIRMED, buyurtmasi DELIVERED va eganing `ORDER_RESTORE_DELIVER` qatori shu urinishni nomlaydi. Yarim yo‘lda to‘xtagan yoki eganing qatorisiz «yetkazish» commit bo‘lmaydi. Dalil kaliti `externalRef` da, `FulfillmentAttempt_adapter_externalRef_key` unique: bir dalil — bir buyurtma. GG001                                                                                                                                                                                                                                                                                                                                                                                                             |
+
+- **Ilova (@repo/shared, @repo/db):** `ORDER_ACTORS` ga `restore_quarantine` qo‘shildi; uning qirralari faqat PAID / QUEUED / HELD / PROCESSING →
+  NEEDS_REVIEW (PROCESSING → NEEDS_REVIEW `system` niki ham bo‘lib qoladi). `system` va `admin` yangi qirralarni ololmaydi. Yagona yozuvchi —
+  `quarantineOrderAfterRestore` (`packages/db/src/orders/restore-quarantine.ts`): buyurtma qulfi ostida holatni CAS bilan o‘zgartiradi, `OrderEvent`
+  (`actor = ADMIN:<operator>`, `note = restore quarantine (audit <id>)`) va `AuditLog` ni yozadi; boshqa holatdagi buyurtmaga tegmaydi (`null`,
+  idempotent). `transitionOrder` `restore_quarantine` aktori va `RESTORE_QUARANTINE` sababini rad etadi (`RestrictedTransitionError`);
+  `applyTransition` aktor va sababni faqat birga qabul qiladi. `resolveNeedsReview` karantindagi buyurtmani reconciler’ga bermaydi
+  (`ReviewProofError ACTOR_MISMATCH`). Pul harakati yo‘q: ledger, attempt va transferga tegilmaydi.
+- `AuditLog`: yangi action’lar `ORDER_RESTORE_QUARANTINE` va `ORDER_RESTORE_DELIVER` (pastda). Karantin: (`targetType = Order`, `actorType = CLI`, `actorId = null`, `before = {status, statusReason}`,
+  `after = {status, statusReason, from, before (ISO | null), operator {type, id, role: OWNER}, osUser, otpVerified: true}`, `reason`, `ip`).
+  S9 `audit-effects` uni o‘qimaydi (effekt yo‘q: mijozga xabar va alert ketmaydi).
+- **p10 bilan merge:** `feat/p10-promo` `ggpin_order_status_guard` ni qayta yozadi, `ggpin_order_edge_allowed` ga tegmaydi — ikkalasi bir-birini
+  yo‘qotmaydi. Matn ziddiyati faqat `packages/db/test/order-status-guard.e2e.test.ts` (`moveOrder`) va verify-roles trigger ro‘yxatida bo‘ladi.
+- `deploy/postgres/verify-roles/02-functions-triggers.sql`: trigger ro‘yxatiga to‘rtta yangi trigger qo‘shildi (uchta Order, bitta FulfillmentAttempt).
+- **Rollar (review B1):** prod’da ops CLI `ggpin_api` rolida ishlaydi. `deploy/postgres/grants.sql`: `ggpin_api` ga `FulfillmentAttempt` INSERT, jadvalda RLS:
+  `attempt_insert_api` — faqat `adapter = 'RESTORE_EVIDENCE'`, `attempt_insert_fulfillment` — shu adapterdan boshqasi, `attempt_select` va
+  `attempt_update` — ikkala rol uchun `true`. `verify-roles/03-privileges.sql` (`FulfillmentAttempt|SIU|SIU|-`) va `04-rls.sql` (to‘rt policy, RLS jadvali)
+  yangilandi. Karantin va restore yetkazishi `ggpin_api` huquqlari bilan ishlaydi; `ggpin_fulfillment` ikkala audit qatorini yoza olmaydi (AuditLog RLS),
+  shuning uchun karantin qirralarini ham, restore yetkazishini ham ololmaydi (`packages/db/test/restore-roles.e2e.test.ts`, `SET LOCAL ROLE`).
+  **p10 merge’da (2026-12-06):** restore yetkazishi transition core orqali mukofotlarni yozadi (`OrderReward`, `CoinEntry`, `REFERRAL_BONUS`),
+  shuning uchun `ggpin_api` ga `OrderReward` va `CoinEntry` uchun SELECT/INSERT grant’i berildi; `CoinEntry` da `coin_insert_api` policy’si
+  fulfillment’nikidek: faqat EARN/ORDER, `EXISTS OrderReward`, buyurtma DELIVERED, tangalar qarorga teng (SA L-2); `REFERRAL_BONUS` ni
+  `ledger_insert_api` qabul qiladi. Isbot: `packages/db/test/reward-roles.e2e.test.ts`, `verify-roles/04-rls.sql`.
+- **Xabarlar (review M3, ega qarori 2026-12-04):** karantindagi buyurtma (`isRestoreQuarantined`: NEEDS_REVIEW + `RESTORE_QUARANTINE`) uchun
+  mijozga ORDER_REVIEW / ORDER_ACCEPTED xabari va egaga `needsReview` alerti yuborilmaydi: API’ning `OrderNotifyRenderer` va `NotifyConsumer`
+  (`FulfillmentAlertRenderer.silenced`) ularni yubormasdan yopadi — qaysi producer qo‘ygan bo‘lsa ham (worker notice-resend, sweep, fulfill replay).
+  Yechimdan keyingi (DELIVERED, refund) mijoz xabari va `reviewResolved` alerti odatdagidek ketadi; restore yetkazishi xabar yubormaydi.
+- **Karantin refund’i (xavfsizlik auditi M-1, ega 2026-12-04):** restore T dan keyingi, aslida to‘lagan urinishni (masalan, 1-urinish EXPIRED,
+  2-urinish T dan keyin to‘lagan) o‘chirgan bo‘lishi mumkin; qolgan qatorlarga qaraydigan `TON_NOT_SENT` shunda «to‘lanmagan» deb refund qilardi.
+  Shuning uchun karantin audit qatori bor buyurtma FAILED ga faqat MANUAL dalil, OWNER + OTP va `RESTORE_CHECKED` bayonoti bilan o‘tadi
+  («T dan keyingi hot wallet chiquvchi tx’lari va Fragment tarixi tekshirildi»): `review-quarantine-rule.ts` (`QUARANTINE_NEEDS_MANUAL`,
+  `RESTORE_CHECK_REQUIRED`, `OWNER_REQUIRED`), `REVIEW_ACKNOWLEDGEMENTS` ga `RESTORE_CHECKED` qo‘shildi, CLI `order:resolve --restore-checked`
+  (OTP flag’i `restore-checked`), DB — `Order_quarantine_exit_check`. DELIVERED chiqishlari o‘zgarmagan.
+- **Worker to‘xtatilgan bo‘lishi shart (xavfsizlik auditi M-2):** `order:quarantine-after-restore` Redis’dagi `worker:heartbeat` bor bo‘lsa
+  `WORKER_RUNNING`, o‘qib bo‘lmasa `WORKER_STATE_UNKNOWN` bilan rad etadi (fail-closed, override yo‘q; `worker-liveness.ts`). Reconciler’ning
+  `reviewPage` i karantin buyurtmalarini olmaydi (`statusReason` NULL yoki `RESTORE_QUARANTINE` emas; review L-1).
+- **Dalil kaliti (L-2):** TON hash `TonTransfer.txHash` bilan ham, `extMsgHash` bilan ham solishtiriladi; Fragment havolasi trim + kichik harf
+  (formati harfga sezgirmi noma’lum: faqat registr bilan farq qiladigan ikki havola bitta deb hisoblanadi — xavfsiz tomoni).
+- **Qoldiq xavf (L-3):** (1) restore yetkazishi va karantin refund’i eganing dalili va bayonotiga tayanadi: API TON zanjirini o‘zi tekshirmaydi
+  (TON klienti faqat worker’da) — noto‘g‘ri tekshiruv pulni yo‘qotadi, iz AuditLog’da qoladi; (2) Fragment havolasi formati aniq emas;
+  (3) heartbeat tekshiruvi `WORKER_ROLE=fulfillment` kalitiga tayanadi: qo‘lda, heartbeat’siz ishga tushirilgan to‘lovchi jarayonni sezmaydi;
+  (4) audit qatorlari iz, chegara emas: `ggpin_api` roli (CLI va HTTP API bitta rol) qatorni soxtalashtira oladi — worker rollari esa yo‘q (RLS);
+  (5) T dan keyingi to‘ldirishlar, bonuslar va boshqa yozuvlar ham restore bilan yo‘qoladi — bu karantin faqat buyurtmalarni qamraydi.
+- **Hajm (review M2):** karantin tranzaksiyasi limiti `15 s + 60 ms × buyurtmalar soni`, `maxWait` 10 s; har so‘rov API’ning `statement_timeout`
+  (20 s) va `idle_in_transaction_session_timeout` (30 s) ichida. 500 buyurtma e2e’da o‘lchandi (hisobotda).
+- Isbot: `packages/shared/src/order-state.test.ts`, `packages/db/test/restore-quarantine.e2e.test.ts`, `restore-quarantine-exit.e2e.test.ts`,
+  `order-status-guard.e2e.test.ts` (juftliklar va sabab ro‘yxati), `apps/api/src/modules/orders/admin/__tests__/order-quarantine.service.spec.ts`,
+  `apps/api/src/cli/__tests__/ops-cli-order-quarantine.e2e-spec.ts`; restore yetkazishi: `packages/shared/src/orders/restore-evidence.test.ts`,
+  `packages/db/test/restore-deliver.e2e.test.ts`, `order-restore-deliver.service.spec.ts`, `ops-cli-order-restore-deliver.e2e-spec.ts`.
+- **Restore yetkazishi (ega qarori 2026-12-04, ikkinchi qism):** T dan keyin aslida yetkazilgan, karantindagi buyurtma `order:resolve --delivered`
+  bilan yopilmaydi (urinish qatori yo‘qolgan: `MISMATCH`). Uning yo‘li — `deliverQuarantinedOrder` (`packages/db/src/orders/restore-deliver.ts`,
+  CLI `order:deliver-after-restore`, docs/09): buyurtma qulfi ostida, NEEDS_REVIEW + `RESTORE_QUARANTINE`, uchib ketayotgan urinish yo‘q, har transfer
+  EXPIRED yoki ONCHAIN_FAILED; dalil (`TON_TX` — 64 kichik hex, yoki `FRAGMENT` — Fragment havolasi; `packages/shared/src/orders/restore-evidence.ts`)
+  boshqa joyda bizniki emas (`TonTransfer.txHash`, `TON_TX_HINT`, `ORDER_REVIEW_RESOLVE` proof’idagi `txHash`). Bitta tranzaksiyada:
+  `FulfillmentAttempt(adapter = RESTORE_EVIDENCE, externalRef = ton:<hex> | fragment:<ref>, request = {restore, evidence})` SENDING → CONFIRMED,
+  `AuditLog(ORDER_RESTORE_DELIVER)` (`before = {status, statusReason}`, `after = {status, attemptId, evidence {…, key}, operator {type, id, role: OWNER},
+osUser, otpVerified: true}`), so‘ng transition core orqali NEEDS_REVIEW → DELIVERED (`OrderEvent actor = ADMIN:<operator>`,
+  `note = restore delivery (audit <id>)`, `deliveredAt` DB soati). **TonTransfer yasalmaydi:** imzolangan xabar ustunlari (seqno, BOC, hash…) noma’lum;
+  transfersiz urinishni DELIVERED qoidasi qabul qiladi. Xaridorning puli harakatlanmaydi va unga «yetkazildi» xabari ketmaydi; yetkazish
+  mukofotlari (referal bonusi, cashback EARN) va `REFERRAL_BONUS` xabari esa beriladi (pastda «Bonuslar»); `audit-effects` bu action’ni o‘qimaydi. Xatolar: `RestoreDeliverError`
+  (`NOT_QUARANTINED`, `LIVE_PAYOUT`, `EVIDENCE_USED`, `INVALID_EVIDENCE`). Xuddi shu dalil bilan qayta yurish — `applied: false`.
+- **Bonuslar (referral, cashback; p10 merge 2026-12-06):** restore yetkazishi ham transition core’dagi yagona hook’dan o‘tadi (D-79;
+  `grantDeliveryRewards`, `OrderReward.orderId` unique, `REFERRAL/<orderId>` ledger va `ORDER/<orderId>` CoinEntry kalitlari): o‘sha
+  tranzaksiyada `OrderReward`, inviter’ga `LedgerEntry(REFERRAL_BONUS)` va xaridorga `CoinEntry(EARN)` yoziladi. Restore oldingi mukofotni
+  yetkazish bilan birga o‘chirgan, shuning uchun bitta yangi qaror — ikki marta emas va yo‘qolmaydi. p10 guard’i (`Order_delivered_reward_check`)
+  DELIVERED’ni OrderReward’siz qabul qilmaydi. Commit’dan keyin api `OrderRewardEffects.afterDelivered`: inviter’ning `wallet:` va xaridorning
+  `coins:` keshi o‘chiriladi, `REFERRAL_BONUS` xabari `referral-<orderId>` id bilan navbatga qo‘yiladi. Xuddi shu dalil bilan qayta yurish
+  (`applied: false`) hech narsa yozmaydi, lekin effektlarni qaytaradi: id’lar barqaror, dublikat bo‘lmaydi, yo‘qolgan effekt tiklanadi (CR #5).
+  Isbot: `packages/db/test/restore-rewards.e2e.test.ts`, `order-restore-deliver.service.spec.ts`, `ops-cli-order-restore-deliver.e2e-spec.ts`.
+
+## Migratsiya 16: 10-bosqich — promo (`20261127100000_p10_promo` + `20261127100100_p10_promo_checks`, S3: `20261130100000_p10_rewards_guard`)
+
+> Raqam: 10-bosqich `main` ga 12–15 dan keyin qo‘shildi, shuning uchun bo‘lim 16; vaqt belgilariga ko‘ra toza bazada bu migratsiyalar 12 dan
+> oldin (`p10_promo*`) va 13 bilan 14 orasida (`p10_rewards_guard`) qo‘llanadi. Ular 12–15 dagi funksiya va trigger’larni qayta yozmaydi
+> (`ggpin_order_status_guard` ni faqat shu bo‘lim yozadi), shuning uchun ikkala tartibda (toza baza yoki 12–15 allaqachon qo‘llangan baza)
+> natija bir xil.
 
 > 10-bosqich S2 (D-72). Ikki migratsiya: birinchisi ustun, enum qiymati va jadvallarni qo‘shadi; ikkinchisi CHECK, trigger va
 > guard funksiyalarini qo‘shadi (yangi enum qiymati uni qo‘shgan tranzaksiyada ishlatilmaydi). `BonusCode`, `DiscountTier` va

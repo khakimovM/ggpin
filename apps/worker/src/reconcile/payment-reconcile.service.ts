@@ -126,15 +126,8 @@ export class PaymentReconcileService {
   }
 
   /** Each card's balance before its first window message (null: the card's first message). */
-  private async firstLinks(
-    messages: readonly WindowMessage[],
-  ): Promise<Map<string, bigint | null>> {
-    const links = new Map<string, bigint | null>();
-    for (const [cardId, firstId] of firstParsedPerCard(messages)) {
-      const previous = await this.repo.previousParsed(cardId, firstId);
-      links.set(cardId, previous?.balanceAfterTiyin ?? null);
-    }
-    return links;
+  private firstLinks(messages: readonly WindowMessage[]): Promise<Map<string, bigint | null>> {
+    return this.repo.previousParsedBalances(firstParsedPerCard(messages));
   }
 
   /**

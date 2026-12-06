@@ -21,7 +21,7 @@ export function useFailoverKit(t: FulfillE2e) {
 
   beforeAll(() => {
     state.redis = new Redis(t.env.REDIS_URL);
-    state.notify = new Queue(QUEUES.NOTIFY, { connection: { url: t.env.REDIS_URL } });
+    state.notify = new Queue(QUEUES.NOTIFY_FULFILLMENT, { connection: { url: t.env.REDIS_URL } });
   });
 
   beforeEach(async () => {

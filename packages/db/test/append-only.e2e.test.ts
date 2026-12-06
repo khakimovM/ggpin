@@ -26,11 +26,19 @@ async function expectRawAppendOnly(sql: string, table: string): Promise<void> {
   expect(String((error as Error).message)).toContain(`${table} is append-only`);
 }
 
+// The ledger rows here are ADJUSTMENTs: what is under test is the append-only trigger, and a TOPUP
+// would need its CONFIRMED payment (LedgerEntry_topup_payment_check, migration p11_ledger_links).
 describe('append-only tables (DB triggers)', () => {
   it('LedgerEntry: UPDATE and DELETE are rejected, the row is unchanged', async () => {
     const user = await createUser();
     const entry = await db.ledgerEntry.create({
-      data: { userId: user.id, kind: 'TOPUP', amountTiyin: 500n, refType: 'PAYMENT', refId: 'p1' },
+      data: {
+        userId: user.id,
+        kind: 'ADJUSTMENT',
+        amountTiyin: 500n,
+        refType: 'ADMIN_ACTION',
+        refId: 'p1',
+      },
     });
     await expectRejected(
       db.ledgerEntry.update({ where: { id: entry.id }, data: { amountTiyin: 999n } }),
@@ -78,7 +86,13 @@ describe('append-only tables (DB triggers)', () => {
     const user = await createUser();
     const order = await createOrder(user);
     await db.ledgerEntry.create({
-      data: { userId: user.id, kind: 'TOPUP', amountTiyin: 1n, refType: 'PAYMENT', refId: 'raw' },
+      data: {
+        userId: user.id,
+        kind: 'ADJUSTMENT',
+        amountTiyin: 1n,
+        refType: 'ADMIN_ACTION',
+        refId: 'raw',
+      },
     });
     await decidedOrder({ cashbackCoins: 1n });
     await db.orderEvent.create({ data: { orderId: order.id, to: 'PAID', actor: 'SYSTEM' } });
@@ -98,7 +112,13 @@ describe('append-only tables (DB triggers)', () => {
   it('TRUNCATE still works (test cleanup relies on it; row triggers do not fire)', async () => {
     const user = await createUser();
     await db.ledgerEntry.create({
-      data: { userId: user.id, kind: 'TOPUP', amountTiyin: 1n, refType: 'PAYMENT', refId: 'p2' },
+      data: {
+        userId: user.id,
+        kind: 'ADJUSTMENT',
+        amountTiyin: 1n,
+        refType: 'ADMIN_ACTION',
+        refId: 'p2',
+      },
     });
     await db.$executeRawUnsafe('TRUNCATE TABLE "LedgerEntry" CASCADE');
     expect(await db.ledgerEntry.count()).toBe(0);

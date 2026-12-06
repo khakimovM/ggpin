@@ -20,7 +20,9 @@ describe('reward alerts (phase 10 S3)', () => {
   it('the settings alert travels as an OWNER_ALERT job with a day refId, normal priority', () => {
     const job = { kind: 'OWNER_ALERT', alert: 'rewardsSettingsInvalid', refId: '20261130' };
     expect(notifyJobSchema.safeParse(job).success).toBe(true);
-    expect(ownerAlertPriority('rewardsSettingsInvalid')).toBe('normal');
+    // Queued by the fulfillment role (delivery-reward-effects.ts); not critical from any source.
+    expect(ownerAlertPriority('rewardsSettingsInvalid', 'fulfillment')).toBe('normal');
+    expect(ownerAlertPriority('rewardsSettingsInvalid', 'api')).toBe('normal');
   });
 
   it('reads the day of a refId and nothing else', () => {

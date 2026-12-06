@@ -106,7 +106,7 @@ describe('tg-outbox priority (real Redis + BullMQ, fake transport)', () => {
         ClockModule,
         PrismaModule,
         RedisModule,
-        QueueModule,
+        QueueModule.forRole('api'),
         NotificationsModule,
       ],
     })
@@ -133,16 +133,17 @@ describe('tg-outbox priority (real Redis + BullMQ, fake transport)', () => {
       await enqueuer.enqueue(
         id('held', n),
         { chatId: owner, text: `held ${String(n)}` },
-        ownerAlertPriority('held'),
+        ownerAlertPriority('held', 'api'),
       );
     }
     await enqueuer.enqueue(
       id('tonWalletCompromised', 0),
       { chatId: owner, text: 'compromised' },
-      ownerAlertPriority('tonWalletCompromised'),
+      ownerAlertPriority('tonWalletCompromised', 'api'),
     );
     expect(await queue.getJobCountByTypes('wait')).toBe(0); // all of them carry a priority
-    expect(await queue.getJobCountByTypes('prioritized')).toBe(51);
+    // Round 4: each held job is added delayed to its chat slot (SA M-1r (a)); none is unprioritized.
+    expect(await queue.getJobCountByTypes('prioritized', 'delayed')).toBe(51);
 
     const consumer = moduleRef.get(TgOutboxConsumer);
     worker = new Worker(queueName, (job, token) => consumer.handle(job, token), {
@@ -192,7 +193,7 @@ describe('tg-outbox priority (real Redis + BullMQ, fake transport)', () => {
           await enqueuer.enqueue(
             id('held', n),
             { chatId: owner, text: `held ${String(n)}` },
-            ownerAlertPriority('held'),
+            ownerAlertPriority('held', 'api'),
           );
         }
         await waitFor(() => sender.deliveriesTo(owner).length >= 2, 30_000);

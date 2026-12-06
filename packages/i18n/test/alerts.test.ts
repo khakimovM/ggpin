@@ -1,4 +1,5 @@
 import {
+  ADMIN_ROLES,
   ALERT_KINDS,
   BANK_FEED_ALERT_PARAMS,
   FULFILLMENT_ALERT_KINDS,
@@ -50,6 +51,31 @@ describe('owner alert texts (alerts.bankFeed.*)', () => {
   it.each(CATALOGS)('%s never prints a whole card number or message text', (_l, catalog) => {
     for (const text of Object.values(catalog.alerts.bankFeed)) {
       expect(text).not.toMatch(/\{(pan|number|cardNumber|text|balance|phone)\}/);
+    }
+  });
+});
+
+describe('admin login texts (bot.admin.*, alerts.adminLogin; phase 9 S2)', () => {
+  it.each(CATALOGS)(
+    '%s takes exactly the values the API passes, never a code in the alert',
+    (_l, c) => {
+      expect(placeholders(c.bot.admin.code)).toEqual(['brand', 'code', 'device', 'domain', 'ip']);
+      expect(c.bot.admin.code).toContain('<code>{code}</code>');
+      expect(placeholders(c.bot.admin.newLogin)).toEqual(['brand', 'device', 'ip', 'time']);
+      for (const key of ['alreadySent', 'denied', 'sessionEnded', 'linkExpired'] as const) {
+        expect(placeholders(c.bot.admin[key]), key).toEqual([]);
+      }
+      expect(placeholders(c.alerts.adminLogin)).toEqual(['device', 'ip', 'name', 'role', 'time']);
+      expect(c.alerts.adminLogin).not.toMatch(/\{\s*\w+\s*,/);
+    },
+  );
+
+  // 9B-M3 (Q8): the bot names a role in words; the panel keeps the enum (design).
+  it.each(CATALOGS)('%s names every admin role, with no placeholder', (_l, c) => {
+    expect(Object.keys(c.alerts.adminRole).sort()).toEqual([...ADMIN_ROLES].sort());
+    for (const text of Object.values(c.alerts.adminRole)) {
+      expect(text.trim()).not.toBe('');
+      expect(placeholders(text)).toEqual([]);
     }
   });
 });

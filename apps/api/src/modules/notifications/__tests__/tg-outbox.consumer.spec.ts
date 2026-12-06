@@ -6,7 +6,7 @@ import { TEST_BOT_TOKEN } from '../../../config/__tests__/test-env';
 import type { AppConfig } from '../../../config/config.module';
 import type { RedisService } from '../../../infra/redis/redis.service';
 import type { UsersService } from '../../users/users.service';
-import { maskChatId, maskChatInJobId } from '../chat-id-mask';
+import { maskChatId } from '../chat-id-mask';
 import { TgOutboxConsumer } from '../tg-outbox.consumer';
 import type { TgOutboxSender } from '../tg-outbox.sender';
 
@@ -33,9 +33,16 @@ function setup(gate: 'OK' | null = 'OK') {
   const send = jest.fn<Promise<void>, [TgOutboxJob]>().mockResolvedValue(undefined);
   const sender: TgOutboxSender = { send };
   const redisSet = jest.fn().mockResolvedValue(gate);
-  // The gate's remaining PTTL when it is taken (a normal job then waits it + 250-500 ms).
+  // P11-S6 round 4: the slot script answers "your turn" (0) on an open chat; on a chat that just
+  // sent it says to come back when the gate opens (its PTTL, about 1 s, plus the retry offset).
+  const turn = gate === null ? 1_000 : 0;
   const redis = {
-    client: { set: redisSet, pttl: () => Promise.resolve(900) },
+    client: {
+      set: redisSet,
+      eval: () => Promise.resolve(turn),
+      zrem: () => Promise.resolve(1),
+      hdel: () => Promise.resolve(1),
+    },
   } as unknown as RedisService;
   const markBotBlocked = jest.fn().mockResolvedValue(undefined);
   const users = { markBotBlocked } as unknown as UsersService;
@@ -270,31 +277,5 @@ describe('TgOutboxConsumer', () => {
       expect(output).not.toContain(TEST_BOT_TOKEN);
       expect(output).not.toContain(CHAT_ID);
     });
-  });
-});
-
-describe('maskChatId', () => {
-  it('keeps only the last 4 digits', () => {
-    expect(maskChatId('1234567890')).toBe('***7890');
-    expect(maskChatId('42')).toBe('***42');
-  });
-});
-
-describe('maskChatInJobId', () => {
-  it('masks the trailing segment equal to the chat id and leaves other ids alone', () => {
-    expect(maskChatInJobId('alert-chainBreak-r9-1234567890', '1234567890')).toBe(
-      'alert-chainBreak-r9-***7890',
-    );
-    expect(maskChatInJobId('order-abc-delivered', '1234567890')).toBe('order-abc-delivered');
-    expect(maskChatInJobId('topup-p1')).toBe('topup-p1');
-  });
-
-  it('without a known chat id an id-like trailing segment is still masked', () => {
-    expect(maskChatInJobId('alert-webhookFailed-abc12x3-555000')).toBe(
-      'alert-webhookFailed-abc12x3-***5000',
-    );
-    expect(maskChatInJobId('alert-webhookFailed-abc12x3-1234')).toBe(
-      'alert-webhookFailed-abc12x3-1234',
-    );
   });
 });

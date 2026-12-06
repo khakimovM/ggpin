@@ -17,12 +17,13 @@ const ledger = (userId: string, kind: LedgerKind, amountTiyin: bigint) =>
     data: { userId, kind, amountTiyin, refType: 'TEST', refId: `r${++ref}` },
   });
 // The sign CHECK is what is under test. A PURCHASE that the CHECK accepts would still be refused at
-// COMMIT without its order (D-60, order-purchase-ledger-check.e2e.test.ts), so the accepted one is
-// written with the triggers off: CHECK constraints are not triggers and stay on.
+// COMMIT without its order (D-60, order-purchase-ledger-check.e2e.test.ts), and a TOPUP without its
+// CONFIRMED payment (p11_ledger_links), so the accepted one is written with the triggers off: CHECK
+// constraints are not triggers and stay on.
 // Since phase 10 S3 a REFERRAL_BONUS is refused at COMMIT unless a delivery's OrderReward decided
 // it (p10_rewards_guard), so it is written the same way.
 const accepted = (userId: string, kind: LedgerKind, amountTiyin: bigint) =>
-  kind === 'PURCHASE' || kind === 'REFERRAL_BONUS'
+  kind === 'PURCHASE' || kind === 'TOPUP' || kind === 'REFERRAL_BONUS'
     ? bypassingGuards((tx) =>
         tx.ledgerEntry.create({
           data: { userId, kind, amountTiyin, refType: 'TEST', refId: `r${++ref}` },

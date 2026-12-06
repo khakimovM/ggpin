@@ -4,7 +4,7 @@ import { ReviewService } from '../../modules/payments/review.service';
 import { WalletAdminService } from '../../modules/wallet/wallet-admin.service';
 import { terminalLines, terminalSafe } from '../cli-io';
 import { OPS_COMMANDS, helpText } from '../ops-cli.runner';
-import { NOOP_CHANGE, NO_RECENT, WHO, runFake as run } from './fake-cli';
+import { NOOP_CHANGE, NO_OPEN, NO_RECENT, WHO, runFake as run } from './fake-cli';
 
 describe('owner CLI (no database)', () => {
   it('lists every command of the plan in its help (English, internal tool)', () => {
@@ -25,10 +25,17 @@ describe('owner CLI (no database)', () => {
       'wallet:adjust',
       'payment:reverse',
       'user:unfreeze',
+      'admin:add',
+      'admin:list',
+      'admin:deactivate',
+      'admin:reactivate',
+      'admin:set-role',
       'order:list',
       'order:show',
       'order:retry',
       'order:resolve',
+      'order:quarantine-after-restore',
+      'order:deliver-after-restore',
       'ton:hint',
       'fx:set',
     ]);
@@ -40,7 +47,10 @@ describe('owner CLI (no database)', () => {
 
   it('every changing command refuses to run without --reason or --operator (usage error, service untouched)', async () => {
     const changing = OPS_COMMANDS.filter((c) => c.usage.includes('--reason'));
-    expect(changing.length).toBe(16);
+    // + admin:add, admin:deactivate, admin:reactivate, admin:set-role (phase 9 S2)
+    // + order:retry, order:resolve, ton:hint, fx:set (phase 5)
+    // + order:quarantine-after-restore, order:deliver-after-restore (owner 2026-12-04)
+    expect(changing.length).toBe(22);
     for (const command of changing) {
       const positional = command.usage.startsWith(`${command.name} <`)
         ? ['cm0000000000000000000000']
@@ -90,7 +100,7 @@ describe('owner CLI (no database)', () => {
     expect((await run(['review:list', '--everything'])).code).toBe(2);
     const adjust = jest.fn();
     const services = new Map<unknown, unknown>([
-      [WalletAdminService, { adjust, recentFor: NO_RECENT }],
+      [WalletAdminService, { adjust, recentFor: NO_RECENT, openFor: NO_OPEN }],
     ]);
     for (const amount of ['1e6', '12.345', 'abc']) {
       const result = await run(
@@ -105,7 +115,7 @@ describe('owner CLI (no database)', () => {
   it('below the threshold nothing is asked', async () => {
     const adjust = jest.fn().mockResolvedValue(NOOP_CHANGE);
     const services = new Map<unknown, unknown>([
-      [WalletAdminService, { adjust, recentFor: NO_RECENT }],
+      [WalletAdminService, { adjust, recentFor: NO_RECENT, openFor: NO_OPEN }],
     ]);
     const small = await run(
       ['wallet:adjust', '--user', 'u1', '--amount', '1000000', '--key', 'k1', ...WHO],
@@ -122,7 +132,7 @@ describe('owner CLI (no database)', () => {
       .fn()
       .mockRejectedValue(new AppError('VALIDATION_ERROR', { field: 'reason' }));
     const services = new Map<unknown, unknown>([
-      [WalletAdminService, { adjust, recentFor: NO_RECENT }],
+      [WalletAdminService, { adjust, recentFor: NO_RECENT, openFor: NO_OPEN }],
     ]);
     const result = await run(
       ['wallet:adjust', '--user', 'u1', '--amount', '5', '--key', 'k1', ...WHO],

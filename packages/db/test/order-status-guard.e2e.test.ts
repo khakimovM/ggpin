@@ -12,6 +12,7 @@ import { createOrder, createUser } from './factories';
 import {
   PRICE,
   addAttempt,
+  adminRefundAudit,
   addTransfer,
   deliverLegally,
   forceAttempt,
@@ -21,6 +22,7 @@ import {
   walkTo,
 } from './order-fixtures';
 import { decideRewards } from './reward-decision';
+import { QUARANTINE_ONLY, quarantineAudit } from './quarantine-fixtures';
 
 // Audit F4, H2(3), F8: the database knows which Order status edges exist, refuses to fail, hold or
 // cancel an order whose payout may have gone out, and keeps the reason list closed. All GG001 / CHECK.
@@ -37,17 +39,25 @@ async function orderIn(status: OrderStatus) {
 
 /**
  * The move of the pair test, with what the two commit-time checks of R4 want next to it: the REFUND
- * entry for REFUNDED, the audit row for leaving NEEDS_REVIEW. An edge that does not exist still
+ * entry for REFUNDED, the audit row for leaving NEEDS_REVIEW (and the owner's ORDER_REFUND row for
+ * DELIVERED -> REFUNDED, p11_ledger_links). An edge that does not exist still
  * fails on the status UPDATE itself.
  */
 function moveOrder(order: { id: string; userId: string }, from: OrderStatus, to: OrderStatus) {
+  // PAID / QUEUED / HELD -> NEEDS_REVIEW is the restore quarantine's: its reason and audit row.
+  const quarantine = to === 'NEEDS_REVIEW' && QUARANTINE_ONLY.includes(from);
   return db.$transaction(async (tx) => {
     const row = await tx.order.update({
       where: { id: order.id },
-      data: { status: to, ...(to === 'DELIVERED' ? { deliveredAt: new Date() } : {}) },
+      data: {
+        status: to,
+        ...(to === 'DELIVERED' ? { deliveredAt: new Date() } : {}),
+        ...(quarantine ? { statusReason: 'RESTORE_QUARANTINE' } : {}),
+      },
     });
     // A DELIVERED carries the delivery's reward decision (p10_rewards_guard, phase 10 S3).
     if (to === 'DELIVERED') await decideRewards(tx, order.id);
+    if (quarantine) await quarantineAudit(tx, order.id, from);
     if (to === 'REFUNDED') {
       await tx.ledgerEntry.create({
         data: {
@@ -59,6 +69,8 @@ function moveOrder(order: { id: string; userId: string }, from: OrderStatus, to:
         },
       });
     }
+    // DELIVERED -> REFUNDED is the owner's refund: its ORDER_REFUND audit row (p11_ledger_links).
+    if (from === 'DELIVERED' && to === 'REFUNDED') await adminRefundAudit(tx, order.id);
     if (from === 'NEEDS_REVIEW' && (to === 'FAILED' || to === 'DELIVERED')) {
       await tx.auditLog.create({
         data: {
@@ -233,9 +245,19 @@ describe('no failing, holding or cancelling while a payout may have gone out (H2
 describe('the reason list is closed (F8)', () => {
   it('accepts NULL and every reason of @repo/shared', async () => {
     const order = await orderIn('HELD');
-    for (const statusReason of [...ORDER_STATUS_REASONS, null]) {
+    // RESTORE_QUARANTINE is set only by the quarantine's move (Order_quarantine_guard): below.
+    const plain = ORDER_STATUS_REASONS.filter((r) => r !== 'RESTORE_QUARANTINE');
+    for (const statusReason of [...plain, null]) {
       await db.order.update({ where: { id: order.id }, data: { statusReason } });
     }
+    await expectGuard(
+      db.order.update({ where: { id: order.id }, data: { statusReason: 'RESTORE_QUARANTINE' } }),
+      'set only by the restore quarantine',
+    );
+    await moveOrder(order, 'HELD', 'NEEDS_REVIEW');
+    expect((await db.order.findUniqueOrThrow({ where: { id: order.id } })).statusReason).toBe(
+      'RESTORE_QUARANTINE',
+    );
   });
 
   it('refuses free text, another case, blanks and look-alikes', async () => {

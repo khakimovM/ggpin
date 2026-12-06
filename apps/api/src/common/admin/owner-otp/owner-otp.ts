@@ -15,6 +15,11 @@ export const OWNER_OTP_ACTIONS = [
   // manual FX rate (a jump of more than 10%: the rate is in the target, the amount is 0, D-35 (e)).
   'order:resolve',
   'fx:set',
+  // The restore quarantine (owner 2026-12-04): always, whatever the amount. The amount is the sum
+  // of the quarantined orders' totals; the target names the --before bound, the flags the count.
+  'order:quarantine',
+  // The restore delivery (owner 2026-12-04): always; the order total, the order and the evidence key.
+  'order:deliver-restored',
 ] as const;
 export type OwnerOtpAction = (typeof OWNER_OTP_ACTIONS)[number];
 
@@ -72,6 +77,7 @@ export function requireOwnerConfirmation(
   thresholdTiyin: bigint,
 ): void {
   if (magnitude(amountTiyin) <= thresholdTiyin) return;
-  if (confirmAmountTiyin !== amountTiyin) throw validationError('confirmAmountTiyin');
+  if (confirmAmountTiyin !== amountTiyin)
+    throw validationError('confirmAmountTiyin', 'AMOUNT_MISMATCH');
   if (!otpVerified) throw validationError('otp', 'OTP_REQUIRED');
 }

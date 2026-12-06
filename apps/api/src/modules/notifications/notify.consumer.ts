@@ -2,7 +2,6 @@ import { Inject, Injectable, Logger } from '@nestjs/common';
 import {
   BankFeedAlertKindSchema,
   FulfillmentAlertKindSchema,
-  PROMO_NOTIFY_KINDS,
   RewardAlertKindSchema,
   describeErrorForLog,
   notifyJobId,
@@ -11,7 +10,7 @@ import {
   ownerAlertOutboxJobId,
   ownerAlertPriority,
   type NotifyJob,
-  type PromoNotifyKind,
+  type NotifySource,
   type TgInlineKeyboard,
 } from '@repo/shared';
 import { UnrecoverableError, type Job } from 'bullmq';
@@ -24,6 +23,7 @@ import { NotifySourcesRepository } from './notify-sources.repository';
 import { OrderNotifyRenderer, OrderSourceMissingError } from './order-notify.renderer';
 import { ReferralBonusRenderer, RewardSourceMissingError } from './referral-bonus.renderer';
 import { rewardAlertText } from './reward-alert.text';
+import { routable, type ReferralJob, type RoutedJob } from './notify-routable';
 import { ownerAlertFallbackText } from './owner-alert.fallback';
 import { AlertSourceMissingError, OwnerAlertRenderer, moneyText } from './owner-alert.renderer';
 import { TgOutboxEnqueuer } from './tg-outbox.enqueuer';
@@ -45,20 +45,6 @@ export class OwnerChatMissingError extends Error {
 type TopupJob = Extract<NotifyJob, { kind: 'TOPUP_CREDITED' | 'TOPUP_LATE_CREDITED' }>;
 type OrderJob = Extract<NotifyJob, { kind: `ORDER_${string}` }>;
 type OwnerAlertJob = Extract<NotifyJob, { kind: 'OWNER_ALERT' }>;
-// The promo shape is one object with an enum kind (shared notify.ts): narrowed by hand here.
-type PromoJob = Extract<NotifyJob, { kind: PromoNotifyKind }>;
-type ReferralJob = PromoJob & { readonly kind: 'REFERRAL_BONUS' };
-type RoutedJob = Exclude<NotifyJob, PromoJob> | ReferralJob;
-
-/** BONUS_REDEEMED gets its renderer with the bonus codes (phase 10 S7); everything else is routed. */
-function routable(job: NotifyJob): RoutedJob | null {
-  if (!isPromoJob(job)) return job;
-  return job.kind === 'REFERRAL_BONUS' ? { kind: 'REFERRAL_BONUS', refId: job.refId } : null;
-}
-
-function isPromoJob(job: NotifyJob): job is PromoJob {
-  return PROMO_NOTIFY_KINDS.some((kind) => kind === job.kind);
-}
 /** What the consumer reads of a BullMQ job; the attempt fields decide the last-attempt fallback. */
 export type NotifyJobLike = Pick<Job, 'id' | 'data'> & Partial<Pick<Job, 'attemptsMade' | 'opts'>>;
 
@@ -81,10 +67,13 @@ const MAX_LOGGED_ERROR_CHARS = 200;
  *   outbox job per recipient with the chat id in its job id, so a retry never double-sends and a
  *   recipient who blocked the bot (403, handled by the outbox per job) never blocks the others.
  *   Without one configured the job fails (OwnerChatMissingError), it is never completed unsent.
- *   A critical alert (CRITICAL_OWNER_ALERTS) goes on the outbox with the critical priority, ahead
- *   of a flood of ordinary ones (audit M-1 (b)). If its rows cannot be read (database down) on
- *   the job's LAST attempt, it is sent with what its refId says and `?` in the other gaps instead
- *   of being lost (audit L-3).
+ *   A critical alert (CRITICAL_OWNER_ALERTS) goes on the outbox ahead of a flood of ordinary ones
+ *   (audit M-1 (b)); one from a worker role's queue one tier below the api's own (P11-S6 M-1), on
+ *   its source's outbox lane (round 4, tg-outbox.slots.ts). If its rows cannot be read (database
+ *   down) on the job's LAST attempt, it is sent with what its refId says and `?` in the other gaps
+ *   instead of being lost (audit L-3); only for the api's own alerts (P11-S6 I-2). A worker role's
+ *   job waits a database outage out instead (NotifyWorker, notify-defer.ts, CR #1 round 4).
+ * Every outbox message goes on the lane of its source (customer notices too).
  * Logs carry the job id, the outcome and a redacted error, never text, amounts or chat ids.
  */
 @Injectable()
@@ -102,7 +91,11 @@ export class NotifyConsumer {
     private readonly referrals: ReferralBonusRenderer,
   ) {}
 
-  async handle(job: NotifyJobLike): Promise<NotifyOutcome> {
+  /**
+   * `source`: the notify queue the job came from (NotifyRouter passes it): it sets the outbox tier
+   * of a critical alert and whether the last-attempt fallback text may be sent.
+   */
+  async handle(job: NotifyJobLike, source: NotifySource): Promise<NotifyOutcome> {
     const parsed = notifyJobSchema.safeParse(job.data);
     if (!parsed.success) {
       this.log(job, 'invalid-payload');
@@ -116,7 +109,7 @@ export class NotifyConsumer {
       throw new UnrecoverableError('notify kind not routed yet');
     }
     try {
-      const outcome = await this.route(data, job);
+      const outcome = await this.route(data, job, source);
       this.log(job, outcome);
       return outcome;
     } catch (error) {
@@ -138,38 +131,41 @@ export class NotifyConsumer {
     }
   }
 
-  private route(data: RoutedJob, job: NotifyJobLike): Promise<NotifyOutcome> {
+  private route(data: RoutedJob, job: NotifyJobLike, source: NotifySource): Promise<NotifyOutcome> {
     switch (data.kind) {
       case 'OWNER_ALERT':
-        return this.ownerAlert(data, job);
+        return this.ownerAlert(data, job, source);
       case 'TOPUP_CREDITED':
       case 'TOPUP_LATE_CREDITED':
-        return this.topup(data);
+        return this.topup(data, source);
       case 'ORDER_ACCEPTED':
       case 'ORDER_DELIVERED':
       case 'ORDER_REVIEW':
       case 'ORDER_REFUNDED':
-        return this.order(data);
+      case 'ORDER_CANCELLED':
+      case 'ORDER_REFUNDED_AFTER_DELIVERY':
+      case 'ORDER_PARTIAL_REFUND':
+        return this.order(data, source);
       case 'REFERRAL_BONUS':
-        return this.referral(data);
+        return this.referral(data, source);
     }
   }
 
-  private async referral(job: ReferralJob): Promise<NotifyOutcome> {
+  private async referral(job: ReferralJob, source: NotifySource): Promise<NotifyOutcome> {
     const result = await this.referrals.render(job.refId);
     if (result.kind !== 'message') return result.kind;
-    await this.outbox.enqueue(notifyJobId(job), result.job);
+    await this.outbox.enqueue(notifyJobId(job), result.job, 'normal', source);
     return 'queued';
   }
 
-  private async order(job: OrderJob): Promise<NotifyOutcome> {
+  private async order(job: OrderJob, source: NotifySource): Promise<NotifyOutcome> {
     const result = await this.orders.render(job.kind, job.refId);
     if (result.kind !== 'message') return result.kind;
-    await this.outbox.enqueue(notifyJobId(job), result.job);
+    await this.outbox.enqueue(notifyJobId(job), result.job, 'normal', source);
     return 'queued';
   }
 
-  private async topup(job: TopupJob): Promise<NotifyOutcome> {
+  private async topup(job: TopupJob, source: NotifySource): Promise<NotifyOutcome> {
     const payment = await this.sources.payment(job.refId);
     if (payment === null) throw new UnrecoverableError('payment missing');
     // Reversed before we got here: "your wallet was topped up" would now be false.
@@ -195,27 +191,38 @@ export class NotifyConsumer {
               [{ text: translate(user.locale, 'bot.wallet.topupButton'), web_app: { url } }],
             ],
           };
-    await this.outbox.enqueue(notifyJobId(job), {
-      chatId: user.telegramId.toString(),
-      text,
-      ...(replyMarkup === undefined ? {} : { replyMarkup }),
-    });
+    await this.outbox.enqueue(
+      notifyJobId(job),
+      {
+        chatId: user.telegramId.toString(),
+        text,
+        ...(replyMarkup === undefined ? {} : { replyMarkup }),
+      },
+      'normal',
+      source,
+    );
     return 'queued';
   }
 
-  private async ownerAlert(job: OwnerAlertJob, raw: NotifyJobLike): Promise<NotifyOutcome> {
+  private async ownerAlert(
+    job: OwnerAlertJob,
+    raw: NotifyJobLike,
+    source: NotifySource,
+  ): Promise<NotifyOutcome> {
     const chatIds = ownerAlertChatIds(this.config.OWNER_ALERT_CHAT_ID);
     if (chatIds.length === 0) {
       this.logger.error('owner alert not sent: OWNER_ALERT_CHAT_ID is not configured');
       throw new OwnerChatMissingError();
     }
-    const text = await this.ownerAlertText(job, raw);
-    const priority = ownerAlertPriority(job.alert);
+    // Review M3: a fulfillment alert the restore quarantine silences is completed unsent.
+    if (await this.silencedByQuarantine(job)) return 'skipped-stale';
+    const text = await this.ownerAlertText(job, raw, source);
+    const priority = ownerAlertPriority(job.alert, source);
     // Every recipient is tried even if one enqueue fails; the job then fails and is retried, and
     // the recipients already queued are no-ops the second time (same job ids).
     const results = await Promise.allSettled(
       chatIds.map((chatId) =>
-        this.outbox.enqueue(ownerAlertOutboxJobId(job, chatId), { chatId, text }, priority),
+        this.outbox.enqueue(ownerAlertOutboxJobId(job, chatId), { chatId, text }, priority, source),
       ),
     );
     const failed = results.find((r): r is PromiseRejectedResult => r.status === 'rejected');
@@ -223,7 +230,25 @@ export class NotifyConsumer {
     return 'queued';
   }
 
-  private async ownerAlertText(job: OwnerAlertJob, raw: NotifyJobLike): Promise<string> {
+  /**
+   * The rows could not be read: not silenced. The alert then takes its usual way (its retries and
+   * the last-attempt fallback), so a database outage never swallows an owner alert.
+   */
+  private async silencedByQuarantine(job: OwnerAlertJob): Promise<boolean> {
+    const alert = FulfillmentAlertKindSchema.safeParse(job.alert);
+    if (!alert.success) return false;
+    try {
+      return await this.fulfillment.silenced(alert.data, job.refId);
+    } catch {
+      return false;
+    }
+  }
+
+  private async ownerAlertText(
+    job: OwnerAlertJob,
+    raw: NotifyJobLike,
+    source: NotifySource,
+  ): Promise<string> {
     try {
       // OwnerAlertKind is the union of three lists (owner-alert-kind.ts); the schema checked it.
       const bankAlert = BankFeedAlertKindSchema.safeParse(job.alert);
@@ -238,7 +263,9 @@ export class NotifyConsumer {
         error instanceof AlertSourceMissingError ||
         error instanceof UnrecoverableError ||
         error instanceof TranslationError;
-      if (deliberate || !isLastAttempt(raw)) throw error;
+      // A worker role's alert never falls back (P11-S6 audit I-2): the fallback prints what the
+      // refId says, and a worker's refId is only trusted as far as its rows were read.
+      if (deliberate || source !== 'api' || !isLastAttempt(raw)) throw error;
       const reason = describeErrorForLog(error, MAX_LOGGED_ERROR_CHARS);
       this.logger.warn(`job=${raw.id ?? '?'} outcome=render-fallback error=${reason}`);
       return ownerAlertFallbackText(job.alert, job.refId, this.clock.now());

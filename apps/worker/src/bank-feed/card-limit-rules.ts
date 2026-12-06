@@ -56,3 +56,16 @@ export function limitCrossing(beforePercent: number, afterPercent: number): Limi
   }
   return null;
 }
+
+/**
+ * True when an automatic credit of `amountTiyin` would take the card's CONFIRMED P2P money past
+ * its lifetime receive limit: the migration 12 card cap's own rule (`confirmed > receiveLimit`
+ * after the insert), so exactly at the limit is still credited.
+ */
+export function exceedsCardLimit(
+  confirmedTiyin: bigint,
+  amountTiyin: bigint,
+  receiveLimitTiyin: bigint,
+): boolean {
+  return confirmedTiyin + amountTiyin > receiveLimitTiyin;
+}

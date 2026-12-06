@@ -4,6 +4,7 @@ import {
   HELD_REASON_LABEL_KEYS,
   QUEUE_STUCK_AFTER_MS,
   formatMajor,
+  isRestoreQuarantined,
   parseWorkerDownRef,
   refIdSubject,
   shortTonAddress,
@@ -36,7 +37,7 @@ const UNKNOWN = '?';
  * `<orderId>_abandoned`, so the plain id stays free for a later real review); held / tonDailyLimit
  * = `<orderId>_<attemptId>` (a core hold: `<orderId>_<HELD OrderEvent id>`);
  * reconcileGuardRefused = `<orderId>_<step or transferId>` (phase 5 S9); tonLowBalance = the
- * WalletSnapshot; ton* transfer alerts (tonLateConfirmed too) = the TonTransfer; workerDown = the outage start; queueStuck =
+ * WalletSnapshot; ton* transfer alerts (tonLateConfirmed too) = the TonTransfer; workerDown and bankfeedDown = the outage start; queueStuck =
  * `<jobId>_<first seen ms>` (the job id is the order id, alertRef.queueStuck). Composite refIds are
  * resolved to the order through refIdSubject.
  */
@@ -54,6 +55,16 @@ export class FulfillmentAlertRenderer {
       FULFILLMENT_ALERT_PARAMS[alert].map((name) => [name, params[name] ?? UNKNOWN]),
     );
     return translate(OWNER_LOCALE, `alerts.fulfillment.${alert}`, declared);
+  }
+
+  /**
+   * Owner 2026-12-04 (review M3): no needsReview alert for an order the restore quarantine parked;
+   * the owner ran the quarantine and decides each order with the CLI. Its resolution is alerted.
+   */
+  async silenced(alert: FulfillmentAlertKind, refId: string): Promise<boolean> {
+    if (alert !== 'needsReview') return false;
+    const row = await this.sources.order(refIdSubject(refId) ?? refId);
+    return row !== null && isRestoreQuarantined(row);
   }
 
   private async params(alert: FulfillmentAlertKind, refId: string): Promise<Params> {
@@ -85,7 +96,8 @@ export class FulfillmentAlertRenderer {
         if (snapshot === null) return {};
         return { balance: tonText(snapshot.nanoTon), address: shortTonAddress(snapshot.address) };
       }
-      case 'workerDown': {
+      case 'workerDown':
+      case 'bankfeedDown': {
         const since = parseWorkerDownRef(refId);
         if (since === null) return {};
         const minutes = Math.floor((this.clock.now().getTime() - since.getTime()) / 60_000);

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { SecretValue } from '../adapters/fragment/fixture-sanitizer';
 import { parseTonAddress } from '../adapters/fragment/ton-address-forms';
 
 // What the recorder needs from a response to take the next step. The shapes are GUESSES
@@ -33,6 +34,15 @@ export function readFound(body: string): FoundRecipient | null {
   if (!parsed.success) return null;
   const { recipient, name, photo } = parsed.data.found;
   return { recipient, name: name ?? null, photo: photo ?? null };
+}
+
+/** The recipient, display name and photo of a search answer, as secrets. */
+export function foundSecrets(found: FoundRecipient | null): SecretValue[] {
+  if (found === null) return [];
+  const out: SecretValue[] = [{ kind: 'recipient', value: found.recipient }];
+  if (found.name !== null) out.push({ kind: 'name', value: found.name });
+  if (found.photo !== null) out.push({ kind: 'photo', value: found.photo });
+  return out;
 }
 
 const ReqIdSchema = z.object({ req_id: z.union([z.string().min(1), z.number().int()]) });

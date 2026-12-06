@@ -52,7 +52,7 @@ export async function bootReconcileWorker(env: Env): Promise<ReconcileWorker> {
       WorkerConfigModule.forRoot(env),
       PrismaModule,
       RedisModule,
-      QueueModule,
+      QueueModule.forRole('bankfeed'),
       BankFeedModule,
       TopupExpireModule,
       ReconcileModule,

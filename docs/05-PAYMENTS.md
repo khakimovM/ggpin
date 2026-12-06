@@ -20,7 +20,10 @@ Payment(CONFIRMED) + Intent(PAID) + LedgerEntry(TOPUP) + BankMessageOutcome(CRED
 wallet:{userId} keshi o‘chadi → notify job → bot xabari «Hisobingiz to‘ldirildi»
 ```
 
-- **Worker** — yagona jarayon, bank-feed sessiyasini ushlaydi; xabarni o‘qiydi, parse qiladi, moslashtiradi va TOPUP yozadi.
+- **Worker, `bankfeed` roli** (D-76) — butun P2P tomoni alohida `bankfeed` konteynerida (`WORKER_ROLE=bankfeed`, uid 10004): bank-feed
+  sessiyasini yagona o‘zi ushlaydi; xabarni o‘qiydi, parse qiladi, moslashtiradi va TOPUP yozadi; karta limitlari, `topup-expire` va kunlik
+  `payment-reconcile` ham shu yerda. `worker` konteyneri (`fulfillment`) bularning hech birini ishga tushirmaydi va bank-feed sirlarini olsa
+  boot’da rad etadi; bankfeed esa hamyon/TON/Fragment sirlarini rad etadi. Sessiya bo‘lmaguncha `BANK_FEED_MODE=off` (D-76 (5)).
   **API** — karta tanlaydi, noyob summa beradi, intentlarni va hamyonni ko‘rsatadi, `notify` navbatini render qiladi.
 - Hisobga yoziladigan summa — xabardagi **to‘liq tushgan summa** (asos + qo‘shimcha), asos summa emas (D-37 (4)).
 - Hech narsa «tasdiqlangan»ni mijozdan olmaydi: web sahifadagi «To‘ladim» tugmasi yo‘q, havola/redirect holatni faqat ko‘rsatadi.
@@ -258,10 +261,10 @@ holat, `receiveLimitTiyin`, ixtiyoriy `monthlyLimitTiyin`, `autoCreditPaused`.
    ham uni bilmaydi. Shunday pul berilsa, avval `wallet:adjust` bilan (sabab bilan) ledger’ga yozing, aks holda kech kelgan o‘tkazma avtomatik yoziladi.
 7. _Kalit saqlash:_ productionda kalit faqat `BANK_FEED_ENC_KEY_FILE` dagi Docker secret faylida (0400 yoki 0600), inline `BANK_FEED_ENC_KEY` rad
    etiladi. Compose `file:` secret’lari `mode`/`uid`/`gid` ni **e’tiborsiz qoldiradi** (r2 L-D): xost faylining o‘z ruxsati va egasi ko‘rinadi.
-   Shuning uchun xostda `install -m 0400 -o 1000 -g 1000 <manba> <secret fayl>` (1000 = worker uid/gid); secret manbasi sifatida `environment:`
+   Shuning uchun xostda `install -m 0400 -o 10004 -g 10004 <manba> <secret fayl>` (10004 = bankfeed uid/gid; worker kalitlari 10003, SA H-1); secret manbasi sifatida `environment:`
    hech qachon ishlatilmaydi. S11 da boot testi: 0400 egasi worker — ishlaydi; 0444 — rad («wider than 0600»); boshqa egasi — rad («owner differs»);
-   `environment:` manbasi — ishlatilmaydi; worker konteynerida core dump
-   o‘chiriladi (`ulimit -c 0`, `/proc/sys/kernel/core_pattern`), chunki xotirada ochiq sessiya bor.
+   `environment:` manbasi — ishlatilmaydi; sessiya faqat `bankfeed` konteynerida (D-76), hamyon kalitlari faqat `worker` (fulfillment) da; ikkala
+   konteynerda core dump o‘chiriladi (compose `ulimits: core: 0`, xostda `/proc/sys/kernel/core_pattern`), chunki xotirada ochiq sessiya yoki kalit bor.
 8. _Pepper almashtirish:_ `PAY_TOKEN_PEPPER` almashsa barcha havola tokenlari o‘ladi (xesh mos kelmaydi); kutilayotgan foydalanuvchilar yangi havola oladi
    (`POST /payments/intents/:id/pay-link`). Rejali almashtirish — kam yuklangan vaqtda.
 9. _Reverse proxy:_ access log formatida `t` query parametri va `X-Pay-Token` sarlavhasi yashiriladi (devops, 11-bosqich).
@@ -279,11 +282,11 @@ holat, `receiveLimitTiyin`, ixtiyoriy `monthlyLimitTiyin`, `autoCreditPaused`.
 13. _Worker image va deploy (S7d):_ tartib — `docker compose build worker migrate`, `docker compose run --rm migrate`, keyin `up`. `migrate`
     image’i (`apps/worker/Dockerfile`, target `migrate`) faqat `@repo/db` + prisma’dan iborat, faqat `DATABASE_URL` oladi va faqat ichki tarmoqda
     yuradi. Migratsiya roli (DDL, jadvallar egasi) runtime rolidan alohida bo‘lsin; runtime roli superuser ham, ega ham bo‘lmasin — aks holda
-    buzilgan api/worker `ALTER DATABASE … SET ggpin.env` yoki AuditLog o‘chirishi mumkin (r3 I-C, I-3). Worker konteyneri `read_only: true` va
+    buzilgan api/worker `ALTER DATABASE … SET ggpin.env` yoki AuditLog o‘chirishi mumkin (r3 I-C, I-3). `worker` va `bankfeed` konteynerlari (bitta image, D-76) `read_only: true` va
     `tmpfs: ["/tmp"]` bilan ishlaydi (`off` rejimda sinalgan; `live` sessiyasi doim `MemoryStorage` da — `mtcute-loader.ts` — faylga
-    yozilmaydi, S11 da `live` + `read_only` bilan bir marta tasdiqlanadi). Secret fayllar — 7-banddagidek `install -m 0400 -o 1000 -g 1000`.
-    Sog‘liq: Dockerfile’dagi `HEALTHCHECK` Redis’dagi `worker:heartbeat` kalitini tekshiradi (10 s da yoziladi, TTL 30 s); compose’da alohida
-    healthcheck kerak emas. `docker stop` da worker shutdown hook’laridan keyin 143 (SIGTERM) kodi bilan chiqadi — bu normal to‘xtash.
+    yozilmaydi, S11 da `live` + `read_only` bilan bir marta tasdiqlanadi). Secret fayllar — 7-banddagidek `install -m 0400`, egasi o‘qiydigan konteyner (worker 10003, bankfeed 10004).
+    Sog‘liq: Dockerfile’dagi `HEALTHCHECK` rolning o‘z kalitini tekshiradi — fulfillment `worker:heartbeat`, bankfeed `bankfeed:process-heartbeat`
+    (10 s da yoziladi, TTL 30 s; bankfeed’ning lider kaliti `bankfeed:heartbeat` emas); compose’da alohida healthcheck kerak emas. `docker stop` da worker shutdown hook’laridan keyin 143 (SIGTERM) kodi bilan chiqadi — bu normal to‘xtash.
     Windows Git Bash’dan `docker run`/`exec` ga `/app/...` kabi absolyut yo‘l berilsa, `MSYS_NO_PATHCONV=1` kerak (aks holda yo‘l buziladi).
 
 ## 5. Parser
@@ -391,6 +394,10 @@ o‘sha so‘rovga yoziladi; bunga qarshi — uzun grace va ishlatilmagan qo‘s
    `createdAt` bo‘yicha), ASOS summalar, shu so‘rovning o‘zi hisobda ikki marta emas; so‘rovsiz qo‘lda yozilgan pul (`review:credit --user`) ham to‘liq summasi bilan (D-54). Oshsa — review `DAILY_LIMIT` (bitta tur); review ma’lumotida qaysi chek oshgani
    yoziladi (`DAILY_LIMIT` yoki `NEW_ACCOUNT_DAILY_LIMIT`); alert `dailyLimit` kodni emas, egaga tushunarli matnni ko‘rsatadi: «barcha akkaunt: kuniga 5 000 000 so‘m» yoki
    «yangi akkaunt: kuniga 500 000 so‘m» (`alerts.limitReason.*`, uz va ru).
+   **Karta limiti** (ega 2026-11-29, Migratsiya 12 karta cheki) — kunlik chekdan keyin, karta lock’i ostida: kartaning CONFIRMED P2P_CARD
+   to‘lovlari (review orqali yozilganlari ham) + shu summa `receiveLimitTiyin` dan oshsa — review `CARD_LIMIT`, alert `cardLimit`, ledger yo‘q, so‘rov o‘zgarmaydi
+   (aynan limitgacha yoziladi). Kech to‘lov ham shunday. Yig‘indi DB chekiniki bilan bir xil (`confirmedCardCreditTiyin`); DB `GG006` bilan
+   ikkinchi chiziq. Ega `review:credit` bilan yozishi mumkin (review kirimi cheklanmaydi).
    **Qo‘lda berilgan pul** (D-47 R1) — yozishdan oldingi **oxirgi** to‘siq (yuqoridagi barcha sabablar o‘z o‘rnida, ular ustun), **har bir** avtomatik
    TOPUP’da: jonli, skan, qayta navbat; `PENDING` ham, grace ichidagi `EXPIRED` ham; kech yoki o‘z vaqtida saqlangan bo‘lishidan qat’i nazar. So‘rov
    yaratilgandan (`intent.createdAt`) keyin ega foydalanuvchiga qo‘lda pul bergan bo‘lsa — musbat `ADJUSTMENT` (`wallet:adjust`, `ADMIN_ACTION/<AuditLog.id>`)
@@ -413,6 +420,8 @@ o‘sha so‘rovga yoziladi; bunga qarshi — uzun grace va ishlatilmagan qo‘s
    kirimlar yig‘indisi (keyin kelgan pul kirmaydi, shuning uchun kech ishlangan tekshiruv ham o‘z chizig‘ini yo‘qotmaydi); karta holati esa joriy yig‘indiga
    qaraydi. Karta 100% dan o‘tgan bo‘lsa `cardNearLimit` yuborilmaydi (`cardFull` uni qamraydi). `FULL` kartaga tushgan pul ham yoziladi (foydalanuvchi ko‘rsatilgan kartaga
    to‘lagan). Kech to‘lov (`paidAt > expiresAt + TOPUP_CAPACITY_HOLD_SEC`) kartadagi **tushgan** summani limitdan oshirsa — `lateOverLimit` (D-42 qoldiq xavfi).
+   Tasdiqlangan pul bo‘yicha umrlik limitdan oshadigan kech to‘lov yozilmaydi (`CARD_LIMIT`, 6-band), shuning uchun `lateOverLimit` endi faqat
+   boshqa tushgan pul (masalan `NO_MATCH`) yoki oylik limit sabab oshganda keladi.
    Commit’dan keyingi effektlar har safar saqlangan outcome’dan qayta chiqariladi (birinchi ishlash va takror), job id’lar barqaror, shuning uchun takrorlanmaydi.
    Tugagan `notify` job’lari 30 kun saqlanadi (`NOTIFY_DEDUPE_SEC`; ularda faqat id’lar bor) va effektlar outcome 30 kundan yosh bo‘lgandagina xabar
    qo‘shadi: foydalanuvchiga «hamyon to‘ldirildi» ham, egaga bir xil alert ham ikki marta bormaydi. `tg-outbox` job’i (tayyor matn, summa bilan) bajarilgani ham, xato bilan tugagani ham 1 kun saqlanadi.
@@ -424,7 +433,7 @@ va ega alertiga tushadi.
 ## 7. Tekshiruv navbati va ega CLI
 
 `PaymentReview` (`kind`: `UNRECOGNIZED`, `REJECTED`, `CARD_UNKNOWN`, `CARD_RETIRED`, `CHAIN_BREAK`, `AUTO_CREDIT_PAUSED`, `NO_MATCH`, `AMBIGUOUS`, `DUPLICATE`,
-`TIME_SKEW`, `CANCELLED_LATE`, `DAILY_LIMIT`, `POSSIBLE_REVERSAL`, `USER_BLOCKED`; `OPEN`/`RESOLVED`; `(bankMessageId, kind)` unique). Yechimlar:
+`TIME_SKEW`, `CANCELLED_LATE`, `DAILY_LIMIT`, `POSSIBLE_REVERSAL`, `USER_BLOCKED`, `CARD_LIMIT`; `OPEN`/`RESOLVED`; `(bankMessageId, kind)` unique). Yechimlar:
 `CREDITED_USER`, `IGNORED`, `RETURNED_OFFLINE` (pul bot tashqarisida qaytarilgan), `CHAIN_ACCEPTED`. Ega VPS’dagi CLI orqali ishlaydi (D-37 (9)),
 har buyruq `--reason` bilan va `AuditLog` yozuvi (`actorType=CLI`) bilan **bitta tranzaksiyada**:
 
@@ -553,9 +562,9 @@ Faqat ega CLI’si, `--reason` majburiy (1–500 belgi), `AuditLog` bilan bir tr
 - **`wallet:adjust`** (`±`, ≠ 0): `LedgerEntry(ADJUSTMENT, ADMIN_ACTION/<AuditLog.id>)`; manfiy natija ham `purchaseFrozen` + alert. Bir audit id ikki marta yozilmaydi.
 - Ikkalasi ham balans keshini commit’dan keyin o‘chiradi. Tushmagan yoki noto‘g‘ri pul uchun **qaytarish** bot tashqarisida bajariladi (`RETURNED_OFFLINE`).
 
-## 10. Solishtirish (`payment-reconcile`, worker)
+## 10. Solishtirish (`payment-reconcile`, worker `bankfeed` roli)
 
-Har kuni 03:00 (Asia/Tashkent) — tarixni qayta skan qilish MTProto talab qilgani uchun u **worker**da ishlaydi (BullMQ job scheduler
+Har kuni 03:00 (Asia/Tashkent) — tarixni qayta skan qilish MTProto talab qilgani uchun u **worker**ning `bankfeed` rolida (tinglovchi bilan bitta konteynerda, D-76) ishlaydi (BullMQ job scheduler
 `payment-reconcile:daily`, `pattern '0 3 * * *'`, `tz 'Asia/Tashkent'` = 22:00 UTC; attempts 3, eksponensial 60 s; oxirgi urinish ham xato bo‘lsa
 egaga `reconcileFailed` (`refId = <yyyymmdd>`, render bazani o‘qimaydi) ketadi, job xato bilan tugaydi; keyingi kun yana shu 48 soatni qamraydi).
 
@@ -655,6 +664,7 @@ maskalanadi; API boot’da bitta info qator chiqadi: `owner alert recipients: N,
 | `cardRetired`, `chainBreak`, `autoCreditPaused`                     | `PaymentReview.id`                                                          | `reviewId`; `last4` = kartadan                                                                                                                                                                                                                                                     |
 | `noMatch`, `ambiguous`, `duplicate`, `cancelledLate`, `userBlocked` | `PaymentReview.id`                                                          | `reviewId`; `amount` = xabar summasi (`formatMoney`)                                                                                                                                                                                                                               |
 | `dailyLimit`                                                        | `PaymentReview.id`                                                          | `reviewId`; `amount`; `limit` = oshgan chekning o‘qiladigan matni (`alerts.limitReason.<kod>`, `{cap}` = chek summasi, `formatMoney`)                                                                                                                                              |
+| `cardLimit`                                                         | `PaymentReview.id` (`CARD_LIMIT`)                                           | `reviewId`; `bank`; `last4` = review kartasidan; `amount` = xabar summasi (`formatMoney`). Ega 2026-11-29: avtomatik kirim kartani umrlik qabul limitidan oshirardi                                                                                                                |
 | `possibleReversal`                                                  | `PaymentReview.id`                                                          | `reviewId`; `last4`; `amount`                                                                                                                                                                                                                                                      |
 | `edited`                                                            | `BankMessage.id`                                                            | `messageId` = refId                                                                                                                                                                                                                                                                |
 | `foreignChat`                                                       | `<source>_<epoch soat>` (`alertRef.foreignChat`)                            | `bank` = manbaning banki (bazadan hech narsa o‘qilmaydi; xabar saqlanmagan)                                                                                                                                                                                                        |

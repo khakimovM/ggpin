@@ -60,17 +60,22 @@ describe('notify consumer: order messages', () => {
   afterEach(() => info.mockRestore());
 
   it.each(ORDER_NOTIFY_KINDS)('%s is routed (no longer unrouted-kind)', async (kind) => {
+    // A failed or cancelled order was never delivered; a delivered one refunded later has its own kind.
+    const undelivered = kind === 'ORDER_REFUNDED' || kind === 'ORDER_CANCELLED';
+    const refunded = undelivered || kind === 'ORDER_REFUNDED_AFTER_DELIVERY';
     const row = orderRow({
-      // A refunded order was never delivered (a delivered one refunded later is an admin refund).
-      status: kind === 'ORDER_REFUNDED' ? 'REFUNDED' : 'DELIVERED',
-      deliveredAt: kind === 'ORDER_REFUNDED' ? null : new Date(),
+      status: refunded ? 'REFUNDED' : 'DELIVERED',
+      deliveredAt: undelivered ? null : new Date(),
     });
     const { consumer } = setup({
       order: () =>
         Promise.resolve(kind === 'ORDER_ACCEPTED' || kind === 'ORDER_REVIEW' ? orderRow() : row),
       orderRefund: () => Promise.resolve({ amountTiyin: 100n }),
+      orderMoved: () => Promise.resolve(true),
+      orderPartialRefund: () => Promise.resolve({ amountTiyin: 100n }),
     });
-    await expect(consumer.handle({ id: 'n1', data: { kind, refId: 'cmorder1' } })).resolves.toBe(
+    const refId = kind === 'ORDER_PARTIAL_REFUND' ? 'cmorder1_cmaudit1' : 'cmorder1';
+    await expect(consumer.handle({ id: 'n1', data: { kind, refId } }, 'api')).resolves.toBe(
       'queued',
     );
   });
@@ -78,8 +83,8 @@ describe('notify consumer: order messages', () => {
   it('a repeated job queues ONE message under order-<orderId>-<event>', async () => {
     const { consumer, sent } = setup(accepted);
     const data: NotifyJob = { kind: 'ORDER_ACCEPTED', refId: 'cmorder1' };
-    await consumer.handle({ id: 'n1', data });
-    await consumer.handle({ id: 'n2', data });
+    await consumer.handle({ id: 'n1', data }, 'api');
+    await consumer.handle({ id: 'n2', data }, 'api');
     expect([...sent.keys()]).toEqual(['order-cmorder1-accepted']);
     expect(sent.get('order-cmorder1-accepted')?.chatId).toBe('777000111');
   });
@@ -88,7 +93,7 @@ describe('notify consumer: order messages', () => {
     const blocked = orderRow({ user: { ...orderRow().user, botBlockedAt: new Date() } });
     const { consumer, sent } = setup({ order: () => Promise.resolve(blocked) });
     await expect(
-      consumer.handle({ id: 'n1', data: { kind: 'ORDER_ACCEPTED', refId: 'cmorder1' } }),
+      consumer.handle({ id: 'n1', data: { kind: 'ORDER_ACCEPTED', refId: 'cmorder1' } }, 'api'),
     ).resolves.toBe('skipped-blocked');
     expect(sent.size).toBe(0);
     expect(info).toHaveBeenCalledWith('job=n1 outcome=skipped-blocked');
@@ -101,7 +106,7 @@ describe('notify consumer: order messages', () => {
     async (kind) => {
       const { consumer, sent } = setup(accepted);
       await expect(
-        consumer.handle({ id: 'n1', data: { kind, refId: 'cmorder1' } }),
+        consumer.handle({ id: 'n1', data: { kind, refId: 'cmorder1' } }, 'api'),
       ).rejects.toBeInstanceOf(UnrecoverableError);
       expect(sent.size).toBe(0);
       expect(info).toHaveBeenCalledWith('job=n1 outcome=unrouted-kind');
@@ -111,7 +116,7 @@ describe('notify consumer: order messages', () => {
   it('a missing order fails as unrecoverable', async () => {
     const { consumer } = setup({});
     await expect(
-      consumer.handle({ id: 'n1', data: { kind: 'ORDER_DELIVERED', refId: 'gone' } }),
+      consumer.handle({ id: 'n1', data: { kind: 'ORDER_DELIVERED', refId: 'gone' } }, 'api'),
     ).rejects.toBeInstanceOf(UnrecoverableError);
   });
 
@@ -125,7 +130,7 @@ describe('notify consumer: order messages', () => {
     );
     const { consumer } = setup({ order: () => Promise.reject(leak) });
     await expect(
-      consumer.handle({ id: 'n9', data: { kind: 'ORDER_ACCEPTED', refId: 'cmorder1' } }),
+      consumer.handle({ id: 'n9', data: { kind: 'ORDER_ACCEPTED', refId: 'cmorder1' } }, 'api'),
     ).rejects.toBe(leak);
     const line = String(warn.mock.calls[0]?.[0]);
     expect(line).toContain('job=n9 outcome=error');
@@ -142,8 +147,8 @@ describe('notify consumer: fulfillment owner alerts (D-53)', () => {
   it.each(FULFILLMENT_ALERT_KINDS)('%s goes to every partner, one job each', async (alert) => {
     const { consumer, sent } = setup(accepted);
     const data: NotifyJob = { kind: 'OWNER_ALERT', alert, refId: 'cmorder1' };
-    await expect(consumer.handle({ id: 'n1', data })).resolves.toBe('queued');
-    await consumer.handle({ id: 'n2', data });
+    await expect(consumer.handle({ id: 'n1', data }, 'api')).resolves.toBe('queued');
+    await consumer.handle({ id: 'n2', data }, 'api');
     expect([...sent.keys()]).toEqual([
       `alert-${alert}-cmorder1-${PRIMARY}`,
       `alert-${alert}-cmorder1-${PARTNER}`,

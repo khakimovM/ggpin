@@ -132,4 +132,25 @@ describe('schema.prisma', () => {
       .sort();
     expect(cascading).toEqual(['AdminSession', 'WebSession']);
   });
+
+  it('p9 S10a admin read indexes are declared (the raw lower(username) one in the migration)', () => {
+    const models = modelBlocks();
+    const expectations: [string, string][] = [
+      ['Order', '@@index([status, deliveredAt])'],
+      ['Payment', '@@index([status, confirmedAt])'],
+      ['LedgerEntry', '@@index([kind, createdAt])'],
+      ['AuditLog', '@@index([action, createdAt])'],
+      ['User', '@@index([createdAt])'],
+      ['User', '@@index([lastSeenAt])'],
+    ];
+    for (const [model, index] of expectations) {
+      expect(models.get(model), model).toContain(index);
+    }
+  });
+
+  it('AdminSession keeps an optional userAgent; AuditLog names its three actor types', () => {
+    const models = modelBlocks();
+    expect(models.get('AdminSession')).toMatch(/userAgent\s+String\?/);
+    expect(models.get('AuditLog')).toContain('actorType  String // ADMIN | SYSTEM | CLI');
+  });
 });

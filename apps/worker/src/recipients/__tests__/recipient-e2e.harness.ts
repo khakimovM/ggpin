@@ -90,7 +90,7 @@ export function useRecipientE2e(options: HarnessOptions = {}) {
         LoggerModule.forRoot(buildLoggerParams({ ...env, LOG_LEVEL: 'info' }, capture)),
         PrismaModule,
         RedisModule,
-        QueueModule,
+        QueueModule.forRole('fulfillment'),
         RecipientsModule,
       ],
     })

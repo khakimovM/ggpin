@@ -5,7 +5,7 @@ import type { FixtureSanitizer } from '../adapters/fragment/fixture-sanitizer';
 import { headOf, pageExcerpt } from '../adapters/fragment/fragment-page';
 import type { LeakCheck } from '../adapters/fragment/leak-check';
 import type { Exchange } from './fragment-record-client';
-import type { FlowResult, RecordedStep } from './fragment-record-flow';
+import type { FlowResult, PerProduct, RecordedStep } from './fragment-record-flow';
 import {
   OutputRefusal,
   assertLocalPath,
@@ -126,12 +126,25 @@ export interface NameSummary {
   readonly holderSearched: boolean;
   /** Rule (a) for the holder: its `found.name` is fully covered by --premium-holder-name. */
   readonly holderCovered: boolean;
+  /** Gift runs only: the --gift-recipient searches ran (always under strict text). */
+  readonly giftRecipientSearched?: boolean;
+  /** Gift runs only: rule (a) for the gift recipient (`found.name` covered by
+   *  --gift-recipient-name). */
+  readonly giftRecipientCovered?: boolean;
 }
+
+/** Own products always; the gift keys only on a gift run (`gift`). */
+const perProduct = <T>(p: PerProduct<T>, gift: boolean): Partial<PerProduct<T>> => ({
+  stars: p.stars,
+  premium: p.premium,
+  ...(gift ? { starsGift: p.starsGift, premiumGift: p.premiumGift } : {}),
+});
 
 export function summaryOf(result: FlowResult, at: Date, names: NameSummary): StagedFixture {
   const value = {
     tool: 'fragment-record',
-    format: 4,
+    // 5: gift runs add payAddresses/linkPayloads starsGift + premiumGift, names.giftRecipient*.
+    format: 5,
     recordedAt: at.toISOString(),
     steps: result.steps.map((s) => ({
       step: s.step,
@@ -146,8 +159,8 @@ export function summaryOf(result: FlowResult, at: Date, names: NameSummary): Sta
     cookieNamesSupplied: result.cookieNames,
     setCookieNames: result.setCookieNames,
     // Fragment's pay addresses per product (a Premium address may differ: R10, E5).
-    payAddresses: { stars: result.payAddresses.stars, premium: result.payAddresses.premium },
-    linkPayloads: { stars: result.linkPayloads.stars, premium: result.linkPayloads.premium },
+    payAddresses: perProduct(result.payAddresses, names.giftRecipientSearched !== undefined),
+    linkPayloads: perProduct(result.linkPayloads, names.giftRecipientSearched !== undefined),
     names,
     tonSent: false,
   };

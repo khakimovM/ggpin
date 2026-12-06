@@ -11,12 +11,104 @@ export const QUEUES = {
   BANK_MESSAGE: 'bank-message',
   CARD_LIMIT: 'card-limit',
   TOPUP_EXPIRE: 'topup-expire',
+  // Worker -> api notices, one queue per producer (P11-S6, Q2 = B): the api's own `notify`, and
+  // one per worker role, so under the Redis ACL a role can never delete or complete another
+  // producer's jobs (the api's workerDown / bankfeedDown alerts above all). The api consumes all
+  // three (NotifyWorker); a worker queue's job is checked first (notify-producers.ts).
   NOTIFY: 'notify',
+  NOTIFY_FULFILLMENT: 'notify-fulfillment',
+  NOTIFY_BANKFEED: 'notify-bankfeed',
 } as const;
 
 export type QueueName = (typeof QUEUES)[keyof typeof QUEUES];
 
 export const QUEUE_NAMES: readonly QueueName[] = Object.values(QUEUES);
+
+/** The three processes that open queues: the api and the two worker containers (D-76). */
+export const QUEUE_PROCESSES = ['api', 'fulfillment', 'bankfeed'] as const;
+export type QueueProcess = (typeof QUEUE_PROCESSES)[number];
+
+export interface ProcessQueues {
+  /** Queues this process adds jobs to (or reads jobs of, like the api's queueStuck watchdog). */
+  readonly produces: readonly QueueName[];
+  /** Queues this process runs a BullMQ Worker on (or sweeps, like recipient-job-sweeper). */
+  readonly consumes: readonly QueueName[];
+}
+
+/**
+ * Which process opens which queue (P11-S6; docs/02 "Navbatlar"). Opening a BullMQ `Queue` writes
+ * `bull:<name>:meta` (bullmq queue.js), so under the per-role Redis ACL a process may register
+ * ONLY these: the QueueModules register `queuesOfProcess` and nothing else, and an
+ * `@InjectQueue` of any other queue stops the Nest boot (no provider). Evidence per entry is in
+ * docs/02; the wiring tests check the graph of each role against this map.
+ */
+export const QUEUES_BY_PROCESS: Readonly<Record<QueueProcess, ProcessQueues>> = {
+  api: {
+    produces: [QUEUES.FULFILL_ORDER, QUEUES.VALIDATE_RECIPIENT, QUEUES.NOTIFY, QUEUES.TG_OUTBOX],
+    consumes: [QUEUES.NOTIFY, QUEUES.NOTIFY_FULFILLMENT, QUEUES.NOTIFY_BANKFEED, QUEUES.TG_OUTBOX],
+  },
+  fulfillment: {
+    produces: [
+      QUEUES.FULFILL_ORDER,
+      QUEUES.PRICE_SYNC,
+      QUEUES.FRAGMENT_KEEPALIVE,
+      QUEUES.RECONCILE,
+      QUEUES.NOTIFY_FULFILLMENT,
+    ],
+    consumes: [
+      QUEUES.PRICE_SYNC,
+      QUEUES.FULFILL_ORDER,
+      QUEUES.VALIDATE_RECIPIENT,
+      QUEUES.FRAGMENT_KEEPALIVE,
+      QUEUES.RECONCILE,
+    ],
+  },
+  bankfeed: {
+    produces: [
+      QUEUES.BANK_MESSAGE,
+      QUEUES.CARD_LIMIT,
+      QUEUES.TOPUP_EXPIRE,
+      QUEUES.PAYMENT_RECONCILE,
+      QUEUES.NOTIFY_BANKFEED,
+    ],
+    consumes: [
+      QUEUES.BANK_MESSAGE,
+      QUEUES.CARD_LIMIT,
+      QUEUES.TOPUP_EXPIRE,
+      QUEUES.PAYMENT_RECONCILE,
+    ],
+  },
+};
+
+// First occurrence wins, so a list keeps the order it is written in (the boot log line, D-76).
+function unique(names: readonly QueueName[]): readonly QueueName[] {
+  return names.filter((name, index) => names.indexOf(name) === index);
+}
+
+/** Every queue one process registers (produces, then the consumed ones not produced). */
+export function queuesOfProcess(process: QueueProcess): readonly QueueName[] {
+  const { produces, consumes } = QUEUES_BY_PROCESS[process];
+  return unique([...produces, ...consumes]);
+}
+
+/** The processes a WORKER_ROLE value runs: `all` (dev/test) is both worker containers in one. */
+export function processesOfWorkerRole(
+  role: 'fulfillment' | 'bankfeed' | 'all',
+): readonly Exclude<QueueProcess, 'api'>[] {
+  return role === 'all' ? ['fulfillment', 'bankfeed'] : [role];
+}
+
+/** The queues a worker role registers: its process's, or the union of both for `all`. */
+export function queuesOfWorkerRole(role: 'fulfillment' | 'bankfeed' | 'all'): readonly QueueName[] {
+  return unique(processesOfWorkerRole(role).flatMap((p) => queuesOfProcess(p)));
+}
+
+/** The queues a worker role consumes (runs processors on), in the order of the map. */
+export function consumedByWorkerRole(
+  role: 'fulfillment' | 'bankfeed' | 'all',
+): readonly QueueName[] {
+  return unique(processesOfWorkerRole(role).flatMap((p) => QUEUES_BY_PROCESS[p].consumes));
+}
 
 // Structurally a subset of BullMQ's DefaultJobOptions, kept here (not in bullmq types) so this
 // package stays dependency-free and both apps apply the very same values: default job options
@@ -77,6 +169,14 @@ const CRON_DEFAULTS: QueueJobDefaults = {
   backoff: { type: 'exponential', delay: 60_000 },
   removeOnComplete: { age: DAY_SEC, count: 100 },
   removeOnFail: { age: 7 * DAY_SEC, count: 500 },
+};
+
+// The three notify queues' policy (see QUEUE_JOB_DEFAULTS[NOTIFY]).
+const NOTIFY_DEFAULTS: QueueJobDefaults = {
+  attempts: 5,
+  backoff: { type: 'exponential', delay: 2_000 },
+  removeOnComplete: { age: NOTIFY_DEDUPE_SEC, count: 200_000 },
+  removeOnFail: { age: 7 * DAY_SEC, count: 5_000 },
 };
 
 /**
@@ -142,12 +242,11 @@ export const QUEUE_JOB_DEFAULTS: Readonly<Record<QueueName, QueueJobDefaults>> =
   // the text and hands it to tg-outbox, so the worker never holds the bot token. Completed jobs
   // stay NOTIFY_DEDUPE_SEC (ids only) with a count far above the expected volume, so the age,
   // not the count, decides when an id stops deduplicating.
-  [QUEUES.NOTIFY]: {
-    attempts: 5,
-    backoff: { type: 'exponential', delay: 2_000 },
-    removeOnComplete: { age: NOTIFY_DEDUPE_SEC, count: 200_000 },
-    removeOnFail: { age: 7 * DAY_SEC, count: 5_000 },
-  },
+  // The worker roles' notify queues keep the same policy: their retained ids dedupe a repeated add
+  // of the same producer, and the api keeps its own ids long enough for the cross-queue check.
+  [QUEUES.NOTIFY]: NOTIFY_DEFAULTS,
+  [QUEUES.NOTIFY_FULFILLMENT]: NOTIFY_DEFAULTS,
+  [QUEUES.NOTIFY_BANKFEED]: NOTIFY_DEFAULTS,
   // Telegram 429s are handled by the processor with `retry_after`; these attempts cover
   // transient network errors only. Kept short on purpose, completed AND failed: these jobs hold
   // the rendered text (amounts, balances) and the chat id. Deduplication of top-up and alert messages is the notify job's

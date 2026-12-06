@@ -151,3 +151,20 @@ export function createAuditLog(): Promise<{ id: string }> {
     select: { id: true },
   });
 }
+
+/**
+ * A CONFIRMED payment of `userId` for exactly `amountTiyin`, credited from a review (the owner's
+ * path: any amount, no intent): its own parsed CREDIT bank message and review. A TOPUP ledger entry
+ * must point at such a payment (LedgerEntry_topup_payment_check, migration p11_ledger_links).
+ */
+export async function createConfirmedPayment(
+  userId: string,
+  amountTiyin: bigint,
+): Promise<{ id: string }> {
+  const message = await createBankMessage({ amountTiyin });
+  const review = await createReview({ bankMessageId: message.id });
+  return db.payment.create({
+    data: paymentData(userId, message.id, { amountTiyin, reviewId: review.id }),
+    select: { id: true },
+  });
+}

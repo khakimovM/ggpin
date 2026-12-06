@@ -42,7 +42,7 @@ export class DeliveryRewardEffects implements DeliveredHook {
     private readonly repository: RewardEffectsRepository,
     private readonly wallets: WalletCacheInvalidator,
     private readonly coins: CoinsCacheInvalidator,
-    @InjectQueue(QUEUES.NOTIFY) private readonly queue: NoticeQueue,
+    @InjectQueue(QUEUES.NOTIFY_FULFILLMENT) private readonly queue: NoticeQueue,
   ) {}
 
   /** After an ORDER_DELIVERED notice: the effects of that order's decision, if it has one. */

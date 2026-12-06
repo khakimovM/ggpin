@@ -1,4 +1,4 @@
-import type { ReviewResolver } from '@repo/db';
+import type { QuarantineOperator, ReviewResolver } from '@repo/db';
 import {
   checkedIp,
   checkedOperator,
@@ -84,6 +84,21 @@ export function cliResolver(
     ip: actor.ip,
     osUser: actor.osUser,
     otpVerified,
+  };
+}
+
+/**
+ * The operator of the restore quarantine (owner 2026-12-04): the owner CLI with a verified code.
+ * Minted here like every other CLI identity (I-4), only for a process whose channel is the CLI.
+ */
+export function cliQuarantineOperator(channel: unknown, actor: OwnerActor): QuarantineOperator {
+  assertOwnerChannel(channel);
+  return {
+    type: 'CLI',
+    id: actor.operator,
+    ip: actor.ip,
+    osUser: actor.osUser,
+    otpVerified: true,
   };
 }
 

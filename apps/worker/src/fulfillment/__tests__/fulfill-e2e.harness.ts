@@ -134,7 +134,7 @@ export function useFulfillE2e() {
       WorkerConfigModule.forRoot(options.env ?? env),
       PrismaModule,
       RedisModule,
-      QueueModule,
+      QueueModule.forRole('fulfillment'),
       FulfillmentModule,
     ];
     if (options.fragmentPages !== undefined) imports.push(FragmentSessionModule);
@@ -197,7 +197,7 @@ export function useFulfillE2e() {
   beforeAll(() => {
     expect(env.FULFILLMENT_DRY_RUN).toBe(true);
     state.db = createPrismaClient(env.DATABASE_URL);
-    state.notify = new Queue(QUEUES.NOTIFY, { connection: { url: env.REDIS_URL } });
+    state.notify = new Queue(QUEUES.NOTIFY_FULFILLMENT, { connection: { url: env.REDIS_URL } });
     state.fulfillQueue = new Queue(QUEUES.FULFILL_ORDER, { connection: { url: env.REDIS_URL } });
   });
 

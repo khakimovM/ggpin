@@ -1,4 +1,11 @@
-import { notifyJobSchema, refIdSubject, type FulfillmentAlertKind } from '@repo/shared';
+import {
+  EPISODE_PERIOD_MS,
+  notifyJobSchema,
+  refIdSubject,
+  type EpochScope,
+  type FulfillmentNotifyAlert,
+  type GuardScope,
+} from '@repo/shared';
 
 // One home for the episode refIds of the worker (phase 5 S9i, S9e audit N-3): the order reconciler
 // (on the DATABASE clock of its tick) and the fulfill settle (on this process's clock, the database
@@ -27,27 +34,13 @@ import { notifyJobSchema, refIdSubject, type FulfillmentAlertKind } from '@repo/
 // n counts whole 6-hour periods since the block, not since the epoch, so the TON module's own first
 // alert, refId = the plain transfer id, is followed by a reminder only after a full period).
 
-const HOUR_MS = 3_600_000;
-const DAY_MS = 24 * HOUR_MS;
+// The scopes and their periods live in shared episode-periods.ts since P11-S6 round 4 (SA M-1r (b)):
+// the api checks with the same table that an episode ref from a worker queue names the current
+// period, the one before or the one after.
+export type { EpochScope, GuardScope } from '@repo/shared';
+export { WALLET_BLOCKED_REMIND_EVERY_MS } from '@repo/shared';
 
-/** How often a transfer still blocking the hot wallet is named to the owner again (S9e). */
-export const WALLET_BLOCKED_REMIND_EVERY_MS = 6 * HOUR_MS;
-
-/**
- * What the episode is about: a guard refusal of the NEEDS_REVIEW resolution or of a TON transfer
- * check (subject: the order), a CONSUMED_UNMATCHED transfer awaiting the owner (the transfer), or
- * an order lease stuck while nothing runs, or an order whose re-queues are used up (the order), a
- * HELD order the reconciler may not refund or release (the order, S9e), a transfer blocking the hot
- * wallet past the confirm timeout (the transfer, S9e: walletBlockedRef only), a HELD order kept
- * beside a late chain fact or beside a transfer that is not EXPIRED (the order, S9f: daily).
- */
-export type GuardScope =
-  'review' | 'ton' | 'cu' | 'lock' | 'abandoned' | 'held' | 'heldlate' | 'heldlive' | 'wb';
-
-/** The scopes whose episode is a period of the clock (`wb` counts from the block instead). */
-export type EpochScope = Exclude<GuardScope, 'wb'>;
-
-const ALERT_OF: Readonly<Record<GuardScope, FulfillmentAlertKind>> = {
+const ALERT_OF: Readonly<Record<GuardScope, FulfillmentNotifyAlert>> = {
   review: 'reconcileGuardRefused',
   ton: 'reconcileGuardRefused',
   cu: 'tonConsumedUnmatched',
@@ -59,21 +52,8 @@ const ALERT_OF: Readonly<Record<GuardScope, FulfillmentAlertKind>> = {
   wb: 'tonWalletBlocked',
 };
 
-/** An hour; a day for `abandoned`, `heldlate` and `heldlive`; 6 hours for `wb`. */
-const PERIOD_OF: Readonly<Record<GuardScope, number>> = {
-  review: HOUR_MS,
-  ton: HOUR_MS,
-  cu: HOUR_MS,
-  lock: HOUR_MS,
-  abandoned: DAY_MS,
-  held: HOUR_MS,
-  heldlate: DAY_MS,
-  heldlive: DAY_MS,
-  wb: WALLET_BLOCKED_REMIND_EVERY_MS,
-};
-
 /** The owner alert an episode of this scope is sent on. */
-export function episodeAlert(scope: GuardScope): FulfillmentAlertKind {
+export function episodeAlert(scope: GuardScope): FulfillmentNotifyAlert {
   return ALERT_OF[scope];
 }
 
@@ -85,7 +65,7 @@ export function episodeAlert(scope: GuardScope): FulfillmentAlertKind {
  */
 export function episodeRef(subjectId: string, scope: EpochScope, nowMs: number): string | null {
   if (!Number.isSafeInteger(nowMs) || nowMs < 0) return null;
-  return checkedRef(subjectId, scope, Math.floor(nowMs / PERIOD_OF[scope]));
+  return checkedRef(subjectId, scope, Math.floor(nowMs / EPISODE_PERIOD_MS[scope]));
 }
 
 /**
@@ -100,7 +80,7 @@ export function walletBlockedRef(
   nowMs: number,
 ): string | null {
   if (!Number.isSafeInteger(nowMs) || !Number.isSafeInteger(blockedAtMs)) return null;
-  const periods = Math.floor((nowMs - blockedAtMs) / PERIOD_OF.wb);
+  const periods = Math.floor((nowMs - blockedAtMs) / EPISODE_PERIOD_MS.wb);
   return periods < 1 ? null : checkedRef(transferId, 'wb', periods);
 }
 

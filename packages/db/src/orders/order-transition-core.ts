@@ -14,7 +14,12 @@ import {
 } from '@repo/shared';
 import { assertInTransaction, type Tx } from '../ledger/ledger.js';
 import { grantDeliveryRewards } from '../rewards/delivery-rewards.js';
-import { ActorRefRequiredError, MissingStatusReasonError, StaleOrderStateError } from './errors.js';
+import {
+  ActorRefRequiredError,
+  MissingStatusReasonError,
+  RestrictedTransitionError,
+  StaleOrderStateError,
+} from './errors.js';
 
 /** The statuses that exist because something went wrong: they must say what. */
 export type ReasonedStatus = 'HELD' | 'NEEDS_REVIEW' | 'FAILED';
@@ -27,7 +32,7 @@ const CLEARS_REASON: readonly OrderStatus[] = ['QUEUED', 'PROCESSING', 'DELIVERE
 type ActorPart =
   | { readonly actor: 'system' | 'reconciler'; readonly actorRef?: null }
   /** An operator transition names the operator: the event and the audit row must say who. */
-  | { readonly actor: 'admin'; readonly actorRef: string };
+  | { readonly actor: 'admin' | 'restore_quarantine'; readonly actorRef: string };
 
 type ReasonPart =
   | { readonly to: ReasonedStatus; readonly reason: OrderStatusReason }
@@ -41,10 +46,25 @@ export type OrderTransitionInput = {
 } & ActorPart &
   ReasonPart;
 
-// OrderEvent.actor is free text for the audit trail: SYSTEM | RECONCILER | ADMIN:<id>.
+// OrderEvent.actor is free text for the audit trail: SYSTEM | RECONCILER | ADMIN:<id>. The restore
+// quarantine is the owner's CLI (an operator like order:resolve's): ADMIN:<operator>; its note, the
+// statusReason and the audit row name the quarantine.
 function eventActor(actor: OrderActor, actorRef: string | null | undefined): string {
-  if (actor === 'admin') return `ADMIN:${actorRef ?? ''}`;
+  if (actor === 'admin' || actor === 'restore_quarantine') return `ADMIN:${actorRef ?? ''}`;
   return actor === 'reconciler' ? 'RECONCILER' : 'SYSTEM';
+}
+
+/**
+ * The quarantine's actor and its reason come together, and only on the move into NEEDS_REVIEW:
+ * the actor never writes another reason, and no other actor parks an order with its reason (the
+ * SQL guard Order_quarantine_guard holds the same rule). A FAILED review keeps the reason it had.
+ */
+function assertQuarantinePairing(input: OrderTransitionInput): void {
+  const byQuarantine = input.actor === 'restore_quarantine';
+  const quarantineReason = input.to === 'NEEDS_REVIEW' && input.reason === 'RESTORE_QUARANTINE';
+  if (byQuarantine !== quarantineReason) {
+    throw new RestrictedTransitionError(input.from, input.to);
+  }
 }
 
 export async function applyTransition(
@@ -54,7 +74,10 @@ export async function applyTransition(
   assertInTransaction(tx, 'transitionOrder');
   assertTransition(input.from, input.to, input.actor);
   // Runtime twins of the type-level rules: the inputs also come from job payloads and JS callers.
-  if (input.actor === 'admin' && !input.actorRef) throw new ActorRefRequiredError(input.orderId);
+  if ((input.actor === 'admin' || input.actor === 'restore_quarantine') && !input.actorRef) {
+    throw new ActorRefRequiredError(input.orderId);
+  }
+  assertQuarantinePairing(input);
   if (REASONED.includes(input.to) && input.reason === undefined) {
     throw new MissingStatusReasonError(input.orderId, input.to);
   }
