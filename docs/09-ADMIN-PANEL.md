@@ -5,11 +5,11 @@ Interfeys tili — o‘zbekcha.
 
 ## Kirish va rollar
 
-| Rol | Kim | Huquqlar |
-|---|---|---|
-| `OWNER` | Ega | Hammasi: pul amallari, sozlamalar, adminlar, hamyon limitlari |
+| Rol        | Kim                         | Huquqlar                                                                                                                                 |
+| ---------- | --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `OWNER`    | Ega                         | Hammasi: pul amallari, sozlamalar, adminlar, hamyon limitlari                                                                            |
 | `OPERATOR` | Buyurtmalar bilan ishlovchi | Buyurtmalar (qayta urinish, tekshiruvni yakunlash), `ADMIN_OPERATOR_REFUND_MAX_TIYIN` gacha qaytarish, foydalanuvchini bloklash, support |
-| `SUPPORT` | Yordam xodimi | Faqat ko‘rish (buyurtma, foydalanuvchi), izoh qoldirish |
+| `SUPPORT`  | Yordam xodimi               | Faqat ko‘rish (buyurtma, foydalanuvchi), izoh qoldirish                                                                                  |
 
 - Kirish: `/login` → "Telegram orqali kirish" → bot `admin_<nonce>` → **faqat** `ADMIN_TELEGRAM_IDS`
   dagi va `AdminUser.isActive` bo‘lgan ID'ga kod keladi. Boshqalarga bot "havola eskirgan" deydi.
@@ -22,6 +22,7 @@ Interfeys tili — o‘zbekcha.
 ## Bo‘limlar
 
 ### 1. Dashboard
+
 - KPI: bugungi/haftalik/oylik aylanma, buyurtmalar soni, yetkazish ulushi, o‘rtacha yetkazish vaqti,
   yalpi foyda (narx − tannarx), yangi foydalanuvchilar, to‘ldirishlar summasi.
 - Grafiklar: aylanma va foyda dinamikasi, mahsulotlar bo‘yicha ulush, to‘lov usullari bo‘yicha ulush.
@@ -29,6 +30,7 @@ Interfeys tili — o‘zbekcha.
   balansi va kunlik limit ishlatilishi, ta'minotchi balanslari, navbatlar holati, solishtirish farqlari.
 
 ### 2. Buyurtmalar
+
 - Jadval: #raqam, sana, foydalanuvchi, mahsulot/SKU, qabul qiluvchi, narx, tannarx, foyda, holat, adapter.
 - Filtrlar: holat, mahsulot, adapter, sana, summa, foydalanuvchi, qidiruv (#, username, txn hash).
 - Tafsilot: holat timeline (`OrderEvent`), `FulfillmentAttempt`lar (so‘rov/javob sirlarsiz, TON tx havolasi
@@ -39,6 +41,7 @@ Interfeys tili — o‘zbekcha.
 - "Tekshiruv navbati" — NEEDS_REVIEW va HELD uchun alohida ro‘yxat.
 
 ### 3. Foydalanuvchilar
+
 - Ro‘yxat: ID, username, til, ro‘yxatdan o‘tgan sana, oxirgi faollik, balans, xaridlar soni/summasi,
   referallar, holat.
 - Tafsilot: buyurtmalar, ledger, to‘lovlar, referal daraxti, keshbek, bonus kodlar.
@@ -46,6 +49,7 @@ Interfeys tili — o‘zbekcha.
   sessiyalarni tugatish, botdan shaxsiy xabar.
 
 ### 4. Katalog
+
 - Kategoriyalar, mahsulotlar (uz/ru nomlar, tavsif, yordam matni, rasm, region, yetkazish turi,
   input sxema konstruktori, faol/nofaol, tartib), SKU'lar (label uz/ru, miqdor, ta'minotchi SKU,
   ustama %, min marja), mahsulot → adapter marshrutlari (ustuvorlik, yoqish/o‘chirish).
@@ -53,32 +57,99 @@ Interfeys tili — o‘zbekcha.
 - Voucher ombori: import (CSV, shifrlanadi), qoldiq, holatlar.
 
 ### 5. Narx va sozlamalar
+
 - Global: referal %, keshbek %, chegirma tier'lari, to‘ldirish min/max, narx toleransi, kurs manbalari.
 - Kurslar tarixi (USDT/UZS, TON/USDT) va qo‘lda kurs (favqulodda holat).
 
 ### 6. To‘lovlar
+
 - Intentlar va to‘lovlar ro‘yxati, provayder, holat, summa; provayder javoblari (redakt qilingan).
 - Solishtirish hisobotlari (kunlik), farqlar va ular bo‘yicha qaror.
 - Provayderlarni yoqish/o‘chirish.
 
 ### 7. Yetkazish infratuzilmasi
+
 - **Hot wallet:** manzil, TON/USDT balans, kunlik ishlatilgan limit, oxirgi tranzaksiyalar, limitlar (OWNER).
 - **Fragment sessiyasi:** holat (ACTIVE/DEAD), oxirgi muvaffaqiyatli tekshiruv, "Sessiyani yangilash" oqimi.
 - **Ta'minotchilar:** holat (health), balans, narx yangilangan vaqt, xato statistikasi.
 - **Navbatlar:** BullMQ navbatlari holati (kutilayotgan, bajarilayotgan, xato), qayta ishga tushirish.
 
 ### 8. Marketing
+
 - Bonus kodlar (yaratish: mukofot turi, qiymat, limit, muddat; statistika).
 - Rassilka (uz/ru matn, rasm, tugma, auditoriya, oldindan ko‘rish, test yuborish o‘zingizga, hisobot).
 - Referal statistikasi (top taklif qiluvchilar, shubhali faollik).
 
 ### 9. Audit log
+
 - Barcha admin amallari: vaqt, admin, amal, obyekt, oldin/keyin, sabab, IP. Faqat o‘qish, eksport CSV.
 
 ### 10. Adminlar (faqat OWNER)
+
 - Admin qo‘shish (Telegram ID + rol), o‘chirish, faol sessiyalar.
 
+## Ega CLI’si: backup’dan tiklashdan keyingi karantin
+
+Admin panelda **yo‘q** (ataylab): faqat ega CLI’si (`apps/api/src/cli/ops-cli.ts`, SSH, D-46), `--reason` va `--operator` majburiy.
+Prod’da CLI `ggpin_api` rolida ishlaydi (grants.sql: `FulfillmentAttempt` ga INSERT faqat `adapter = 'RESTORE_EVIDENCE'` qatori uchun, RLS).
+
+```
+order:quarantine-after-restore [--before <ISO, offset bilan>] --reason <matn> --operator <ism>
+```
+
+- **Qachon:** PITR yoki dump restore’dan keyin, **API va worker to‘xtatilgan holda** (yangi buyurtma ham, to‘lov ham yo‘q). API ishlashi shart
+  bo‘lsa — `--before` (restore nuqtasi) ni o‘zingiz bering (buyruq API holatini tekshirmaydi, `--before` siz barcha ochiq buyurtmalar olinadi). Restore T nuqtaga qaytargan bo‘lsa, T dan keyin yetkazilgan buyurtma yana PAID / QUEUED / HELD /
+  PROCESSING ko‘rinadi va worker uni ikkinchi marta to‘lashi mumkin.
+- **Worker ishlab turgan bo‘lsa — rad (xavfsizlik auditi M-2):** buyruq avval Redis’dagi `worker:heartbeat` ni tekshiradi. Kalit bor —
+  `WORKER_RUNNING` («avval worker’ni to‘xtating»; to‘g‘ri to‘xtaganda kalit darhol o‘chadi, qulaganda 30 s TTL bilan); kalitni o‘qib bo‘lmasa
+  (Redis ishlamaydi yoki 3 s da javob yo‘q) — `WORKER_STATE_UNKNOWN`. Ikkalasi ham hech narsa o‘qilmasdan va so‘ralmasdan rad, override yo‘q.
+  Tekshiruv tranzaksiyadan oldin yana bir bor qilinadi.
+- **Nima qiladi:** barcha PAID, QUEUED, HELD va PROCESSING buyurtmalarni (`--before` berilsa — undan oldin yaratilganlarini) **bitta
+  tranzaksiyada** `NEEDS_REVIEW` ga o‘tkazadi, sabab `RESTORE_QUARANTINE`; har biriga `OrderEvent` va `AuditLog(ORDER_RESTORE_QUARANTINE)`.
+  Pul harakatlanmaydi. Avval ro‘yxat (`in scope: <id> #<raqam> <holat> <summa>`), `inScope`, `total`, `outsideScope` chiqadi.
+- **`--before` dan keyingi ochiq buyurtmalar:** soni (`outsideScope`) ko‘rsatiladi; 0 dan ko‘p bo‘lsa, o‘sha sonni qayta yozib tasdiqlaysiz
+  (bo‘lmasa `NOT_CONFIRMED`, hech narsa yozilmaydi). Ular karantinga olinmaydi va worker’da qoladi.
+- **Tasdiq:** har doim ega kodi (summadan qat’i nazar): jami summa so‘mda qayta kiritiladi, so‘ng botdan kelgan bir martalik kod. Kod amal
+  (`order:quarantine`), jami summa, `--before`, buyurtmalar soni, saralangan id’lar hash’i va `outsideScope` soniga bog‘langan; kod berilgandan keyin
+  to‘plam o‘zgarsa — rad (`confirmAmountTiyin`, `OTP_MISMATCH` yoki qulf ostida `SCOPE_CHANGED`), hech narsa yozilmaydi, buyruq qayta yurgiziladi.
+- **Hajm:** tranzaksiya limiti buyurtmalar soniga qarab beriladi (15 s + 60 ms × son); har so‘rov qisqa, API’ning `statement_timeout` (20 s)
+  va `idle_in_transaction_session_timeout` (30 s) ichida.
+- **Xabarlar (ega qarori 2026-12-04):** karantindagi buyurtma uchun mijozga ORDER_REVIEW (va ORDER_ACCEPTED) xabari, egaga `needsReview` alerti
+  ketmaydi — kim navbatga qo‘ygan bo‘lsa ham (worker’ning qayta yuborishi, sweep’lari, replay): API renderer’i ularni yubormasdan yopadi.
+  Buyurtma keyin `order:resolve` bilan DELIVERED yoki refund bo‘lganda odatdagi mijoz xabari va `reviewResolved` alerti ketadi.
+- **Idempotent:** qayta yurgizilsa `inScope=0`, kod so‘ralmaydi, `applied=false quarantined=0`.
+- **Natija:** `quarantined: <id> from <holat> audit <id>` qatorlari, `applied`, `quarantined` (son).
+- **Keyin:** har buyurtma `order:show` bilan ko‘riladi. T dan keyin aslida yetkazilgan bo‘lsa — `order:deliver-after-restore` (pastda).
+  Yetkazilmagan bo‘lsa — `order:resolve --failed` faqat **MANUAL** dalil, ega kodi va `--restore-checked` bayonoti bilan (xavfsizlik auditi
+  M-1): «T dan keyingi hot wallet chiquvchi tranzaksiyalari va Fragment tarixi tekshirildi». Restore keyingi, to‘lagan urinishni o‘chirgan
+  bo‘lishi mumkin, shuning uchun `TON_NOT_SENT` va boshqa avtomatik dalillar karantin buyurtmasi uchun rad etiladi (`QUARANTINE_NEEDS_MANUAL`;
+  bayonotsiz — `RESTORE_CHECK_REQUIRED`, boshqa joyda — `NOT_APPLICABLE`). Bayonot kodning flag’iga (`restore-checked`) va AuditLog’ga
+  (`after.acknowledgements`) yoziladi; DB ham shu talabni COMMIT’da tekshiradi. Karantindagi buyurtmani reconciler hal qilmaydi va uni
+  ko‘rib chiqish sahifasiga ham olmaydi.
+- Admin panelning oddiy yo‘llari va worker bu o‘tishni ishlata olmaydi (holat mashinasida faqat `restore_quarantine` aktori; DB guard; prod’da
+  worker rollari karantin audit qatorini yoza olmaydi). Karantin sababini holat o‘zgarmasdan olib tashlash ham DB’da rad etiladi.
+
+```
+order:deliver-after-restore <orderId> (--ton-tx <hash> | --fragment-ref <ref>) --reason <matn> --operator <ism>
+```
+
+- **Faqat** karantindagi buyurtma (NEEDS_REVIEW, sabab `RESTORE_QUARANTINE`), T dan keyin aslida yetkazilgan. `order:resolve --delivered` bunda
+  ishlamaydi: restore urinish qatorini o‘chirgan.
+- **Dalil (majburiy, bittasi):** `--ton-tx` — Fragment’ga to‘lagan TON tranzaksiya hash’i (64 hex har qanday registrda yoki explorer’dagi
+  base64/base64url; 64 kichik hex ga normallanadi); `--fragment-ref` — Fragment’dagi so‘rov havolasi (4–128 ta ko‘rinadigan belgi, bo‘shliqsiz;
+  kanonik shakl — trim va kichik harf: Fragment formati harfga sezgirmi, hali aniq emas, shuning uchun faqat harf registri bilan farq qiladigan
+  ikki havola bitta deb hisoblanadi va ikkinchisi rad etiladi). Hash bizning boshqa yozuvimizda bo‘lsa (transferning `txHash` i yoki
+  `extMsgHash` i, `ton:hint`, `order:resolve` proof’idagi istalgan hash) yoki boshqa buyurtmani yetkazgan bo‘lsa — `EVIDENCE_USED`.
+- **Tasdiq:** har doim ega kodi: buyurtma summasi qayta kiritiladi, kod amal `order:deliver-restored`, buyurtma va dalil kalitiga bog‘langan.
+- **Nima qiladi (bitta tranzaksiya):** dalilni tasdiqlangan to‘lov yozuvi sifatida qayta tiklaydi — `FulfillmentAttempt` (adapter `RESTORE_EVIDENCE`,
+  CONFIRMED; TonTransfer yasalmaydi), `AuditLog(ORDER_RESTORE_DELIVER)`, `OrderEvent`, holat DELIVERED. Pul harakatlanmaydi, mijozga yetkazish xabari
+  ketmaydi (ega qarori: u mahsulotni restore’dan oldin olgan). Bonuslar: docs/03 migratsiya 15.
+- **Rad etishlar:** `NOT_QUARANTINED`, `LIVE_PAYOUT` (uchib ketayotgan urinish yoki hal bo‘lmagan transfer — `order:resolve` / `ton:hint`),
+  `EVIDENCE_USED`, `INVALID_EVIDENCE`, OTP xatolari. Xuddi shu dalil bilan qayta yurish — `applied=false`, kod so‘ralmaydi.
+- **Natija:** `order`, `status`, `total`, `evidence`, so‘ng `applied`, `delivered`, `attempt`, `audit`.
+
 ## Xavfsizlik eslatmalari
+
 - Admin API alohida guard va rate limit; CORS faqat admin domeni; cookie `SameSite=Strict`.
 - Ta'minotchi kalitlari, mnemonic, cookie'lar admin panelda **hech qachon** ko‘rsatilmaydi va
   tahrirlanmaydi (faqat holat). Ularni almashtirish — server env orqali (devops).

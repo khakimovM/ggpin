@@ -1,5 +1,6 @@
 -- ggpin runtime privileges (P11-S6, F-6): every table / column / sequence grant of the three
--- runtime roles and the row-level security of LedgerEntry, AuditLog and Payment. PRODUCTION ONLY.
+-- runtime roles and the row-level security of LedgerEntry, AuditLog, Payment and FulfillmentAttempt.
+-- PRODUCTION ONLY.
 --
 -- Applied by ggpin_owner (the owner of every table) in the one-shot migrate container, right after
 -- `prisma migrate deploy` (apps/worker/Dockerfile, stage `migrate`):
@@ -31,7 +32,8 @@ SET LOCAL lock_timeout = '5s';
 -- this script: the same order does not guarantee anything, it only makes that less likely. On a
 -- deadlock or the lock_timeout below the whole script rolls back and the migrate step is rerun
 -- (S6-F runbook).
-LOCK TABLE "Payment", "LedgerEntry", "AuditLog" IN ACCESS EXCLUSIVE MODE;
+-- FulfillmentAttempt (restore delivery, owner 2026-12-04) is written before the ledger and the audit row.
+LOCK TABLE "Payment", "FulfillmentAttempt", "LedgerEntry", "AuditLog" IN ACCESS EXCLUSIVE MODE;
 
 -- ---- Guard ---------------------------------------------------------------------------------------
 DO $guard$
@@ -106,6 +108,10 @@ GRANT SELECT, INSERT, UPDATE ON "User", "Quote", "Order", "PaymentIntent", "Paym
   "WebSession", "LoginRequest" TO ggpin_api;
 GRANT SELECT, INSERT ON "FxRate", "OrderEvent", "LedgerEntry", "AuditLog" TO ggpin_api;
 GRANT SELECT, UPDATE ON "FulfillmentAttempt", "PaymentReview" TO ggpin_api;
+-- The restore delivery of the ops CLI (order:deliver-after-restore, owner 2026-12-04, review B1)
+-- re-creates ONE confirmed attempt of adapter RESTORE_EVIDENCE: the row-level policy below lets the
+-- api insert that adapter only (the migration restore_quarantine binds it to the owner's audit row).
+GRANT INSERT ON "FulfillmentAttempt" TO ggpin_api;
 GRANT SELECT ON "Category", "Product", "Sku", "Voucher", "CostSnapshot", "TonTransfer",
   "WalletSnapshot", "BankMessage", "BankMessageText", "ProductRoute" TO ggpin_api;
 -- Wallet: created with the user; locked FOR UPDATE by lockWallet (UPDATE on one harmless column).
@@ -193,7 +199,7 @@ BEGIN
     FROM pg_catalog.pg_policy pol
     JOIN pg_catalog.pg_class c ON c.oid = pol.polrelid
     JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
-    WHERE n.nspname = 'public' AND c.relname IN ('LedgerEntry', 'AuditLog', 'Payment')
+    WHERE n.nspname = 'public' AND c.relname IN ('LedgerEntry', 'AuditLog', 'Payment', 'FulfillmentAttempt')
   LOOP
     EXECUTE format('DROP POLICY %I ON public.%I', p.polname, p.relname);
   END LOOP;
@@ -203,6 +209,7 @@ $policies$;
 ALTER TABLE "LedgerEntry" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "AuditLog" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "Payment" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "FulfillmentAttempt" ENABLE ROW LEVEL SECURITY;
 
 -- LedgerEntry (D-77 Q1 = A; code review M1): api writes every kind (PURCHASE, admin TOPUP credit,
 -- TOPUP_REVERSAL, ADJUSTMENT, REFUND of an admin review); fulfillment only the refund of an order
@@ -297,5 +304,20 @@ CREATE POLICY audit_insert_bankfeed ON "AuditLog" FOR INSERT TO ggpin_bankfeed
     AND (("action" IN ('CARD_PAUSE', 'CARD_RETIRE_DRAINED') AND "targetType" = 'TopupCard')
       OR ("action" = 'PAYMENT_RECONCILE' AND "targetType" = 'PaymentReconcileDay'))
   );
+
+-- FulfillmentAttempt (review B1, owner 2026-12-04): the worker creates every payout attempt, never a
+-- RESTORE_EVIDENCE one; the api (ops CLI) creates only that one, the record of a delivery the restore
+-- lost (FulfillmentAttempt_restore_evidence_check: CONFIRMED with the DELIVERED order and the owner's
+-- ORDER_RESTORE_DELIVER row, which the worker roles cannot write: AuditLog policies above). Both
+-- roles update attempts (the worker's outcomes; the api's review resolution and the restore delivery)
+-- and lock them FOR UPDATE, so UPDATE is USING (true).
+CREATE POLICY attempt_select ON "FulfillmentAttempt" FOR SELECT
+  TO ggpin_api, ggpin_fulfillment USING (true);
+CREATE POLICY attempt_insert_api ON "FulfillmentAttempt" FOR INSERT TO ggpin_api
+  WITH CHECK ("adapter" = 'RESTORE_EVIDENCE');
+CREATE POLICY attempt_insert_fulfillment ON "FulfillmentAttempt" FOR INSERT TO ggpin_fulfillment
+  WITH CHECK ("adapter" <> 'RESTORE_EVIDENCE');
+CREATE POLICY attempt_update ON "FulfillmentAttempt" FOR UPDATE
+  TO ggpin_api, ggpin_fulfillment USING (true) WITH CHECK (true);
 
 COMMIT;

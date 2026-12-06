@@ -22,15 +22,20 @@ export type OrderStatus = z.infer<typeof orderStatusSchema>;
 /**
  * `system` = ordinary API/worker code paths (fulfillment processor, releasing HELD orders);
  * `reconciler` = the reconcile job, the only automated actor allowed to resolve NEEDS_REVIEW,
- * and only with proof from the chain/supplier; `admin` = a human operator (audited).
+ * and only with proof from the chain/supplier; `admin` = a human operator (audited);
+ * `restore_quarantine` = the owner's `order:quarantine-after-restore` CLI after a database restore
+ * (owner decision 2026-12-04): its only edges lead into NEEDS_REVIEW, and only the dedicated helper
+ * of @repo/db (`quarantineOrderAfterRestore`) acts as it.
  */
-export const ORDER_ACTORS = ['system', 'reconciler', 'admin'] as const;
+export const ORDER_ACTORS = ['system', 'reconciler', 'admin', 'restore_quarantine'] as const;
 export type OrderActor = (typeof ORDER_ACTORS)[number];
 
 const SYSTEM: readonly OrderActor[] = ['system'];
 const ADMIN: readonly OrderActor[] = ['admin'];
 const ANY: readonly OrderActor[] = ['system', 'admin'];
 const RESOLVERS: readonly OrderActor[] = ['reconciler', 'admin'];
+const QUARANTINE: readonly OrderActor[] = ['restore_quarantine'];
+const SYSTEM_OR_QUARANTINE: readonly OrderActor[] = ['system', 'restore_quarantine'];
 
 type TransitionTable = Readonly<
   Record<OrderStatus, Readonly<Partial<Record<OrderStatus, readonly OrderActor[]>>>>
@@ -55,12 +60,22 @@ function freezeTable(table: TransitionTable): TransitionTable {
 //   already have been paid out (docs/06-FULFILLMENT.md, rules/45-fulfillment.md);
 // - HELD is released by the worker when price/limits recover, or by an operator;
 // - the refund legs (FAILED/CANCELLED→REFUNDED) are written by the refund transaction itself,
-//   which runs as system after a failure and as admin after an admin cancellation.
+//   which runs as system after a failure and as admin after an admin cancellation;
+// - after a database restore (PITR / dump) an order that was in fact delivered later may look PAID,
+//   QUEUED, HELD or PROCESSING again, its attempts and transfers lost: fulfilling it would pay twice.
+//   The owner's restore quarantine moves every such order to NEEDS_REVIEW (owner decision
+//   2026-12-04). Only `restore_quarantine` takes the new edges: neither the processor nor an admin
+//   panel route may park a healthy order in review (PROCESSING -> NEEDS_REVIEW stays system's too).
 export const ORDER_TRANSITIONS: TransitionTable = freezeTable({
-  PAID: { QUEUED: SYSTEM, CANCELLED: ADMIN },
-  QUEUED: { PROCESSING: SYSTEM, CANCELLED: ADMIN },
-  PROCESSING: { DELIVERED: SYSTEM, FAILED: SYSTEM, HELD: SYSTEM, NEEDS_REVIEW: SYSTEM },
-  HELD: { QUEUED: ANY, FAILED: ANY, CANCELLED: ADMIN },
+  PAID: { QUEUED: SYSTEM, CANCELLED: ADMIN, NEEDS_REVIEW: QUARANTINE },
+  QUEUED: { PROCESSING: SYSTEM, CANCELLED: ADMIN, NEEDS_REVIEW: QUARANTINE },
+  PROCESSING: {
+    DELIVERED: SYSTEM,
+    FAILED: SYSTEM,
+    HELD: SYSTEM,
+    NEEDS_REVIEW: SYSTEM_OR_QUARANTINE,
+  },
+  HELD: { QUEUED: ANY, FAILED: ANY, CANCELLED: ADMIN, NEEDS_REVIEW: QUARANTINE },
   NEEDS_REVIEW: { DELIVERED: RESOLVERS, FAILED: RESOLVERS },
   DELIVERED: { REFUNDED: ADMIN },
   FAILED: { REFUNDED: ANY },

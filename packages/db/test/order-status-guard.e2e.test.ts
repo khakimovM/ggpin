@@ -21,6 +21,7 @@ import {
   statusOf,
   walkTo,
 } from './order-fixtures';
+import { QUARANTINE_ONLY, quarantineAudit } from './quarantine-fixtures';
 
 // Audit F4, H2(3), F8: the database knows which Order status edges exist, refuses to fail, hold or
 // cancel an order whose payout may have gone out, and keeps the reason list closed. All GG001 / CHECK.
@@ -42,11 +43,18 @@ async function orderIn(status: OrderStatus) {
  * fails on the status UPDATE itself.
  */
 function moveOrder(order: { id: string; userId: string }, from: OrderStatus, to: OrderStatus) {
+  // PAID / QUEUED / HELD -> NEEDS_REVIEW is the restore quarantine's: its reason and audit row.
+  const quarantine = to === 'NEEDS_REVIEW' && QUARANTINE_ONLY.includes(from);
   return db.$transaction(async (tx) => {
     const row = await tx.order.update({
       where: { id: order.id },
-      data: { status: to, ...(to === 'DELIVERED' ? { deliveredAt: new Date() } : {}) },
+      data: {
+        status: to,
+        ...(to === 'DELIVERED' ? { deliveredAt: new Date() } : {}),
+        ...(quarantine ? { statusReason: 'RESTORE_QUARANTINE' } : {}),
+      },
     });
+    if (quarantine) await quarantineAudit(tx, order.id, from);
     if (to === 'REFUNDED') {
       await tx.ledgerEntry.create({
         data: {
@@ -234,9 +242,19 @@ describe('no failing, holding or cancelling while a payout may have gone out (H2
 describe('the reason list is closed (F8)', () => {
   it('accepts NULL and every reason of @repo/shared', async () => {
     const order = await orderIn('HELD');
-    for (const statusReason of [...ORDER_STATUS_REASONS, null]) {
+    // RESTORE_QUARANTINE is set only by the quarantine's move (Order_quarantine_guard): below.
+    const plain = ORDER_STATUS_REASONS.filter((r) => r !== 'RESTORE_QUARANTINE');
+    for (const statusReason of [...plain, null]) {
       await db.order.update({ where: { id: order.id }, data: { statusReason } });
     }
+    await expectGuard(
+      db.order.update({ where: { id: order.id }, data: { statusReason: 'RESTORE_QUARANTINE' } }),
+      'set only by the restore quarantine',
+    );
+    await moveOrder(order, 'HELD', 'NEEDS_REVIEW');
+    expect((await db.order.findUniqueOrThrow({ where: { id: order.id } })).statusReason).toBe(
+      'RESTORE_QUARANTINE',
+    );
   });
 
   it('refuses free text, another case, blanks and look-alikes', async () => {

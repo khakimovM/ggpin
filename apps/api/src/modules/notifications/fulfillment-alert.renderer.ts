@@ -4,6 +4,7 @@ import {
   HELD_REASON_LABEL_KEYS,
   QUEUE_STUCK_AFTER_MS,
   formatMajor,
+  isRestoreQuarantined,
   parseWorkerDownRef,
   refIdSubject,
   shortTonAddress,
@@ -54,6 +55,16 @@ export class FulfillmentAlertRenderer {
       FULFILLMENT_ALERT_PARAMS[alert].map((name) => [name, params[name] ?? UNKNOWN]),
     );
     return translate(OWNER_LOCALE, `alerts.fulfillment.${alert}`, declared);
+  }
+
+  /**
+   * Owner 2026-12-04 (review M3): no needsReview alert for an order the restore quarantine parked;
+   * the owner ran the quarantine and decides each order with the CLI. Its resolution is alerted.
+   */
+  async silenced(alert: FulfillmentAlertKind, refId: string): Promise<boolean> {
+    if (alert !== 'needsReview') return false;
+    const row = await this.sources.order(refIdSubject(refId) ?? refId);
+    return row !== null && isRestoreQuarantined(row);
   }
 
   private async params(alert: FulfillmentAlertKind, refId: string): Promise<Params> {
