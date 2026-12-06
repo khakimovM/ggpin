@@ -208,6 +208,7 @@ describe('deploy env templates boot in production with synthetic values (CR #8)'
       BANK_FEED_MODE: 'off',
       WALLET_ENC_KEY_FILE: '/run/secrets/wallet_enc_key',
       FRAGMENT_SESSION_ENC_KEY_FILE: '/run/secrets/fragment_session_enc_key',
+      TON_WITNESS_API_KEY_FILE: '/run/secrets/ton_witness_api_key',
     };
     const loaded = loadEnv(env, keyReader);
     expect(loaded.WORKER_ROLE).toBe('fulfillment');

@@ -3,6 +3,7 @@ import { Test, type TestingModule } from '@nestjs/testing';
 import { createPrismaClient, type PrismaClient } from '@repo/db';
 import { PRICE_SYNC_EVERY_MS, QUEUES } from '@repo/shared';
 import type { Queue } from 'bullmq';
+import { NotifyQueueStub } from '../../adapters/__tests__/notify-queue-stub';
 import {
   SIMULATED_PREMIUM_NANO_TON,
   SIMULATED_STAR_NANO_TON,
@@ -36,7 +37,14 @@ async function syncModule(env: Env): Promise<TestingModule> {
   const moduleRef = await Test.createTestingModule({
     // RedisModule: the cost sync asks the adapter router which route is healthy (S7 M2), and the
     // Fragment health behind it is built with the Redis client.
-    imports: [WorkerConfigModule.forRoot(env), PrismaModule, RedisModule, PricingSyncModule],
+    // NotifyQueueStub: AdaptersModule's FragmentAlerts injects the notify queue (S8 round 2).
+    imports: [
+      WorkerConfigModule.forRoot(env),
+      PrismaModule,
+      RedisModule,
+      NotifyQueueStub,
+      PricingSyncModule,
+    ],
   })
     .overrideProvider(PriceSyncProcessor)
     .useValue({})

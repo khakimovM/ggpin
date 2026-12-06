@@ -14,23 +14,39 @@ export const SIMULATOR_SCRIPT = Symbol('SIMULATOR_SCRIPT');
 // | FULFILLMENT_DRY_RUN | NODE_ENV   | adapters                                             |
 // | true                | dev / test | simulators: FRAGMENT (TON-paid), RESELLER_STARS      |
 // | true                | production | none: every order is HELD (NO_ADAPTER), nothing runs |
-// | false               | any        | none until the real adapters land (S8): NO_ADAPTER   |
+// | false (TON mainnet) | any        | the REAL FRAGMENT adapter (S8), built by `live`      |
+// | false (TON testnet) | any        | none: Fragment sells only for mainnet TON (CR #2)    |
 //
 // The simulators' own constructors refuse production and DRY_RUN=false as a second line. The
 // FRAGMENT simulator's health follows the Fragment session (S7, criterion 5): DOWN once the
 // keep-alive declared the session DEAD, so the router sends Stars to the backup route.
+// The real adapter (S8) is built only on the live branch, so a dry-run process holds no function
+// that could reach fragment.com, and only for a mainnet wallet: Fragment is paid in mainnet TON, so
+// a testnet worker (SA L-5) would sign testnet transfers to a mainnet payee; it gets no adapter at
+// all and every order is HELD (NO_ADAPTER). Until its parse layer is built from the owner's fixtures it is
+// DOWN (fragment-answers.ts, UNVERIFIED_FRAGMENT_PARSER): orders are HELD (NO_ADAPTER) and checks
+// answer UNAVAILABLE, exactly as with the empty live registry before S8. No real reseller yet.
 
 /** Where the FRAGMENT adapter's health comes from (FragmentHealth). */
 export interface FragmentHealthSource {
   simulatedAdapterHealth(): Promise<AdapterHealth>;
 }
 
+/** Builds the real FRAGMENT adapter (fragment-live.ts); called only on the live branch. */
+export type LiveFragmentFactory = () => FulfillmentAdapter;
+
 export function buildAdapterRegistry(
   config: WorkerConfig,
   script: SimulatorScript,
   fragmentHealth: FragmentHealthSource,
+  live: LiveFragmentFactory | null = null,
 ): AdapterRegistry {
-  if (!config.FULFILLMENT_DRY_RUN || config.NODE_ENV === 'production') return new Map();
+  if (!config.FULFILLMENT_DRY_RUN) {
+    if (live === null || config.TON_NETWORK !== 'mainnet') return new Map();
+    const adapter = live();
+    return new Map([[adapter.code, adapter]]);
+  }
+  if (config.NODE_ENV === 'production') return new Map();
   const adapters: FulfillmentAdapter[] = [
     new SimulatedFragmentAdapter(config, script, () => fragmentHealth.simulatedAdapterHealth()),
     new SimulatedResellerAdapter(config, script),

@@ -1,6 +1,7 @@
 import type { TonLateService } from '../../../ton/ton-late.service';
 import type { TonHotWalletAddress } from '../../../ton/ton-tokens';
-import type { LateCursor, LateFactsRepository, LateItem, LatePage } from '../late-facts.repository';
+import type { LateCursor, LateItem, LatePage } from '../late-facts-pages';
+import type { LateFactsRepository } from '../late-facts.repository';
 import { LateFactsStep } from '../late-facts.step';
 import type { ReconcileNotifier } from '../reconcile-notifier';
 import type { ReconcileOrderLock } from '../reconcile-order-lock';
@@ -25,6 +26,7 @@ function setup(pages: readonly LatePage<LateItem>[]) {
     },
     hintPage: () => Promise.resolve({ ...EMPTY, foreign: [], otherLate: [] }),
     notSentPage: () => Promise.resolve(EMPTY),
+    scanMarkPage: () => Promise.resolve(EMPTY),
     confirmedPage: () => Promise.resolve(EMPTY),
   } as unknown as LateFactsRepository;
   const looked: string[] = [];

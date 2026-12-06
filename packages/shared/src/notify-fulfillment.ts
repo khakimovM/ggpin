@@ -30,6 +30,8 @@ export const FULFILLMENT_ALERT_PARAMS = {
   orderNoPurchase: ['number', 'product', 'ref'],
   reconcileGuardRefused: ['number', 'status', 'ref'],
   tonLateConfirmed: ['number', 'seqno', 'amount', 'to', 'status', 'ref'],
+  // Owner text 2026-12-02: `{order}` is the order's `#<number>`.
+  fragmentConfirmFailed: ['order'],
 } as const satisfies Readonly<Record<FulfillmentAlertKind, readonly string[]>>;
 
 /**

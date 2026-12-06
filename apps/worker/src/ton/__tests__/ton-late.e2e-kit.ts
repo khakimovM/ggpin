@@ -200,3 +200,34 @@ export async function liveHoldsSeqno(t: TonE2e) {
     landed: { txHash: hex(landed) ?? '', lt: String(landed?.lt) },
   };
 }
+
+/**
+ * Delta CR #3: T1 is counted EXPIRED (its message held), then reaches the chain after all; the
+ * order's next attempt signs T1's very payload (T2) at the next seqno and T2 is CONFIRMED (the
+ * order DELIVERED). The late scan of T1 then meets the one-payload index, not the seqno one.
+ */
+export async function resignedSamePayload(t: TonE2e) {
+  const fixture = await t.order();
+  const request = payRequest(fixture);
+  pinChain(t.gateway, SIGN_AT_SEC);
+  t.gateway.nextSend('HOLD');
+  t.ton.hooks.afterBroadcastFn = () => {
+    pinChain(t.gateway, PAST_VALID_SEC);
+    return Promise.resolve();
+  };
+  const first = await t.ton.sender.pay(request);
+  t.ton.hooks.afterBroadcastFn = () => Promise.resolve();
+  if (first.status !== 'EXPIRED') throw new Error(`expected EXPIRED, got ${first.status}`);
+  landHeld(t.gateway);
+  const next = await t.attempt(fixture, 2);
+  const resigned = payRequest(next, { toAddress: request.toAddress, payload: request.payload });
+  const second = await t.ton.sender.pay(resigned);
+  if (second.status !== 'DELIVERED') throw new Error(`expected DELIVERED, got ${second.status}`);
+  const [firstTx] = t.gateway.transactionsOf(t.wallet.address).slice(-2);
+  return {
+    fixture,
+    next,
+    firstId: (await rowsOf(t.db, fixture)).transfer?.id ?? '',
+    firstTxHash: hex(firstTx) ?? '',
+  };
+}

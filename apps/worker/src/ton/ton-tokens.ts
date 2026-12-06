@@ -75,6 +75,34 @@ export function scanSlackSec(timing: Pick<TonTiming, 'maxClockSkewSec'>): number
   return signLagMaxSec(timing) + SCAN_SLACK_RESERVE_SEC;
 }
 
+// A payee's own deadline (Fragment's payment link, S8 round 2: CR #1 / SA H-1). A message is
+// signed only when it can no longer land after that deadline: its `valid_until` (the chain time
+// it is signed at + TON_SEND_VALID_SEC, moved forward by any lag of the database clock behind
+// it) plus LINK_EXPIRY_RESERVE_SEC (the chain's clock against the payee's) must not pass it. The
+// adapter asks a little more of a fresh link: the time to the signing transaction too.
+/** Clock reserve between the chain time and the payee's deadline. */
+export const LINK_EXPIRY_RESERVE_SEC = 30;
+/** From the end of prepare to the signing transaction (SENDING commit, wallet lock, snapshot). */
+export const LINK_SIGN_DELAY_RESERVE_SEC = 30;
+
+/** The least validity a fresh payment link must have when prepare reads it (seconds). */
+export function linkMinValiditySec(sendValidSec: number): number {
+  return sendValidSec + LINK_SIGN_DELAY_RESERVE_SEC + LINK_EXPIRY_RESERVE_SEC;
+}
+
+/**
+ * Whether a message valid until `validUntilSec` (chain time) may still be signed for a payee whose
+ * deadline is `linkValidUntilSec`; `dbLagSec` is how far the database clock is ahead of the chain
+ * time of the snapshot (only a positive lag moves the landing time later).
+ */
+export function linkStillValid(
+  validUntilSec: number,
+  dbLagSec: number,
+  linkValidUntilSec: number,
+): boolean {
+  return validUntilSec + Math.max(0, dbLagSec) + LINK_EXPIRY_RESERVE_SEC <= linkValidUntilSec;
+}
+
 /** The raw addresses (workchain 0) an ORDER payout may go to: FRAGMENT_PAY_ADDRESSES. */
 export type TonPayAddresses = ReadonlySet<string>;
 

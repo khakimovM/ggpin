@@ -28,8 +28,16 @@ function storeRequest(wallet: TonWallet, fixture: PayoutFixture): StoreRequest {
   const chainTimeSec = Math.floor(Date.now() / 1_000);
   const validUntilSec = chainTimeSec + 60;
   const amountNano = TON('1');
+  // A payload of its own (migration 13: one live ORDER transfer per payload, SA M-2).
+  const body = beginCell().storeUint(0, 32).storeStringTail(fixture.attemptId).endCell();
   return {
-    order: { orderId: fixture.orderId, attemptId: fixture.attemptId, allowedTo: E2E_PAY_ADDRESSES },
+    order: {
+      orderId: fixture.orderId,
+      attemptId: fixture.attemptId,
+      allowedTo: E2E_PAY_ADDRESSES,
+      linkValidUntilSec: null,
+      payloadHash: body.hash().toString('hex'),
+    },
     network: 'testnet',
     walletAddress: wallet.rawAddress,
     toAddress: to.toRawString(),
@@ -45,7 +53,7 @@ function storeRequest(wallet: TonWallet, fixture: PayoutFixture): StoreRequest {
         validUntilSec,
         to,
         amountNano,
-        body: beginCell().storeUint(0, 32).endCell(),
+        body,
         bounce: true,
         deploy: false,
       }),
