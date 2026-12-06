@@ -2,10 +2,11 @@ import { randomBytes } from 'node:crypto';
 import { getQueueToken } from '@nestjs/bullmq';
 import {
   CreateOrderResponseSchema,
+  MiniAppTopupIntentCreatedSchema,
   OrderDetailSchema,
+  PayViewSchema,
   QUEUES,
   QuoteResponseSchema,
-  TopupIntentCreatedSchema,
   ValidateRecipientResponseSchema,
   webAppLoginResponseSchema,
   notifyJobSchema,
@@ -19,6 +20,7 @@ import type { FakeSender } from '../../../apps/api/src/modules/notifications/__t
 import { chatGateKey } from '../../../apps/api/src/modules/notifications/tg-outbox.consumer';
 import {
   newKey,
+  tokenOf,
   type PaymentsE2e,
 } from '../../../apps/api/src/modules/payments/__tests__/payments-e2e.helpers';
 import { flat } from '../../../apps/api/src/modules/payments/__tests__/topup-flow.helpers';
@@ -92,10 +94,18 @@ export function starsFlowKit(deps: KitDeps) {
     await e2e.card({ bank: 'UZCARD' }); // a live card in the pool; the allocator picks the card
     const res = await e2e.create(user);
     expect(res.status).toBe(201);
-    const intent = TopupIntentCreatedSchema.parse(res.body.data);
+    // D-84: a Mini App session never sees the card; the strict schema proves `card: null`.
+    const intent = MiniAppTopupIntentCreatedSchema.parse(res.body.data);
+    expect(intent.card).toBeNull();
     const amount = BigInt(intent.payAmountTiyin);
-    // The money goes to the card THIS request shows (another live card may have been picked).
-    const last4 = intent.card.number.slice(-4);
+    // The card lives on the site's pay page only: read it with the pay token of the link the
+    // Mini App opens; the money goes to the card THAT page shows (the allocator picks it).
+    const view = await e2e.pay(intent.intentId, tokenOf(intent.redirectUrl));
+    expect(view.status).toBe(200);
+    const page = PayViewSchema.parse(view.body.data);
+    expect(page).toMatchObject({ status: 'PENDING', payAmountTiyin: intent.payAmountTiyin });
+    if (page.card === null) throw new Error('a PENDING pay page must show its card');
+    const last4 = page.card.number.slice(-4);
     const received = await bank().receive({ last4, amountTiyin: amount });
     if (!received.stored) throw new Error(`bank message not stored: ${received.reason}`);
     await expect(bank().runJob(received.bankMessageId)).resolves.toBe('PROCESSED');

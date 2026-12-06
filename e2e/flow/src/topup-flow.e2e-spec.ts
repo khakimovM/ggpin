@@ -1,8 +1,8 @@
 import {
+  MiniAppTopupIntentCreatedSchema,
+  MiniAppTopupIntentSchema,
   PayViewSchema,
   QUEUES,
-  TopupIntentCreatedSchema,
-  TopupIntentSchema,
   formatMoney,
   notifyJobSchema,
   walletCacheKey,
@@ -52,6 +52,21 @@ afterAll(async () => {
 });
 
 /** The row id of a stored message; a test that expected "stored" fails here otherwise. */
+/**
+ * The Mini App's top-up as the user lives it (D-84): the request answers `card: null`, the card is
+ * read from the site's pay page with the link's pay token, and the money goes to THAT card.
+ */
+async function request() {
+  const r = await requestTopup(); // parsed with MiniAppTopupIntentCreatedSchema (card: null)
+  expect(r.intent.card).toBeNull();
+  const token = tokenOf(r.intent.redirectUrl);
+  const view = await e2e.pay(r.intent.intentId, token);
+  expect(view.status).toBe(200);
+  const page = PayViewSchema.parse(view.body.data);
+  if (page.card === null) throw new Error('a PENDING pay page must show its card');
+  return { ...r, token, page, pan: page.card.number, last4: page.card.number.slice(-4) };
+}
+
 function storedId(received: Awaited<ReturnType<WorkerSide['receive']>>): string {
   if (!received.stored) throw new Error(`message not stored: ${received.reason}`);
   return received.bankMessageId;
@@ -59,21 +74,17 @@ function storedId(received: Awaited<ReturnType<WorkerSide['receive']>>): string 
 
 describe('P2P top-up, the whole flow (fake bank feed, fake Telegram)', () => {
   it('login -> intent -> pay page -> bank message -> TOPUP -> notify -> outbox -> /me/wallet', async () => {
-    const { card, user, intent, amount } = await requestTopup();
-    const token = tokenOf(intent.redirectUrl);
-    expect(await walletOf(user)).toBe('0');
-    expect(await e2e.redis().exists(walletCacheKey(user.id))).toBe(1); // the empty balance is cached
-
-    const view = await e2e.pay(intent.intentId, token);
-    expect(view.status).toBe(200);
-    expect(PayViewSchema.parse(view.body.data)).toMatchObject({
+    const { card, user, intent, amount, token, page, last4 } = await request();
+    expect(page).toMatchObject({
       status: 'PENDING',
       payAmountTiyin: amount.toString(),
       card: { number: card.pan },
     });
+    expect(await walletOf(user)).toBe('0');
+    expect(await e2e.redis().exists(walletCacheKey(user.id))).toBe(1); // the empty balance is cached
 
     // Through the real listener: leader lock, authorization round, update nudge, poll (L2).
-    const id = await worker.receiveLive({ last4: card.last4, amountTiyin: amount });
+    const id = await worker.receiveLive({ last4, amountTiyin: amount });
     expect(await worker.hasJob(id)).toBe(true);
     expect(await e2e.db().ledgerEntry.count({ where: { userId: user.id } })).toBe(0); // stored, not decided
     await expect(worker.runJob(id)).resolves.toBe('PROCESSED');
@@ -98,7 +109,7 @@ describe('P2P top-up, the whole flow (fake bank feed, fake Telegram)', () => {
     expect(await walletOf(user)).toBe(amount.toString());
     expect(await ledgerSum(user.id)).toBe(amount); // balance == SUM(ledger)
 
-    const paid = TopupIntentSchema.parse(
+    const paid = MiniAppTopupIntentSchema.parse(
       (await e2e.get(`/payments/intents/${intent.intentId}`, user)).body.data,
     );
     expect(paid).toMatchObject({ status: 'PAID', card: null, creditedTiyin: amount.toString() });
@@ -122,14 +133,14 @@ describe('P2P top-up, the whole flow (fake bank feed, fake Telegram)', () => {
   });
 
   it('the same message three times (replay, re-run, re-run): ONE TOPUP and ONE notification', async () => {
-    const { card, user, amount } = await requestTopup();
+    const { last4, user, amount } = await request();
     const at = new Date(Date.now() - MINUTE);
-    const first = await worker.receive({ last4: card.last4, amountTiyin: amount, at });
+    const first = await worker.receive({ last4, amountTiyin: amount, at });
     const id = storedId(first);
     await expect(worker.runJob(id)).resolves.toBe('PROCESSED');
 
     const replay = await worker.receive({
-      last4: card.last4,
+      last4,
       amountTiyin: amount,
       at,
       tgMessageId: first.tgMessageId,
@@ -150,8 +161,8 @@ describe('P2P top-up, the whole flow (fake bank feed, fake Telegram)', () => {
   });
 
   it('a wrong amount credits nothing: a NO_MATCH review, the request stays PENDING, the owner is told', async () => {
-    const { card, user, intent, amount } = await requestTopup();
-    const id = storedId(await worker.receive({ last4: card.last4, amountTiyin: amount + 100n })); // 1 so'm too much
+    const { last4, pan, user, intent, amount } = await request();
+    const id = storedId(await worker.receive({ last4, amountTiyin: amount + 100n })); // 1 so'm too much
     await expect(worker.runJob(id)).resolves.toBe('PROCESSED');
 
     const outcome = await e2e.db().bankMessageOutcome.findUniqueOrThrow({
@@ -175,16 +186,17 @@ describe('P2P top-up, the whole flow (fake bank feed, fake Telegram)', () => {
     expect(alert?.queueName).toBe(e2e.notifyQueueOf('bankfeed').name);
     await deliver(String(alert?.id));
     const text = sender.deliveriesTo(OWNER_CHAT).at(-1)?.job.text ?? '';
-    expect(text).not.toContain(card.pan);
+    expect(text).not.toContain(pan);
     expect(text).not.toContain('Perevod');
   });
 
   it('another user gets 404 on the intent, its cancel, its pay-link and its pay page; nothing leaks into their wallet', async () => {
-    const a = await requestTopup();
+    const a = await request();
     const b = await login();
     const bRes = await e2e.create(b);
     expect(bRes.status).toBe(201);
-    const bIntent = TopupIntentCreatedSchema.parse(bRes.body.data);
+    const bIntent = MiniAppTopupIntentCreatedSchema.parse(bRes.body.data); // D-84: card: null
+    expect(bIntent.card).toBeNull();
 
     for (const res of [
       await e2e.get(`/payments/intents/${a.intent.intentId}`, b),
@@ -199,7 +211,7 @@ describe('P2P top-up, the whole flow (fake bank feed, fake Telegram)', () => {
     expect(list.map((i) => i.intentId)).toEqual([bIntent.intentId]);
 
     // A is credited by the worker; B is untouched and still cannot see A's request.
-    const id = storedId(await worker.receive({ last4: a.card.last4, amountTiyin: a.amount }));
+    const id = storedId(await worker.receive({ last4: a.last4, amountTiyin: a.amount }));
     await expect(worker.runJob(id)).resolves.toBe('PROCESSED');
     expect(await walletOf(a.user)).toBe(a.amount.toString());
     expect(await walletOf(b)).toBe('0');
