@@ -134,7 +134,7 @@ export async function installPaymentsApi(
   // As the server decides it (docs/04, D-84): a Mini App session (Bearer token) never gets the
   // card, in any status; a web (cookie) session and the pay view (pay token) do while PENDING.
   const miniApp = (route: Route): boolean =>
-    /^Bearers/i.test(route.request().headers()['authorization'] ?? '');
+    /^Bearer\s/i.test(route.request().headers()['authorization'] ?? '');
   const intent = (route: Route) => ({
     ...view(),
     ...(miniApp(route) ? { card: null } : {}),
