@@ -23,7 +23,22 @@ export const ORDER_STATUS_REASONS = [
   'CONFIRM_TIMEOUT',
   // FAILED + refund: HELD longer than HELD_MAX_AGE_MS (Q5).
   'HELD_EXPIRED',
+  // NEEDS_REVIEW: parked by the owner's restore quarantine after a database restore (it was PAID,
+  // QUEUED, HELD or PROCESSING). Only `restore_quarantine` sets it; a later FAILED keeps it.
+  'RESTORE_QUARANTINE',
 ] as const;
 
 export const orderStatusReasonSchema = z.enum(ORDER_STATUS_REASONS);
 export type OrderStatusReason = z.infer<typeof orderStatusReasonSchema>;
+
+/**
+ * Parked by the restore quarantine and not decided yet (owner decision 2026-12-04, review M3): no
+ * ORDER_REVIEW notice to the customer and no `needsReview` alert to the owner while this holds.
+ * The order's later outcome (DELIVERED, refund) is told as usual.
+ */
+export function isRestoreQuarantined(order: {
+  readonly status: string;
+  readonly statusReason: string | null;
+}): boolean {
+  return order.status === 'NEEDS_REVIEW' && order.statusReason === 'RESTORE_QUARANTINE';
+}

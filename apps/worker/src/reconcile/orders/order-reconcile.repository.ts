@@ -1,9 +1,12 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type { Tx } from '@repo/db';
-import { RECONCILE_BATCH_LIMIT } from '@repo/shared';
+import { RECONCILE_BATCH_LIMIT, type OrderStatusReason } from '@repo/shared';
 import { PrismaService } from '../../infra/prisma/prisma.service';
 import type { PrismaHolder } from '../../ton/ton-transfer.repository';
 import type { ReviewAttempt } from './review-evidence';
+
+// The restore quarantine's mark (packages/shared order-status-reason.ts).
+const RESTORE_QUARANTINE_REASON: OrderStatusReason = 'RESTORE_QUARANTINE';
 
 // The order reconciler's reads (phase 5 S9). Nothing here writes: the TON module writes chain
 // facts, `resolveNeedsReview` writes a resolution (review-resolver.ts). Every list is bounded by
@@ -126,19 +129,29 @@ export class OrderReconcileRepository {
     });
   }
 
-  /** NEEDS_REVIEW orders after the cursor, oldest first (the `status, createdAt` index). */
+  /**
+   * NEEDS_REVIEW orders after the cursor, oldest first (the `status, createdAt` index). Not the ones
+   * the restore quarantine parked (owner 2026-12-04, review L-1): an operator decides those, and the
+   * reconciler would only be refused on every tick (resolveNeedsReview, Order_quarantine_exit_check).
+   * A NULL reason is kept explicitly: `not` alone would drop it.
+   */
   async reviewPage(after: ReviewCursor | null, limit: number): Promise<ReviewCursor[]> {
     return this.prisma.client.order.findMany({
       where: {
         status: 'NEEDS_REVIEW',
-        ...(after === null
-          ? {}
-          : {
-              OR: [
-                { createdAt: { gt: after.createdAt } },
-                { createdAt: after.createdAt, id: { gt: after.id } },
-              ],
-            }),
+        AND: [
+          { OR: [{ statusReason: null }, { statusReason: { not: RESTORE_QUARANTINE_REASON } }] },
+          ...(after === null
+            ? []
+            : [
+                {
+                  OR: [
+                    { createdAt: { gt: after.createdAt } },
+                    { createdAt: after.createdAt, id: { gt: after.id } },
+                  ],
+                },
+              ]),
+        ],
       },
       select: { id: true, createdAt: true },
       orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],

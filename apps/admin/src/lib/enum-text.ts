@@ -30,6 +30,7 @@ export const ORDER_STATUS_REASONS = [
   'ADAPTER_ERROR',
   'CONFIRM_TIMEOUT',
   'HELD_EXPIRED',
+  'RESTORE_QUARANTINE',
 ] as const;
 
 /** Who moved an order (`events[].actor`: SYSTEM, RECONCILER, ADMIN or ADMIN:<id>, ...). */
