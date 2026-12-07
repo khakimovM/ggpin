@@ -82,6 +82,9 @@ describe('worker refId rules', () => {
       alert('newAuthorization', '18446744073709551615'),
       alert('reconcileFailed', '20300101'),
       alert('fragmentSessionDead', `${OTHER}_1893488400000`),
+      alert('fragmentAdapterDown', 'SHAPE_21915'),
+      alert('fragmentAdapterDown', 'PAYEE_21915'),
+      alert('fragmentAdapterDown', 'CONFIG_21915'),
     ];
     // Phase 10 S3: the settings alert of the delivery rewards, as rewardEffectsOf builds it.
     const rewards = rewardEffectsOf({
@@ -117,6 +120,9 @@ describe('worker refId rules', () => {
     ['reconcileOk', '2030010'],
     ['rewardsSettingsInvalid', ORDER],
     ['newAuthorization', '-1'],
+    ['fragmentAdapterDown', 'LOOKUP_21915'],
+    ['fragmentAdapterDown', 'SHAPE'],
+    ['fragmentAdapterDown', `${ORDER}_21915`],
   ])('refuses %s with refId %s', (name, refId) => {
     expect(workerRefMatch(alert(name, refId))).toBeNull();
   });
@@ -154,6 +160,7 @@ describe('worker refId rules', () => {
         'authorizationsBaseline',
         'bankChatAnomaly',
         'foreignChat',
+        'fragmentAdapterDown',
         'fragmentSessionDead',
         'fragmentSessionRestored',
         'listenerDown',

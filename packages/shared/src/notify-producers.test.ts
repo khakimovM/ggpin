@@ -92,6 +92,17 @@ describe('notify producers (P11-S6 variant E)', () => {
     },
   );
 
+  it('fragmentAdapterDown (S8 round 2): from fulfillment only, no longer api-only', () => {
+    const job = {
+      kind: 'OWNER_ALERT',
+      alert: 'fragmentAdapterDown',
+      refId: 'SHAPE_21915',
+    } as const;
+    expect(workerMayNotify('fulfillment', job)).toBe(true);
+    expect(workerMayNotify('bankfeed', job)).toBe(false);
+    expect(API_ONLY_NOTIFY_ALERTS as readonly string[]).not.toContain('fragmentAdapterDown');
+  });
+
   it('allows what each role queues', () => {
     expect(workerMayNotify('fulfillment', { kind: 'ORDER_DELIVERED', refId: 'o1' })).toBe(true);
     expect(

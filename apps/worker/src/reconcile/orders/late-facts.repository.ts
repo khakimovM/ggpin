@@ -6,10 +6,24 @@ import { failedSuspectOf } from '../../ton/ton-late-facts';
 import type { StoredHint } from '../../ton/ton-late.service';
 import type { PrismaHolder } from '../../ton/ton-transfer.repository';
 import {
+  NOT_SENT,
+  ROW,
+  after,
+  byOwnerCli,
+  confirmedWatch,
+  hasFact,
+  objectOf,
+  pageOf,
+  scanMarkWatch,
+  type LateCursor,
+  type LateItem,
+  type LatePage,
+  type Row,
+} from './late-facts-pages';
+import {
   decidedHintOf,
   insideDedupeWindow,
   isMarkOf,
-  tonOf,
   type DecidedHint,
   type OtherLateItem,
 } from './late-hint-repeats';
@@ -23,11 +37,6 @@ import type { WalletScope } from './order-reconcile.repository';
 // bounce watch gets the full window, review F10). No order status is filtered there: a REFUNDED
 // order (HELD_EXPIRED included, mainnet gate I-4) is watched too. A hint is read only from the
 // owner's own CLI row (`actorType CLI`, `after.actor` = CLI / OWNER: review F6).
-
-export interface LateItem {
-  readonly transferId: string;
-  readonly orderId: string;
-}
 
 export interface HintItem extends LateItem {
   readonly hint: StoredHint;
@@ -53,64 +62,6 @@ export interface HintPage extends LatePage<HintItem> {
 /** A decided hint still inside the notify dedupe window (R2), with its order's state. */
 interface Repeat extends DecidedHint, LateItem {
   readonly orderStatus: OtherLateItem['orderStatus'];
-}
-
-export interface LateCursor {
-  readonly createdAt: Date;
-  readonly id: string;
-}
-
-export interface LatePage<T> {
-  readonly items: readonly T[];
-  /** Where the next page starts; null when this page reached the end (the walk wraps around). */
-  readonly next: LateCursor | null;
-}
-
-const NOT_SENT = ['EXPIRED', 'CONSUMED_UNMATCHED'] as const;
-
-const ROW = {
-  id: true,
-  createdAt: true,
-  attempt: { select: { orderId: true, response: true, order: { select: { status: true } } } },
-} as const;
-
-type Row = Prisma.TonTransferGetPayload<{ select: typeof ROW }>;
-
-function hasFact(row: Row, key: string): boolean {
-  const fact = tonOf(row.attempt?.response ?? null)[key];
-  return fact !== undefined && fact !== null;
-}
-
-function objectOf(value: Prisma.JsonValue | undefined): Prisma.JsonObject | null {
-  return typeof value === 'object' && value !== null && !Array.isArray(value) ? value : null;
-}
-
-/** The hint row was written by the owner's CLI channel (CLI_OWNER_AUDIT_ACTOR in `after`). */
-function byOwnerCli(after: Prisma.JsonObject | null): boolean {
-  const actor = objectOf(after?.['actor']);
-  return actor?.['type'] === 'CLI' && actor['role'] === 'OWNER';
-}
-
-/** A CONFIRMED transfer is watched 72 h from its creation, or from its (late) confirmation (F10). */
-export function confirmedWatch(nowMs: number): Prisma.TonTransferWhereInput {
-  const since = new Date(nowMs - LATE_WATCH_WINDOW_MS);
-  return { OR: [{ createdAt: { gt: since } }, { confirmedAt: { gt: since } }] };
-}
-
-function after(cursor: LateCursor | null): Prisma.TonTransferWhereInput {
-  if (cursor === null) return {};
-  return {
-    OR: [
-      { createdAt: { gt: cursor.createdAt } },
-      { createdAt: cursor.createdAt, id: { gt: cursor.id } },
-    ],
-  };
-}
-
-function pageOf<T>(rows: readonly Row[], limit: number, items: readonly T[]): LatePage<T> {
-  const last = rows[rows.length - 1];
-  const next = rows.length < limit || last === undefined ? null : last;
-  return { items, next: next === null ? null : { createdAt: next.createdAt, id: next.id } };
 }
 
 @Injectable()
@@ -292,6 +243,32 @@ export class LateFactsRepository {
               lateDestination: hasFact(row, 'lateDestination'),
             },
           ],
+    );
+    return pageOf(rows, limit, items);
+  }
+
+  /**
+   * SA M-1 (S8 r7): EXPIRED / CONSUMED_UNMATCHED transfers whose late scan mark (SEQNO_HELD,
+   * SUSPECT) was written: the alert sent with the mark is queued again (same job id) every lap,
+   * inside scanMarkWatch, so an enqueue lost right after the mark's commit is made good. Alerts
+   * only: such a transfer is never looked at again (notSentPage skips it).
+   */
+  async scanMarkPage(
+    wallet: WalletScope,
+    nowMs: number,
+    cursor: LateCursor | null,
+    limit: number,
+  ): Promise<LatePage<LateItem>> {
+    const rows = await this.rows(
+      {
+        ...this.ours(wallet),
+        status: { in: [...NOT_SENT] },
+        AND: [scanMarkWatch(nowMs), after(cursor)],
+      },
+      limit,
+    );
+    const items = rows.flatMap((row) =>
+      row.attempt === null ? [] : [{ transferId: row.id, orderId: row.attempt.orderId }],
     );
     return pageOf(rows, limit, items);
   }

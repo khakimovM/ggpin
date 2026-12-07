@@ -89,8 +89,13 @@ describe('OrderReconcileRepository (real queries)', () => {
   });
 
   it('walks NEEDS_REVIEW orders after the cursor, oldest first, without skipping one', async () => {
+    // The sweep skips restore-quarantined orders (D-85), which other suites on this database may
+    // leave behind: the expected walk skips them too.
     const all = await db.order.findMany({
-      where: { status: 'NEEDS_REVIEW' },
+      where: {
+        status: 'NEEDS_REVIEW',
+        OR: [{ statusReason: null }, { statusReason: { not: 'RESTORE_QUARANTINE' } }],
+      },
       select: { id: true, createdAt: true },
       orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
     });

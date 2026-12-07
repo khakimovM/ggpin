@@ -116,7 +116,7 @@ export async function runPremiumSteps(ctx: PremiumContext): Promise<string | nul
     'get-gift-premium-link',
     await api('getGiftPremiumLink', linkFields(reqId, input.tonConnect)),
   );
-  const facts = takeLink(link.response.body, result.secrets);
+  const facts = takeLink(link.response.body, result.secrets, reqId);
   result.linkPayloads.premium.push(...facts.payloads);
   if (facts.payTo === null) return 'the premium link response does not hold exactly one message';
   result.keepAddresses.push(...facts.payTo);

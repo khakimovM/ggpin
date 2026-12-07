@@ -135,7 +135,7 @@ export async function runGiftSteps(ctx: GiftContext, spec: GiftSpec): Promise<st
     await spec.call(spec.linkMethod, linkFields(reqId, input.tonConnect)),
   );
   // The sending wallet the link names is the owner's (into the owner's secrets, KEEP1).
-  const facts = takeLink(link.response.body, result.secrets);
+  const facts = takeLink(link.response.body, result.secrets, reqId);
   result.linkPayloads[spec.key].push(...facts.payloads);
   if (facts.payTo === null)
     return `the ${spec.label} link response does not hold exactly one message`;

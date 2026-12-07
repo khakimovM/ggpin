@@ -15,6 +15,7 @@ import {
   type TonTiming,
 } from './ton-tokens';
 import { ToncenterGateway } from './toncenter.gateway';
+import { TonapiWitness } from './tonapi-witness';
 import { TonWalletError, dryRunTonWallet, openTonWallet, type TonWallet } from './ton-wallet';
 
 // Which wallet and which chain exist is decided here and only here (plan §8, "Simulyator va
@@ -78,11 +79,15 @@ export function tonPayAddressesOf(config: WorkerConfig): TonPayAddresses {
 }
 
 /**
- * Second chain sources for the EXPIRED proof (D-60 (2)). None exists yet: the env refuses a live
- * mainnet worker until one does (ton-env-live.ts); its gateway and env come with S12.
+ * Second chain sources for the EXPIRED proof (D-60 (2), owner 2026-12-02: tonapi). A live worker
+ * with TON_WITNESS_* gets the tonapi witness; a dry run never builds one (no network). A live
+ * mainnet worker without it refuses to boot (ton-env-live.ts).
  */
-export function tonExpiryWitnessesOf(): readonly TonChainWitness[] {
-  return [];
+export function tonExpiryWitnessesOf(
+  config: Pick<WorkerConfig, 'FULFILLMENT_DRY_RUN' | 'TON_WITNESS'>,
+): readonly TonChainWitness[] {
+  if (config.FULFILLMENT_DRY_RUN || config.TON_WITNESS === undefined) return [];
+  return [new TonapiWitness({ witness: config.TON_WITNESS })];
 }
 
 export function hotWalletAddressOf(wallet: TonWallet): TonHotWalletAddress {

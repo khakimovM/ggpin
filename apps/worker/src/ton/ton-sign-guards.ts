@@ -8,6 +8,16 @@ import { lockAttempt, lockOrder } from './ton-row-locks';
 export type Gate = { readonly ok: true } | { readonly ok: false; readonly reason: TonStopReason };
 
 /**
+ * The one rule for "this EXPIRED transfer provably paid nothing": EXPIRED and no late chain fact
+ * (`late`, `lateDestination`) on its attempt (S9f M-1: a late fact means the chain showed the
+ * message after all, order-late-facts.ts: PAID as signed). For the order's OWN earlier payouts only
+ * (earlierLivePayout); another order's payload blocks in any status (ton-duplicate-payload.ts).
+ */
+export function expiredProvenUnsent(status: string, attemptResponse: unknown): boolean {
+  return status === 'EXPIRED' && !hasLateTonFact(attemptResponse);
+}
+
+/**
  * A transfer of ANOTHER attempt of the order that may have gone out (phase 5 S9f, audit M-1): any
  * status but EXPIRED, or an EXPIRED one whose attempt holds a late chain fact (`late`,
  * `lateDestination`: the chain showed the message after all). Null when every earlier payout is
@@ -24,9 +34,7 @@ export async function earlierLivePayout(
     select: { id: true, status: true, attempt: { select: { response: true } } },
     orderBy: { createdAt: 'asc' },
   });
-  const live = others.find(
-    (t) => t.status !== 'EXPIRED' || hasLateTonFact(t.attempt?.response ?? null),
-  );
+  const live = others.find((t) => !expiredProvenUnsent(t.status, t.attempt?.response ?? null));
   return live?.id ?? null;
 }
 
@@ -52,16 +60,26 @@ export async function gate(tx: Tx, orderId: string, attemptId: string): Promise<
 }
 
 /** Why an attempt was refused before signing, in `FulfillmentAttempt.error` (free text column). */
-export type HoldError = TonHoldReason | 'PAY_ADDRESS_NOT_ALLOWED';
+export type HoldError = TonHoldReason | 'PAY_ADDRESS_NOT_ALLOWED' | 'DUPLICATE_PAYLOAD';
 
 /**
  * The order reason a hold is stored with. A payout address outside FRAGMENT_PAY_ADDRESSES is an
- * adapter fault (the closed reason list has no better word, audit L1); the attempt's `error`
- * says which one.
+ * adapter fault (the closed reason list has no better word, audit L1), and so is a payload (or a
+ * Fragment request id) that another order's attempt or transfer carries in ANY state
+ * (DUPLICATE_PAYLOAD, ton-duplicate-payload.ts: the signing-time check, or the unique index of
+ * migration 13 as its fence); the attempt's `error` says which one.
  */
 export function holdReasonOf(error: HoldError): TonHoldReason {
-  return error === 'PAY_ADDRESS_NOT_ALLOWED' ? 'ADAPTER_ERROR' : error;
+  return error === 'PAY_ADDRESS_NOT_ALLOWED' || error === 'DUPLICATE_PAYLOAD'
+    ? 'ADAPTER_ERROR'
+    : error;
 }
+
+/**
+ * The note of every TON-module hold. Fixed on purpose: it is never a core hold note (held-policy
+ * isCoreHold), and the cause lives in the attempt's `error` (HoldError), not here.
+ */
+export const TON_SIGN_HOLD_NOTE = 'ton: refused before signing';
 
 /** Nothing was signed: the attempt fails (no transfer) and the order is held with the reason. */
 export async function hold(
@@ -81,7 +99,7 @@ export async function hold(
     to: 'HELD',
     actor: 'system',
     reason,
-    note: 'ton: refused before signing',
+    note: TON_SIGN_HOLD_NOTE,
   });
 }
 

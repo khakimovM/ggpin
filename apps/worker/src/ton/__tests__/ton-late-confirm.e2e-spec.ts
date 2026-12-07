@@ -8,6 +8,7 @@ import {
   landHeld,
   lateServiceOf,
   ledgerOf,
+  resignedSamePayload,
 } from './ton-late.e2e-kit';
 
 // S9f, D-64 (7), audit I-5: a transfer counted EXPIRED whose message reached the chain after all.
@@ -192,6 +193,41 @@ describe('TON late facts: EXPIRED found on the chain (S9f)', () => {
     await t.expectNoJob({ kind: 'ALERT', alert: 'tonLateConfirmed', refId: liveId });
     await t.expectNoJob({ kind: 'ALERT', alert: 'tonBounced', refId: liveId });
     await t.expectNoJob(unmatched);
+    expect(t.gateway.sentBocs).toHaveLength(2);
+  });
+
+  // Delta CR #3: T1 counted EXPIRED (no fact yet), the order re-signed the SAME payload (T2) and T2
+  // was CONFIRMED (DELIVERED); then the scan finds T1 on the chain too: the one link may have been
+  // paid twice. T1 cannot become CONFIRMED (the one-payload index refuses it), so the chain fact is
+  // kept as a `late` SEQNO_HELD mark with `uniqueOn: payloadHash` and the owner hears
+  // `tonLateConfirmed` (no new reason or alert key: backlog PAYLOAD_HELD). Nothing is signed again.
+  it('EXPIRED, re-signed with the same payload and CONFIRMED, then found late: SEQNO_HELD (payloadHash)', async () => {
+    const late = lateServiceOf(t.ton.moduleRef, t.gateway);
+    const { fixture, next, firstId, firstTxHash } = await resignedSamePayload(t);
+    const ledger = await ledgerOf(t.db, fixture.userId);
+
+    expect(await late.lateConfirm(firstId)).toEqual({
+      kind: 'REFUSED',
+      orderId: fixture.orderId,
+      cause: 'UNIQUE',
+      uniqueOn: 'payloadHash',
+    });
+    const first = await rowsOf(t.db, fixture);
+    expect(first.transfer?.status).toBe('EXPIRED');
+    expect(tonFactOf(first.attempt.response, 'late')).toMatchObject({
+      from: 'EXPIRED',
+      outcome: 'SEQNO_HELD',
+      via: 'SCAN',
+      uniqueOn: 'payloadHash',
+      txHash: firstTxHash,
+    });
+    await t.expectJobs([{ kind: 'ALERT', alert: 'tonLateConfirmed', refId: firstId }]);
+    const resignedRows = await rowsOf(t.db, next);
+    expect(resignedRows.transfer?.status).toBe('CONFIRMED');
+    expect(resignedRows.order.status).toBe('DELIVERED');
+    expect(await ledgerOf(t.db, fixture.userId)).toEqual(ledger);
+    // The kept fact ends the late scan of T1; nothing was signed or sent again.
+    expect(await late.lateConfirm(firstId)).toEqual({ kind: 'NOTHING', why: 'ALREADY' });
     expect(t.gateway.sentBocs).toHaveLength(2);
   });
 });

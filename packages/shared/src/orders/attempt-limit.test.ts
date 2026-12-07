@@ -17,10 +17,15 @@ describe('attempt limit (the worker rule, S10 fix round item 1)', () => {
       'LIMIT_DAILY',
       'LOW_BALANCE',
       'PAY_ADDRESS_NOT_ALLOWED',
+      'DUPLICATE_PAYLOAD',
     ]) {
       expect(isAttemptHoldError(hold)).toBe(true);
     }
     expect(isAttemptHoldError('TON_NOT_SENT_WALLET_BUSY')).toBe(true);
+    // S8 round 2: a link that expired before signing sent nothing and does not count either.
+    expect(isAttemptHoldError('TON_NOT_SENT_LINK_EXPIRED')).toBe(true);
+    const linkThenProven = [{ error: 'TON_NOT_SENT_LINK_EXPIRED' }, { error: 'TON_EXPIRED' }];
+    expect(sendAttemptsUsed(linkThenProven)).toBe(1);
     for (const counted of ['TON_EXPIRED', 'NOT_SENT', 'review resolved: MANUAL', null]) {
       expect(isAttemptHoldError(counted)).toBe(false);
     }

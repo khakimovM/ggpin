@@ -77,7 +77,11 @@ import type { TonWallet } from './ton-wallet';
       inject: [WORKER_CONFIG],
       useFactory: (config: WorkerConfig): TonPayAddresses => tonPayAddressesOf(config),
     },
-    { provide: TON_EXPIRY_WITNESSES, useFactory: tonExpiryWitnessesOf },
+    {
+      provide: TON_EXPIRY_WITNESSES,
+      inject: [WORKER_CONFIG],
+      useFactory: (config: WorkerConfig) => tonExpiryWitnessesOf(config),
+    },
     { provide: TON_SENDER_HOOKS, useValue: NO_SENDER_HOOKS },
     {
       provide: TON_WALLET_LOCK,

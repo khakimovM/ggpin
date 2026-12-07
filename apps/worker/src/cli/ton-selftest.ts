@@ -57,7 +57,7 @@ async function main(): Promise<number> {
   const confirm = new TonConfirmService(
     transfers,
     new TonOutcomeRepository(holder),
-    new TonChainReader(gateway, wallet, timing, tonExpiryWitnessesOf()),
+    new TonChainReader(gateway, wallet, timing, tonExpiryWitnessesOf(env)),
     // SELFTEST transfers belong to no order: nothing is ever delivered, no reward effects.
     new TonNotifier(printNotices, NO_DELIVERY_REWARDS),
     timing,

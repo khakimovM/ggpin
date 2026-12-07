@@ -34,7 +34,8 @@ export type { ReturnOutOfRange } from './ton-late-bounce';
 //   transfer as a proof, only the owner resolves the order (Z6 is manual, owner 2026-11-18);
 // - LATE_SUSPECT: our message was found executed but it paid nothing as signed; LATE_SEQNO_HELD:
 //   it paid, but a live transfer holds the seqno, so the row cannot become CONFIRMED (the unique
-//   index refused it once). Both keep the transfer's state (no edge exists); the `late` mark says
+//   index refused it once; `uniqueOn: payloadHash` when it was the one-payload index: the order's
+//   re-sign of the same payload is CONFIRMED too, delta CR #3). Both keep the transfer's state (no edge exists); the `late` mark says
 //   the "not sent" was wrong and ends the late scan (one alert, no hourly repeat: review F3);
 // - HINT_REJECTED: the owner's hint did not hold; the transfer keeps its state, the code is kept
 //   (with the other transfer's id when the hinted transaction carries ITS message, F3), and that
@@ -49,11 +50,14 @@ export type { ReturnOutOfRange } from './ton-late-bounce';
 
 export type LateDestinationVerdict = 'DESTINATION_ABORTED' | 'NOT_PAID';
 
+/** Which unique index refused a late CONFIRMED when it was not the seqno one (delta CR #3). */
+export type UniqueOn = 'payloadHash';
+
 export type LateOutcome =
   | { readonly kind: 'LATE_CONFIRMED'; readonly tx: OurTxFacts }
   | { readonly kind: 'HINT_ACCEPTED'; readonly tx: OurTxFacts; readonly auditId: string }
   | { readonly kind: 'LATE_SUSPECT'; readonly tx: OurTxFacts; readonly detail: SuspectDetail }
-  | { readonly kind: 'LATE_SEQNO_HELD'; readonly tx: OurTxFacts }
+  | { readonly kind: 'LATE_SEQNO_HELD'; readonly tx: OurTxFacts; readonly uniqueOn?: UniqueOn }
   | {
       readonly kind: 'HINT_REJECTED';
       readonly auditId: string;
@@ -131,6 +135,13 @@ async function failOnChain(
   return WRITTEN;
 }
 
+function markDetail(
+  outcome: Extract<LateOutcome, { readonly kind: 'LATE_SUSPECT' | 'LATE_SEQNO_HELD' }>,
+): Prisma.InputJsonObject {
+  if (outcome.kind === 'LATE_SUSPECT') return { detail: outcome.detail };
+  return outcome.uniqueOn === undefined ? {} : { uniqueOn: outcome.uniqueOn };
+}
+
 /** A `late` mark on a transfer that keeps its "not sent" state (SUSPECT, seqno held). */
 function notSentMark(
   rows: LateRows,
@@ -138,7 +149,7 @@ function notSentMark(
 ): Prisma.InputJsonObject | null {
   const from = rows.transfer.status;
   if (!isNotSent(from)) return null;
-  const detail = outcome.kind === 'LATE_SUSPECT' ? { detail: outcome.detail } : {};
+  const detail = markDetail(outcome);
   const result = outcome.kind === 'LATE_SUSPECT' ? 'SUSPECT' : 'SEQNO_HELD';
   return { from, outcome: result, via: 'SCAN', ...detail, ...txFacts(outcome.tx) };
 }

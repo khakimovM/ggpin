@@ -34,6 +34,8 @@ export const FULFILLMENT_NOTIFY_ALERTS = [
   'reviewResolved',
   'fragmentSessionDead',
   'fragmentSessionRestored',
+  // The real Fragment adapter's latch (phase 5 S8 round 2, fragment-alerts.ts).
+  'fragmentAdapterDown',
   'tonLowBalance',
   'tonDailyLimit',
   'tonSeqnoUnmatched',
@@ -45,6 +47,8 @@ export const FULFILLMENT_NOTIFY_ALERTS = [
   'orderNoPurchase',
   'reconcileGuardRefused',
   'tonLateConfirmed',
+  // Fragment's confirmReq after DELIVERED failed (phase 5 S8 stage 2, fragment-alerts.ts).
+  'fragmentConfirmFailed',
   'adminAction',
   'rewardsSettingsInvalid',
 ] as const satisfies readonly OwnerAlertKind[];
@@ -112,7 +116,6 @@ export const API_ONLY_NOTIFY_ALERTS = [
   'cardDraining',
   'cardReservedHigh',
   // Declared, raised by nobody today; a role that starts raising one moves it to its list.
-  'fragmentAdapterDown',
   'sessionRevoked',
 ] as const satisfies readonly (BankFeedAlertKind | FulfillmentAlertKind)[];
 

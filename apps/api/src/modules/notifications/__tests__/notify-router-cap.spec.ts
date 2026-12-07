@@ -45,6 +45,10 @@ describe('rowlessHourlyLimit (SA R5-2)', () => {
     expect(rowlessHourlyLimit('listenerStopped')).toBe(12);
     expect(rowlessHourlyLimit('listenerDown')).toBe(6);
     expect(rowlessHourlyLimit('newAuthorization')).toBe(6);
+    // Stage 2: three causes (SHAPE, PAYEE, CONFIG) a day; a row alert is never capped here.
+    expect(ROWLESS_HONEST_HOURLY_MAX['fragmentAdapterDown']).toBe(3);
+    expect(rowlessHourlyLimit('fragmentAdapterDown')).toBe(6);
+    expect(ROWLESS_WORKER_ALERTS).not.toContain('fragmentConfirmFailed');
     for (const kind of ROWLESS_WORKER_ALERTS) {
       const honest = ROWLESS_HONEST_HOURLY_MAX[kind] ?? 0;
       expect(rowlessHourlyLimit(kind)).toBe(Math.max(6, 2 * honest));

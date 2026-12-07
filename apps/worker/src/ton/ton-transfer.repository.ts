@@ -3,7 +3,8 @@ import type { Prisma, TonTransferStatus, Tx } from '@repo/db';
 import { ATTEMPT_HOLD_ERRORS, checkTonLimits, type TonLimits } from '@repo/shared';
 import { isUniqueViolation } from '../bank-feed/prisma-errors';
 import { PrismaService } from '../infra/prisma/prisma.service';
-import { isGuardRefusal } from './ton-db-errors';
+import { isGuardRefusal, isOrderPayloadDuplicate } from './ton-db-errors';
+import { assertSignedPayload, orderSignRefusal } from './ton-order-sign-checks';
 import type { TonNetwork } from './ton-mnemonic';
 import type { TonHoldReason, TonStopReason } from './ton-payout';
 import {
@@ -69,6 +70,10 @@ export interface StoreOrder {
   readonly attemptId: string;
   /** FRAGMENT_PAY_ADDRESSES: an ORDER payout to any other address is held, never signed (L1). */
   readonly allowedTo: TonPayAddresses;
+  /** The payee's deadline (unix s, Fragment's link), or null for a payee without one. */
+  readonly linkValidUntilSec: number | null;
+  /** The payload's cell hash (hex), as the transfer will store it (ton-store-order.ts). */
+  readonly payloadHash: string;
 }
 
 export interface StoreRequest {
@@ -95,7 +100,11 @@ export type StoreResult =
   | { readonly kind: 'HELD'; readonly reason: TonHoldReason }
   | { readonly kind: 'BUSY' }
   /** The database clock is too far ahead of the chain time: nothing signed, retry later. */
-  | { readonly kind: 'SKEWED' };
+  | { readonly kind: 'SKEWED' }
+  /** The message could land after the payee's deadline (S8 round 2): nothing signed. */
+  | { readonly kind: 'LINK_EXPIRED' }
+  /** Another order's live transfer carries this payload: the unique index refused it (SA M-2). */
+  | { readonly kind: 'DUPLICATE_PAYLOAD' };
 
 /** Every result in which nothing was signed. */
 export type NotStored = Exclude<StoreResult, { readonly kind: 'STORED' }>;
@@ -194,6 +203,8 @@ export class TonTransferRepository {
     try {
       return await this.prisma.client.$transaction((tx) => this.storeIn(tx, request));
     } catch (error) {
+      // The payload is another order's live transfer (the signed message was rolled back unsent).
+      if (isOrderPayloadDuplicate(error)) return { kind: 'DUPLICATE_PAYLOAD' };
       // Another message of the wallet is unresolved, or the seqno is taken: the DB fence held.
       if (isUniqueViolation(error)) return { kind: 'BUSY' };
       // The order or the attempt moved between our checks and the insert (the guard re-checks).
@@ -228,9 +239,10 @@ export class TonTransferRepository {
         return { kind: 'HELD', reason: holdReasonOf('PAY_ADDRESS_NOT_ALLOWED') };
       }
     }
-    if ((await databaseLagSec(tx, request.chainTimeSec)) > request.maxSignLagSec) {
-      return { kind: 'SKEWED' };
-    }
+    const lagSec = await databaseLagSec(tx, request.chainTimeSec);
+    if (lagSec > request.maxSignLagSec) return { kind: 'SKEWED' };
+    const refused = await orderSignRefusal(tx, request, lagSec);
+    if (refused !== null) return refused;
     const busy = await tx.tonTransfer.findFirst({
       where: {
         network: request.network,
@@ -247,6 +259,7 @@ export class TonTransferRepository {
       return { kind: 'HELD', reason: limits.reason };
     }
     const signed = request.sign();
+    if (order !== null) assertSignedPayload(order.payloadHash, signed.payloadHash);
     if (order !== null) {
       // docs/06 item 2: the reference is written once, only while the attempt is alive.
       const ref = await tx.fulfillmentAttempt.updateMany({

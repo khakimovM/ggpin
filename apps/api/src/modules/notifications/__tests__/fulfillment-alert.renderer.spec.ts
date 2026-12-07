@@ -44,6 +44,7 @@ const REF: Readonly<Record<FulfillmentAlertKind, string>> = {
   orderNoPurchase: 'cmorder1',
   reconcileGuardRefused: 'cmorder1_review',
   tonLateConfirmed: 'cmtransfer1',
+  fragmentConfirmFailed: 'cmorder1',
 };
 
 function renderer(fake: FakeSources): FulfillmentAlertRenderer {
@@ -231,6 +232,26 @@ describe('fulfillment alert texts (alerts.fulfillment.*)', () => {
       const text = await renderer({}).render(kind, ref);
       expect(text).toContain(gap);
       expect(text).toContain(ref === 'cmorder1_review' ? 'Buyurtma: cmorder1' : ref);
+    });
+  });
+
+  describe('phase 5 S8 stage 2 (owner 2026-12-02)', () => {
+    it('fragmentConfirmFailed: the owner text with the order #', async () => {
+      const text = await full.render('fragmentConfirmFailed', 'cmorder1');
+      expect(text).toBe(
+        '⚠️ Fragment to‘lov tasdig‘ini (confirmReq) qabul qilmadi. Buyurtma #1042 zanjirda to‘langan va DELIVERED; Fragmentʼda yetkazilganini qo‘lda tekshiring.',
+      );
+    });
+
+    it('fragmentConfirmFailed: an order that cannot be read prints #?', async () => {
+      const text = await renderer({}).render('fragmentConfirmFailed', 'cmorder1');
+      expect(text).toContain('Buyurtma #? zanjirda');
+    });
+
+    it('fragmentAdapterDown: the general text (an unknown answer or a configuration error)', async () => {
+      await expect(full.render('fragmentAdapterDown', 'CONFIG_21915')).resolves.toBe(
+        '🔴 Fragment adapteri o‘chirildi (nomaʼlum javob yoki sozlama xatosi). Yangi Stars buyurtmalari to‘xtatildi, tuzatish kerak.',
+      );
     });
   });
 });
