@@ -6,6 +6,7 @@ import { ExternalLink } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useState } from 'react';
+import { createTgTopupIntent } from '../../lib/api/payments';
 import { useFormatMoney } from '../../lib/format/money';
 import { haptics } from '../../telegram/haptics';
 import { openLink } from '../../telegram/open-link';
@@ -42,7 +43,7 @@ export function TopupScreen() {
   const { webApp } = useTelegram();
   const { query: methods, limits } = useTopupMethods();
   const pending = usePendingIntent();
-  const { create, creating, waitMs } = useCreateIntent();
+  const { create, creating, waitMs } = useCreateIntent(createTgTopupIntent);
   const page = useOpenPayPage();
   const cancelIntent = useCancelIntent();
 
@@ -139,8 +140,8 @@ export function TopupScreen() {
     : creating
       ? t('creating')
       : amount === '' || problem !== null
-        ? t('continue')
-        : t('continueAmount', { amount: formatMoney(somToTiyin(amount).toString()) });
+        ? tg('site.pay')
+        : tg('site.payAmount', { amount: formatMoney(somToTiyin(amount).toString()) });
   useMainButton(native && showButton ? webApp : null, {
     text: mainText,
     enabled: stuck || ready,
@@ -214,6 +215,13 @@ export function TopupScreen() {
           disabled={creating}
           waitSec={waitSec}
         />
+        <p
+          role="note"
+          data-testid="topup-site-note"
+          className="m-0 rounded-[14px] bg-info-soft px-3.5 py-3 text-sm leading-5 font-semibold text-info-text text-pretty"
+        >
+          {tg('site.note')}
+        </p>
         {native ? null : (
           <Button
             size="lg"

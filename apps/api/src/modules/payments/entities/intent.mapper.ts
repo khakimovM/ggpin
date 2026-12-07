@@ -1,17 +1,32 @@
 import type { TopupCard } from '@repo/db';
 import {
+  MiniAppTopupIntentCreatedSchema,
+  MiniAppTopupIntentSchema,
   TopupIntentCreatedSchema,
   TopupIntentSchema,
   shortHolderName,
+  type MiniAppTopupIntent,
+  type MiniAppTopupIntentCreated,
   type TopupCardView,
   type TopupIntent,
   type TopupIntentCreated,
 } from '@repo/shared';
+import type { AuthUser } from '../../../common/auth/auth-user';
 import type { IntentWithCard } from '../topup-intents.repository';
 
 // The only places a PaymentIntent row becomes a public shape. Fields are listed one by one so
 // the token hash, idempotency key, request hash, reservation and user id never reach the wire,
 // and every result is parsed with the shared contract schema (a drift is a 500, not a leak).
+
+/**
+ * Who reads the answer: the session channel from the verified token (UserAuthGuard), never a
+ * client header. A Mini App (`tg`) session never gets the card: Telegram blocks bots whose Mini
+ * App shows card numbers (owner, 2026-12-02, D-84); it pays on the site's pay page instead.
+ */
+export type IntentAudience = AuthUser['channel'];
+
+export type TopupIntentCreatedView = TopupIntentCreated | MiniAppTopupIntentCreated;
+export type TopupIntentView = TopupIntent | MiniAppTopupIntent;
 
 /** Our receiving card as its PENDING request's owner sees it: short holder name only. */
 export function toCardView(card: TopupCard): TopupCardView {
@@ -31,32 +46,42 @@ function baseOf(row: IntentWithCard): bigint {
   return row.baseAmountTiyin;
 }
 
-export function toTopupIntentCreated(row: IntentWithCard, redirectUrl: string): TopupIntentCreated {
-  return TopupIntentCreatedSchema.parse({
+export function toTopupIntentCreated(
+  row: IntentWithCard,
+  redirectUrl: string,
+  audience: IntentAudience,
+): TopupIntentCreatedView {
+  const body = {
     intentId: row.id,
     status: row.status,
     baseAmountTiyin: baseOf(row).toString(),
     payAmountTiyin: row.amountTiyin.toString(),
-    card: cardWhilePending(row),
     expiresAt: row.expiresAt.toISOString(),
     redirectUrl,
     currency: 'UZS',
-  });
+  };
+  // Fail closed: only an explicit web session gets the card; any other value (the Mini App, or
+  // anything unexpected) takes the branch that never reads row.card.
+  return audience === 'web'
+    ? TopupIntentCreatedSchema.parse({ ...body, card: cardWhilePending(row) })
+    : MiniAppTopupIntentCreatedSchema.parse({ ...body, card: null });
 }
 
-export function toTopupIntent(row: IntentWithCard): TopupIntent {
+export function toTopupIntent(row: IntentWithCard, audience: IntentAudience): TopupIntentView {
   const paid = row.status === 'PAID';
-  return TopupIntentSchema.parse({
+  const body = {
     intentId: row.id,
     status: row.status,
     baseAmountTiyin: baseOf(row).toString(),
     payAmountTiyin: row.amountTiyin.toString(),
-    card: cardWhilePending(row),
     expiresAt: row.expiresAt.toISOString(),
     paidAt: paid && row.paidAt !== null ? row.paidAt.toISOString() : null,
     // A payment credited to an intent carries exactly the intent's pay amount: the database
     // refuses any other (Payment_consistency_guard, GG004), so the credit IS amountTiyin.
     creditedTiyin: paid ? row.amountTiyin.toString() : null,
     currency: 'UZS',
-  });
+  };
+  return audience === 'web'
+    ? TopupIntentSchema.parse({ ...body, card: cardWhilePending(row) })
+    : MiniAppTopupIntentSchema.parse({ ...body, card: null });
 }

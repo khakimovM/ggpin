@@ -2,11 +2,11 @@ import uz from '@repo/i18n/uz.json';
 import {
   CancelTopupIntentResponseSchema,
   LedgerItemSchema,
+  MiniAppTopupIntentCreatedSchema,
+  MiniAppTopupIntentSchema,
   PAY_TOKEN_HEADER,
   PayViewSchema,
   PaymentMethodsResponseSchema,
-  TopupIntentCreatedSchema,
-  TopupIntentSchema,
   WalletResponseSchema,
   readPayTokenFromHash,
 } from '@repo/shared';
@@ -95,9 +95,9 @@ test('a payer tops up: request, pay page, bank message, balance, success', async
   // What the server made, read with the same session the Mini App has (never trusted from the UI).
   const payer: Session = await signInReal(request, telegramId);
   const made = await send(request, 'GET', `/payments/intents/${intentId}`, { session: payer });
-  const intent = parsed(made, TopupIntentSchema).data;
+  const intent = parsed(made, MiniAppTopupIntentSchema).data;
   expect(intent).toMatchObject({ status: 'PENDING', baseAmountTiyin: '5000000' });
-  expect(intent.card?.number).toBe(theCard().pan);
+  expect(intent.card).toBeNull(); // D-84: the Mini App session never gets the card
   const pay = intent.payAmountTiyin;
   expect(BigInt(pay) - 5_000_000n).toBeGreaterThanOrEqual(100n); // the unique 1..999 so'm extra
 
@@ -186,7 +186,7 @@ test('a payer tops up: request, pay page, bank message, balance, success', async
 
   const done = parsed(
     await send(request, 'GET', `/payments/intents/${intentId}`, { session: payer }),
-    TopupIntentSchema,
+    MiniAppTopupIntentSchema,
   ).data;
   expect(done).toMatchObject({ status: 'PAID', card: null, creditedTiyin: pay });
   expect(done.paidAt).not.toBeNull();
@@ -238,12 +238,12 @@ test('money for a cancelled request is not credited: the owner gets a review, th
       headers: { 'idempotency-key': crypto.randomUUID() },
       body: { provider: 'P2P_CARD', amountTiyin: '5000000', purpose: 'TOPUP' },
     }),
-    TopupIntentCreatedSchema,
+    MiniAppTopupIntentCreatedSchema,
     201,
   );
   const [open] = parsed(
     await send(request, 'GET', '/payments/intents?status=PENDING', { session: payer }),
-    TopupIntentSchema.array(),
+    MiniAppTopupIntentSchema.array(),
   ).data;
   if (open === undefined) throw new Error('the request that was just made is not listed');
   expect(
@@ -274,7 +274,7 @@ test('money for a cancelled request is not credited: the owner gets a review, th
   expect(await ledgerOf(payer.telegramId)).toEqual([]);
   const after = parsed(
     await send(request, 'GET', `/payments/intents/${open.intentId}`, { session: payer }),
-    TopupIntentSchema,
+    MiniAppTopupIntentSchema,
   ).data;
   expect(after).toMatchObject({ status: 'CANCELLED', card: null, creditedTiyin: null });
 });

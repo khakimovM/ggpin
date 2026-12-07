@@ -1,4 +1,9 @@
-import { ACCESS_COOKIE_NAME, CSRF_HEADER, TopupIntentCreatedSchema } from '@repo/shared';
+import {
+  ACCESS_COOKIE_NAME,
+  CSRF_HEADER,
+  MiniAppTopupIntentCreatedSchema,
+  TopupIntentCreatedSchema,
+} from '@repo/shared';
 import { WebSessionService } from '../../auth/web-session.service';
 import {
   BASE_TIYIN,
@@ -12,10 +17,11 @@ import {
 
 const e2e = usePaymentsE2e();
 
+/** A 201 to either session; `card` is null for a Mini App one (the shapes differ only there). */
 async function open(user: TestUser) {
   const res = await e2e.create(user);
   expect(res.status).toBe(201);
-  return TopupIntentCreatedSchema.parse(res.body.data);
+  return MiniAppTopupIntentCreatedSchema.or(TopupIntentCreatedSchema).parse(res.body.data);
 }
 
 /** A web cookie session for the user (a live session family + its access token). */
@@ -29,7 +35,7 @@ async function cookieOf(userId: string): Promise<string> {
 describe('GET /payments/intents[/:id]', () => {
   it('own intent: the card while PENDING; the list is newest first and filters by status', async () => {
     const card = await e2e.card();
-    const user = await e2e.newUser();
+    const user = await e2e.asWeb(await e2e.newUser()); // the card is for a web session only
     const first = await open(user);
     const one = await e2e.get(`/payments/intents/${first.intentId}`, user);
     expect(one.status).toBe(200);

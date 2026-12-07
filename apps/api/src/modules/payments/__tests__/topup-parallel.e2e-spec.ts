@@ -1,4 +1,4 @@
-import { TopupIntentCreatedSchema } from '@repo/shared';
+import { MiniAppTopupIntentCreatedSchema, TopupIntentCreatedSchema } from '@repo/shared';
 import { AMOUNT_RANDOM } from '../amount-allocator';
 import {
   CARD_LOCK_TIMING,
@@ -28,15 +28,19 @@ const e2e = usePaymentsE2e({
   ],
 });
 
+/** A 201 to either session; `card` is null for a Mini App one (the shapes differ only there). */
 function created(res: Reply) {
   expect(res.status).toBe(201);
-  return TopupIntentCreatedSchema.parse(res.body.data);
+  return MiniAppTopupIntentCreatedSchema.or(TopupIntentCreatedSchema).parse(res.body.data);
 }
 
 describe('POST /payments/intents under concurrency', () => {
   it('50 users at once on ONE card, random fixed at 0: 50 x 201 with 50 different pay amounts', async () => {
     const card = await e2e.card();
-    const users = await Promise.all(Array.from({ length: 50 }, () => e2e.newUser()));
+    // Web sessions: the only ones whose answer names the card the request was put on.
+    const users = await Promise.all(
+      Array.from({ length: 50 }, async () => e2e.asWeb(await e2e.newUser())),
+    );
     const started = Date.now();
     const results = await Promise.all(users.map((user) => e2e.create(user)));
     const elapsedMs = Date.now() - started;

@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import type { TopupCard } from '@repo/db';
-import { TopupIntentCreatedSchema } from '@repo/shared';
+import { MiniAppTopupIntentCreatedSchema } from '@repo/shared';
 import { PaymentsAlerts } from '../payments-alerts';
 import { cardAdminHelpers } from './card-admin.e2e-helpers';
 import { TEST_HOLDER } from './payments.fixtures';
@@ -76,7 +76,7 @@ describe('retireCard', () => {
     const card = await e2e.card();
     const user = await e2e.newUser();
     const res = await e2e.create(user);
-    const data = TopupIntentCreatedSchema.parse(res.body.data);
+    const data = MiniAppTopupIntentCreatedSchema.parse(res.body.data);
     return { card, intentId: data.intentId, token: tokenOf(data.redirectUrl) };
   }
 

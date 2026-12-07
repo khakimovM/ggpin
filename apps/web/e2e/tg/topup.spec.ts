@@ -48,19 +48,19 @@ test.describe('amount', () => {
     }
   }
 
-  test('a quick amount fills the field; the native main button says "Davom etish · 50 000 so‘m"', async ({
+  test('a quick amount fills the field; the native main button says "Saytda to‘lash · 50 000 so‘m"', async ({
     page,
   }) => {
     await openTopup(page);
     await expect(field(page, 'uz')).toBeVisible();
-    await expect(page.getByRole('button', { name: storeTopup('uz').continue })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: tgTopup('uz').site.pay })).toHaveCount(0);
     await page.getByRole('button', { name: '50 000' }).click();
     await expect(field(page, 'uz')).toHaveValue(/50\s000/);
     await expect
       .poll(async () =>
         (await mainButtonCalls(page)).some(
           ([name, text]) =>
-            name === 'MainButton.setText' && /^Davom etish · 50\s000\sso‘m$/.test(String(text)),
+            name === 'MainButton.setText' && /^Saytda to‘lash · 50\s000\sso‘m$/.test(String(text)),
         ),
       )
       .toBe(true);

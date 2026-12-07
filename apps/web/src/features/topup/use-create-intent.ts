@@ -1,9 +1,8 @@
 'use client';
 
-import { somToTiyin, type CardBank } from '@repo/shared';
+import { somToTiyin, type CardBank, type CreateTopupIntentBody } from '@repo/shared';
 import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, useRef, useState } from 'react';
-import { createTopupIntent } from '../../lib/api/payments';
 import { createIdempotencyKey } from '../../lib/idempotency';
 import { useCountdown } from '../auth/use-countdown';
 import { qk } from '../../lib/query-keys';
@@ -26,12 +25,22 @@ export interface CreateIntentControls {
 }
 
 /**
+ * The POST itself, always chosen by the caller (no default, so a screen cannot get the wrong one by
+ * omission): the web store passes `createTopupIntent` (the card required in the 201), the Mini App
+ * `createTgTopupIntent` (`card: null` required, the card refused; owner, 2026-12-02, D-84).
+ */
+export type SendCreate = (
+  body: CreateTopupIntentBody,
+  idempotencyKey: string,
+) => Promise<{ intentId: string; redirectUrl: string }>;
+
+/**
  * `POST /payments/intents` with one `Idempotency-Key` per body. It is NEVER sent twice by itself
  * (no retry, not even after a network error): the visitor presses again, and the same body then
  * carries the same key, so the server answers with the request it may already have made instead of
  * a second one. A different amount or bank is a different body and gets a new key.
  */
-export function useCreateIntent(): CreateIntentControls {
+export function useCreateIntent(send: SendCreate): CreateIntentControls {
   const queryClient = useQueryClient();
   const [creating, setCreating] = useState(false);
   const [cooldown, setCooldown] = useState<{ until: number; from: number } | null>(null);
@@ -49,7 +58,7 @@ export function useCreateIntent(): CreateIntentControls {
       running.current = true;
       setCreating(true);
       try {
-        const created = await createTopupIntent(
+        const created = await send(
           { provider: 'P2P_CARD', amountTiyin, purpose: 'TOPUP', ...(bank ? { bank } : {}) },
           key,
         );
@@ -72,7 +81,7 @@ export function useCreateIntent(): CreateIntentControls {
         setCreating(false);
       }
     },
-    [queryClient],
+    [queryClient, send],
   );
 
   return { create, creating, waitMs };

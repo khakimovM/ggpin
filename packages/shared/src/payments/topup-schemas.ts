@@ -116,38 +116,63 @@ const SUFFIX_ISSUE = {
   path: ['payAmountTiyin'],
 };
 
-/** 201 of `POST /payments/intents`. `redirectUrl` carries the pay-link token in its fragment. */
+const createdShape = {
+  intentId: ResourceIdSchema,
+  status: z.literal('PENDING'),
+  ...amountPairShape,
+  card: TopupCardViewSchema,
+  expiresAt: z.iso.datetime(),
+  redirectUrl: PayLinkUrlSchema,
+  currency: z.literal('UZS'),
+};
+
+/**
+ * 201 of `POST /payments/intents` for a web (cookie) session. `redirectUrl` carries the pay-link
+ * token in its fragment.
+ */
 export const TopupIntentCreatedSchema = z
-  .strictObject({
-    intentId: ResourceIdSchema,
-    status: z.literal('PENDING'),
-    ...amountPairShape,
-    card: TopupCardViewSchema,
-    expiresAt: z.iso.datetime(),
-    redirectUrl: PayLinkUrlSchema,
-    currency: z.literal('UZS'),
-  })
+  .strictObject(createdShape)
   .refine(hasValidSuffix, SUFFIX_ISSUE);
 export type TopupIntentCreated = z.infer<typeof TopupIntentCreatedSchema>;
 
-/** `GET /payments/intents/:id` and each item of `GET /payments/intents`. */
+const intentShape = {
+  intentId: ResourceIdSchema,
+  status: IntentStatusSchema,
+  ...amountPairShape,
+  /** Only while PENDING: nobody should be sent to a card for a request that is over. */
+  card: TopupCardViewSchema.nullable(),
+  expiresAt: z.iso.datetime(),
+  paidAt: z.iso.datetime().nullable(),
+  /** What the wallet was actually credited (the full received amount); null until PAID. */
+  creditedTiyin: TiyinStringSchema.nullable(),
+  currency: z.literal('UZS'),
+};
+
+/** `GET /payments/intents/:id` and each item of `GET /payments/intents`, web (cookie) session. */
 export const TopupIntentSchema = z
-  .strictObject({
-    intentId: ResourceIdSchema,
-    status: IntentStatusSchema,
-    ...amountPairShape,
-    /** Only while PENDING: nobody should be sent to a card for a request that is over. */
-    card: TopupCardViewSchema.nullable(),
-    expiresAt: z.iso.datetime(),
-    paidAt: z.iso.datetime().nullable(),
-    /** What the wallet was actually credited (the full received amount); null until PAID. */
-    creditedTiyin: TiyinStringSchema.nullable(),
-    currency: z.literal('UZS'),
-  })
+  .strictObject(intentShape)
   .refine(hasValidSuffix, SUFFIX_ISSUE)
   .refine(cardMatchesStatus, CARD_ISSUE)
   .refine(paidFieldsMatchStatus, PAID_ISSUE);
 export type TopupIntent = z.infer<typeof TopupIntentSchema>;
+
+// ---- the same answers for a Mini App (`tg`) session ----------------------------------------------
+// Telegram blocks bots whose Mini App shows card numbers (owner, 2026-12-02): the Mini App sends
+// the user to the site's pay page instead, so a Mini App session gets `card: null` in EVERY status,
+// PENDING included. The card stays on the pay page (pay token) and in the web store (cookie).
+
+/** 201 of `POST /payments/intents` for a Mini App session: never a card. */
+export const MiniAppTopupIntentCreatedSchema = z
+  .strictObject({ ...createdShape, card: z.null() })
+  .refine(hasValidSuffix, SUFFIX_ISSUE);
+export type MiniAppTopupIntentCreated = z.infer<typeof MiniAppTopupIntentCreatedSchema>;
+
+/** `GET /payments/intents[/:id]` for a Mini App session: never a card, whatever the status. */
+export const MiniAppTopupIntentSchema = z
+  .strictObject({ ...intentShape, card: z.null() })
+  .refine(hasValidSuffix, SUFFIX_ISSUE)
+  .refine(paidFieldsMatchStatus, PAID_ISSUE);
+export type MiniAppTopupIntent = z.infer<typeof MiniAppTopupIntentSchema>;
 
 export const IntentListQuerySchema = z.strictObject({
   status: IntentStatusSchema.optional(),

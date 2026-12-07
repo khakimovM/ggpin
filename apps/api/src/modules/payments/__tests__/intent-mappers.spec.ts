@@ -1,6 +1,10 @@
 import { PayLinkUrlSchema, buildPayLink } from '@repo/shared';
 import { toPayView } from '../entities/pay-view.mapper';
-import { toTopupIntent, toTopupIntentCreated } from '../entities/intent.mapper';
+import {
+  toTopupIntent,
+  toTopupIntentCreated,
+  type IntentAudience,
+} from '../entities/intent.mapper';
 import type { IntentWithCard } from '../topup-intents.repository';
 import { cardRow } from './payments.fixtures';
 
@@ -33,7 +37,7 @@ function intent(overrides: Partial<IntentWithCard> = {}): IntentWithCard {
 describe('intent mappers', () => {
   it('201 body: the contract keys only, money as strings, short holder name, the pay link', () => {
     const link = buildPayLink('http://localhost:3000', 'intent_1', TOKEN, 'ru');
-    const body = toTopupIntentCreated(intent(), link);
+    const body = toTopupIntentCreated(intent(), link, 'web');
     expect(Object.keys(body).sort()).toEqual(
       [
         'intentId',
@@ -63,9 +67,9 @@ describe('intent mappers', () => {
   });
 
   it('GET intent: card only while PENDING; paidAt and creditedTiyin exactly when PAID', () => {
-    expect(toTopupIntent(intent()).card).not.toBeNull();
+    expect(toTopupIntent(intent(), 'web').card).not.toBeNull();
     const paidAt = new Date('2026-11-05T10:05:00.000Z');
-    const paid = toTopupIntent(intent({ status: 'PAID', paidAt }));
+    const paid = toTopupIntent(intent({ status: 'PAID', paidAt }), 'web');
     expect(paid).toMatchObject({
       status: 'PAID',
       card: null,
@@ -73,11 +77,38 @@ describe('intent mappers', () => {
       creditedTiyin: '2034100',
     });
     for (const status of ['EXPIRED', 'CANCELLED'] as const) {
-      expect(toTopupIntent(intent({ status }))).toMatchObject({
+      expect(toTopupIntent(intent({ status }), 'web')).toMatchObject({
         card: null,
         paidAt: null,
         creditedTiyin: null,
       });
+    }
+  });
+
+  it('Mini App (tg) audience: card null in every status, the rest unchanged, no PAN anywhere', () => {
+    const link = buildPayLink('http://localhost:3000', 'intent_1', TOKEN, 'uz');
+    const created = toTopupIntentCreated(intent(), link, 'tg');
+    expect(created).toEqual({ ...toTopupIntentCreated(intent(), link, 'web'), card: null });
+    expect(JSON.stringify(created)).not.toContain(cardRow().pan);
+    for (const status of ['PENDING', 'EXPIRED', 'CANCELLED'] as const) {
+      const web = toTopupIntent(intent({ status }), 'web');
+      expect(toTopupIntent(intent({ status }), 'tg')).toEqual({ ...web, card: null });
+    }
+    const paidAt = new Date('2026-11-05T10:05:00.000Z');
+    expect(toTopupIntent(intent({ status: 'PAID', paidAt }), 'tg')).toMatchObject({
+      card: null,
+      creditedTiyin: '2034100',
+    });
+    // The tg branch does not read the card at all: a PENDING row without one still maps.
+    expect(toTopupIntent(intent({ card: null }), 'tg').card).toBeNull();
+  });
+
+  it('fails closed: an audience that is not exactly web (undefined, unknown) gets no card', () => {
+    const link = buildPayLink('http://localhost:3000', 'intent_1', TOKEN, 'uz');
+    for (const audience of [undefined, 'admin', 'WEB', ''] as unknown as IntentAudience[]) {
+      expect(toTopupIntent(intent(), audience).card).toBeNull();
+      expect(toTopupIntentCreated(intent(), link, audience).card).toBeNull();
+      expect(JSON.stringify(toTopupIntent(intent(), audience))).not.toContain(cardRow().pan);
     }
   });
 

@@ -3,8 +3,6 @@ import type {
   CancelTopupIntentResponse,
   PayLinkResponse,
   PaymentMethodsResponse,
-  TopupIntent,
-  TopupIntentCreated,
 } from '@repo/shared';
 import { CurrentUser } from '../../common/auth/current-user.decorator';
 import {
@@ -14,6 +12,11 @@ import {
   IntentParamsDto,
   PayLinkBodyDto,
 } from './dto/topup.dto';
+import type {
+  IntentAudience,
+  TopupIntentCreatedView,
+  TopupIntentView,
+} from './entities/intent.mapper';
 import { IdempotencyKey } from './idempotency-key.decorator';
 import { TopupCreateGuard } from './topup-create.guard';
 import { PaymentMethodsService } from './payment-methods.service';
@@ -22,6 +25,8 @@ import { TopupIntentsService } from './topup-intents.service';
 // Session routes of the P2P top-up (docs/04 "To‘lovlar"). Every answer is per user, so the
 // default `no-store` stays. Cookie-session POSTs pass the global CsrfGuard (X-CSRF-Token +
 // Origin, D-26); Mini App Bearer requests do not need it. `userId` only from the session.
+// The session channel (`tg` Mini App bearer / `web` cookie, from the verified token) decides
+// whether the intent answers carry the card: a Mini App session always gets `card: null`.
 @Controller('payments')
 export class PaymentsController {
   constructor(
@@ -38,23 +43,29 @@ export class PaymentsController {
   @UseGuards(TopupCreateGuard)
   create(
     @CurrentUser('id') userId: string,
+    @CurrentUser('channel') audience: IntentAudience,
     @IdempotencyKey() idempotencyKey: string,
     @Body() body: CreateTopupIntentBodyDto,
-  ): Promise<TopupIntentCreated> {
-    return this.intents.create(userId, idempotencyKey, body);
+  ): Promise<TopupIntentCreatedView> {
+    return this.intents.create(userId, idempotencyKey, body, audience);
   }
 
   @Get('intents')
   list(
     @CurrentUser('id') userId: string,
+    @CurrentUser('channel') audience: IntentAudience,
     @Query() query: IntentListQueryDto,
-  ): Promise<TopupIntent[]> {
-    return this.intents.list(userId, query);
+  ): Promise<TopupIntentView[]> {
+    return this.intents.list(userId, query, audience);
   }
 
   @Get('intents/:id')
-  get(@CurrentUser('id') userId: string, @Param() params: IntentParamsDto): Promise<TopupIntent> {
-    return this.intents.get(userId, params.id);
+  get(
+    @CurrentUser('id') userId: string,
+    @CurrentUser('channel') audience: IntentAudience,
+    @Param() params: IntentParamsDto,
+  ): Promise<TopupIntentView> {
+    return this.intents.get(userId, params.id, audience);
   }
 
   @Post('intents/:id/cancel')
