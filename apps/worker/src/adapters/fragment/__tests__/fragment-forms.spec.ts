@@ -39,13 +39,17 @@ describe('forms', () => {
     expect(searchForm('PREMIUM', 'u_name', 12)).toEqual({ query: 'u_name', months: '12' });
   });
 
-  it('init pays in TON for Stars; Premium carries the months', () => {
+  it('init pays in TON for Stars and Premium; Premium carries the months', () => {
     expect(initForm('STARS', 'r', 50)).toEqual({
       recipient: 'r',
       quantity: '50',
       payment_method: 'ton',
     });
-    expect(initForm('PREMIUM', 'r', 6)).toEqual({ recipient: 'r', months: '6' });
+    expect(initForm('PREMIUM', 'r', 6)).toEqual({
+      recipient: 'r',
+      months: '6',
+      payment_method: 'ton',
+    });
   });
 
   it('the link never shows the sender (Q5) and sends no TON Connect data yet', () => {

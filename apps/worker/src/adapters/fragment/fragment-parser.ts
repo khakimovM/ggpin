@@ -20,8 +20,9 @@ import {
 // recording (fragment-parser-schemas.ts says which answers that is). Total: it never throws; an
 // answer it does not recognise is FAILED/SHAPE, a well-formed `{"error": ...}` FAILED/DENIED.
 //
-// Telegram Stars only. Premium is NOT verified: its init answered `{"error":"Access denied"}` for
-// the owner's own account and no Premium link was ever recorded, so the adapter keeps Premium
+// Telegram Stars only. Premium is NOT verified: its init answered `{"error":"Access denied"}` in
+// both recordings (sent without payment_method=ton, fixed 2026-12-07) and no Premium link was ever
+// recorded, so the adapter keeps Premium
 // UNAVAILABLE (owner) and this parser answers SHAPE for every Premium call, should one be made.
 
 const failed = (failure: FragmentFailure): FailedAnswer => ({ kind: 'FAILED', failure });

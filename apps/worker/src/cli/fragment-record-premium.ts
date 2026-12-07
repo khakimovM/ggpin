@@ -92,7 +92,7 @@ export async function runPremiumSteps(ctx: PremiumContext): Promise<string | nul
     return null;
   }
   if (input.giftRecipient !== null) {
-    // Fragment refused the owner's own Premium gift (recording 1); the gift one replaces it.
+    // The production shape: Premium to another account replaces the owner's own gift.
     result.skipped.push('init-gift-premium', 'get-gift-premium-link');
     deps.note(`${purchaseSteps}: --gift-recipient given`);
     return runGiftSteps({ input, deps, result, record }, premiumGiftSpec(api, PREMIUM_MONTHS));
@@ -104,7 +104,11 @@ export async function runPremiumSteps(ctx: PremiumContext): Promise<string | nul
   }
   const init = await record(
     'init-gift-premium',
-    await api('initGiftPremiumRequest', { recipient: found.recipient, months: PREMIUM_MONTHS }),
+    await api('initGiftPremiumRequest', {
+      recipient: found.recipient,
+      months: PREMIUM_MONTHS,
+      payment_method: 'ton',
+    }),
   );
   const reqId = readReqId(init.response.body);
   if (reqId === null) {

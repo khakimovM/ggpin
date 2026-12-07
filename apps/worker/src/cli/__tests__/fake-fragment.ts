@@ -100,6 +100,8 @@ export function fakeFragment(override: Override = () => null): FakeFragment {
           call.form?.get('query') === HOLDER.username ? holderFoundResponse() : searchResponse(),
         );
       case 'initGiftPremiumRequest':
+        // Like fragment.com (browser capture 2026-12-07): no payment_method=ton → Access denied.
+        if (field('payment_method') !== 'ton') return json({ error: 'Access denied' });
         if (field('recipient') === GIFT.recipient) return json(giftPremiumInitResponse());
         return json(premiumInitResponse());
       case 'getGiftPremiumLink':
