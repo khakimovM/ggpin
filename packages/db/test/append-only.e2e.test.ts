@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { db } from './client';
 import { createOrder, createUser } from './factories';
+import { decidedOrder } from './reward-decision';
 
 // The trigger raises the project SQLSTATE GG001 (migration 20261031130000). Unlike 23001, which the
 // pg adapter turns into a foreign-key-style error without the text, an unknown code keeps both, so
@@ -50,10 +51,9 @@ describe('append-only tables (DB triggers)', () => {
   });
 
   it('CoinEntry: UPDATE and DELETE are rejected, the row is unchanged', async () => {
-    const user = await createUser();
-    const entry = await db.coinEntry.create({
-      data: { userId: user.id, kind: 'EARN', coins: 10n, refType: 'ORDER', refId: 'o1' },
-    });
+    // A cashback EARN as a delivery's decision writes it (p10_rewards_guard, phase 10 S3).
+    const { order } = await decidedOrder({ cashbackCoins: 10n });
+    const entry = await db.coinEntry.findFirstOrThrow({ where: { refId: order.id, kind: 'EARN' } });
     await expectRejected(db.coinEntry.update({ where: { id: entry.id }, data: { coins: 99n } }));
     await expectRejected(db.coinEntry.delete({ where: { id: entry.id } }));
     expect((await db.coinEntry.findUniqueOrThrow({ where: { id: entry.id } })).coins).toBe(10n);
@@ -94,9 +94,7 @@ describe('append-only tables (DB triggers)', () => {
         refId: 'raw',
       },
     });
-    await db.coinEntry.create({
-      data: { userId: user.id, kind: 'EARN', coins: 1n, refType: 'ORDER', refId: 'raw' },
-    });
+    await decidedOrder({ cashbackCoins: 1n });
     await db.orderEvent.create({ data: { orderId: order.id, to: 'PAID', actor: 'SYSTEM' } });
     await db.auditLog.create({
       data: { actorType: 'SYSTEM', action: 'TEST', targetType: 'ORDER', targetId: 'raw' },

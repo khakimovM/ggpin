@@ -141,6 +141,21 @@ export class NotifySourcesRepository {
   }
 
   /**
+   * The delivery-reward decision of a REFERRAL_BONUS notice (phase 10 S3): the inviter (from the
+   * OrderReward row, never the job), the granted bonus and the order's status now.
+   */
+  orderReward(orderId: string) {
+    return this.prisma.client.orderReward.findUnique({
+      where: { orderId },
+      select: {
+        referralTiyin: true,
+        order: { select: { status: true } },
+        referrer: { select: { telegramId: true, locale: true, botBlockedAt: true } },
+      },
+    });
+  }
+
+  /**
    * Did the order ever move `from` → `to` (OrderEvent)? REFUNDED is final, so for CANCELLED →
    * REFUNDED this is the same as "the last transition". Existence, not "latest row": the two events
    * of one transaction share a `createdAt`, and the ids carry no order.

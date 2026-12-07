@@ -1,0 +1,15 @@
+// Jest Snapshot v1, https://jestjs.io/docs/snapshot-testing
+
+exports[`ReferralBonusRenderer ru: the inviter gets the bonus text (snapshot) 1`] = `
+{
+  "chatId": "4242",
+  "text": "🎁 Ваш друг совершил покупку — вам бонус 12 500 сум!",
+}
+`;
+
+exports[`ReferralBonusRenderer uz: the inviter gets the bonus text (snapshot) 1`] = `
+{
+  "chatId": "4242",
+  "text": "🎁 Do‘stingiz xarid qildi — sizga 12 500 so‘m bonus!",
+}
+`;

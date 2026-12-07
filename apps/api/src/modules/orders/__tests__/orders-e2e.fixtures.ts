@@ -126,21 +126,40 @@ export function insertQuote(
       priceTiyin: options.priceTiyin ?? PRICE_TIYIN,
       maxCostMinor: MAX_COST_NANO,
       discountCodeId: options.discountCodeId ?? null,
+      // A quote with a code carries a discount the code gives (migration p10_promo_checks,
+      // Quote_discount_guard: 1 .. min(cap, price x bps)); 1 tiyin fits every code here.
+      discountTiyin: options.discountCodeId === undefined ? 0n : 1n,
       expiresAt: options.expiresAt ?? new Date(Date.now() + 600_000),
     },
   });
 }
 
-/** A discount code of `userId` (an inactive tier: phase 10 data that nothing else may pick up). */
+/**
+ * A discount code of `userId` (an inactive tier: phase 10 data that nothing else may pick up), with
+ * its coin SPEND in the same transaction: the database commits a code only together with it
+ * (migration p10_promo_checks).
+ */
 export async function insertDiscountCode(db: Db, userId: string): Promise<string> {
   const tag = randomBytes(6).toString('hex');
-  const tier = await db.discountTier.create({
-    data: { bps: 500, priceCoins: 100n, isActive: false },
+  return db.$transaction(async (tx) => {
+    const tier = await tx.discountTier.create({
+      data: { bps: 500, priceCoins: 100n, maxDiscountTiyin: 500_000n, isActive: false },
+    });
+    const code = await tx.discountCode.create({
+      data: {
+        userId,
+        tierId: tier.id,
+        bps: 500,
+        maxDiscountTiyin: 500_000n,
+        expiresAt: new Date(Date.now() + 30 * 86_400_000),
+        code: `E2E-ORDERS-${tag}`,
+      },
+    });
+    await tx.coinEntry.create({
+      data: { userId, kind: 'SPEND', coins: -100n, refType: 'DISCOUNT_CODE', refId: code.id },
+    });
+    return code.id;
   });
-  const code = await db.discountCode.create({
-    data: { userId, tierId: tier.id, bps: 500, code: `E2E-ORDERS-${tag}` },
-  });
-  return code.id;
 }
 
 /**

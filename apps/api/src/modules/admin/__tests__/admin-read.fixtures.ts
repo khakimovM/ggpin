@@ -2,7 +2,13 @@ import { randomBytes } from 'node:crypto';
 import { appendLedgerEntry, type PrismaClient } from '@repo/db';
 import { fixtureCatalog } from './admin-fixture-orders';
 import { freshFxSource } from './admin-fixture-purge';
-import { EXTRA_ORDER_PRICE, worldOrders, type ExtraStatus } from './admin-read.orders';
+import {
+  DELIVERED_DISCOUNT,
+  DELIVERED_PRICE,
+  EXTRA_ORDER_PRICE,
+  worldOrders,
+  type ExtraStatus,
+} from './admin-read.orders';
 
 export { PHONE } from './admin-read.orders';
 
@@ -227,7 +233,7 @@ export async function buildReadWorld(
     categoryId: catalog.categoryId,
     fxRateId,
     // ADJUSTMENT + TOPUP - the delivered order's PURCHASE (price - discount) - the extras'.
-    balanceTiyin: 5_000_000n + TOPUP_TIYIN - 1_500_000n - extraDebits,
+    balanceTiyin: 5_000_000n + TOPUP_TIYIN - (DELIVERED_PRICE - DELIVERED_DISCOUNT) - extraDebits,
     window: { from: at, to: new Date(order.deliveredAt.getTime() + 1) },
     deliverySec: Math.round(order.gapMs / 1000),
   };

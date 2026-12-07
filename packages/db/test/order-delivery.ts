@@ -1,4 +1,5 @@
 import type { Tx } from '../src/index';
+import { grantDeliveryRewards } from '../src/rewards/delivery-rewards';
 import { db } from './client';
 
 let counter = 0;
@@ -8,6 +9,8 @@ let counter = 0;
  * the order becomes DELIVERED in ONE transaction, because "attempt CONFIRMED" is only allowed together
  * with the delivery. The order must be PROCESSING; `transfer` (optional) runs inside the transaction
  * after the attempt exists and before it is confirmed (a TON transfer CONFIRMED for it, say).
+ * The delivery rewards are decided in the same transaction, as applyTransition's hook does (phase 10
+ * S3): the database refuses a DELIVERED without its OrderReward (migration p10_rewards_guard).
  */
 export async function deliverLegally(
   orderId: string,
@@ -33,6 +36,7 @@ export async function deliverLegally(
       data: { status: 'CONFIRMED' },
     });
     await tx.order.update({ where: { id: orderId }, data: { status: 'DELIVERED' } });
+    await grantDeliveryRewards(tx, orderId);
     return attempt;
   });
 }

@@ -1,13 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import type { OrderStatus, PrismaClient } from '@repo/db';
 import { nextTestTelegramId } from '../../../config/__tests__/test-telegram-id';
-import {
-  fixtureDiscountCode,
-  fixtureQuote,
-  moveOrder,
-  paidOrder,
-  type FixtureCatalog,
-} from './admin-fixture-orders';
+import { fixtureQuote, moveOrder, paidOrder, type FixtureCatalog } from './admin-fixture-orders';
 
 // The read world's orders (admin-read.fixtures.ts): its user, the extra orders and the delivered
 // one, with the database-clock checks the read suites rely on.
@@ -17,6 +11,12 @@ const hex = (n: number): string => randomBytes(n).toString('hex');
 
 /** The price of an extra (not delivered) order: no discount, its PURCHASE debits all of it. */
 export const EXTRA_ORDER_PRICE = 1_600_000n;
+/**
+ * The delivered order: 1 600 000 less 80 000 (its 5 % code; 100 000 before phase 10 capped a code
+ * at 500 bps, so the totals below are 1 520 000 and the profit 270 000).
+ */
+export const DELIVERED_PRICE = 1_600_000n;
+export const DELIVERED_DISCOUNT = 80_000n;
 /** The real time between the delivered order's creation and its delivery (database clock). */
 const DELIVERY_WAIT_MS = 2_000;
 /** The least gap a try keeps: it rounds to >= 2 s, the floor the dashboard suite asserts. */
@@ -25,6 +25,33 @@ const MIN_GAP_MS = 1_500;
 export type ExtraStatus = Exclude<OrderStatus, 'DELIVERED' | 'REFUNDED'>;
 
 const RECIPIENT = { username: 'someone', displayName: 'Some One', photoUrl: 'https://x.test/p' };
+
+/**
+ * A 5 % code of `userId` (an inactive tier: phase 10 data nothing else picks up), with its coin
+ * SPEND in the same transaction: the database commits a code only together with it (migration
+ * p10_promo_checks). 500 bps is the most a code may take (DiscountCode_bps_range_check).
+ */
+export function fixtureDiscountCode(db: PrismaClient, userId: string): Promise<string> {
+  return db.$transaction(async (tx) => {
+    const tier = await tx.discountTier.create({
+      data: { bps: 500, priceCoins: 100n, maxDiscountTiyin: 500_000n, isActive: false },
+    });
+    const code = await tx.discountCode.create({
+      data: {
+        userId,
+        tierId: tier.id,
+        bps: 500,
+        maxDiscountTiyin: 500_000n,
+        expiresAt: new Date(Date.now() + 30 * 86_400_000),
+        code: `E2E-ADMIN-${hex(6)}`,
+      },
+    });
+    await tx.coinEntry.create({
+      data: { userId, kind: 'SPEND', coins: -100n, refType: 'DISCOUNT_CODE', refId: code.id },
+    });
+    return code.id;
+  });
+}
 
 /** A world's user (its createdAt is re-stamped to the delivered order's once that order is good). */
 function worldUser(db: PrismaClient) {
@@ -66,11 +93,11 @@ async function tryOrders(
   }
   const discountCodeId = await fixtureDiscountCode(db, user.id);
   const quote = await fixtureQuote(db, catalog, user.id, {
-    priceTiyin: 1_600_000n,
+    priceTiyin: DELIVERED_PRICE,
     recipient: RECIPIENT,
-    discountCodeId,
+    discount: { codeId: discountCodeId, tiyin: DELIVERED_DISCOUNT },
   });
-  const order = await paidOrder(db, quote, 'ar-', 100_000n);
+  const order = await paidOrder(db, quote, 'ar-');
   await moveOrder(db, order.id, 'PROCESSING');
   await new Promise((resolve) => setTimeout(resolve, DELIVERY_WAIT_MS));
   await moveOrder(db, order.id, 'DELIVERED');

@@ -30,9 +30,9 @@ describe('refundFailedOrder', () => {
   });
 
   it('refunds price minus discount, the amount the PURCHASE entry took', async () => {
-    const { user, order } = await paidOrder('FAILED', 1_200_000n);
+    const { user, order } = await paidOrder('FAILED', 200_000n);
     const result = await refund(order.id);
-    expect(result).toMatchObject({ outcome: 'REFUNDED', amountTiyin: PRICE - 1_200_000n });
+    expect(result).toMatchObject({ outcome: 'REFUNDED', amountTiyin: PRICE - 200_000n });
     expect(await sumBalance(db, user.id)).toBe(0n);
   });
 

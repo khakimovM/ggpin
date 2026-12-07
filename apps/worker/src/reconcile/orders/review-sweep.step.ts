@@ -9,6 +9,7 @@ import {
 } from '@repo/db';
 import { RECONCILE_BATCH_LIMIT, describeErrorForLog, effectsOf } from '@repo/shared';
 import { OrderLockUnavailableError } from '../../fulfillment/order-lock';
+import { rewardCommitFailedLine, rewardCommitFailure } from '../../rewards/reward-commit-failure';
 import { isGuardRefusal } from '../../ton/ton-db-errors';
 import {
   TON_HOT_WALLET_ADDRESS,
@@ -187,6 +188,9 @@ export class ReviewSweepStep implements ReconcileStep {
       await this.notifier.alert('orderNoPurchase', orderId);
       return { outcome: 'noPurchase', decided: false };
     }
+    // Fulfillment review L-2: a reward rule that stopped the delivery gets its own tagged line.
+    const reward = rewardCommitFailure(error);
+    if (reward !== null) this.logger.error(rewardCommitFailedLine(`order ${orderId}`, reward));
     if (isGuardRefusal(error)) {
       this.logger.error(`order ${orderId}: a DB guard refused the resolution (GG001)`);
       const ref = episodeRef(orderId, 'review', context.nowMs);

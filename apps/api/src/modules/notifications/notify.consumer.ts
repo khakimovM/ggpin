@@ -2,6 +2,7 @@ import { Inject, Injectable, Logger } from '@nestjs/common';
 import {
   BankFeedAlertKindSchema,
   FulfillmentAlertKindSchema,
+  RewardAlertKindSchema,
   describeErrorForLog,
   notifyJobId,
   notifyJobSchema,
@@ -20,6 +21,9 @@ import { miniAppUrl } from '../telegram/mini-app-url';
 import { FulfillmentAlertRenderer } from './fulfillment-alert.renderer';
 import { NotifySourcesRepository } from './notify-sources.repository';
 import { OrderNotifyRenderer, OrderSourceMissingError } from './order-notify.renderer';
+import { ReferralBonusRenderer, RewardSourceMissingError } from './referral-bonus.renderer';
+import { rewardAlertText } from './reward-alert.text';
+import { routable, type ReferralJob, type RoutedJob } from './notify-routable';
 import { ownerAlertFallbackText } from './owner-alert.fallback';
 import { AlertSourceMissingError, OwnerAlertRenderer, moneyText } from './owner-alert.renderer';
 import { TgOutboxEnqueuer } from './tg-outbox.enqueuer';
@@ -84,6 +88,7 @@ export class NotifyConsumer {
     private readonly orders: OrderNotifyRenderer,
     private readonly fulfillment: FulfillmentAlertRenderer,
     @Inject(CLOCK) private readonly clock: Clock,
+    private readonly referrals: ReferralBonusRenderer,
   ) {}
 
   /**
@@ -96,14 +101,22 @@ export class NotifyConsumer {
       this.log(job, 'invalid-payload');
       throw new UnrecoverableError('invalid notify payload');
     }
+    const data = routable(parsed.data);
+    if (data === null) {
+      // Phase 10: the shape exists (shared notify.ts) before its renderer (S7). Until then such a
+      // job fails for good instead of completing unsent.
+      this.log(job, 'unrouted-kind');
+      throw new UnrecoverableError('notify kind not routed yet');
+    }
     try {
-      const outcome = await this.route(parsed.data, job, source);
+      const outcome = await this.route(data, job, source);
       this.log(job, outcome);
       return outcome;
     } catch (error) {
       if (
         error instanceof AlertSourceMissingError ||
         error instanceof OrderSourceMissingError ||
+        error instanceof RewardSourceMissingError ||
         error instanceof UnrecoverableError
       ) {
         this.log(job, 'source-missing');
@@ -118,7 +131,7 @@ export class NotifyConsumer {
     }
   }
 
-  private route(data: NotifyJob, job: NotifyJobLike, source: NotifySource): Promise<NotifyOutcome> {
+  private route(data: RoutedJob, job: NotifyJobLike, source: NotifySource): Promise<NotifyOutcome> {
     switch (data.kind) {
       case 'OWNER_ALERT':
         return this.ownerAlert(data, job, source);
@@ -133,7 +146,16 @@ export class NotifyConsumer {
       case 'ORDER_REFUNDED_AFTER_DELIVERY':
       case 'ORDER_PARTIAL_REFUND':
         return this.order(data, source);
+      case 'REFERRAL_BONUS':
+        return this.referral(data, source);
     }
+  }
+
+  private async referral(job: ReferralJob, source: NotifySource): Promise<NotifyOutcome> {
+    const result = await this.referrals.render(job.refId);
+    if (result.kind !== 'message') return result.kind;
+    await this.outbox.enqueue(notifyJobId(job), result.job, 'normal', source);
+    return 'queued';
   }
 
   private async order(job: OrderJob, source: NotifySource): Promise<NotifyOutcome> {
@@ -228,11 +250,12 @@ export class NotifyConsumer {
     source: NotifySource,
   ): Promise<string> {
     try {
-      // OwnerAlertKind is the union of the two lists (notify.ts); the schema already checked it.
+      // OwnerAlertKind is the union of three lists (owner-alert-kind.ts); the schema checked it.
       const bankAlert = BankFeedAlertKindSchema.safeParse(job.alert);
-      return bankAlert.success
-        ? await this.alerts.render(bankAlert.data, job.refId)
-        : await this.fulfillment.render(FulfillmentAlertKindSchema.parse(job.alert), job.refId);
+      if (bankAlert.success) return await this.alerts.render(bankAlert.data, job.refId);
+      const rewardAlert = RewardAlertKindSchema.safeParse(job.alert);
+      if (rewardAlert.success) return rewardAlertText(rewardAlert.data, job.refId);
+      return await this.fulfillment.render(FulfillmentAlertKindSchema.parse(job.alert), job.refId);
     } catch (error) {
       // A missing row (deliberately unsent) or a broken template is not a read failure; earlier
       // attempts are retried as before.

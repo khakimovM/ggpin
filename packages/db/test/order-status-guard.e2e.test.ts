@@ -21,6 +21,7 @@ import {
   statusOf,
   walkTo,
 } from './order-fixtures';
+import { decideRewards } from './reward-decision';
 import { QUARANTINE_ONLY, quarantineAudit } from './quarantine-fixtures';
 
 // Audit F4, H2(3), F8: the database knows which Order status edges exist, refuses to fail, hold or
@@ -54,6 +55,8 @@ function moveOrder(order: { id: string; userId: string }, from: OrderStatus, to:
         ...(quarantine ? { statusReason: 'RESTORE_QUARANTINE' } : {}),
       },
     });
+    // A DELIVERED carries the delivery's reward decision (p10_rewards_guard, phase 10 S3).
+    if (to === 'DELIVERED') await decideRewards(tx, order.id);
     if (quarantine) await quarantineAudit(tx, order.id, from);
     if (to === 'REFUNDED') {
       await tx.ledgerEntry.create({

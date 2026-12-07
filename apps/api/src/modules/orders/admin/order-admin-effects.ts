@@ -13,6 +13,7 @@ import {
 import type { Queue } from 'bullmq';
 import { FulfillOrderEnqueuer } from '../../../infra/queue/fulfill-order-enqueuer';
 import { WalletCache } from '../../wallet/wallet-cache';
+import { OrderRewardEffects } from './order-reward-effects';
 
 /** What an owner order action asks for after its transaction committed. */
 export interface ResolvedEffects {
@@ -48,7 +49,9 @@ export interface EffectsReport {
  *
  * WHICH jobs, with which ids and in which order, is the shared `effectsOf` rule (phase 5 S9,
  * order-effects-plan.ts); the worker's audit-effects step rebuilds the same plan from the audit
- * row, so a restore after a crash between commit and queue repeats these exact ids.
+ * row, so a restore after a crash between commit and queue repeats these exact ids. A resolution
+ * to DELIVERED then runs that delivery's reward effects (phase 10 S3, OrderRewardEffects), after
+ * the plan's jobs, so the report keeps its meaning.
  */
 @Injectable()
 export class OrderAdminEffects {
@@ -58,6 +61,7 @@ export class OrderAdminEffects {
     private readonly cache: WalletCache,
     private readonly fulfillment: FulfillOrderEnqueuer,
     @InjectQueue(QUEUES.NOTIFY) private readonly queue: Queue,
+    private readonly rewards: OrderRewardEffects,
   ) {}
 
   async afterResolve(e: ResolvedEffects): Promise<EffectsReport> {
@@ -72,6 +76,7 @@ export class OrderAdminEffects {
       byOperator: true,
     });
     const queued = await this.run(plan);
+    if (e.to === 'DELIVERED') await this.rewards.afterDelivered(e.orderId);
     const of = (match: (job: NotifyJob) => boolean): boolean | null => {
       const index = plan.notifyJobs.findIndex(match);
       return index === -1 ? null : (queued[index] ?? false);

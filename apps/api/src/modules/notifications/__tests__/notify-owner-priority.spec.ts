@@ -8,6 +8,7 @@ import {
 import { buildTestEnv } from '../../../config/__tests__/test-env';
 import { FulfillmentAlertRenderer } from '../fulfillment-alert.renderer';
 import { NotifyConsumer, OwnerChatMissingError } from '../notify.consumer';
+import type { ReferralBonusRenderer } from '../referral-bonus.renderer';
 import type { OrderNotifyRenderer } from '../order-notify.renderer';
 import { AlertSourceMissingError, type OwnerAlertRenderer } from '../owner-alert.renderer';
 import type { TgOutboxEnqueuer } from '../tg-outbox.enqueuer';
@@ -53,6 +54,7 @@ function setup(
     {} as OrderNotifyRenderer,
     new FulfillmentAlertRenderer(sources, { now: () => NOW }),
     { now: () => NOW },
+    {} as ReferralBonusRenderer,
   );
   return { consumer, queued };
 }

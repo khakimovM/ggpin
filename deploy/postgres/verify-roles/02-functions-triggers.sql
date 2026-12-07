@@ -3,7 +3,8 @@
 DO $verify$
 DECLARE
   runtime CONSTANT text[] := ARRAY['ggpin_api', 'ggpin_fulfillment', 'ggpin_bankfeed'];
-  -- Table | trigger | function: every user trigger of schema public (migrations 2-15). A trigger
+  -- Table | trigger | function: every user trigger of schema public (migrations 2-15 and
+  -- phase 10: p10_promo, p10_promo_checks, p10_rewards_guard). A trigger
   -- dropped, renamed, added or disabled (ALTER TABLE ... DISABLE TRIGGER: tgenabled <> 'O') turns a
   -- money guard off without any error, so the list is exact.
   expected_triggers CONSTANT text[] := ARRAY[
@@ -14,8 +15,18 @@ DECLARE
     'BankMessageOutcome|BankMessageOutcome_append_only|ggpin_forbid_mutation',
     'BankMessageOutcome|BankMessageOutcome_links_guard|ggpin_bank_message_outcome_links_guard',
     'BankMessageText|BankMessageText_guard|ggpin_bank_message_text_guard',
+    'BonusCode|BonusCode_guard|ggpin_bonus_code_guard',
+    'BonusCode|BonusCode_used_count_check|ggpin_bonus_code_used_count_check',
+    'BonusRedemption|BonusRedemption_append_only|ggpin_forbid_mutation',
+    'BonusRedemption|BonusRedemption_reward_check|ggpin_bonus_redemption_reward_check',
+    'BonusRedemption|BonusRedemption_stamp|ggpin_bonus_redemption_stamp',
     'CoinEntry|CoinEntry_append_only|ggpin_forbid_mutation',
+    'CoinEntry|CoinEntry_bonus_earn_check|ggpin_coin_entry_bonus_earn_check',
+    'CoinEntry|CoinEntry_cashback_check|ggpin_coin_entry_cashback_check',
+    'CoinEntry|CoinEntry_spend_check|ggpin_coin_entry_spend_check',
     'CostSnapshot|CostSnapshot_no_update|ggpin_forbid_mutation',
+    'DiscountCode|DiscountCode_guard|ggpin_discount_code_guard',
+    'DiscountCode|DiscountCode_spend_check|ggpin_discount_code_spend_check',
     'FulfillmentAttempt|FulfillmentAttempt_confirmed_check|ggpin_attempt_confirmed_check',
     'FulfillmentAttempt|FulfillmentAttempt_confirmed_insert_check|ggpin_attempt_confirmed_check',
     'FulfillmentAttempt|FulfillmentAttempt_guard|ggpin_attempt_guard',
@@ -26,6 +37,8 @@ DECLARE
     'LedgerEntry|LedgerEntry_purchase_order_check|ggpin_ledger_purchase_order_check',
     'LedgerEntry|LedgerEntry_refund_order_check|ggpin_ledger_refund_order_check',
     'LedgerEntry|LedgerEntry_topup_payment_check|ggpin_ledger_topup_payment_check',
+    'LedgerEntry|LedgerEntry_bonus_code_check|ggpin_ledger_bonus_code_check',
+    'LedgerEntry|LedgerEntry_referral_bonus_check|ggpin_ledger_referral_bonus_check',
     'Order|Order_delivered_refund_audit_check|ggpin_order_delivered_refund_audit_check',
     'Order|Order_immutable_guard|ggpin_order_immutable_guard',
     'Order|Order_no_delete|ggpin_order_no_delete_guard',
@@ -38,7 +51,11 @@ DECLARE
     'Order|Order_review_audit_check|ggpin_order_review_audit_check',
     'Order|Order_special_transfer_check|ggpin_order_special_transfer_check',
     'Order|Order_status_guard|ggpin_order_status_guard',
+    'Order|Order_delivered_reward_check|ggpin_order_delivered_reward_check',
+    'Order|Order_discount_code_check|ggpin_order_discount_code_check',
     'OrderEvent|OrderEvent_append_only|ggpin_forbid_mutation',
+    'OrderReward|OrderReward_append_only|ggpin_forbid_mutation',
+    'OrderReward|OrderReward_delivered_check|ggpin_order_reward_delivered_check',
     'Payment|Payment_card_cap_check|ggpin_payment_card_cap_check',
     'Payment|Payment_card_cap_update_check|ggpin_payment_card_cap_check',
     'Payment|Payment_consistency_guard|ggpin_payment_consistency_guard',
@@ -46,9 +63,11 @@ DECLARE
     'PaymentIntent|PaymentIntent_p2p_guard|ggpin_payment_intent_guard',
     'PaymentReview|PaymentReview_immutable_guard|ggpin_payment_review_immutable_guard',
     'Quote|Quote_immutable_guard|ggpin_quote_immutable_guard',
+    'Quote|Quote_discount_guard|ggpin_quote_discount_guard',
     'TonTransfer|TonTransfer_guard|ggpin_ton_transfer_guard',
     'TonTransfer|TonTransfer_no_delete|ggpin_forbid_delete_guard',
-    'TopupCard|TopupCard_identity_immutable|ggpin_topup_card_identity_guard'];
+    'TopupCard|TopupCard_identity_immutable|ggpin_topup_card_identity_guard',
+    'User|User_referrer_write_once|ggpin_user_referrer_guard'];
   -- The only search_path a public function may run with (migrations 10-12; ALTER FUNCTION in 10).
   pinned_path CONSTANT text := 'search_path=public, pg_temp';
   -- md5(prosrc) of ggpin_payment_card_cap_check (migration p11_ledger_links, rounds 6-7).

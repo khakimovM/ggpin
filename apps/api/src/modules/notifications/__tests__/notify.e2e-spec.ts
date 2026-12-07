@@ -20,6 +20,7 @@ import { RedisModule } from '../../../infra/redis/redis.module';
 import { NotificationsModule } from '../notifications.module';
 import { NotifySourcesRepository } from '../notify-sources.repository';
 import { NotifyConsumer, OwnerChatMissingError } from '../notify.consumer';
+import { ReferralBonusRenderer } from '../referral-bonus.renderer';
 import { FulfillmentAlertRenderer } from '../fulfillment-alert.renderer';
 import { OrderNotifyRenderer } from '../order-notify.renderer';
 import { OwnerAlertRenderer } from '../owner-alert.renderer';
@@ -284,6 +285,7 @@ describe('notify consumer (real Postgres + Redis, private outbox queue)', () => 
       moduleRef.get(OrderNotifyRenderer),
       moduleRef.get(FulfillmentAlertRenderer),
       moduleRef.get<Clock>(CLOCK),
+      moduleRef.get(ReferralBonusRenderer),
     );
     const data = { kind: 'OWNER_ALERT', alert: 'sessionRevoked', refId: 'x1' } as const;
     const result = bare.handle({ id: 'n-bare', data }, 'api');

@@ -3,6 +3,8 @@ import {
   BANK_FEED_HEARTBEAT_KEY,
   BANK_FEED_LEADER_KEY,
   WALLET_CACHE_TTL_SEC,
+  COINS_CACHE_TTL_SEC,
+  coinsCacheKey,
   decodeCachedBalance,
   encodeCachedBalance,
   walletCacheKey,
@@ -14,6 +16,14 @@ import {
   WalletResponseSchema,
   isLedgerAmountAllowed,
 } from './ledger-schemas';
+
+describe('coinsCacheKey (phase 10 S3)', () => {
+  it('is coins:{userId}, with the same id check and TTL as the wallet', () => {
+    expect(coinsCacheKey('cm0user1')).toBe('coins:cm0user1');
+    for (const bad of ['', 'a:b', '*']) expect(() => coinsCacheKey(bad)).toThrow();
+    expect(COINS_CACHE_TTL_SEC).toBe(60);
+  });
+});
 
 describe('walletCacheKey', () => {
   it('is wallet:{userId}', () => {
@@ -63,6 +73,7 @@ describe('isLedgerAmountAllowed (mirrors the LedgerEntry CHECK)', () => {
     TOPUP: [1n, -1n, 0n],
     REFUND: [1n, -1n, 0n],
     REFERRAL_BONUS: [1n, -1n, 0n],
+    BONUS_CODE: [1n, -1n, 0n],
     TOPUP_REVERSAL: [-1n, 1n, 0n],
     PURCHASE: [-1n, 1n, 0n],
     REFERRAL_BONUS_REVERSAL: [-1n, 1n, 0n],

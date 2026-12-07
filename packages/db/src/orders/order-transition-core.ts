@@ -4,6 +4,8 @@
 // for the two edges `transitionOrder` refuses (leaving NEEDS_REVIEW, entering REFUNDED).
 // `deliveredAt` is not written here: the SQL guard of `Order` stamps it from the database clock on
 // the move to DELIVERED (audit Y11).
+// The move to DELIVERED also grants the delivery rewards (phase 10 S3, plan 3.1) in the same
+// transaction: this is the ONE hook, so transitionOrder and resolveNeedsReview are both covered.
 import {
   assertTransition,
   type OrderActor,
@@ -11,6 +13,7 @@ import {
   type OrderStatusReason,
 } from '@repo/shared';
 import { assertInTransaction, type Tx } from '../ledger/ledger.js';
+import { grantDeliveryRewards } from '../rewards/delivery-rewards.js';
 import {
   ActorRefRequiredError,
   MissingStatusReasonError,
@@ -100,5 +103,6 @@ export async function applyTransition(
     },
     select: { id: true },
   });
+  if (input.to === 'DELIVERED') await grantDeliveryRewards(tx, input.orderId);
   return { eventId: event.id };
 }

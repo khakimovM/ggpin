@@ -2,15 +2,13 @@ import { describe, expect, it } from 'vitest';
 import type { Prisma } from '../src/index';
 import { expectCheck, expectGuard, expectPrismaCode } from './check-helpers';
 import { db } from './client';
-import { createOrder, createQuote, createUser } from './factories';
+import { createDiscountCode, createOrder, createQuote, createUser } from './factories';
 import { bypassingGuards, forceAttempt, walkTo } from './order-fixtures';
+import { decideRewards } from './reward-decision';
 
 // Phase 5 (migration 10, part 2): the CHECK constraints, partial unique indexes and triggers of
 // FragmentSession, Order and Quote, each with an accepted and a refused case. TonTransfer,
 // FulfillmentAttempt and the Order status machine have their own files.
-
-let counter = 0;
-const next = (): number => ++counter;
 
 describe('FragmentSession', () => {
   const session = (status: string, deadAt: Date | null = null) =>
@@ -46,9 +44,10 @@ describe('Order: delivered has a time, the purchase is immutable', () => {
     await walkTo(order.id, 'PROCESSING');
     await forceAttempt(order.id, 'CONFIRMED');
     // The caller names no delivery time, and one it names is overwritten with the database clock.
-    const delivered = await db.order.update({
-      where: { id: order.id },
-      data: { status: 'DELIVERED' },
+    const delivered = await db.$transaction(async (tx) => {
+      const row = await tx.order.update({ where: { id: order.id }, data: { status: 'DELIVERED' } });
+      await decideRewards(tx, order.id);
+      return row;
     });
     expect(delivered.deliveredAt).not.toBeNull();
     const skipped = await createOrder(await createUser());
@@ -115,9 +114,9 @@ describe('Order: delivered has a time, the purchase is immutable', () => {
       data: { status: 'PROCESSING' },
     });
     await forceAttempt(order.id, 'CONFIRMED');
-    await db.order.update({
-      where: { id: order.id },
-      data: { status: 'DELIVERED' },
+    await db.$transaction(async (tx) => {
+      await tx.order.update({ where: { id: order.id }, data: { status: 'DELIVERED' } });
+      await decideRewards(tx, order.id);
     });
     // Re-writing a column with its current value is not a change.
     await db.order.update({
@@ -139,10 +138,7 @@ describe('Quote: the locked price never changes, usedAt is one-way and only whil
     const sku = await db.sku.create({
       data: { productId: quote.productId, labelUz: 'a', labelRu: 'b', quantity: 3, markupBps: 0 },
     });
-    const tier = await db.discountTier.create({ data: { bps: 100, priceCoins: 1n } });
-    const code = await db.discountCode.create({
-      data: { userId: quote.userId, tierId: tier.id, bps: 100, code: `C${next()}` },
-    });
+    const code = await createDiscountCode(quote.userId);
     const changes: Prisma.QuoteUncheckedUpdateInput[] = [
       { createdAt: new Date(0) },
       { userId: other.userId },
@@ -157,6 +153,7 @@ describe('Quote: the locked price never changes, usedAt is one-way and only whil
       { priceTiyin: quote.priceTiyin + 1n },
       { maxCostMinor: quote.maxCostMinor + 1n },
       { discountCodeId: code.id },
+      { discountTiyin: 1n },
       { expiresAt: new Date(quote.expiresAt.getTime() + 600_000) },
     ];
     for (const data of changes) {

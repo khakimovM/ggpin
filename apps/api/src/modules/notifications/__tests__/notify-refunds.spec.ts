@@ -2,6 +2,7 @@ import { Logger } from '@nestjs/common';
 import { tgOutboxJobSchema, type NotifyJob, type TgOutboxJob } from '@repo/shared';
 import { buildTestEnv } from '../../../config/__tests__/test-env';
 import { FulfillmentAlertRenderer } from '../fulfillment-alert.renderer';
+import type { ReferralBonusRenderer } from '../referral-bonus.renderer';
 import { NotifyConsumer } from '../notify.consumer';
 import type { OwnerAlertRenderer } from '../owner-alert.renderer';
 import type { TgOutboxEnqueuer } from '../tg-outbox.enqueuer';
@@ -32,6 +33,7 @@ function setup(fake: FakeSources) {
     orderRenderer(fake),
     new FulfillmentAlertRenderer(sources, now),
     now,
+    {} as ReferralBonusRenderer,
   );
   return { consumer, sent };
 }

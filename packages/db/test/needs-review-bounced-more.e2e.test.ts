@@ -25,6 +25,7 @@ import {
   uniqueHash,
 } from './order-fixtures';
 import { resolve } from './order-resolve';
+import { decideRewards } from './reward-decision';
 
 // Owner decision A1 (D-59), second half: one bounce pays one refund, the plain helpers refuse a bounced
 // transfer, and what the database does with BOUNCED (the proof itself is in needs-review-bounced).
@@ -160,6 +161,7 @@ describe('BOUNCED in the database: where it can come from and what it does to th
         data: { status: 'CONFIRMED' },
       });
       await tx.order.update({ where: { id: order.id }, data: { status: 'DELIVERED' } });
+      await decideRewards(tx, order.id);
     });
     await expectGuard(
       db.tonTransfer.update({ where: { id: transfer.id }, data: { status: 'BOUNCED' } }),

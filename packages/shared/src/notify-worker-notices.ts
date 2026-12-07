@@ -62,10 +62,12 @@ function age(at: Date | null, nowMs: number): WorkerNoticeVerdict {
  * there is none):
  * - TOPUP_CREDITED / TOPUP_LATE_CREDITED: a P2P_CARD payment confirmed at most 48 h ago;
  * - ORDER_DELIVERED: delivered at most 48 h ago;
+ * - REFERRAL_BONUS (phase 10): the same, about the delivered order whose reward it announces (the
+ *   api renders it only from that order's OrderReward row, so no reward means no text);
  * - ORDER_REFUNDED: its REFUND ledger entry written at most 48 h ago (not the order's updatedAt);
  * - ORDER_REVIEW: NEEDS_REVIEW or HELD, last written at most 48 h ago;
- * - ORDER_ACCEPTED and the admin outcomes (CANCELLED, REFUNDED_AFTER_DELIVERY, PARTIAL_REFUND):
- *   never (only the api queues them).
+ * - ORDER_ACCEPTED, the admin outcomes (CANCELLED, REFUNDED_AFTER_DELIVERY, PARTIAL_REFUND) and
+ *   BONUS_REDEEMED: never (only the api queues them).
  */
 export function workerNoticeVerdict(
   job: CustomerJob,
@@ -80,6 +82,7 @@ export function workerNoticeVerdict(
         ? age(facts.confirmedAt, nowMs)
         : 'refused';
     case 'ORDER_DELIVERED':
+    case 'REFERRAL_BONUS':
       return 'status' in facts ? age(facts.deliveredAt, nowMs) : 'refused';
     case 'ORDER_REFUNDED':
       return 'status' in facts ? age(facts.refundedAt, nowMs) : 'refused';
@@ -91,6 +94,7 @@ export function workerNoticeVerdict(
     case 'ORDER_CANCELLED':
     case 'ORDER_REFUNDED_AFTER_DELIVERY':
     case 'ORDER_PARTIAL_REFUND':
+    case 'BONUS_REDEEMED':
       return 'refused';
   }
 }

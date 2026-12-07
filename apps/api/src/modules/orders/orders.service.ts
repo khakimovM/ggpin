@@ -32,8 +32,10 @@ export const ORDER_CREATE_LIMIT = { max: 10, windowSec: 60 } as const;
 
 export const orderCreateLimitKey = (userId: string): string => `rl:order:${userId}`;
 
-// No discount before phase 10: a quote stores no discount amount (only discountCodeId), so the
-// order's discount is 0, and the database refuses anything else for a quote without a code.
+// No discount until the phase 10 checkout lands: a quote now locks its discount (Quote.discountTiyin,
+// migration p10_promo) but POST /quotes still refuses every code, so every quote here has no code and
+// a discount of 0. The database refuses any order discount other than its quote's (Order_status_guard),
+// so 0 is exact; the checkout slice replaces this constant with quote.discountTiyin.
 const NO_DISCOUNT_TIYIN = 0n;
 
 // The unique indexes of Order a lost race would hit (Prisma names them <Model>_<columns>_key).

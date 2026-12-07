@@ -55,6 +55,7 @@ export function makeUser(telegramId: bigint, overrides: Partial<User> = {}): Use
     isBlocked: false,
     purchaseFrozen: false,
     botBlockedAt: null,
+    marketingOptOut: false,
     createdAt: NOW,
     updatedAt: NOW,
     lastSeenAt: NOW,

@@ -25,7 +25,7 @@ export const NOTIFY_QUEUE_OF: Readonly<Record<QueueProcess, QueueName>> = {
  * Owner alerts the fulfillment role queues: its own (TON, Fragment session, held/review, the
  * order reconciler) plus the three the reconciler's audit-effects sweep re-adds from an operator's
  * audit row (`effectsOf`: reviewResolved, tonWalletCompromised, adminAction; the api's copy wins,
- * see notifyAdmission).
+ * see notifyAdmission), and the delivery rewards' settings alert (phase 10 S3, DeliveryRewardEffects).
  */
 export const FULFILLMENT_NOTIFY_ALERTS = [
   'needsReview',
@@ -50,6 +50,7 @@ export const FULFILLMENT_NOTIFY_ALERTS = [
   // Fragment's confirmReq after DELIVERED failed (phase 5 S8 stage 2, fragment-alerts.ts).
   'fragmentConfirmFailed',
   'adminAction',
+  'rewardsSettingsInvalid',
 ] as const satisfies readonly OwnerAlertKind[];
 export type FulfillmentNotifyAlert = (typeof FULFILLMENT_NOTIFY_ALERTS)[number];
 
@@ -118,11 +119,14 @@ export const API_ONLY_NOTIFY_ALERTS = [
   'sessionRevoked',
 ] as const satisfies readonly (BankFeedAlertKind | FulfillmentAlertKind)[];
 
-/** The customer notices (non-alert kinds) each worker role queues. */
+/**
+ * The customer notices (non-alert kinds) each worker role queues; the fulfillment role also tells the
+ * inviter about a delivery's referral bonus (phase 10 S3, `referral-<orderId>`).
+ */
 export const WORKER_NOTIFY_KINDS: Readonly<
   Record<WorkerNotifyProducer, readonly Exclude<NotifyKind, 'OWNER_ALERT'>[]>
 > = {
-  fulfillment: ['ORDER_DELIVERED', 'ORDER_REVIEW', 'ORDER_REFUNDED'],
+  fulfillment: ['ORDER_DELIVERED', 'ORDER_REVIEW', 'ORDER_REFUNDED', 'REFERRAL_BONUS'],
   bankfeed: ['TOPUP_CREDITED', 'TOPUP_LATE_CREDITED'],
 };
 

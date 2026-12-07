@@ -2,6 +2,7 @@ import { Logger } from '@nestjs/common';
 import {
   FULFILLMENT_ALERT_KINDS,
   ORDER_NOTIFY_KINDS,
+  PROMO_NOTIFY_KINDS,
   tgOutboxJobSchema,
   type NotifyJob,
   type TgOutboxJob,
@@ -10,6 +11,7 @@ import { UnrecoverableError } from 'bullmq';
 import { buildTestEnv } from '../../../config/__tests__/test-env';
 import { FulfillmentAlertRenderer } from '../fulfillment-alert.renderer';
 import { NotifyConsumer } from '../notify.consumer';
+import { ReferralBonusRenderer } from '../referral-bonus.renderer';
 import type { OwnerAlertRenderer } from '../owner-alert.renderer';
 import type { TgOutboxEnqueuer } from '../tg-outbox.enqueuer';
 import {
@@ -43,6 +45,7 @@ function setup(fake: FakeSources, outboxFails?: Error) {
     orderRenderer(fake),
     new FulfillmentAlertRenderer(sources, { now: () => new Date('2030-01-01T09:00:00Z') }),
     { now: () => new Date('2030-01-01T09:00:00Z') },
+    new ReferralBonusRenderer(sources),
   );
   return { consumer, sent };
 }
@@ -95,6 +98,20 @@ describe('notify consumer: order messages', () => {
     expect(sent.size).toBe(0);
     expect(info).toHaveBeenCalledWith('job=n1 outcome=skipped-blocked');
   });
+
+  // REFERRAL_BONUS is routed since phase 10 S3 (referral-bonus.renderer.spec.ts); BONUS_REDEEMED
+  // waits for S7.
+  it.each(PROMO_NOTIFY_KINDS.filter((k) => k !== 'REFERRAL_BONUS'))(
+    '%s fails for good until phase 10 routes it',
+    async (kind) => {
+      const { consumer, sent } = setup(accepted);
+      await expect(
+        consumer.handle({ id: 'n1', data: { kind, refId: 'cmorder1' } }, 'api'),
+      ).rejects.toBeInstanceOf(UnrecoverableError);
+      expect(sent.size).toBe(0);
+      expect(info).toHaveBeenCalledWith('job=n1 outcome=unrouted-kind');
+    },
+  );
 
   it('a missing order fails as unrecoverable', async () => {
     const { consumer } = setup({});

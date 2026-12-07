@@ -14,6 +14,7 @@ import { PrismaService } from '../../../infra/prisma/prisma.service';
 import { UsersService } from '../../users/users.service';
 import { newLoginJobId } from '../new-login-notice.service';
 import { OtpLoginService } from '../otp-login.service';
+import { deleteTestUsers } from '../../../__tests__/delete-test-users';
 
 // Cookie names and attributes per NODE_ENV, end to end (Q13). The shared harness (auth-e2e.helpers)
 // is fixed to the test environment, so this suite boots its own apps: the env object is passed
@@ -82,9 +83,7 @@ function useApp(nodeEnv: 'production' | 'development') {
     for (const { familyId } of families) await queue.remove(newLoginJobId(familyId));
     await db.loginRequest.deleteMany({ where: { telegramId: { in: [...telegramIds] } } });
     await db.webSession.deleteMany({ where: { userId: { in: ids } } });
-    await db.user.updateMany({ where: { id: { in: ids } }, data: { referredById: null } });
-    await db.wallet.deleteMany({ where: { userId: { in: ids } } });
-    await db.user.deleteMany({ where: { id: { in: ids } } });
+    await deleteTestUsers(db, ids);
     await app.close();
   });
 

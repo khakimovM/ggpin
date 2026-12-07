@@ -18,6 +18,7 @@ function userRow(overrides: Partial<User> = {}): User {
     isBlocked: true,
     purchaseFrozen: true,
     botBlockedAt: at,
+    marketingOptOut: true,
     createdAt: at,
     updatedAt: at,
     lastSeenAt: at,

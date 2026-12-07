@@ -1,7 +1,7 @@
 import type { Me, WalletResponse } from '@repo/shared';
 import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useCatalogSearchStore } from '../../../stores/catalog-search-store';
 import { renderApp } from '../../auth/__tests__/test-utils';
 import { ProfileRow } from '../../catalog/ProfileRow';
@@ -34,6 +34,21 @@ const ME: Me = {
   phoneLinked: false,
 };
 const wallet = (coins: string): WalletResponse => ({ balanceTiyin: '0', coins, currency: 'UZS' });
+
+// The first render of the row and the box is the slow one (cold code, a loaded machine): it is paid
+// once, here, with a timeout of its own, instead of making the first test of the file miss its
+// look-up window or its 5 s limit under `npm run verify`.
+beforeAll(async () => {
+  nav.getMe.mockResolvedValue(ME);
+  nav.getWallet.mockResolvedValue(wallet('120'));
+  const row = renderApp(<ProfileRow />);
+  await screen.findByRole('img', { name: 'Keshbek: 120 tanga' }, { timeout: 25_000 });
+  row.unmount();
+  const box = renderApp(<SearchBox />);
+  await userEvent.type(screen.getByRole('searchbox', { name: 'Mahsulot qidirish' }), 'a');
+  box.unmount();
+  useCatalogSearchStore.setState({ text: '' });
+}, 30_000);
 
 beforeEach(() => {
   nav.pathname = '/store';

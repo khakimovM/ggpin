@@ -7,6 +7,7 @@ import {
   FulfillmentAlertKindSchema,
   NOTIFY_QUEUE_OF,
   PaymentReviewKindSchema,
+  RewardAlertKindSchema,
   QUEUES,
   WORKER_NOTIFY_KINDS,
   notifyAdmission,
@@ -17,7 +18,11 @@ import {
 } from './index';
 
 const ALL_ALERTS = [
-  ...new Set([...BankFeedAlertKindSchema.options, ...FulfillmentAlertKindSchema.options]),
+  ...new Set([
+    ...BankFeedAlertKindSchema.options,
+    ...FulfillmentAlertKindSchema.options,
+    ...RewardAlertKindSchema.options,
+  ]),
 ];
 
 describe('notify producers (P11-S6 variant E)', () => {
@@ -70,6 +75,10 @@ describe('notify producers (P11-S6 variant E)', () => {
     ['ORDER_REFUNDED_AFTER_DELIVERY', 'fulfillment'],
     ['ORDER_PARTIAL_REFUND', 'fulfillment'],
     ['ORDER_CANCELLED', 'bankfeed'],
+    // Phase 10: the referral bonus notice is the fulfillment role's; a bonus code is the api's.
+    ['REFERRAL_BONUS', 'bankfeed'],
+    ['BONUS_REDEEMED', 'fulfillment'],
+    ['BONUS_REDEEMED', 'bankfeed'],
   ] as const)('refuses %s from %s', (kind, producer) => {
     expect(workerMayNotify(producer, { kind, refId: 'r1' })).toBe(false);
   });
@@ -106,6 +115,17 @@ describe('notify producers (P11-S6 variant E)', () => {
     expect(
       workerMayNotify('bankfeed', { kind: 'OWNER_ALERT', alert: 'adminAction', refId: 'a1' }),
     ).toBe(false);
+  });
+
+  it('allows the delivery reward notices from fulfillment only (phase 10 S3)', () => {
+    const settings = {
+      kind: 'OWNER_ALERT',
+      alert: 'rewardsSettingsInvalid',
+      refId: '20261130',
+    } as const;
+    expect(workerMayNotify('fulfillment', { kind: 'REFERRAL_BONUS', refId: 'o1' })).toBe(true);
+    expect(workerMayNotify('fulfillment', settings)).toBe(true);
+    expect(workerMayNotify('bankfeed', settings)).toBe(false);
   });
 });
 

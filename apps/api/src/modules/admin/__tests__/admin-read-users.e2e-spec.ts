@@ -53,7 +53,7 @@ describe('admin read: users (real app)', () => {
         telegramId: w.user.telegramId.toString(),
         balanceTiyin: expected.toString(),
         ordersCount: 1,
-        ordersTotalTiyin: '1500000',
+        ordersTotalTiyin: '1520000',
       });
       expect(body.meta).toMatchObject({ page: 1, total: 1 });
       expect(leaks(body)).toEqual([]);
@@ -103,17 +103,17 @@ describe('admin read: users (real app)', () => {
     expect(orders[0]).toMatchObject({
       id: w.orderId,
       priceTiyin: '1600000',
-      discountTiyin: '100000',
-      totalTiyin: '1500000',
+      discountTiyin: '80000',
+      totalTiyin: '1520000',
       costMinor: '1000000',
-      profitTiyin: '250000',
+      profitTiyin: '270000',
       status: 'DELIVERED',
     });
     // D-78 (10): SUPPORT reads the same rows without cost and profit.
     const shown = items((await get(`${A}/users/${w.user.id}/orders`, support)).body);
     expect(shown[0]).toMatchObject({
       id: w.orderId,
-      totalTiyin: '1500000',
+      totalTiyin: '1520000',
       costMinor: null,
       profitTiyin: null,
     });

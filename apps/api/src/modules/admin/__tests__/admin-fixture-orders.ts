@@ -114,7 +114,8 @@ export async function fixtureCatalog(db: PrismaClient, prefix: string): Promise<
 export interface FixtureQuoteOptions {
   readonly priceTiyin: bigint;
   readonly recipient: Prisma.InputJsonObject;
-  readonly discountCodeId?: string;
+  /** With a discount code: what the code takes off (Quote_discount_guard, phase 10). */
+  readonly discount?: { readonly codeId: string; readonly tiyin: bigint };
 }
 
 /** A live quote of `userId` for the catalog's pack (ten minutes by the real clock). */
@@ -137,21 +138,11 @@ export function fixtureQuote(
       costSnapshotId: catalog.orderSnapshotId,
       priceTiyin: options.priceTiyin,
       maxCostMinor: FIXTURE_MAX_COST_MINOR,
-      discountCodeId: options.discountCodeId ?? null,
+      discountCodeId: options.discount?.codeId ?? null,
+      discountTiyin: options.discount?.tiyin ?? 0n,
       expiresAt: new Date(Date.now() + 600_000),
     },
   });
-}
-
-/** A discount code of `userId` (an inactive tier: phase 10 data nothing else picks up). */
-export async function fixtureDiscountCode(db: PrismaClient, userId: string): Promise<string> {
-  const tier = await db.discountTier.create({
-    data: { bps: 500, priceCoins: 100n, isActive: false },
-  });
-  const code = await db.discountCode.create({
-    data: { userId, tierId: tier.id, bps: 500, code: `E2E-ADMIN-${hex(6)}` },
-  });
-  return code.id;
 }
 
 export interface FixtureOrder {
@@ -161,14 +152,15 @@ export interface FixtureOrder {
 
 /**
  * Order(PAID) of `quote` and its PURCHASE entry of -(price - discount) in ONE transaction, as the
- * purchase writes them (Order_purchase_ledger_check). A discount needs the quote's discount code.
+ * purchase writes them (Order_purchase_ledger_check). The discount is the quote's; its code is
+ * marked used by the order in the same transaction (phase 10: Order_discount_code_check).
  */
 export function paidOrder(
   db: PrismaClient,
   quote: Quote,
   idempotencyPrefix: string,
-  discountTiyin = 0n,
 ): Promise<FixtureOrder> {
+  const discountTiyin = quote.discountTiyin;
   return db.$transaction(async (tx) => {
     const order = await tx.order.create({
       data: {
@@ -192,6 +184,12 @@ export function paidOrder(
       },
       select: { id: true, number: true },
     });
+    if (quote.discountCodeId !== null) {
+      await tx.discountCode.update({
+        where: { id: quote.discountCodeId },
+        data: { usedOrderId: order.id },
+      });
+    }
     await tx.ledgerEntry.create({
       data: {
         userId: quote.userId,

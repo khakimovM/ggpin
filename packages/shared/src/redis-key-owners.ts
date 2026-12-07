@@ -41,6 +41,13 @@ export const REDIS_KEY_OWNERS: readonly RedisKeyOwner[] = [
     code: 'shared wallet/cache-keys.ts walletCacheKey; api wallet-cache.ts; worker wallet-cache-invalidator.ts',
   },
   {
+    // Phase 10 S3: the cashback coin balance; the fulfillment role deletes it after an EARN commit.
+    pattern: 'coins:*',
+    sample: 'coins:aclsample',
+    access: { api: 'rw', fulfillment: 'del' },
+    code: 'shared wallet/cache-keys.ts coinsCacheKey; api coins-cache.ts; worker rewards/coins-cache-invalidator.ts',
+  },
+  {
     pattern: 'rl:*',
     sample: 'rl:order:aclsample',
     access: { api: 'rw' },

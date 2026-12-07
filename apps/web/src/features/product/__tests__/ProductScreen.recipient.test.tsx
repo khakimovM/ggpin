@@ -1,6 +1,6 @@
 import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '../../../lib/api/errors';
 import { buyButtons, expectBuy, open, resetApi } from './product-test-kit';
 
@@ -21,6 +21,23 @@ vi.mock('../../../lib/api/me', () => ({ getMe: api.getMe, getWallet: api.getWall
 
 const BUSY = 'Tekshiruv hozir band. Bir oz kutib, qayta urinib ko‘ring.';
 const DOWN = 'Tekshirib bo‘lmadi. Birozdan so‘ng qayta urinib ko‘ring.';
+
+// The first render of the page and the first look-up and confirmation are the slow ones (cold code,
+// a loaded machine): they are paid once, here, with a timeout of their own, instead of making the
+// first test of the file hit its 5 s limit under `npm run verify`.
+beforeAll(async () => {
+  resetApi(api);
+  const user = userEvent.setup();
+  const view = open();
+  await user.type(
+    await screen.findByRole('textbox', { name: /username/i }, { timeout: 25_000 }),
+    'aziz_k',
+  );
+  await user.click(screen.getByRole('button', { name: 'Tekshirish' }));
+  await user.click(await screen.findByRole('button', { name: 'Ha, shu' }, { timeout: 25_000 }));
+  await waitFor(() => expectBuy(true), { timeout: 25_000 });
+  view.unmount();
+}, 30_000);
 
 beforeEach(() => {
   resetApi(api);

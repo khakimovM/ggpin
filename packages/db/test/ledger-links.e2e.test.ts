@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { expectGuard, expectPrismaCode } from './check-helpers';
 import { db } from './client';
-import { createUser } from './factories';
+import { FACTORY_MAX_DISCOUNT, createUser } from './factories';
 import { PRICE, bypassingGuards, paidOrder, refunds } from './order-fixtures';
 import {
   createBankMessage,
@@ -214,12 +214,13 @@ describe('an ORDER REFUND is the refund of a REFUNDED order (LedgerEntry_refund_
   });
 
   it('with a discount the refund is price - discount', async () => {
-    const { user, order } = await paidOrder('FAILED', 1_200_000n);
+    // The largest discount a factory code may give (phase 10: a code takes at most 500 bps).
+    const { user, order } = await paidOrder('FAILED', FACTORY_MAX_DISCOUNT);
     await bypassingGuards((tx) =>
       tx.order.update({ where: { id: order.id }, data: { status: 'REFUNDED' } }),
     );
     await expectGuard(refundEntry(user.id, order.id, PRICE), REFUND_RULE);
-    await refundEntry(user.id, order.id, PRICE - 1_200_000n);
+    await refundEntry(user.id, order.id, PRICE - FACTORY_MAX_DISCOUNT);
     expect(await refunds(order.id)).toHaveLength(1);
   });
 

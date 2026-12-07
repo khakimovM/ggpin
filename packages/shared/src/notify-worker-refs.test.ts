@@ -7,6 +7,7 @@ import {
   alertRef,
   cardLimitAlertRef,
   notifyJobSchema,
+  rewardEffectsOf,
   workerRefMatch,
   type NotifyJob,
   type OwnerAlertKind,
@@ -85,6 +86,18 @@ describe('worker refId rules', () => {
       alert('fragmentAdapterDown', 'PAYEE_21915'),
       alert('fragmentAdapterDown', 'CONFIG_21915'),
     ];
+    // Phase 10 S3: the settings alert of the delivery rewards, as rewardEffectsOf builds it.
+    const rewards = rewardEffectsOf({
+      orderId: ORDER,
+      buyerId: OTHER,
+      referrerId: null,
+      referralTiyin: 0n,
+      cashbackCoins: 0n,
+      skipReason: 'SETTINGS_INVALID',
+      decidedAt: at,
+    }).notifyJobs;
+    expect(rewards).toEqual([alert('rewardsSettingsInvalid', '20300101')]);
+    jobs.push(...rewards);
     for (const job of jobs) expect(workerRefMatch(job)?.subject).toBeNull();
     // Round 4: the hour of the bank-feed refs is read back (checked against the api's clock).
     expect(workerRefMatch(jobs[0] ?? alert('accountBound', '0'))?.period?.index).toBe(
@@ -105,6 +118,7 @@ describe('worker refId rules', () => {
     ['foreignChat', 'EVIL_BOT_1'],
     ['listenerStopped', 'HACKED_1'],
     ['reconcileOk', '2030010'],
+    ['rewardsSettingsInvalid', ORDER],
     ['newAuthorization', '-1'],
     ['fragmentAdapterDown', 'LOOKUP_21915'],
     ['fragmentAdapterDown', 'SHAPE'],
@@ -124,6 +138,14 @@ describe('worker refId rules', () => {
       id: ORDER,
     });
     expect(workerRefMatch({ kind: 'ORDER_REVIEW', refId: `${ORDER}_x` })).toBeNull();
+    // Phase 10: the inviter's bonus notice is about the delivered order; a redemption is no row
+    // a worker may name (only the api queues BONUS_REDEEMED).
+    expect(subjectOf({ kind: 'REFERRAL_BONUS', refId: ORDER })).toEqual({
+      table: 'order',
+      id: ORDER,
+    });
+    expect(workerRefMatch({ kind: 'REFERRAL_BONUS', refId: `${ORDER}_x` })).toBeNull();
+    expect(subjectOf({ kind: 'BONUS_REDEEMED', refId: OTHER })).toBeNull();
   });
 
   it('every accepted refId still fits the notify schema', () => {
@@ -147,6 +169,7 @@ describe('worker refId rules', () => {
         'reconcileFailed',
         'reconcileMismatch',
         'reconcileOk',
+        'rewardsSettingsInvalid',
       ].sort(),
     );
   });

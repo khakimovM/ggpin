@@ -33,7 +33,9 @@ SET LOCAL lock_timeout = '5s';
 -- deadlock or the lock_timeout below the whole script rolls back and the migrate step is rerun
 -- (S6-F runbook).
 -- FulfillmentAttempt (restore delivery, owner 2026-12-04) is written before the ledger and the audit row.
-LOCK TABLE "Payment", "FulfillmentAttempt", "LedgerEntry", "AuditLog" IN ACCESS EXCLUSIVE MODE;
+-- CoinEntry (phase 10, D-79) is written after the ledger entry of the same delivery.
+LOCK TABLE "Payment", "FulfillmentAttempt", "LedgerEntry", "CoinEntry", "AuditLog"
+  IN ACCESS EXCLUSIVE MODE;
 
 -- ---- Guard ---------------------------------------------------------------------------------------
 DO $guard$
@@ -43,9 +45,9 @@ DECLARE
     'BankFeedAuthorization', 'BankFeedCursor', 'BankMessage', 'BankMessageOutcome',
     'BankMessageText', 'BonusCode', 'BonusRedemption', 'Broadcast', 'Category', 'CoinEntry',
     'CostSnapshot', 'DiscountCode', 'DiscountTier', 'FragmentSession', 'FulfillmentAttempt',
-    'FxRate', 'LedgerEntry', 'LoginRequest', 'Order', 'OrderEvent', 'Payment', 'PaymentIntent',
-    'PaymentReview', 'Product', 'ProductRoute', 'Quote', 'Setting', 'Sku', 'TonTransfer',
-    'TopupCard', 'User', 'Voucher', 'Wallet', 'WalletSnapshot', 'WebSession'];
+    'FxRate', 'LedgerEntry', 'LoginRequest', 'Order', 'OrderEvent', 'OrderReward', 'Payment',
+    'PaymentIntent', 'PaymentReview', 'Product', 'ProductRoute', 'Quote', 'Setting', 'Sku',
+    'TonTransfer', 'TopupCard', 'User', 'Voucher', 'Wallet', 'WalletSnapshot', 'WebSession'];
   known_sequences CONSTANT text[] := ARRAY['Order_number_seq'];
   problem text;
 BEGIN
@@ -142,6 +144,17 @@ GRANT SELECT, INSERT ON "AdminSession" TO ggpin_api;
 GRANT UPDATE ("lastUsedAt", "revokedAt", "updatedAt") ON "AdminSession" TO ggpin_api;
 -- Order.number (SERIAL): only the api creates orders.
 GRANT USAGE ON SEQUENCE "Order_number_seq" TO ggpin_api;
+-- Phase 10 (D-72, D-79). Every DELIVERED the api makes (order:resolve, the admin panel's resolve,
+-- order:deliver-after-restore) grants the delivery rewards in the same transaction
+-- (packages/db rewards/delivery-rewards.ts): the decision row, the buyer's cashback EARN and the
+-- promo settings it reads; Order_delivered_reward_check reads OrderReward and CoinEntry back at
+-- COMMIT. The notify renderer and the admin effects read OrderReward (notify-sources.repository.ts,
+-- order-reward.repository.ts).
+-- DiscountCode: Order_status_guard (INSERT branch) and Order_discount_code_check name it in the
+-- query that checks a new order against its quote, and PostgreSQL checks SELECT on every table a
+-- query names, so every order insert needs it (no code reads or writes it yet).
+GRANT SELECT, INSERT ON "OrderReward", "CoinEntry" TO ggpin_api;
+GRANT SELECT ON "Setting", "DiscountCode" TO ggpin_api;
 
 -- ---- ggpin_fulfillment --------------------------------------------------------------------------
 -- fulfill-order, TON hot wallet, Fragment session, recipients, price/FX sync, order reconciler
@@ -156,6 +169,15 @@ GRANT SELECT, INSERT ON "OrderEvent", "WalletSnapshot", "CostSnapshot", "FxRate"
 GRANT SELECT ON "Product", "Sku", "ProductRoute" TO ggpin_fulfillment;
 GRANT SELECT ON "Wallet" TO ggpin_fulfillment;
 GRANT UPDATE ("createdAt") ON "Wallet" TO ggpin_fulfillment;
+-- Phase 10 (D-79): the worker's deliveries (fulfill-order, TON outcomes, the order reconciler) grant
+-- the delivery rewards in the same transaction (delivery-rewards.ts): the decision row, the cashback
+-- EARN, the inviter's REFERRAL_BONUS (policy ledger_insert_fulfillment below), the promo settings,
+-- and the buyer's and inviter's User columns the decision reads (loadOrder, decideReferral) and
+-- Order_delivered_reward_check reads at COMMIT ("referredById"). The reward-effects step reads
+-- OrderReward after the commit (reward-effects.repository.ts).
+GRANT SELECT, INSERT ON "OrderReward", "CoinEntry" TO ggpin_fulfillment;
+GRANT SELECT ON "Setting" TO ggpin_fulfillment;
+GRANT SELECT ("id", "referredById", "isBlocked", "purchaseFrozen") ON "User" TO ggpin_fulfillment;
 
 -- ---- ggpin_bankfeed -----------------------------------------------------------------------------
 -- Listener + ingest, matcher (TOPUP), card limits/drain/pause, top-up expiry, payment reconcile,
@@ -177,8 +199,7 @@ GRANT SELECT ON "Wallet" TO ggpin_bankfeed;
 GRANT UPDATE ("createdAt") ON "Wallet" TO ggpin_bankfeed;
 
 -- No runtime access at all (no code reads or writes them yet; their feature adds the line):
--- CoinEntry, BonusCode, BonusRedemption, DiscountTier, DiscountCode, Broadcast, Setting,
--- _prisma_migrations.
+-- BonusCode, BonusRedemption, DiscountTier, Broadcast, _prisma_migrations.
 
 -- ---- Row-level security: which rows each role may write ------------------------------------------
 -- The owner (migrations) and ggpin_backup (BYPASSRLS) are not filtered. Every runtime role that may
@@ -199,7 +220,8 @@ BEGIN
     FROM pg_catalog.pg_policy pol
     JOIN pg_catalog.pg_class c ON c.oid = pol.polrelid
     JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
-    WHERE n.nspname = 'public' AND c.relname IN ('LedgerEntry', 'AuditLog', 'Payment', 'FulfillmentAttempt')
+    WHERE n.nspname = 'public'
+      AND c.relname IN ('LedgerEntry', 'AuditLog', 'Payment', 'FulfillmentAttempt', 'CoinEntry')
   LOOP
     EXECUTE format('DROP POLICY %I ON public.%I', p.polname, p.relname);
   END LOOP;
@@ -210,23 +232,34 @@ ALTER TABLE "LedgerEntry" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "AuditLog" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "Payment" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "FulfillmentAttempt" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "CoinEntry" ENABLE ROW LEVEL SECURITY;
 
 -- LedgerEntry (D-77 Q1 = A; code review M1): api writes every kind (PURCHASE, admin TOPUP credit,
 -- TOPUP_REVERSAL, ADJUSTMENT, REFUND of an admin review); fulfillment only the refund of an order
 -- it has just moved to REFUNDED (order-refund.ts: the transition first, then the entry), for what
--- the order cost; bankfeed only the credit of the CONFIRMED payment of a matched request that it
--- has just written (match-writes.repository.ts credit: Payment first, then the entry).
+-- the order cost, and (phase 10, D-79) the referral bonus of an order it has just moved to
+-- DELIVERED, exactly as that order's OrderReward decided it (delivery-rewards.ts writes the
+-- decision row first, then the entry; Order_delivered_reward_check re-checks the pair at COMMIT);
+-- bankfeed only the credit of the CONFIRMED payment of a matched request that it has just written
+-- (match-writes.repository.ts credit: Payment first, then the entry).
 CREATE POLICY ledger_select ON "LedgerEntry" FOR SELECT
   TO ggpin_api, ggpin_fulfillment, ggpin_bankfeed USING (true);
 CREATE POLICY ledger_insert_api ON "LedgerEntry" FOR INSERT TO ggpin_api WITH CHECK (true);
 CREATE POLICY ledger_insert_fulfillment ON "LedgerEntry" FOR INSERT TO ggpin_fulfillment
   WITH CHECK (
-    "kind" = 'REFUND' AND "refType" = 'ORDER'
-    AND EXISTS (
-      SELECT 1 FROM "Order" o
-      WHERE o."id" = "LedgerEntry"."refId" AND o."userId" = "LedgerEntry"."userId"
-        AND o."priceTiyin" - o."discountTiyin" = "LedgerEntry"."amountTiyin"
-        AND o."status" = 'REFUNDED')
+    ("kind" = 'REFUND' AND "refType" = 'ORDER'
+      AND EXISTS (
+        SELECT 1 FROM "Order" o
+        WHERE o."id" = "LedgerEntry"."refId" AND o."userId" = "LedgerEntry"."userId"
+          AND o."priceTiyin" - o."discountTiyin" = "LedgerEntry"."amountTiyin"
+          AND o."status" = 'REFUNDED'))
+    OR ("kind" = 'REFERRAL_BONUS' AND "refType" = 'REFERRAL'
+      AND EXISTS (
+        SELECT 1 FROM "OrderReward" r
+        JOIN "Order" o ON o."id" = r."orderId"
+        WHERE r."orderId" = "LedgerEntry"."refId" AND r."referrerId" = "LedgerEntry"."userId"
+          AND r."referralTiyin" = "LedgerEntry"."amountTiyin"
+          AND o."status" = 'DELIVERED'))
   );
 CREATE POLICY ledger_insert_bankfeed ON "LedgerEntry" FOR INSERT TO ggpin_bankfeed
   WITH CHECK (
@@ -236,6 +269,37 @@ CREATE POLICY ledger_insert_bankfeed ON "LedgerEntry" FOR INSERT TO ggpin_bankfe
       WHERE p."id" = "LedgerEntry"."refId" AND p."userId" = "LedgerEntry"."userId"
         AND p."amountTiyin" = "LedgerEntry"."amountTiyin"
         AND p."status" = 'CONFIRMED' AND p."intentId" IS NOT NULL)
+  );
+
+-- CoinEntry (phase 10, D-79 (5)): the cashback coins, the same shape as the ledger. Today both the
+-- api (the delivery rewards of its resolutions and of order:deliver-after-restore) and fulfillment
+-- write only the cashback EARN of an order they have just moved to DELIVERED, exactly as that
+-- order's OrderReward decided it (delivery-rewards.ts, the only CoinEntry writer: the decision row
+-- first, then the entry; CoinEntry_cashback_check and Order_delivered_reward_check re-check it at
+-- COMMIT), so the two policies are the same (security audit L-2, merge of main 2026-12-06). Phase
+-- 10 S5 (the discount-code SPEND, DiscountTier) widens coin_insert_api for its own kinds. The bank
+-- feed has no privilege on CoinEntry, so it gets no policy. Append-only: no UPDATE/DELETE grant or
+-- policy (CoinEntry_append_only).
+CREATE POLICY coin_select ON "CoinEntry" FOR SELECT TO ggpin_api, ggpin_fulfillment USING (true);
+CREATE POLICY coin_insert_api ON "CoinEntry" FOR INSERT TO ggpin_api
+  WITH CHECK (
+    "kind" = 'EARN' AND "refType" = 'ORDER'
+    AND EXISTS (
+      SELECT 1 FROM "OrderReward" r
+      JOIN "Order" o ON o."id" = r."orderId"
+      WHERE r."orderId" = "CoinEntry"."refId" AND r."buyerId" = "CoinEntry"."userId"
+        AND r."cashbackCoins" = "CoinEntry"."coins"
+        AND o."status" = 'DELIVERED')
+  );
+CREATE POLICY coin_insert_fulfillment ON "CoinEntry" FOR INSERT TO ggpin_fulfillment
+  WITH CHECK (
+    "kind" = 'EARN' AND "refType" = 'ORDER'
+    AND EXISTS (
+      SELECT 1 FROM "OrderReward" r
+      JOIN "Order" o ON o."id" = r."orderId"
+      WHERE r."orderId" = "CoinEntry"."refId" AND r."buyerId" = "CoinEntry"."userId"
+        AND r."cashbackCoins" = "CoinEntry"."coins"
+        AND o."status" = 'DELIVERED')
   );
 
 -- Payment (security audit H-1): the bank feed writes only what the matcher writes

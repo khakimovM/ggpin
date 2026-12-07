@@ -28,7 +28,16 @@ export function assertInTransaction(tx: Tx, helper: string): void {
 }
 
 /** What a ledger entry points at; with `kind` it forms the idempotency key (refType, refId, kind). */
-export const LEDGER_REF_TYPES = ['PAYMENT', 'ORDER', 'REFERRAL', 'ADMIN_ACTION'] as const;
+// Must equal LEDGER_REF_TYPES of @repo/shared (schema.test.ts compares them). BONUS and DISCOUNT_CODE
+// (phase 10) are also the refTypes of CoinEntry rows.
+export const LEDGER_REF_TYPES = [
+  'PAYMENT',
+  'ORDER',
+  'REFERRAL',
+  'ADMIN_ACTION',
+  'BONUS',
+  'DISCOUNT_CODE',
+] as const;
 export type LedgerRefType = (typeof LEDGER_REF_TYPES)[number];
 
 export interface LedgerEntryInput {

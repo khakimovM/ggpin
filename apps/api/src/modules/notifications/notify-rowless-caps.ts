@@ -14,6 +14,8 @@
 //   accountBound           1  listener-start.ts: one per hour
 //   authorizationsBaseline 1  authorizations-watch.ts: one per hour, only with no baseline
 //   reconcileOk / reconcileMismatch / reconcileFailed  1  one per Tashkent day (retries reuse it)
+//   rewardsSettingsInvalid 2  delivery-reward-effects.ts (phase 10 S3): one per Tashkent day of the
+//                             decision; the reconciler's reward step may replay yesterday's
 
 /** The honest hourly maximum of each row-less worker alert (unit test: every row-less kind). */
 export const ROWLESS_HONEST_HOURLY_MAX: Readonly<Record<string, number>> = Object.freeze({
@@ -30,6 +32,7 @@ export const ROWLESS_HONEST_HOURLY_MAX: Readonly<Record<string, number>> = Objec
   reconcileOk: 1,
   reconcileMismatch: 1,
   reconcileFailed: 1,
+  rewardsSettingsInvalid: 2,
 });
 
 /** The floor of every limit. */

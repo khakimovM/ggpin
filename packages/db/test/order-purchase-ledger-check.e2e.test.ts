@@ -12,7 +12,7 @@ import { PRICE } from './order-fixtures';
 
 const ORDER_SIDE = 'without its PURCHASE ledger entry';
 const LEDGER_SIDE = 'is a PURCHASE that is not the debit of an order of its own user';
-const DISCOUNT = 1_200_000n;
+const DISCOUNT = 200_000n; // within the factory code's FACTORY_MAX_DISCOUNT
 
 // A refusal at the COMMIT of an interactive transaction carries the guard's message, not the
 // SQLSTATE (as in order-deferred-guards.e2e.test.ts); a single autocommit statement carries both.
@@ -99,19 +99,25 @@ describe('a new order needs its PURCHASE debit at COMMIT (D-60)', () => {
   it('a discounted order: the full price is refused, price - discount commits', async () => {
     const user = await createUser();
     const code = await createDiscountCode(user.id);
-    const refused = await createQuote(user.id, { discountCodeId: code.id });
+    const refused = await createQuote(user.id, {
+      discountCodeId: code.id,
+      discountTiyin: DISCOUNT,
+    });
     await expectRefusedAtCommit(
       db.$transaction(async (tx) => {
         const order = await tx.order.create({ data: orderData(refused, DISCOUNT) });
         await purchase(tx, user.id, order.id, -order.priceTiyin);
+        await tx.discountCode.update({ where: { id: code.id }, data: { usedOrderId: order.id } });
       }),
       ORDER_SIDE,
     );
     expect(await ordersOf(refused.id)).toBe(0);
-    const quote = await createQuote(user.id, { discountCodeId: code.id });
+    const quote = await createQuote(user.id, { discountCodeId: code.id, discountTiyin: DISCOUNT });
     const id = await db.$transaction(async (tx) => {
       const order = await tx.order.create({ data: orderData(quote, DISCOUNT) });
       await purchase(tx, user.id, order.id, -(PRICE - DISCOUNT));
+      // The order uses its quote's code in the same transaction (migration p10_promo_checks).
+      await tx.discountCode.update({ where: { id: code.id }, data: { usedOrderId: order.id } });
       return order.id;
     });
     const entries = await db.ledgerEntry.findMany({ where: { refId: id, kind: 'PURCHASE' } });
