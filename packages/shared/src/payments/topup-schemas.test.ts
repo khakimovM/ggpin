@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   CreateTopupIntentBodySchema,
+  MiniAppTopupIntentCreatedSchema,
+  MiniAppTopupIntentSchema,
   TopupIntentCreatedSchema,
   TopupIntentSchema,
 } from './topup-schemas';
@@ -164,5 +166,68 @@ describe('TopupIntentSchema', () => {
       false,
     );
     expect(TopupIntentSchema.safeParse({ ...intent, status: 'DONE' }).success).toBe(false);
+  });
+});
+
+// Owner, 2026-12-02: a Mini App session never receives the card (Telegram blocks bots showing it).
+describe('Mini App intent schemas (card always null)', () => {
+  const created = {
+    intentId: 'cm0intent1',
+    status: 'PENDING',
+    baseAmountTiyin: '2000000',
+    payAmountTiyin: '2034100',
+    card: null,
+    expiresAt: EXPIRES,
+    redirectUrl: `https://ggpin.example/pay/cm0intent1#t=${TOKEN}`,
+    currency: 'UZS',
+  };
+
+  it('201: accepts PENDING with card null, refuses any card and the web schema refuses null', () => {
+    expect(MiniAppTopupIntentCreatedSchema.safeParse(created).success).toBe(true);
+    expect(MiniAppTopupIntentCreatedSchema.safeParse({ ...created, card: CARD }).success).toBe(
+      false,
+    );
+    expect(TopupIntentCreatedSchema.safeParse(created).success).toBe(false);
+  });
+
+  it('201: keeps the other rules (PENDING only, suffix, token in the fragment, strict)', () => {
+    const bad = [
+      { ...created, status: 'PAID' },
+      { ...created, payAmountTiyin: '2000000' },
+      { ...created, redirectUrl: `https://ggpin.example/pay/cm0intent1?t=${TOKEN}` },
+      { ...created, userId: 'u1' },
+    ];
+    for (const value of bad) {
+      expect(MiniAppTopupIntentCreatedSchema.safeParse(value).success).toBe(false);
+    }
+  });
+
+  it('read: card null in every status, a card in any status is refused', () => {
+    const pending = { ...intent, card: null };
+    expect(MiniAppTopupIntentSchema.safeParse(pending).success).toBe(true);
+    expect(MiniAppTopupIntentSchema.safeParse({ ...pending, status: 'EXPIRED' }).success).toBe(
+      true,
+    );
+    const paid = {
+      ...pending,
+      status: 'PAID',
+      paidAt: '2026-11-04T10:05:00.000Z',
+      creditedTiyin: '2034100',
+    };
+    expect(MiniAppTopupIntentSchema.safeParse(paid).success).toBe(true);
+    expect(MiniAppTopupIntentSchema.safeParse(intent).success).toBe(false);
+    expect(MiniAppTopupIntentSchema.safeParse({ ...paid, card: CARD }).success).toBe(false);
+  });
+
+  it('read: keeps the paid-fields, suffix and strict rules', () => {
+    const pending = { ...intent, card: null };
+    const bad = [
+      { ...pending, paidAt: '2026-11-04T10:05:00.000Z' },
+      { ...pending, status: 'PAID' },
+      { ...pending, payAmountTiyin: '2000000' },
+      { ...pending, payAmountTiyin: '1.5' },
+      { ...pending, userId: 'u1' },
+    ];
+    for (const value of bad) expect(MiniAppTopupIntentSchema.safeParse(value).success).toBe(false);
   });
 });

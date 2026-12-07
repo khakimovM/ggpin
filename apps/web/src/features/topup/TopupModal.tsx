@@ -5,6 +5,7 @@ import { Button, ErrorState, Sheet, Skeleton } from '@repo/ui';
 import { useQueryClient } from '@tanstack/react-query';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
+import { createTopupIntent } from '../../lib/api/payments';
 import { useFormatMoney } from '../../lib/format/money';
 import { qk } from '../../lib/query-keys';
 import { useTopupModalStore } from '../../stores/topup-modal-store';
@@ -22,7 +23,7 @@ function AmountStep({ onCreated }: { onCreated: (intentId: string) => void }) {
   const common = useTranslations('common');
   const formatMoney = useFormatMoney();
   const { query, limits } = useTopupMethods();
-  const { create, creating, waitMs } = useCreateIntent();
+  const { create, creating, waitMs } = useCreateIntent(createTopupIntent);
   const [amount, setAmount] = useState('');
   const [bank, setBank] = useState<BankChoice>('auto');
   const [outcome, setOutcome] = useState<CreateOutcome | null>(null);

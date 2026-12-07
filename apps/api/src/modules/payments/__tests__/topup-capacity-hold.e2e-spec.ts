@@ -1,4 +1,4 @@
-import { TopupIntentCreatedSchema } from '@repo/shared';
+import { MiniAppTopupIntentCreatedSchema } from '@repo/shared';
 import { CLOCK, type Clock } from '../../../common/clock/clock';
 import { BASE_TIYIN, HOUR, MINUTE, usePaymentsE2e } from './payments-e2e.helpers';
 
@@ -28,7 +28,7 @@ describe('capacity hold of a cancelled request (D-42 (1))', () => {
     const first = await e2e.newUser();
     const created = await e2e.create(first);
     expect(created.status).toBe(201);
-    const { intentId, payAmountTiyin: cancelledAmount } = TopupIntentCreatedSchema.parse(
+    const { intentId, payAmountTiyin: cancelledAmount } = MiniAppTopupIntentCreatedSchema.parse(
       created.body.data,
     );
     expect((await e2e.post(`/payments/intents/${intentId}/cancel`, first)).status).toBe(200);
@@ -41,7 +41,7 @@ describe('capacity hold of a cancelled request (D-42 (1))', () => {
     await e2e.heartbeat(-offsetMs); // the listener is alive on the moved clock too
     const later = await e2e.create(second);
     expect(later.status).toBe(201);
-    const reissued = TopupIntentCreatedSchema.parse(later.body.data).payAmountTiyin;
+    const reissued = MiniAppTopupIntentCreatedSchema.parse(later.body.data).payAmountTiyin;
     // The amount itself is reserved for the whole grace: the other suffix is given.
     expect(reissued).not.toBe(cancelledAmount);
     const row = await e2e.db().paymentIntent.findUniqueOrThrow({ where: { id: intentId } });
@@ -64,7 +64,7 @@ describe('capacity hold of a cancelled request (D-42 (1))', () => {
     const res = await e2e.create(await e2e.newUser());
     expect(res.status).toBe(201);
     // Suffix 1 is still reserved (reservedUntil > now): the request gets suffix 2.
-    expect(TopupIntentCreatedSchema.parse(res.body.data).payAmountTiyin).toBe(String(need));
+    expect(MiniAppTopupIntentCreatedSchema.parse(res.body.data).payAmountTiyin).toBe(String(need));
     const row = await e2e.db().paymentIntent.findUniqueOrThrow({ where: { id: stale } });
     expect(row.status).toBe('PENDING'); // nobody swept it: the predicate alone released the room
   });

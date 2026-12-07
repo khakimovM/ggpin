@@ -100,7 +100,7 @@ test.describe('waiting', () => {
         expect(await axeViolations(page)).toEqual([]);
         await shot(page, testInfo, `tg-topup-waiting-${lang}-${scheme}`);
 
-        await page.getByRole('button', { name: w.reopen, exact: true }).click();
+        await page.getByRole('button', { name: w.reopenPayPage, exact: true }).click();
         await expect.poll(() => api.payLinks()).toBe(1);
         await expect.poll(async () => (await openLinks(page)).length).toBe(1);
       });
@@ -109,7 +109,7 @@ test.describe('waiting', () => {
 
   test('two quick presses of "reopen" ask for one link', async ({ page }) => {
     const api = await openTopup(page, { path: WAITING, payments: { preset: true } });
-    await page.getByRole('button', { name: tgTopup('uz').waiting.reopen }).dblclick();
+    await page.getByRole('button', { name: tgTopup('uz').waiting.reopenPayPage }).dblclick();
     await expect.poll(() => api.payLinks()).toBe(1);
     await page.waitForTimeout(500);
     expect(api.payLinks()).toBe(1);
@@ -122,7 +122,7 @@ test.describe('waiting', () => {
       path: WAITING,
       payments: { preset: true, redirect: 'foreign' },
     });
-    await page.getByRole('button', { name: tgTopup('uz').waiting.reopen }).click();
+    await page.getByRole('button', { name: tgTopup('uz').waiting.reopenPayPage }).click();
     await expect(
       page.getByRole('alert').filter({ hasText: tgTopup('uz').waiting.linkError }),
     ).toBeVisible();
@@ -134,7 +134,7 @@ test.describe('waiting', () => {
   }) => {
     const w = tgTopup('uz').waiting;
     await openTopup(page, { path: WAITING, refusals: 1, payments: { preset: true } });
-    await page.getByRole('button', { name: w.reopen, exact: true }).click();
+    await page.getByRole('button', { name: w.reopenPayPage, exact: true }).click();
     await expect(page.getByRole('alert').filter({ hasText: w.linkError })).toBeVisible();
     await page.getByRole('button', { name: w.openPage, exact: true }).click();
     await expect(page.getByRole('alert').filter({ hasText: w.linkError })).toHaveCount(0);

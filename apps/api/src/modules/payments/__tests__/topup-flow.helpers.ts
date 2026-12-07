@@ -2,7 +2,7 @@ import { getQueueToken } from '@nestjs/bullmq';
 import {
   QUEUE_PROCESSES,
   QUEUES,
-  TopupIntentCreatedSchema,
+  MiniAppTopupIntentCreatedSchema,
   WalletResponseSchema,
   notifyJobId,
   notifyJobSchema,
@@ -71,7 +71,7 @@ export function flowKit(e2e: PaymentsE2e, outboxIds: Set<string>) {
     const user = await login();
     const res = await e2e.create(user);
     expect(res.status).toBe(201);
-    const intent = TopupIntentCreatedSchema.parse(res.body.data);
+    const intent = MiniAppTopupIntentCreatedSchema.parse(res.body.data);
     return { card, user, intent, amount: BigInt(intent.payAmountTiyin) };
   }
 

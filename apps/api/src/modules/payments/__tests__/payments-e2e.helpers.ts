@@ -5,7 +5,9 @@ import type { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { Test } from '@nestjs/testing';
 import type { TopupCard } from '@repo/db';
 import {
+  ACCESS_COOKIE_NAME,
   BANK_FEED_HEARTBEAT_KEY,
+  CSRF_HEADER,
   NOTIFY_QUEUE_OF,
   PAY_TOKEN_HEADER,
   notifyJobSchema,
@@ -25,6 +27,7 @@ import type { Env } from '../../../config/env';
 import { PrismaService } from '../../../infra/prisma/prisma.service';
 import { RedisService } from '../../../infra/redis/redis.service';
 import { TokenCodec } from '../../auth/token-codec';
+import { WebSessionService } from '../../auth/web-session.service';
 import { UsersService } from '../../users/users.service';
 import { PAYMENT_METHODS_CACHE_KEY } from '../payment-methods.service';
 import { payViewLimitKey } from '../pay-view.service';
@@ -159,6 +162,22 @@ export function usePaymentsE2e(options: PaymentsE2eOptions = {}) {
     return { id: user.id, bearer: { authorization: `Bearer ${token}` } };
   };
 
+  /**
+   * The same user on a web cookie session instead of the Mini App bearer (newUser's default): a
+   * live session family, its access cookie and the CSRF header + our Origin every POST needs.
+   * Only a web session gets the card in the intent answers (owner, 2026-12-02).
+   */
+  const asWeb = async (user: TestUser): Promise<TestUser> => {
+    const sessions = app.get(WebSessionService);
+    const now = new Date();
+    const { familyId } = await sessions.createSession(user.id, { ip: '203.0.113.9' }, now);
+    const token = sessions.issueAccessToken(user.id, familyId, now);
+    return {
+      id: user.id,
+      bearer: { cookie: `${ACCESS_COOKIE_NAME}=${token}`, [CSRF_HEADER]: '1', origin: env.WEB_URL },
+    };
+  };
+
   /** A receiving card written directly (ACTIVE and verified unless told otherwise). */
   const card = async (opts: CardOptions = {}): Promise<TopupCard> => {
     const status = opts.status ?? 'ACTIVE';
@@ -254,6 +273,7 @@ export function usePaymentsE2e(options: PaymentsE2eOptions = {}) {
     env,
     heartbeat,
     newUser,
+    asWeb,
     card,
     fixtureIntent,
     send,

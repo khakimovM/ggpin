@@ -1,4 +1,8 @@
-import { PayLinkUrlSchema, TopupIntentCreatedSchema } from '@repo/shared';
+import {
+  MiniAppTopupIntentCreatedSchema,
+  PayLinkUrlSchema,
+  TopupIntentCreatedSchema,
+} from '@repo/shared';
 import { PAYMENT_METHODS_CACHE_KEY } from '../payment-methods.service';
 import {
   BASE_TIYIN,
@@ -13,17 +17,21 @@ import {
 const e2e = usePaymentsE2e();
 const GRACE_MS = 86_400_000;
 
+/** A 201 to the Mini App session newUser() opens: the contract shape with `card: null`. */
 function created(res: Reply) {
   expect(res.status).toBe(201);
-  return TopupIntentCreatedSchema.parse(res.body.data);
+  return MiniAppTopupIntentCreatedSchema.parse(res.body.data);
 }
 
 describe('POST /payments/intents: the 201', () => {
   it('base + 1..999 so‘m on our card, the pay link with the user locale, reservedUntil = expiresAt + grace in the row', async () => {
     const card = await e2e.card({ bank: 'HUMO' });
-    const user = await e2e.newUser({ locale: 'ru' });
+    // A web session: only it gets the card (a Mini App session: see the Mini App describe).
+    const user = await e2e.asWeb(await e2e.newUser({ locale: 'ru' }));
     const before = Date.now();
-    const data = created(await e2e.create(user));
+    const res = await e2e.create(user);
+    expect(res.status).toBe(201);
+    const data = TopupIntentCreatedSchema.parse(res.body.data);
 
     const extra = BigInt(data.payAmountTiyin) - BASE_TIYIN;
     expect(extra >= 100n && extra <= 99_900n && extra % 100n === 0n).toBe(true);

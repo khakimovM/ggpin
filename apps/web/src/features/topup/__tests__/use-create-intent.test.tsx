@@ -6,7 +6,6 @@ import { ApiError } from '../../../lib/api/errors';
 import { useCreateIntent } from '../use-create-intent';
 
 const mocks = vi.hoisted(() => ({ createTopupIntent: vi.fn() }));
-vi.mock('../../../lib/api/payments', () => ({ createTopupIntent: mocks.createTopupIntent }));
 
 const CREATED = { intentId: 'cm3intent1', redirectUrl: 'https://ggpin.example/pay/cm3intent1#t=x' };
 const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -20,9 +19,24 @@ beforeEach(() => {
 });
 
 describe('useCreateIntent', () => {
+  it('sends through the sender its caller passes (the Mini App: createTgTopupIntent), no other', async () => {
+    const send = vi.fn().mockResolvedValue(CREATED);
+    const { result } = renderHook(() => useCreateIntent(send), { wrapper });
+    let outcome;
+    await act(async () => {
+      outcome = await result.current.create('50000', undefined);
+    });
+    expect(outcome).toEqual({ kind: 'created', ...CREATED });
+    expect(send).toHaveBeenCalledWith(
+      { provider: 'P2P_CARD', amountTiyin: '5000000', purpose: 'TOPUP' },
+      expect.stringMatching(/^[\w-]{16,}$/),
+    );
+    expect(mocks.createTopupIntent).not.toHaveBeenCalled();
+  });
+
   it('sends the amount in tiyin as a string, with the purpose TOPUP and a key', async () => {
     mocks.createTopupIntent.mockResolvedValue(CREATED);
-    const { result } = renderHook(() => useCreateIntent(), { wrapper });
+    const { result } = renderHook(() => useCreateIntent(mocks.createTopupIntent), { wrapper });
     let outcome;
     await act(async () => {
       outcome = await result.current.create('50000', 'HUMO');
@@ -37,7 +51,7 @@ describe('useCreateIntent', () => {
   it('a lost answer is NOT retried by itself; pressing again carries the same key', async () => {
     mocks.createTopupIntent.mockRejectedValueOnce(new TypeError('Failed to fetch'));
     mocks.createTopupIntent.mockResolvedValueOnce(CREATED);
-    const { result } = renderHook(() => useCreateIntent(), { wrapper });
+    const { result } = renderHook(() => useCreateIntent(mocks.createTopupIntent), { wrapper });
     await act(async () => {
       expect(await result.current.create('50000', undefined)).toEqual({
         kind: 'failed',
@@ -54,7 +68,7 @@ describe('useCreateIntent', () => {
 
   it('another amount or bank is another body and gets a new key', async () => {
     mocks.createTopupIntent.mockRejectedValue(new TypeError('Failed to fetch'));
-    const { result } = renderHook(() => useCreateIntent(), { wrapper });
+    const { result } = renderHook(() => useCreateIntent(mocks.createTopupIntent), { wrapper });
     for (const [amount, bank] of [
       ['50000', undefined],
       ['60000', undefined],
@@ -76,7 +90,7 @@ describe('useCreateIntent', () => {
         fromServer: true,
       }),
     );
-    const { result } = renderHook(() => useCreateIntent(), { wrapper });
+    const { result } = renderHook(() => useCreateIntent(mocks.createTopupIntent), { wrapper });
     await act(async () => {
       expect(await result.current.create('50000', undefined)).toEqual({
         kind: 'pending',
@@ -92,7 +106,7 @@ describe('useCreateIntent', () => {
   it('a double press is one request', async () => {
     let finish: (value: typeof CREATED) => void = () => undefined;
     mocks.createTopupIntent.mockReturnValue(new Promise((resolve) => (finish = resolve)));
-    const { result } = renderHook(() => useCreateIntent(), { wrapper });
+    const { result } = renderHook(() => useCreateIntent(mocks.createTopupIntent), { wrapper });
     let first: Promise<unknown> = Promise.resolve();
     let second: unknown = 'unset';
     await act(async () => {
@@ -111,7 +125,7 @@ describe('useCreateIntent', () => {
     mocks.createTopupIntent.mockRejectedValue(
       new ApiError({ status: 429, code: 'RATE_LIMITED', retryAfterSec: 30, fromServer: true }),
     );
-    const { result } = renderHook(() => useCreateIntent(), { wrapper });
+    const { result } = renderHook(() => useCreateIntent(mocks.createTopupIntent), { wrapper });
     expect(result.current.waitMs).toBe(0);
     await act(async () => {
       expect(await result.current.create('50000', undefined)).toEqual({
@@ -125,7 +139,7 @@ describe('useCreateIntent', () => {
 
   it('keeps the pay link out of every cache', async () => {
     mocks.createTopupIntent.mockResolvedValue(CREATED);
-    const { result } = renderHook(() => useCreateIntent(), { wrapper });
+    const { result } = renderHook(() => useCreateIntent(mocks.createTopupIntent), { wrapper });
     await act(async () => {
       await result.current.create('50000', undefined);
     });
