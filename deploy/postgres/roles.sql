@@ -14,8 +14,10 @@
 --   docker compose -f deploy/compose.prod.yml exec postgres psql -U ggpin -d ggpin
 --   ggpin=# \password ggpin_owner        (then ggpin_api, ggpin_fulfillment, ggpin_bankfeed)
 -- \password hashes on the client side (scram-sha-256) and never echoes the password.
--- ggpin_backup and umami stay NOLOGIN without a password until their slice switches them on
--- (P11-S9 backups, P11-S15 analytics: this file, pg_hba.conf and the password together).
+-- ggpin_backup logs in since P11-S9 (D-77 amendment, 2026-11-30): `\password ggpin_backup` too,
+-- the same password in the backup container's pgpass secret (deploy/backup/RESTORE.md).
+-- umami stays NOLOGIN without a password until P11-S15 switches it on (this file, pg_hba.conf and
+-- the password together).
 --
 -- Everything up to the umami section runs in ONE transaction (a failure changes nothing); the umami
 -- database is created after it, because CREATE DATABASE cannot run inside a transaction block.
@@ -57,9 +59,11 @@ $guard$;
 -- ggpin_api          the api container (and its ops CLI).
 -- ggpin_fulfillment  the worker container, WORKER_ROLE=fulfillment (value out).
 -- ggpin_bankfeed     the bankfeed container, WORKER_ROLE=bankfeed (value in).
--- ggpin_backup       pg_dump (P11-S9): reads everything, bypasses RLS (pg_dump errors otherwise).
+-- ggpin_backup       the backup container (P11-S9): pg_dump reads everything and bypasses RLS
+--                    (pg_dump errors otherwise); pg_basebackup needs REPLICATION (PITR base
+--                    backups). pg_hba.conf admits it only from the backup container's address.
 -- umami              owns the separate `umami` database (P11-S15), nothing in `ggpin`.
--- None is a superuser, none may create databases or roles, none replicates; only ggpin_backup
+-- None is a superuser, none may create databases or roles; only ggpin_backup replicates and
 -- bypasses row-level security. ALTER ROLE runs every time, so a drifted attribute is reset.
 --
 -- CONNECTION LIMIT per role (security audit L-2): one role cannot take every slot of
@@ -69,7 +73,10 @@ $guard$;
 --   ggpin_fulfillment  20  the worker (10) + a worker CLI (fragment-session-import, ton-selftest)
 --   ggpin_bankfeed     12  the bankfeed worker (10) + a reconnect overlap
 --   ggpin_owner         5  the migrate container (prisma migrate deploy, then grants.sql)
---   ggpin_backup        3  pg_dump (P11-S9)
+--   ggpin_backup        3  backup container: ONE db job at a time (db-job flock, backup-lib.sh; the
+--                          nightly base, the nightly dump and a pre-deploy dump wait for each other):
+--                          pg_basebackup -X stream (2) or pg_dump + its snapshot session (2), plus
+--                          the WAL shipper's minute query (1)
 --   umami              10  Umami's own pool (P11-S15)
 -- Sum 90 <= 97. A role at its limit gets "too many connections for role", not another role's slot.
 DO $roles$
@@ -79,16 +86,17 @@ BEGIN
   FOR r IN
     SELECT * FROM (VALUES
       ('ggpin_owner', true, 5), ('ggpin_api', true, 40), ('ggpin_fulfillment', true, 20),
-      ('ggpin_bankfeed', true, 12), ('ggpin_backup', false, 3), ('umami', false, 10)
+      ('ggpin_bankfeed', true, 12), ('ggpin_backup', true, 3), ('umami', false, 10)
     ) AS v (name, can_login, conn_limit)
   LOOP
     IF NOT EXISTS (SELECT 1 FROM pg_catalog.pg_roles WHERE rolname = r.name) THEN
       EXECUTE format('CREATE ROLE %I NOLOGIN', r.name);
     END IF;
     EXECUTE format(
-      'ALTER ROLE %I WITH %s NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION INHERIT %s CONNECTION LIMIT %s',
+      'ALTER ROLE %I WITH %s NOSUPERUSER NOCREATEDB NOCREATEROLE %s INHERIT %s CONNECTION LIMIT %s',
       r.name,
       CASE WHEN r.can_login THEN 'LOGIN' ELSE 'NOLOGIN' END,
+      CASE WHEN r.name = 'ggpin_backup' THEN 'REPLICATION' ELSE 'NOREPLICATION' END,
       CASE WHEN r.name = 'ggpin_backup' THEN 'BYPASSRLS' ELSE 'NOBYPASSRLS' END,
       r.conn_limit);
     -- No per-role setting (row_security, search_path, session_replication_role ...): a session of

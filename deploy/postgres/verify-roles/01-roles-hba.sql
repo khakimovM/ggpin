@@ -23,12 +23,14 @@ DO $verify$
 DECLARE
   all_roles CONSTANT text[] := ARRAY['ggpin_owner', 'ggpin_api', 'ggpin_fulfillment',
                                      'ggpin_bankfeed', 'ggpin_backup', 'umami'];
-  -- Role | may log in | CONNECTION LIMIT (roles.sql; backup and umami stay NOLOGIN until S9 / S15).
+  -- Role | may log in | CONNECTION LIMIT (roles.sql; umami stays NOLOGIN until S15).
   role_login CONSTANT text[] := ARRAY['ggpin_owner|t|5', 'ggpin_api|t|40',
-    'ggpin_fulfillment|t|20', 'ggpin_bankfeed|t|12', 'ggpin_backup|f|3', 'umami|f|10'];
+    'ggpin_fulfillment|t|20', 'ggpin_bankfeed|t|12', 'ggpin_backup|t|3', 'umami|f|10'];
   -- The bootstrap superuser (POSTGRES_USER): the only superuser, socket only.
   bootstrap CONSTANT text := 'ggpin';
   hba_path CONSTANT text := '/etc/postgresql/pg_hba.conf';
+  -- The backup container's fixed address on data-backup (deploy/backup/compose.backup.yml, a constant).
+  backup_addr CONSTANT text := '172.30.20.2';
   owner_oid oid;
   fails int := 0;
   checks int := 0;
@@ -56,7 +58,7 @@ BEGIN
       CONTINUE;
     END IF;
     SELECT string_to_array(x, '|') INTO parts FROM unnest(role_login) x WHERE split_part(x, '|', 1) = r;
-    IF rec.rolsuper OR rec.rolcreatedb OR rec.rolcreaterole OR rec.rolreplication
+    IF rec.rolsuper OR rec.rolcreatedb OR rec.rolcreaterole OR rec.rolreplication <> (r = 'ggpin_backup')
        OR rec.rolcanlogin <> (parts[2] = 't') OR rec.rolconnlimit <> parts[3]::int
        OR rec.rolbypassrls <> (r = 'ggpin_backup') THEN
       RAISE NOTICE 'verify-roles: FAIL role % attributes: super=% createdb=% createrole=% replication=% login=% (expected %) connlimit=% (expected %) bypassrls=%',
@@ -65,14 +67,15 @@ BEGIN
       fails := fails + 1;
     END IF;
   END LOOP;
-  -- No other superuser, and no role but ggpin_backup (and the bootstrap superuser) bypasses RLS.
+  -- No other superuser, and no role but ggpin_backup (and the bootstrap superuser) bypasses RLS or
+  -- may replicate (D-77 amendment, P11-S9: REPLICATION for pg_basebackup on ggpin_backup only).
   FOR rec IN
-    SELECT rolname, rolsuper, rolbypassrls FROM pg_catalog.pg_roles
+    SELECT rolname, rolsuper, rolbypassrls, rolreplication FROM pg_catalog.pg_roles
     WHERE rolname <> bootstrap
-      AND (rolsuper OR (rolbypassrls AND rolname <> 'ggpin_backup'))
+      AND (rolsuper OR ((rolbypassrls OR rolreplication) AND rolname <> 'ggpin_backup'))
   LOOP
-    RAISE NOTICE 'verify-roles: FAIL role % is superuser=% bypassrls=% (only % / ggpin_backup may be)',
-      rec.rolname, rec.rolsuper, rec.rolbypassrls, bootstrap;
+    RAISE NOTICE 'verify-roles: FAIL role % is superuser=% bypassrls=% replication=% (only % / ggpin_backup may be)',
+      rec.rolname, rec.rolsuper, rec.rolbypassrls, rec.rolreplication, bootstrap;
     fails := fails + 1;
   END LOOP;
   checks := checks + 1;
@@ -177,28 +180,32 @@ BEGIN
     RAISE NOTICE 'verify-roles: FAIL the first TCP rule for % is %, expected reject', bootstrap, lp;
     fails := fails + 1;
   END IF;
-  -- Every TCP line that lets someone in (code review #4): only the four LOGIN roles, only to the
-  -- database ggpin, only from samenet (the compose networks).
+  -- Every TCP line that lets someone in (code review #4): the four runtime/migrate roles only to
+  -- the database ggpin from samenet (the compose networks); ggpin_backup (P11-S9) only to ggpin or
+  -- the replication pseudo-database, only from the backup container's single address (/32).
   FOR rec IN
-    SELECT line_number, database, user_name, address FROM pg_catalog.pg_hba_file_rules
+    SELECT line_number, database, user_name, address, netmask FROM pg_catalog.pg_hba_file_rules
     WHERE error IS NULL AND type LIKE 'host%' AND auth_method <> 'reject'
-      AND (database IS DISTINCT FROM ARRAY['ggpin'] OR address IS DISTINCT FROM 'samenet'
-        OR NOT (user_name <@ ARRAY['ggpin_owner', 'ggpin_api', 'ggpin_fulfillment', 'ggpin_bankfeed']))
+      AND NOT (database = ARRAY['ggpin'] AND address = 'samenet'
+        AND user_name <@ ARRAY['ggpin_owner', 'ggpin_api', 'ggpin_fulfillment', 'ggpin_bankfeed'])
+      AND NOT (user_name = ARRAY['ggpin_backup'] AND address = backup_addr
+        AND netmask = '255.255.255.255'
+        AND (database = ARRAY['ggpin'] OR database = ARRAY['replication']))
   LOOP
-    RAISE NOTICE 'verify-roles: FAIL pg_hba.conf line % lets in % to % from % (expected the LOGIN roles, database ggpin, samenet)',
-      rec.line_number, rec.user_name, rec.database, rec.address;
+    RAISE NOTICE 'verify-roles: FAIL pg_hba.conf line % lets in % to % from %/% (expected the runtime roles to ggpin from samenet, or ggpin_backup to ggpin/replication from %/32)',
+      rec.line_number, rec.user_name, rec.database, rec.address, rec.netmask, backup_addr;
     fails := fails + 1;
   END LOOP;
   checks := checks + 1;
   -- Over TCP nothing but scram-sha-256 or reject; trust only on the local socket for the superuser;
-  -- no line yet for the NOLOGIN roles.
+  -- no line yet for the NOLOGIN role umami, and no line for 'all' users.
   FOR rec IN
     SELECT line_number, type, user_name, auth_method FROM pg_catalog.pg_hba_file_rules
     WHERE error IS NULL AND (
       (type LIKE 'host%' AND auth_method NOT IN ('scram-sha-256', 'reject'))
       OR (type = 'local' AND auth_method NOT IN ('reject')
           AND NOT (auth_method = 'trust' AND user_name = ARRAY[bootstrap]))
-      OR (auth_method <> 'reject' AND user_name && ARRAY['ggpin_backup', 'umami', 'all']))
+      OR (auth_method <> 'reject' AND user_name && ARRAY['umami', 'all']))
   LOOP
     RAISE NOTICE 'verify-roles: FAIL pg_hba.conf line % (% % %)',
       rec.line_number, rec.type, rec.user_name, rec.auth_method;

@@ -1,0 +1,190 @@
+# ggpin backups (P11-S9, D-73 (8)): WAL archive (PITR) + nightly base backup + nightly pg_dump +
+# Redis copy, all encrypted by restic and stored off-site (Backblaze B2, Object Lock). Merged over
+# deploy/compose.prod.yml (COMPOSE_FILE in compose.env, deploy/backup/RESTORE.md "Wiring"); paths
+# below are relative to deploy/ (the first file's directory). Never `migrate reset` on this stack.
+
+services:
+  # The server writes finished WAL segments into wal_archive (archive_command below ->
+  # /opt/backup/archive-wal.sh, busybox only) and joins data-backup, the backup container's private
+  # network (pg_hba allows ggpin_backup only from 172.30.20.2 there).
+  # Archiving is switched on HERE, not in postgresql.conf (code review M-1): a stack without this
+  # file (staging) never archives, so no failing archive_command can fill pg_wal. `command` is not
+  # merged but replaced: this is the whole command of compose.prod.yml plus the three settings
+  # (keep the two in step). archive_timeout = 60: a busy server closes a segment at least every
+  # minute (an idle one writes none: wal-ship.sh then reports "up-to-date"). Command-line settings
+  # win over postgresql.auto.conf, so a restored PITR data directory must never start with this
+  # file before it is verified (compose.pitr.yml has its own command, DISASTER.md "PITR").
+  postgres:
+    command:
+      - postgres
+      - -c
+      - config_file=/etc/postgresql/postgresql.conf
+      - -c
+      - archive_mode=on
+      - -c
+      # Through sh: the script is a bind mount from /opt/ggpin, whose exec bit git may not keep.
+      - archive_command=sh /opt/backup/archive-wal.sh "%p" "%f"
+      - -c
+      - archive_timeout=60
+    volumes:
+      - wal_archive:/wal-archive
+      - ./backup/bin/archive-wal.sh:/opt/backup/archive-wal.sh:ro
+    networks: [data-backup]
+    depends_on:
+      backup-init: { condition: service_completed_successfully }
+
+  # The official entrypoint sets umask 0077 (Redis files 0600, unreadable by the backup uid). The
+  # wrapper sets 0027 instead: files stay owner 999 / group 999, mode 0640, and only the backup
+  # container (group_add 999) can read them; files written before the wrapper existed get group
+  # read here too, by their owner (uid 999, no capability) and before redis-server writes anything
+  # (security audit L4: no root with DAC_READ_SEARCH). The volume root comes from the image as
+  # 999:1000: chgrp 999 lets the backup (group 999) enter it (R5-M4). It must stay owned by 999:
+  # otherwise chgrp/chmod fail, redis exits and restarts in a loop (DISASTER.md "Redis").
+  # exec keeps redis-server as PID 1.
+  redis:
+    command:
+      [
+        'sh',
+        '-c',
+        'umask 0027 && chgrp 999 /data && chmod -R g+rX,o-rwx /data && exec redis-server /usr/local/etc/redis/redis.conf',
+      ]
+
+  # One-shot: a fresh named volume belongs to root, but the server (archive_command) and the backup
+  # scripts both run as uid 70. Only CAP_CHOWN, no network, then it exits. (The Redis files' group
+  # read is set by redis itself above.)
+  backup-init:
+    image: ${BACKUP_IMAGE:?set BACKUP_IMAGE (registry digest of deploy/backup/Dockerfile) in compose.env}
+    user: '0:0'
+    entrypoint:
+      - sh
+      - -c
+      - chown 70:70 /wal-archive /backup-state /scratch /restic-cache
+    command: []
+    read_only: true
+    cap_drop: [ALL]
+    cap_add: [CHOWN]
+    security_opt: ['no-new-privileges:true']
+    network_mode: none
+    restart: 'no'
+    volumes:
+      - wal_archive:/wal-archive
+      - backup_state:/backup-state
+      - backup_scratch:/scratch
+      - restic_cache:/restic-cache
+    mem_limit: 32m
+    pids_limit: 8
+
+  backup:
+    image: ${BACKUP_IMAGE:?set BACKUP_IMAGE (registry digest of deploy/backup/Dockerfile) in compose.env}
+    read_only: true
+    user: '70:70'
+    # Group of the Redis files (redis runs as 999:999 with umask 0027, see the redis override above).
+    group_add: ['999']
+    cap_drop: [ALL]
+    security_opt: ['no-new-privileges:true']
+    ulimits:
+      core: 0
+    restart: unless-stopped
+    logging:
+      driver: local
+      options:
+        max-size: 20m
+        max-file: '5'
+    environment:
+      TZ: UTC
+      # Connection to postgres as ggpin_backup (LOGIN REPLICATION BYPASSRLS + pg_read_all_data);
+      # the password only in the pgpass secret.
+      PGHOST: postgres
+      PGPORT: '5432'
+      PGUSER: ggpin_backup
+      PGDATABASE: ggpin
+      PGPASSFILE: /run/secrets/backup_pgpass
+      PGAPPNAME: ggpin-backup
+      RESTIC_REPOSITORY: ${BACKUP_RESTIC_REPOSITORY:?set BACKUP_RESTIC_REPOSITORY (s3:https://<endpoint>/<bucket>/ggpin) in compose.env}
+      RESTIC_PASSWORD_FILE: /run/secrets/restic_password
+      # B2 application key as an AWS-style credentials file (secret), never in the environment.
+      AWS_SHARED_CREDENTIALS_FILE: /run/secrets/backup_s3_credentials
+      RESTIC_CACHE_DIR: /restic-cache
+      DEADMAN_BACKUP_URL_FILE: /run/secrets/deadman_backup_url
+      BACKUP_DAILY_AT: ${BACKUP_DAILY_AT:-21:30}
+      BACKUP_HOST_TAG: ${COMPOSE_PROJECT_NAME:-ggpin}
+    secrets: [backup_pgpass, restic_password, backup_s3_credentials, deadman_backup_url]
+    volumes:
+      - wal_archive:/wal-archive
+      - backup_state:/backup-state
+      - backup_scratch:/scratch
+      - restic_cache:/restic-cache
+      - redisdata:/redis-data:ro
+    tmpfs:
+      - /tmp:size=64m,mode=1777
+    networks:
+      data-backup:
+        ipv4_address: 172.30.20.2
+      egress: {}
+    depends_on:
+      postgres: { condition: service_healthy }
+    # A base backup or upload in flight gets time to finish its current file.
+    stop_grace_period: 30s
+    mem_limit: 512m
+    pids_limit: 64
+
+  # One-off restic runs next to the running `backup` service (code review M-2): restore-fetch.sh,
+  # pitr-prepare.sh, the restore drill's fetch, `restic init`/`snapshots`/`check`. Profile `restore`:
+  # never started by `up`; `$C run --rm --no-deps backup-restore ...` starts it explicitly. egress
+  # only and no fixed address (a second container on 172.30.20.2 would clash with `backup`: "Address
+  # already in use"), no data-backup network, no database password, no dead-man URL: it reaches
+  # the off-site repository and nothing else. Cache on tmpfs, so it never shares /restic-cache with
+  # the running loop.
+  backup-restore:
+    image: ${BACKUP_IMAGE:?set BACKUP_IMAGE (registry digest of deploy/backup/Dockerfile) in compose.env}
+    profiles: [restore]
+    read_only: true
+    user: '70:70'
+    cap_drop: [ALL]
+    security_opt: ['no-new-privileges:true']
+    ulimits:
+      core: 0
+    restart: 'no'
+    environment:
+      TZ: UTC
+      RESTIC_REPOSITORY: ${BACKUP_RESTIC_REPOSITORY:?set BACKUP_RESTIC_REPOSITORY (s3:https://<endpoint>/<bucket>/ggpin) in compose.env}
+      RESTIC_PASSWORD_FILE: /run/secrets/restic_password
+      AWS_SHARED_CREDENTIALS_FILE: /run/secrets/backup_s3_credentials
+      RESTIC_CACHE_DIR: /tmp/restic-cache
+      BACKUP_HOST_TAG: ${COMPOSE_PROJECT_NAME:-ggpin}
+    secrets: [restic_password, backup_s3_credentials]
+    tmpfs:
+      - /tmp:size=256m,mode=1777
+    networks: [egress]
+    mem_limit: 512m
+    pids_limit: 64
+
+networks:
+  # postgres + backup only: the backup container reaches no other service, and no other service
+  # can use the replication line in pg_hba.conf.
+  data-backup:
+    driver: bridge
+    internal: true
+    ipam:
+      config:
+        - subnet: 172.30.20.0/28
+          # Constants, not settings (code review #11): pg_hba.conf and verify-roles name these exact
+          # addresses. Dynamic addresses only from the upper half, so .2 (backup) is never taken.
+          ip_range: 172.30.20.8/29
+
+volumes:
+  wal_archive:
+  backup_state:
+  backup_scratch:
+  restic_cache:
+
+secrets:
+  # Host files 0400 owned by uid 70 (deploy/backup/RESTORE.md "Secrets").
+  backup_pgpass:
+    file: ${GGPIN_SECRETS_DIR:?set GGPIN_SECRETS_DIR=/etc/<project>/secrets in compose.env}/backup_pgpass
+  restic_password:
+    file: ${GGPIN_SECRETS_DIR:?set GGPIN_SECRETS_DIR=/etc/<project>/secrets in compose.env}/restic_password
+  backup_s3_credentials:
+    file: ${GGPIN_SECRETS_DIR:?set GGPIN_SECRETS_DIR=/etc/<project>/secrets in compose.env}/backup_s3_credentials
+  deadman_backup_url:
+    file: ${GGPIN_SECRETS_DIR:?set GGPIN_SECRETS_DIR=/etc/<project>/secrets in compose.env}/deadman_backup_url

@@ -1,0 +1,89 @@
+# ggpin ops monitor (P11-S8 [A], D-73 (9)): host checks -> the separate "ops" bot, plus the external
+# dead-man ping. Merged over deploy/compose.prod.yml and deploy/backup/compose.backup.yml
+# (COMPOSE_FILE in compose.env; deploy/monitor/MONITOR.md). Paths are relative to deploy/.
+# The ops bot token lives ONLY here (secret ops_bot_token); the main bot token stays in api.env.
+
+services:
+  # One-shot: the fresh monitor_state volume belongs to root; the monitor runs as uid 10006.
+  monitor-init:
+    image: ${MONITOR_IMAGE:-node:24.22.2-bookworm-slim@sha256:01d566e8d94d8c619591d78652babfccd3c6992a3dffa9ed5ab39e11cf6c70e9}
+    user: '0:0'
+    entrypoint: ['chown', '10006:10006', '/monitor-state']
+    command: []
+    read_only: true
+    cap_drop: [ALL]
+    cap_add: [CHOWN]
+    security_opt: ['no-new-privileges:true']
+    network_mode: none
+    restart: 'no'
+    volumes:
+      - monitor_state:/monitor-state
+    mem_limit: 32m
+    pids_limit: 8
+
+  monitor:
+    # The same Node 24 base as the app images; no build: the three .mjs files are mounted read-only.
+    image: ${MONITOR_IMAGE:-node:24.22.2-bookworm-slim@sha256:01d566e8d94d8c619591d78652babfccd3c6992a3dffa9ed5ab39e11cf6c70e9}
+    user: '10006:10006'
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ['no-new-privileges:true']
+    ulimits:
+      core: 0
+    restart: unless-stopped
+    logging:
+      driver: local
+      options:
+        max-size: 10m
+        max-file: '3'
+    working_dir: /opt/monitor
+    command: ['node', '/opt/monitor/monitor.mjs']
+    environment:
+      NODE_ENV: production
+      MONITOR_LABEL: ${MONITOR_LABEL:-${COMPOSE_PROJECT_NAME:-ggpin}}
+      OPS_CHAT_IDS: ${OPS_CHAT_IDS:?set OPS_CHAT_IDS (numeric chat ids of every owner, comma-separated) in compose.env}
+      OPS_BOT_TOKEN_FILE: /run/secrets/ops_bot_token
+      DEADMAN_HOST_URL_FILE: /run/secrets/deadman_host_url
+      TLS_HOSTS: ${MONITOR_TLS_HOSTS:-${SITE_DOMAIN},${API_DOMAIN},${ADMIN_DOMAIN}}
+      EXPECTED_SERVICES: ${MONITOR_EXPECTED_SERVICES:-proxy,api,web,admin,worker,bankfeed,postgres,redis,backup}
+      # = maxmemory in deploy/redis/redis.conf.
+      REDIS_MAXMEMORY_BYTES: '268435456'
+      HOST_STATE_FILE: /host-state/containers.tsv
+      # /host-state is a directory on the host's root filesystem: its usage is the root disk.
+      DISK_PATHS: /host-state
+      BACKUP_STATE_DIR: /backup-state
+      MONITOR_STATE_FILE: /monitor-state/state.json
+    secrets: [ops_bot_token, deadman_host_url]
+    volumes:
+      - ./monitor/monitor.mjs:/opt/monitor/monitor.mjs:ro
+      - ./monitor/checks.mjs:/opt/monitor/checks.mjs:ro
+      - ./monitor/notify.mjs:/opt/monitor/notify.mjs:ro
+      - ./monitor/messages.uz.json:/opt/monitor/messages.uz.json:ro
+      - ${MONITOR_HOST_STATE_DIR:-/var/lib/ggpin-monitor/state}:/host-state:ro
+      - backup_state:/backup-state:ro
+      - monitor_state:/monitor-state
+    tmpfs:
+      - /tmp:size=16m,mode=1777
+    # Egress only (Telegram, the dead-man, the public TLS names); no data network, no Docker socket.
+    networks: [monitor-egress]
+    depends_on:
+      monitor-init: { condition: service_completed_successfully }
+    stop_grace_period: 10s
+    mem_limit: 96m
+    pids_limit: 32
+
+networks:
+  monitor-egress:
+    driver: bridge
+    driver_opts:
+      com.docker.network.bridge.enable_icc: 'false'
+
+volumes:
+  monitor_state:
+
+secrets:
+  # Host files 0400 owned by uid 10006 (MONITOR.md "Secrets").
+  ops_bot_token:
+    file: ${GGPIN_SECRETS_DIR:?set GGPIN_SECRETS_DIR=/etc/<project>/secrets in compose.env}/ops_bot_token
+  deadman_host_url:
+    file: ${GGPIN_SECRETS_DIR:?set GGPIN_SECRETS_DIR=/etc/<project>/secrets in compose.env}/deadman_host_url
