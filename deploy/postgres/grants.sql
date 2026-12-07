@@ -1,5 +1,6 @@
 -- ggpin runtime privileges (P11-S6, F-6): every table / column / sequence grant of the three
--- runtime roles and the row-level security of LedgerEntry, AuditLog and Payment. PRODUCTION ONLY.
+-- runtime roles and the row-level security of LedgerEntry, AuditLog, Payment and FulfillmentAttempt.
+-- PRODUCTION ONLY.
 --
 -- Applied by ggpin_owner (the owner of every table) in the one-shot migrate container, right after
 -- `prisma migrate deploy` (apps/worker/Dockerfile, stage `migrate`):
@@ -31,7 +32,8 @@ SET LOCAL lock_timeout = '5s';
 -- this script: the same order does not guarantee anything, it only makes that less likely. On a
 -- deadlock or the lock_timeout below the whole script rolls back and the migrate step is rerun
 -- (S6-F runbook).
-LOCK TABLE "Payment", "LedgerEntry", "AuditLog" IN ACCESS EXCLUSIVE MODE;
+-- FulfillmentAttempt (restore delivery, owner 2026-12-04) is written before the ledger and the audit row.
+LOCK TABLE "Payment", "FulfillmentAttempt", "LedgerEntry", "AuditLog" IN ACCESS EXCLUSIVE MODE;
 
 -- ---- Guard ---------------------------------------------------------------------------------------
 DO $guard$
@@ -106,15 +108,38 @@ GRANT SELECT, INSERT, UPDATE ON "User", "Quote", "Order", "PaymentIntent", "Paym
   "WebSession", "LoginRequest" TO ggpin_api;
 GRANT SELECT, INSERT ON "FxRate", "OrderEvent", "LedgerEntry", "AuditLog" TO ggpin_api;
 GRANT SELECT, UPDATE ON "FulfillmentAttempt", "PaymentReview" TO ggpin_api;
+-- The restore delivery of the ops CLI (order:deliver-after-restore, owner 2026-12-04, review B1)
+-- re-creates ONE confirmed attempt of adapter RESTORE_EVIDENCE: the row-level policy below lets the
+-- api insert that adapter only (the migration restore_quarantine binds it to the owner's audit row).
+GRANT INSERT ON "FulfillmentAttempt" TO ggpin_api;
 GRANT SELECT ON "Category", "Product", "Sku", "Voucher", "CostSnapshot", "TonTransfer",
-  "WalletSnapshot", "BankMessage", "BankMessageText" TO ggpin_api;
+  "WalletSnapshot", "BankMessage", "BankMessageText", "ProductRoute" TO ggpin_api;
 -- Wallet: created with the user; locked FOR UPDATE by lockWallet (UPDATE on one harmless column).
 GRANT SELECT, INSERT ON "Wallet" TO ggpin_api;
 GRANT UPDATE ("createdAt") ON "Wallet" TO ggpin_api;
--- AdminUser: read FOR SHARE by the review resolver (packages/db review-resolver.ts); no writer yet.
--- FOR SHARE needs UPDATE on one column: the harmless "updatedAt", never role / isActive.
-GRANT SELECT ON "AdminUser" TO ggpin_api;
-GRANT UPDATE ("updatedAt") ON "AdminUser" TO ggpin_api;
+-- Admin catalog (p9 S8a, admin-catalog-write.*.ts): only the fields the panel edits (categoryFields,
+-- productFields, skuFields, routeFields) + Prisma's @updatedAt, never id / slug / keys / adapter /
+-- deliveryType / inputSchema / isAuto / allowCustomQty / minQty / maxQty; they also carry the FOR NO
+-- KEY UPDATE locks. A new package (createSku) is a whole row.
+GRANT UPDATE ("nameUz", "nameRu", "sort", "updatedAt") ON "Category" TO ggpin_api;
+GRANT UPDATE ("nameUz", "nameRu", "descriptionUz", "descriptionRu", "helpUz", "helpRu",
+  "regionBadge", "imageUrl", "isActive", "isFeatured", "sort", "updatedAt") ON "Product" TO ggpin_api;
+GRANT INSERT ON "Sku" TO ggpin_api;
+GRANT UPDATE ("tab", "labelUz", "labelRu", "quantity", "supplierSku", "markupBps",
+  "minMarginTiyin", "isActive", "sort", "updatedAt") ON "Sku" TO ggpin_api;
+GRANT UPDATE ("priority", "isEnabled", "updatedAt") ON "ProductRoute" TO ggpin_api;
+-- AdminUser (p9 S1/S9a, admin-users.repository.ts; the ops CLI runs as this role too): the panel's
+-- and the CLI's new admin (create), deactivate / reactivate / role (CLI), name / role / isActive of
+-- a non-OWNER row (panel updateNonOwner) and Prisma's @updatedAt. Never "telegramId" or "id": an
+-- admin's identity is fixed once created. The FOR UPDATE / FOR SHARE locks (lockActiveOwners,
+-- lockById, lockForLogin, audit-actor.repository.ts, review-resolver.ts) ride on these columns.
+GRANT SELECT, INSERT ON "AdminUser" TO ggpin_api;
+GRANT UPDATE ("name", "role", "isActive", "updatedAt") ON "AdminUser" TO ggpin_api;
+-- AdminSession (p9 S1, admin-session.repository.ts; D-78 (19)): login = create, touch = "lastUsedAt",
+-- logout / revoke = "revokedAt", + Prisma's "updatedAt". Never DELETE, never a later change of
+-- "tokenHash", "adminId", "expiresAt", "ip" or "userAgent".
+GRANT SELECT, INSERT ON "AdminSession" TO ggpin_api;
+GRANT UPDATE ("lastUsedAt", "revokedAt", "updatedAt") ON "AdminSession" TO ggpin_api;
 -- Order.number (SERIAL): only the api creates orders.
 GRANT USAGE ON SEQUENCE "Order_number_seq" TO ggpin_api;
 
@@ -152,8 +177,8 @@ GRANT SELECT ON "Wallet" TO ggpin_bankfeed;
 GRANT UPDATE ("createdAt") ON "Wallet" TO ggpin_bankfeed;
 
 -- No runtime access at all (no code reads or writes them yet; their feature adds the line):
--- CoinEntry, BonusCode, BonusRedemption, DiscountTier, DiscountCode, AdminSession, Broadcast,
--- Setting, _prisma_migrations.
+-- CoinEntry, BonusCode, BonusRedemption, DiscountTier, DiscountCode, Broadcast, Setting,
+-- _prisma_migrations.
 
 -- ---- Row-level security: which rows each role may write ------------------------------------------
 -- The owner (migrations) and ggpin_backup (BYPASSRLS) are not filtered. Every runtime role that may
@@ -174,7 +199,7 @@ BEGIN
     FROM pg_catalog.pg_policy pol
     JOIN pg_catalog.pg_class c ON c.oid = pol.polrelid
     JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
-    WHERE n.nspname = 'public' AND c.relname IN ('LedgerEntry', 'AuditLog', 'Payment')
+    WHERE n.nspname = 'public' AND c.relname IN ('LedgerEntry', 'AuditLog', 'Payment', 'FulfillmentAttempt')
   LOOP
     EXECUTE format('DROP POLICY %I ON public.%I', p.polname, p.relname);
   END LOOP;
@@ -184,6 +209,7 @@ $policies$;
 ALTER TABLE "LedgerEntry" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "AuditLog" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "Payment" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "FulfillmentAttempt" ENABLE ROW LEVEL SECURITY;
 
 -- LedgerEntry (D-77 Q1 = A; code review M1): api writes every kind (PURCHASE, admin TOPUP credit,
 -- TOPUP_REVERSAL, ADJUSTMENT, REFUND of an admin review); fulfillment only the refund of an order
@@ -278,5 +304,20 @@ CREATE POLICY audit_insert_bankfeed ON "AuditLog" FOR INSERT TO ggpin_bankfeed
     AND (("action" IN ('CARD_PAUSE', 'CARD_RETIRE_DRAINED') AND "targetType" = 'TopupCard')
       OR ("action" = 'PAYMENT_RECONCILE' AND "targetType" = 'PaymentReconcileDay'))
   );
+
+-- FulfillmentAttempt (review B1, owner 2026-12-04): the worker creates every payout attempt, never a
+-- RESTORE_EVIDENCE one; the api (ops CLI) creates only that one, the record of a delivery the restore
+-- lost (FulfillmentAttempt_restore_evidence_check: CONFIRMED with the DELIVERED order and the owner's
+-- ORDER_RESTORE_DELIVER row, which the worker roles cannot write: AuditLog policies above). Both
+-- roles update attempts (the worker's outcomes; the api's review resolution and the restore delivery)
+-- and lock them FOR UPDATE, so UPDATE is USING (true).
+CREATE POLICY attempt_select ON "FulfillmentAttempt" FOR SELECT
+  TO ggpin_api, ggpin_fulfillment USING (true);
+CREATE POLICY attempt_insert_api ON "FulfillmentAttempt" FOR INSERT TO ggpin_api
+  WITH CHECK ("adapter" = 'RESTORE_EVIDENCE');
+CREATE POLICY attempt_insert_fulfillment ON "FulfillmentAttempt" FOR INSERT TO ggpin_fulfillment
+  WITH CHECK ("adapter" <> 'RESTORE_EVIDENCE');
+CREATE POLICY attempt_update ON "FulfillmentAttempt" FOR UPDATE
+  TO ggpin_api, ggpin_fulfillment USING (true) WITH CHECK (true);
 
 COMMIT;

@@ -20,17 +20,25 @@ export const MAX_SEND_ATTEMPTS = 2;
 
 /**
  * `FulfillmentAttempt.error` values of an attempt that a HOLD failed before anything was signed
- * (the TON module's limits, balance and payee allowlist). Such an attempt sent nothing and does
- * not count against MAX_SEND_ATTEMPTS.
+ * (the TON module's limits, balance, payee allowlist, and a payload another order's live transfer
+ * already carries: phase 5 S8 round 2, SA M-2). Such an attempt sent nothing and does not count
+ * against MAX_SEND_ATTEMPTS.
  */
 export const ATTEMPT_HOLD_ERRORS = [
   'LIMIT_PER_ORDER',
   'LIMIT_DAILY',
   'LOW_BALANCE',
   'PAY_ADDRESS_NOT_ALLOWED',
+  'DUPLICATE_PAYLOAD',
 ] as const;
 
-/** `error` prefix of the core's hold after the wallet stayed unusable through the last retry. */
+/**
+ * `error` prefix of an attempt the core failed before anything was signed: the wallet stayed
+ * unusable through the last retry (with the hold), or the payee's payment link expired before it
+ * could be signed (`TON_NOT_SENT_LINK_EXPIRED`, phase 5 S8 round 2: FAILED, the next run prepares
+ * a new link). Nothing was signed, so it does not count against MAX_SEND_ATTEMPTS; the job's own
+ * retries bound how often a link may expire before the order is held.
+ */
 export const TON_NOT_SENT_ERROR_PREFIX = 'TON_NOT_SENT_';
 
 /** True when the attempt was failed by a hold, not by a payout proven not sent. */

@@ -6,6 +6,7 @@ import { PrismaService } from '../infra/prisma/prisma.service';
 import { isGuardRefusal } from '../ton/ton-db-errors';
 import { lockAttempt, lockOrder } from '../ton/ton-row-locks';
 import { storedObject } from './attempt-json';
+import { duplicatePayload, fragmentReqIdOf, lockPayloadKeys } from '../ton/ton-duplicate-payload';
 
 // FulfillmentAttempt writes of the core. Each runs in ONE transaction under the row locks of
 // docs/06 "Qulf tartibi" (order -> attempt), re-checks what it relies on, and lets the database
@@ -44,6 +45,8 @@ export interface NewAttempt {
   readonly costMinor: bigint;
   /** What the PURCHASE entry of the order must carry (negative tiyin). */
   readonly purchaseTiyin: bigint;
+  /** The TON payload's hash of a TON-paid attempt (ton-duplicate-payload.ts), else null. */
+  readonly tonPayloadHash: string | null;
 }
 
 export type CreateResult =
@@ -51,7 +54,9 @@ export type CreateResult =
   /** The order left PROCESSING, or another run committed a live attempt first. */
   | { readonly kind: 'STALE' }
   /** No PURCHASE debit of the paid amount (S2 audit M1): nothing may leave for this order. */
-  | { readonly kind: 'NO_PURCHASE' };
+  | { readonly kind: 'NO_PURCHASE' }
+  /** Another order's live attempt or transfer carries the same TON payload (SA M-2). */
+  | { readonly kind: 'DUPLICATE_PAYLOAD' };
 
 export type FailHoldResult =
   | { readonly kind: 'HELD'; readonly eventId: string }
@@ -86,6 +91,12 @@ export class AttemptsRepository {
           select: { amountTiyin: true },
         });
         if (purchase?.amountTiyin !== input.purchaseTiyin) return { kind: 'NO_PURCHASE' };
+        const hash = input.tonPayloadHash;
+        const reqId = fragmentReqIdOf(input.request);
+        if (hash !== null) await lockPayloadKeys(tx, hash, reqId);
+        if (hash !== null && (await duplicatePayload(tx, input.orderId, hash, reqId))) {
+          return { kind: 'DUPLICATE_PAYLOAD' };
+        }
         const attempt = await tx.fulfillmentAttempt.create({
           data: {
             orderId: input.orderId,

@@ -1,3 +1,4 @@
+export * from './admin';
 export * from './auth/auth-constants';
 export * from './auth/auth-schemas';
 export * from './auth/locale';
@@ -36,6 +37,7 @@ export * from './orders/order-effects-plan';
 export * from './orders/order-schemas';
 export * from './orders/order-status-reason';
 export * from './orders/reconcile-config';
+export * from './orders/restore-evidence';
 export * from './orders/review-proof';
 export * from './orders/stored-recipient';
 export * from './orders/tx-hint';

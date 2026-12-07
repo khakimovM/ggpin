@@ -73,8 +73,12 @@ model User {
   discountCodes    DiscountCode[]
   webSessions      WebSession[]
   payments         Payment[]
+  // Raw SQL index "User_username_lower_idx" ON lower("username") (migration
+  // 20261129100000_p9_admin_indexes): case-insensitive @username search; Prisma cannot model it.
 
   @@index([referredById])
+  @@index([createdAt]) // admin user list filter (p9 S10a)
+  @@index([lastSeenAt]) // admin user list filter (p9 S10a)
 }
 
 // Balans saqlanmaydi; bu jadval faqat FOR UPDATE qulfi uchun. Qator bir marta yaratiladi.
@@ -115,6 +119,7 @@ model LedgerEntry {
 
   @@unique([refType, refId, kind])
   @@index([userId, createdAt])
+  @@index([kind, createdAt]) // manual-credit daily cap and admin sums by kind (p9 S10a)
 }
 
 enum CoinKind {
@@ -390,6 +395,7 @@ model Order {
   @@index([productId])
   @@index([skuId])
   @@index([fxRateId])
+  @@index([status, deliveredAt]) // admin dashboard: delivered orders per period (p9 S10a)
 }
 
 // Holat tarixi (audit). Append-only.
@@ -534,6 +540,7 @@ model Payment {
   @@index([intentId])
   @@index([status, createdAt])
   @@index([userId, createdAt])
+  @@index([status, confirmedAt]) // admin dashboard: confirmed top-ups per period (p9 S10a)
 }
 
 // ---------- P2P karta orqali to‘ldirish (D-31/D-32) ----------
@@ -878,6 +885,8 @@ model TonTransfer {
   confirmedAt   DateTime?
   createdAt     DateTime            @default(now())
   updatedAt     DateTime            @updatedAt
+  // Migration 13 (raw SQL, partial): "TonTransfer_order_payloadHash_active_key" UNIQUE (payloadHash)
+  // WHERE purpose = 'ORDER' AND status NOT IN (EXPIRED, ONCHAIN_FAILED): one live payment per link.
 
   @@index([walletAddress, createdAt]) // rolling 24 h limit sum
 }
@@ -950,6 +959,11 @@ model AdminUser {
   broadcasts Broadcast[]
 }
 
+// Raw SQL (migration 20261130180000_p9_admin_session_guard): CHECK "AdminSession_lifetime_check"
+// (expiresAt <= createdAt + 8 h, createdAt <= lastUsedAt <= expiresAt) and trigger
+// "AdminSession_guard" (INSERT: not born revoked, createdAt at most 10 min ahead of the DB clock;
+// UPDATE: id, adminId, tokenHash, expiresAt, ip, userAgent, createdAt immutable, revokedAt set
+// once, lastUsedAt only forward, a revoked session frozen except updatedAt).
 model AdminSession {
   id         String    @id @default(cuid(2))
   adminId    String
@@ -959,16 +973,19 @@ model AdminSession {
   expiresAt  DateTime
   revokedAt  DateTime?
   ip         String?
+  userAgent  String? // login User-Agent, control chars stripped, max 512 chars (p9 S10a)
   createdAt  DateTime  @default(now())
   updatedAt  DateTime  @updatedAt
 
   @@index([adminId])
 }
 
-// Append-only. actorId/targetId are polymorphic, hence no FK.
+// Append-only. actorId/targetId are polymorphic, hence no FK. CHECK "AuditLog_actor_check"
+// (raw SQL, p9 S10a): actorType is one of ADMIN | SYSTEM | CLI; actorId is set (non-empty) on
+// ADMIN rows and only there.
 model AuditLog {
   id         String   @id @default(cuid(2))
-  actorType  String // ADMIN | SYSTEM
+  actorType  String // ADMIN | SYSTEM | CLI
   actorId    String?
   action     String // ORDER_REFUND, WALLET_ADJUST, PRODUCT_UPDATE ...
   targetType String
@@ -984,6 +1001,7 @@ model AuditLog {
   @@index([targetType, targetId])
   @@index([createdAt])
   @@index([actorId, createdAt])
+  @@index([action, createdAt]) // audit filter by action, ORDER_REFUND lookups (p9 S10a)
 }
 
 model Broadcast {

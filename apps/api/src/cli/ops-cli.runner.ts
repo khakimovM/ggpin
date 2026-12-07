@@ -3,6 +3,7 @@ import { scrubSecretsInText } from '@repo/shared';
 import { AppError } from '../common/exceptions/app-error';
 import { terminalSafe, type CliIo } from './cli-io';
 import type { CliSession } from './cli-session';
+import { ADMIN_COMMANDS } from './commands/admin.commands';
 import { CARD_COMMANDS } from './commands/card.commands';
 import { FX_COMMANDS } from './commands/fx.commands';
 import { ORDER_COMMANDS } from './commands/order.commands';
@@ -14,6 +15,7 @@ export const OPS_COMMANDS: readonly CliCommand[] = [
   ...REVIEW_COMMANDS,
   ...CARD_COMMANDS,
   ...WALLET_COMMANDS,
+  ...ADMIN_COMMANDS,
   ...ORDER_COMMANDS,
   ...FX_COMMANDS,
 ];

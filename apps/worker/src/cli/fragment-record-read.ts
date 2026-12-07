@@ -1,5 +1,7 @@
 import { z } from 'zod';
+import type { SecretValue } from '../adapters/fragment/fixture-sanitizer';
 import { parseTonAddress } from '../adapters/fragment/ton-address-forms';
+import { payloadCommentTemplate } from './fragment-record-comment';
 
 // What the recorder needs from a response to take the next step. The shapes are GUESSES
 // (docs/suppliers/fragment.md, "taxmin") until the recording confirms them; a response that does
@@ -35,6 +37,15 @@ export function readFound(body: string): FoundRecipient | null {
   return { recipient, name: name ?? null, photo: photo ?? null };
 }
 
+/** The recipient, display name and photo of a search answer, as secrets. */
+export function foundSecrets(found: FoundRecipient | null): SecretValue[] {
+  if (found === null) return [];
+  const out: SecretValue[] = [{ kind: 'recipient', value: found.recipient }];
+  if (found.name !== null) out.push({ kind: 'name', value: found.name });
+  if (found.photo !== null) out.push({ kind: 'photo', value: found.photo });
+  return out;
+}
+
 const ReqIdSchema = z.object({ req_id: z.union([z.string().min(1), z.number().int()]) });
 
 /** initBuyStarsRequest → `req_id`. */
@@ -59,16 +70,28 @@ const PayloadSchema = z.object({
 export interface PayloadInfo {
   readonly bytes: number;
   readonly bocMagic: boolean;
+  /**
+   * The op-0 comment with the request id replaced (`Ref#<REQ_ID>`), or null when the payload is not
+   * a plain comment (fragment-record-comment.ts, owner 2026-12-02 Q-2). Sanitized and leak-checked
+   * with the summary like every other value.
+   */
+  readonly comment: string | null;
 }
 
-/** getBuyStarsLink → size and BOC magic of each message payload. */
-export function readPayloadInfo(body: string): PayloadInfo[] {
+/** getBuyStarsLink → size, BOC magic and comment template of each message payload. */
+export function readPayloadInfo(body: string, reqId: string): PayloadInfo[] {
   const parsed = PayloadSchema.safeParse(json(body));
   if (!parsed.success) return [];
   return parsed.data.transaction.messages.flatMap((m) => {
     if (m.payload === undefined) return [];
     const bytes = Buffer.from(m.payload.replace(/\s+/g, ''), 'base64');
-    return [{ bytes: bytes.length, bocMagic: bytes.subarray(0, 4).toString('hex') === 'b5ee9c72' }];
+    return [
+      {
+        bytes: bytes.length,
+        bocMagic: bytes.subarray(0, 4).toString('hex') === 'b5ee9c72',
+        comment: payloadCommentTemplate(m.payload, reqId),
+      },
+    ];
   });
 }
 

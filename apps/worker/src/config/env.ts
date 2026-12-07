@@ -1,3 +1,4 @@
+import { databaseUrlSessionProblem } from '@repo/db';
 import {
   testModeOutsideJestProblem,
   workerRoleSecretProblems,
@@ -18,6 +19,7 @@ import { workerOrderReconcileShape } from './order-reconcile-env';
 import { simulatedPayeeProblems } from './simulated-payee';
 import { forgetWalletSecrets, walletKeySource, workerTonProblems, workerTonShape } from './ton-env';
 import { TonApiKey } from './ton-api-key';
+import { tonWitnessShape, tonWitnessSource, type TonWitnessConfig } from './ton-witness-env';
 import { workerTopupProblems, workerTopupShape } from './topup-env';
 import { WalletSecretHandle } from './wallet-secret';
 import { parseWorkerRole, roleFlagProblems, roleRuns } from './worker-role';
@@ -72,6 +74,8 @@ const EnvSchema = z.object({
   ...workerTonShape,
   // Phase 5 S7: the Fragment session key file and the keep-alive period (fragment-session-env.ts).
   ...workerFragmentShape,
+  // D-60 (2): the second chain source of the EXPIRED proof (ton-witness-env.ts).
+  ...tonWitnessShape,
   // Phase 5 S9: the order reconciler's period and the HELD age limit (order-reconcile-env.ts).
   ...workerOrderReconcileShape,
   // Phase 4 (P2P top-ups): matcher knobs, equal to the API's (topup-env.ts).
@@ -104,6 +108,8 @@ export type Env = Readonly<
     readonly TON_API_KEY?: TonApiKey | undefined;
     /** A redacting holder; undefined in a dry run (plan §8) or when not set (S7). */
     readonly FRAGMENT_SESSION_ENC_KEY?: FragmentSessionKey | undefined;
+    /** D-60 (2) witness (tonapi): a live fulfillment worker with both variables set. */
+    readonly TON_WITNESS?: TonWitnessConfig | undefined;
     /** D-76: which side this process runs; the other side's secrets were never read. */
     readonly WORKER_ROLE: WorkerRole;
   }
@@ -178,6 +184,9 @@ export function loadEnv(
   // The worker must not see the API's payment/session/bot secrets (the mirror of the API's
   // worker-secret check): refused in every environment, not only production.
   problems.push(...apiSecretProblems(clean));
+  // 9B-M SA F1: a URL session parameter would override the session limits (every environment).
+  const sessionProblem = databaseUrlSessionProblem('DATABASE_URL', clean.DATABASE_URL);
+  if (sessionProblem !== null) problems.push(sessionProblem);
   if (production) problems.push(...productionSecretProblems(clean));
   // D-52 D3: the session key comes from its Docker-secret file (or inline outside production).
   const key = bankFeed ? bankFeedKeySource(clean, production, readSecret) : NOT_READ;
@@ -193,6 +202,11 @@ export function loadEnv(
   problems.push(...fragmentKey.problems);
   if (fulfillment && !dryRun)
     problems.push(...liveFragmentProblems(clean, fragmentKey, walletKey.key));
+  const witness =
+    fulfillment && parsed.success
+      ? tonWitnessSource(clean, parsed.data.TON_NETWORK, production, !dryRun, readSecret)
+      : { witness: undefined, problems: [] };
+  problems.push(...witness.problems);
   const data = parsed.success
     ? {
         ...parsed.data,
@@ -227,6 +241,7 @@ export function loadEnv(
   return Object.freeze({
     ...config,
     WORKER_ROLE: role,
+    TON_WITNESS: witness.witness,
     TON_WALLET_SECRET: walletSecretOf(blob, walletKeyText),
     TON_API_KEY: apiKey === undefined ? undefined : new TonApiKey(apiKey),
   });

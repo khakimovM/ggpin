@@ -57,19 +57,24 @@ describe('notify consumer: order messages', () => {
   afterEach(() => info.mockRestore());
 
   it.each(ORDER_NOTIFY_KINDS)('%s is routed (no longer unrouted-kind)', async (kind) => {
+    // A failed or cancelled order was never delivered; a delivered one refunded later has its own kind.
+    const undelivered = kind === 'ORDER_REFUNDED' || kind === 'ORDER_CANCELLED';
+    const refunded = undelivered || kind === 'ORDER_REFUNDED_AFTER_DELIVERY';
     const row = orderRow({
-      // A refunded order was never delivered (a delivered one refunded later is an admin refund).
-      status: kind === 'ORDER_REFUNDED' ? 'REFUNDED' : 'DELIVERED',
-      deliveredAt: kind === 'ORDER_REFUNDED' ? null : new Date(),
+      status: refunded ? 'REFUNDED' : 'DELIVERED',
+      deliveredAt: undelivered ? null : new Date(),
     });
     const { consumer } = setup({
       order: () =>
         Promise.resolve(kind === 'ORDER_ACCEPTED' || kind === 'ORDER_REVIEW' ? orderRow() : row),
       orderRefund: () => Promise.resolve({ amountTiyin: 100n }),
+      orderMoved: () => Promise.resolve(true),
+      orderPartialRefund: () => Promise.resolve({ amountTiyin: 100n }),
     });
-    await expect(
-      consumer.handle({ id: 'n1', data: { kind, refId: 'cmorder1' } }, 'api'),
-    ).resolves.toBe('queued');
+    const refId = kind === 'ORDER_PARTIAL_REFUND' ? 'cmorder1_cmaudit1' : 'cmorder1';
+    await expect(consumer.handle({ id: 'n1', data: { kind, refId } }, 'api')).resolves.toBe(
+      'queued',
+    );
   });
 
   it('a repeated job queues ONE message under order-<orderId>-<event>', async () => {

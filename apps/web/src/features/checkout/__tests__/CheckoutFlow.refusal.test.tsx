@@ -1,8 +1,9 @@
 import { act, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '../../../lib/api/errors';
 import { getAttempt, resetOrderAttempts } from '../../../lib/order-attempts';
+import { takeOverClock } from '../../auth/__tests__/test-utils';
 import { createFakeWebApp } from '../../../telegram/__tests__/fake-webapp';
 import { TelegramContext } from '../../../telegram/telegram-context';
 import {
@@ -34,6 +35,9 @@ beforeEach(() => {
   api.push.mockReset();
   api.getWallet.mockReset();
   api.getWallet.mockResolvedValue({ balanceTiyin: '8540000', coins: '0', currency: 'UZS' });
+});
+afterEach(() => {
+  vi.useRealTimers();
 });
 
 async function loseTheAnswer(
@@ -71,6 +75,7 @@ describe('a refusal while the doubt stands', () => {
   });
 
   it('a 429 on the check disables it for Retry-After seconds, then it works again', async () => {
+    const clock = takeOverClock();
     const { user } = await loseTheAnswer();
     api.createOrder.mockRejectedValueOnce(
       serverError({ status: 429, code: 'RATE_LIMITED', retryAfterSec: 1 }),
@@ -79,11 +84,10 @@ describe('a refusal while the doubt stands', () => {
     const waiting = await screen.findByRole('button', { name: /soniyadan keyin qayta tekshirish/ });
     expect(waiting).toBeDisabled();
     expect(getAttempt(USER_ID)?.quoteId).toBe('q1');
-    await waitFor(
-      () => expect(screen.getByRole('button', { name: 'Qayta tekshirish' })).toBeEnabled(),
-      {
-        timeout: 4000,
-      },
+    // Retry-After is 1 s: jump over it rather than sleeping.
+    clock.jump(1_100);
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Qayta tekshirish' })).toBeEnabled(),
     );
   });
 });

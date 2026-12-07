@@ -129,6 +129,11 @@ describe('worker-queued order notices', () => {
     const old = order({ status: 'HELD', updatedAt: ago(WORKER_NOTICE_MAX_AGE_MS + 1) });
     expect(workerNoticeOk(review, old, NOW)).toBe(false);
     expect(workerNoticeOk({ kind: 'ORDER_ACCEPTED', refId: 'o1' }, order(), NOW)).toBe(false);
+    for (const kind of ['ORDER_CANCELLED', 'ORDER_REFUNDED_AFTER_DELIVERY'] as const) {
+      expect(workerNoticeVerdict({ kind, refId: 'o1' }, order(), NOW)).toBe('refused');
+    }
+    const partial = { kind: 'ORDER_PARTIAL_REFUND', refId: 'o1_a1' } as const;
+    expect(workerNoticeVerdict(partial, order(), NOW)).toBe('refused');
     expect(workerNoticeOk(delivered, payment(), NOW)).toBe(false);
   });
 });

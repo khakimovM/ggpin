@@ -81,6 +81,11 @@ describe('the map keeps the denials the review asked for', () => {
     ...(['worker', 'bankfeed'] as const).flatMap((user) =>
       [
         'owner-otp:*',
+        'admin-otp:*',
+        'admin-otp-daily:*',
+        'adm:login-origin:*',
+        'adm:log:*',
+        'adm:dash:*',
         'tg:login-contact:*',
         'rcpt:*',
         'rl:*',

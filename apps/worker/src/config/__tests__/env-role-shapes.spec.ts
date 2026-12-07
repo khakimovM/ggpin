@@ -174,6 +174,9 @@ const SYNTHETIC: Record<string, string> = {
   DATABASE_URL: 'postgresql://ggpin_runtime:secret@postgres:5432/ggpin',
   TON_API_ENDPOINT: 'https://toncenter.example.org/api/v2/jsonRPC',
   TON_API_KEY: 'ab'.repeat(32),
+  // Raw workchain-0 addresses of a repeated byte: valid shape, no real wallet.
+  TON_WALLET_ADDRESS: `0:${'ab'.repeat(32)}`,
+  FRAGMENT_PAY_ADDRESSES: `0:${'cd'.repeat(32)}`,
   TON_MNEMONIC_ENC: `v1.${randomBytes(12).toString('base64url')}.${randomBytes(160).toString('base64url')}`,
   BANK_FEED_API_ID: '27182818',
   BANK_FEED_API_HASH: 'ab'.repeat(16),
@@ -208,6 +211,7 @@ describe('deploy env templates boot in production with synthetic values (CR #8)'
       BANK_FEED_MODE: 'off',
       WALLET_ENC_KEY_FILE: '/run/secrets/wallet_enc_key',
       FRAGMENT_SESSION_ENC_KEY_FILE: '/run/secrets/fragment_session_enc_key',
+      TON_WITNESS_API_KEY_FILE: '/run/secrets/ton_witness_api_key',
     };
     const loaded = loadEnv(env, keyReader);
     expect(loaded.WORKER_ROLE).toBe('fulfillment');

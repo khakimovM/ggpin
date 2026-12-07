@@ -19,7 +19,7 @@ install ...`), yo yashirin so‘rovda kiritiladi (`env-set.sh --tty`, CLI’larn
 5. **TTY’li CLI’lar** (`ton:encrypt-mnemonic`, `fragment:session-import`, bank-feed login) ishlayotgan servisning ichida emas, **alohida
    bir martalik konteynerda** (`$K run --rm`, log driver `none`) bajariladi: navbat iste’molchilari ishga tushmaydi, konteyner o‘sha image, o‘sha uid, `read_only`,
    `/tmp` tmpfs va o‘sha secret’lar bilan ko‘tariladi, tugagach o‘chadi.
-6. **Clipboard (har bir nusxa-joylash: bot token, `TON_API_KEY`, `BANK_FEED_API_HASH`, Fragment cookie, provayder kalitlari).** Ega
+6. **Clipboard (har bir nusxa-joylash: bot token, `TON_API_KEY`, tonapi kaliti, `BANK_FEED_API_HASH`, Fragment cookie, provayder kalitlari).** Ega
    kompyuterida (Windows) oldindan: Sozlamalar → Tizim → Clipboard — **Clipboard history** va **Sync across devices** (bulut sinxroni)
    o‘chiq; clipboard menejerlari (Ditto va h.k.) yopiq. Qiymat manbadan (BotFather, provayder kabineti, my.telegram.org, brauzer) to‘g‘ridan-
    to‘g‘ri yashirin so‘rovga joylanadi; keyin darhol clipboard boshqa matn bilan almashtiriladi va o‘sha sahifada **Clear clipboard data**
@@ -33,20 +33,21 @@ K="$C -f /opt/ggpin/compose.prod.yml -f /opt/ggpin/vps/compose.keytool.yml"   # 
 
 ## 1. Docker secret fayllari (`/etc/ggpin/secrets/`)
 
-| Fayl                       | Konteyner | Egasi, mode        | Yaratish         | Almashtirish | Oflayn zaxira                                                     |
-| -------------------------- | --------- | ------------------ | ---------------- | ------------ | ----------------------------------------------------------------- |
-| `wallet_enc_key`           | worker    | `10003:10003` 0400 | 1-buyruq         | 4.1          | Shart emas: tiklash yo‘li — qog‘ozdagi ibora (D-71) + yangi kalit |
-| `fragment_session_enc_key` | worker    | `10003:10003` 0400 | 1-buyruq         | 4.2          | Shart emas: yangi kalit + Fragment sessiyasini qayta import       |
-| `bank_feed_enc_key`        | bankfeed  | `10004:10004` 0400 | 1-buyruq         | 4.3          | To‘plamda (5-bo‘lim); yo‘qolsa — yangi login (runbook 1)          |
-| `postgres_password`        | postgres  | `70:70` 0400       | 1-buyruq         | kerak emas   | Shart emas (pastga qarang)                                        |
-| `redis_users.acl`          | redis     | `999:999` 0400     | README-3 3-qadam | 4.5          | Parol fayllaridan qayta yasaladi                                  |
+| Fayl                       | Konteyner | Egasi, mode        | Yaratish                                                                  | Almashtirish        | Oflayn zaxira                                                     |
+| -------------------------- | --------- | ------------------ | ------------------------------------------------------------------------- | ------------------- | ----------------------------------------------------------------- |
+| `wallet_enc_key`           | worker    | `10003:10003` 0400 | 1-buyruq                                                                  | 4.1                 | Shart emas: tiklash yo‘li — qog‘ozdagi ibora (D-71) + yangi kalit |
+| `fragment_session_enc_key` | worker    | `10003:10003` 0400 | 1-buyruq                                                                  | 4.2                 | Shart emas: yangi kalit + Fragment sessiyasini qayta import       |
+| `ton_witness_api_key`      | worker    | `10003:10003` 0400 | 1-buyruq (placeholder), haqiqiy: [SECRETS-TONAPI.md](SECRETS-TONAPI.md) 3 | SECRETS-TONAPI.md 4 | Shart emas: TON Console’da yangi kalit                            |
+| `bank_feed_enc_key`        | bankfeed  | `10004:10004` 0400 | 1-buyruq                                                                  | 4.3                 | To‘plamda (5-bo‘lim); yo‘qolsa — yangi login (runbook 1)          |
+| `postgres_password`        | postgres  | `70:70` 0400       | 1-buyruq                                                                  | kerak emas          | Shart emas (pastga qarang)                                        |
+| `redis_users.acl`          | redis     | `999:999` 0400     | README-3 3-qadam                                                          | 4.5                 | Parol fayllaridan qayta yasaladi                                  |
 
-1-buyruq — kalit faylga to‘g‘ridan-to‘g‘ri, ekransiz (32 tasodifiy bayt, base64; uchala kalit **har xil** bo‘lishi shart — worker bir xil
-kalitni rad etadi):
+1-buyruq — kalit faylga to‘g‘ridan-to‘g‘ri, ekransiz (32 tasodifiy bayt, base64; hamma kalit **har xil** bo‘lishi shart — worker bir xil
+kalitni rad etadi; `ton_witness_api_key` bu yerda faqat placeholder — haqiqiy tonapi kaliti SECRETS-TONAPI.md 3-bo‘lim bilan):
 
 ```bash
 sudo install -d -m 0700 -o root -g root /etc/ggpin /etc/ggpin/secrets
-for f in wallet_enc_key fragment_session_enc_key; do
+for f in wallet_enc_key fragment_session_enc_key ton_witness_api_key; do
   openssl rand -base64 32 | sudo install -m 0400 -o 10003 -g 10003 /dev/stdin /etc/ggpin/secrets/$f
 done
 openssl rand -base64 32 | sudo install -m 0400 -o 10004 -g 10004 /dev/stdin /etc/ggpin/secrets/bank_feed_enc_key
@@ -167,7 +168,7 @@ Tartib va qaytarish: README-3 B va C.
 
 **Qachon:** qurilma yo‘qolganda yoki sherik chiqqanda (README-2 13-qadam 6-band), sir sizgan deb gumon bo‘lganda, xodim o‘zgarganda. Rejali davriy almashtirish shart emas (Q7: KMS keyinroq).
 **Sherik chiqqanda — shartsiz** (SA, D-71 (4)): 4.1 hamyon almashtirish (yangi ibora, pul yangi hamyonga), yangi passphrase, yangi 5-to‘plam,
-keyin 4.2–4.6. USB va qog‘ozni qaytarib olish **yetmaydi**: u ibora yoki to‘plam nusxasini olgan bo‘lishi mumkin, eski to‘plam esa eski
+keyin 4.2–4.6 va tonapi kaliti (SECRETS-TONAPI.md 4). USB va qog‘ozni qaytarib olish **yetmaydi**: u ibora yoki to‘plam nusxasini olgan bo‘lishi mumkin, eski to‘plam esa eski
 passphrase bilan ochiladi (5). To‘plamda `/etc/ggpin` ning **hammasi** bor, shuning uchun 4.1–4.6 dan tashqari ham (SA S5E-10):
 
 - **4.3 istisnosi:** odatdagi «ikkala sherik yonida» talabi o‘rniga ega (va guvoh) bajaradi; eski bank-feed sessiyasi Telegram → Devices →

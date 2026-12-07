@@ -33,10 +33,10 @@ env_value() {
 }
 # The Docker secrets (names under /run/secrets) and the host file each one comes from.
 # + the P11-S8/S9 secrets of deploy/monitor/compose.monitor.yml and deploy/backup/compose.backup.yml.
-SECRET_NAMES="postgres_password redis_users_acl wallet_enc_key fragment_session_enc_key bank_feed_enc_key ops_bot_token deadman_host_url backup_pgpass restic_password backup_s3_credentials deadman_backup_url"
+SECRET_NAMES="postgres_password redis_users_acl wallet_enc_key fragment_session_enc_key ton_witness_api_key bank_feed_enc_key ops_bot_token deadman_host_url backup_pgpass restic_password backup_s3_credentials deadman_backup_url"
 secret_host_file() { case "$1" in redis_users_acl) echo redis_users.acl ;; *) echo "$1" ;; esac; }
 is_secret_host_file() {
-  case "$1" in postgres_password|redis_users.acl|wallet_enc_key|fragment_session_enc_key|bank_feed_enc_key) return 0 ;; esac
+  case "$1" in postgres_password|redis_users.acl|wallet_enc_key|fragment_session_enc_key|ton_witness_api_key|bank_feed_enc_key) return 0 ;; esac
   case "$1" in ops_bot_token|deadman_host_url|backup_pgpass|restic_password|backup_s3_credentials|deadman_backup_url) return 0 ;; esac
   return 1
 }
@@ -68,7 +68,7 @@ COMPOSE_USER_REQUIRED="proxy worker bankfeed migrate postgres redis monitor back
 # session key only with bankfeed (D-76, docs/10).
 expected_secrets() {
   case "$1" in
-    worker) echo "fragment_session_enc_key wallet_enc_key" ;;
+    worker) echo "fragment_session_enc_key ton_witness_api_key wallet_enc_key" ;;
     bankfeed) echo "bank_feed_enc_key" ;;
     postgres) echo "postgres_password" ;;
     redis) echo "redis_users_acl" ;;
@@ -88,7 +88,7 @@ bankfeed ggpin_bankfeed bankfeed
 migrate ggpin_owner -"
 # Names (packages/shared/src/env-secrets.ts) a service must never hold. api: WORKER_ONLY_SECRETS;
 # worker and bankfeed: API_ONLY_SECRETS. The apps refuse them at boot too; this is the host-side wall.
-WORKER_ONLY_NAMES="TON_MNEMONIC_ENC WALLET_ENC_KEY FRAGMENT_SESSION_ENC_KEY TON_API_KEY RESELLER_STARS_API_KEY BANK_FEED_API_HASH BANK_FEED_SESSION_ENC BANK_FEED_ENC_KEY BANK_FEED_ENC_KEY_FILE WALLET_ENC_KEY_FILE FRAGMENT_SESSION_ENC_KEY_FILE"
+WORKER_ONLY_NAMES="TON_MNEMONIC_ENC WALLET_ENC_KEY FRAGMENT_SESSION_ENC_KEY TON_API_KEY RESELLER_STARS_API_KEY BANK_FEED_API_HASH BANK_FEED_SESSION_ENC BANK_FEED_ENC_KEY BANK_FEED_ENC_KEY_FILE WALLET_ENC_KEY_FILE FRAGMENT_SESSION_ENC_KEY_FILE TON_WITNESS_API_KEY_FILE TON_WITNESS_ENDPOINT"
 API_ONLY_NAMES="JWT_ACCESS_SECRET JWT_REFRESH_SECRET TG_SESSION_SECRET TELEGRAM_WEBHOOK_SECRET OTP_PEPPER TELEGRAM_BOT_TOKEN CLICK_SECRET_KEY PAYME_KEY UZUM_SECRET RAHMAT_SECRET PAY_TOKEN_PEPPER"
 # Fulfillment-side prefixes (WORKER_ENV_PREFIXES without BANK_FEED_): never in bankfeed.env.
 FULFILLMENT_PREFIXES='^(TON_|TONCENTER_|TONAPI_|WALLET_|HOT_WALLET_|FRAGMENT_|STEL_|RESELLER_|SUPPLIER_|FAZERCARDS_|WDGZONE_|MOOGOLD_|UNIPIN_|SMILEONE_|STEAM_|PUBG_|MLBB_|ROBLOX_)'

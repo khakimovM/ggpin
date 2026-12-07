@@ -17,7 +17,15 @@ const W = 'apps/worker/src/config/';
 const A = 'apps/api/src/config/';
 // Files whose names a role reads at boot (healthcheck and CLIs share the role's env file).
 const ROLES = {
-  api: [`${A}env.ts`, `${A}env-security.ts`, `${A}topup-env.ts`, `${A}watchdog-env.ts`],
+  api: [
+    `${A}env.ts`,
+    `${A}env-security.ts`,
+    `${A}topup-env.ts`,
+    `${A}watchdog-env.ts`,
+    `${A}admin-origin-env.ts`,
+    `${A}admin-write-env.ts`,
+    `${A}db-url-env.ts`,
+  ],
   worker: [
     `${W}env.ts`,
     `${W}fragment-session-env.ts`,
@@ -26,6 +34,7 @@ const ROLES = {
     `${W}simulated-payee.ts`,
     `${W}ton-env.ts`,
     `${W}ton-env-live.ts`,
+    `${W}ton-witness-env.ts`,
     `${W}worker-role.ts`,
   ],
   bankfeed: [
@@ -60,7 +69,7 @@ const NOT_ENV = new Set(
   (
     'MAX_SAFE_INTEGER BAD_KEY NEVER WORKER_CONFIG APP_CONFIG CAPACITY_HOLD_SEC DAILY_MAX_TIYIN INTENT_TTL_SEC ' +
     'LATE_GRACE_SEC NEW_ACCOUNT_AGE_SEC NEW_ACCOUNT_DAILY_MAX_TIYIN MAX_TIYIN MIN_TIYIN STEP_TIYIN ' +
-    'HEARTBEAT_MAX_AGE_SEC SUFFIX_MAX_SOM'
+    'HEARTBEAT_MAX_AGE_SEC SUFFIX_MAX_SOM TON_WITNESS'
   ).split(' '),
 );
 // Names a role's files mention only to REFUSE them (inline keys: they come as Docker-secret files)
@@ -76,10 +85,12 @@ const REFUSED = {
   worker: [...INLINE_KEYS, 'BANK_FEED_API_HASH', 'BANK_FEED_SESSION_ENC', 'BANK_FEED_ENC_KEY_FILE'],
   bankfeed: [
     ...INLINE_KEYS,
+    // The TON_* entries (TON_WITNESS_* included) are documentation only: FULFILLMENT_PREFIXES ^TON_
+    // (preflight-select.sh) already refuses them in bankfeed.env.
     ...(
       'WALLET_ENC_KEY_FILE TON_MNEMONIC_ENC TON_API_KEY TON_API_ENDPOINT TON_NETWORK TON_MAX_PER_ORDER_NANO ' +
       'TON_MAX_DAILY_NANO TON_MIN_BALANCE_ALERT_NANO RESELLER_STARS_API_KEY RESELLER_STARS_API_URL ' +
-      'SUPPLIER_MAX_PER_ORDER_MICRO_USDT PRICE_TOLERANCE_BPS'
+      'SUPPLIER_MAX_PER_ORDER_MICRO_USDT PRICE_TOLERANCE_BPS TON_WITNESS_ENDPOINT TON_WITNESS_API_KEY_FILE'
     ).split(' '),
   ],
 };

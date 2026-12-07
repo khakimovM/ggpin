@@ -175,7 +175,7 @@ export async function reviewOrder(
         validUntil: VALID_UNTIL,
         toAddress: `0:${'c'.repeat(64)}`,
         amountNanoTon: 235_000_000n,
-        payloadHash: 'd'.repeat(64),
+        payloadHash: hex64(),
         extMsgHash: hex64(),
         bocBase64: 'te6cc',
         status: 'SIGNED',

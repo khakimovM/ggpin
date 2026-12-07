@@ -26,14 +26,22 @@ export interface TonPayRequest {
   readonly amountNano: bigint;
   /** The message body the payee asked for (Fragment's payload cell); its cell hash is stored. */
   readonly payload: Cell;
+  /**
+   * The payee's own deadline (unix s, Fragment's link, S8 round 2): checked inside the signing
+   * transaction (linkStillValid); absent for a payee without one (the self-test, TON tests).
+   */
+  readonly linkValidUntilSec?: number;
 }
 
 /**
  * Nothing was signed by THIS call and the job may retry later. With WALLET_BUSY the attempt may
  * already own a transfer signed by an earlier call (a lock held by a dead worker): a retry then
- * follows that transfer (review m1).
+ * follows that transfer (review m1). LINK_EXPIRED (S8 round 2): the message could land after the
+ * payee's deadline, so it was not signed; the attempt's payment link is dead and only a new
+ * prepare (a new attempt) can pay (fulfill-ton.runner.ts).
  */
-export type TonNotSentReason = 'WALLET_BUSY' | 'WALLET_NOT_READY' | 'CLOCK_SKEW' | 'GATEWAY';
+export type TonNotSentReason =
+  'WALLET_BUSY' | 'WALLET_NOT_READY' | 'CLOCK_SKEW' | 'GATEWAY' | 'LINK_EXPIRED';
 
 /**
  * Nothing was signed or written because the order or the attempt is no longer the one the job

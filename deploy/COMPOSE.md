@@ -60,10 +60,10 @@ $C up -d  # stop if /etc/<project>/restore-quarantine exists
 One worker image (`WORKER_IMAGE`), two containers. `WORKER_ROLE` is set in each service's `environment:`
 (an `env_file` cannot override it); production refuses a missing role and `all` (dev/test only).
 
-| Service    | `WORKER_ROLE` | uid   | Runs                                                                                                       | Secrets                                      |
-| ---------- | ------------- | ----- | ---------------------------------------------------------------------------------------------------------- | -------------------------------------------- |
-| `worker`   | `fulfillment` | 10003 | value out: TON hot wallet, Fragment, fulfill-order, recipients, price/FX sync, order reconcile             | `wallet_enc_key`, `fragment_session_enc_key` |
-| `bankfeed` | `bankfeed`    | 10004 | value in: bank-feed listener + re-scan, P2P matcher (TOPUP), card limits, top-up expiry, payment reconcile | `bank_feed_enc_key`                          |
+| Service    | `WORKER_ROLE` | uid   | Runs                                                                                                       | Secrets                                                             |
+| ---------- | ------------- | ----- | ---------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| `worker`   | `fulfillment` | 10003 | value out: TON hot wallet, Fragment, fulfill-order, recipients, price/FX sync, order reconcile             | `wallet_enc_key`, `fragment_session_enc_key`, `ton_witness_api_key` |
+| `bankfeed` | `bankfeed`    | 10004 | value in: bank-feed listener + re-scan, P2P matcher (TOPUP), card limits, top-up expiry, payment reconcile | `bank_feed_enc_key`                                                 |
 
 - Each role builds only its own Nest modules (`apps/worker/src/worker-role-modules.ts`) and its env loader
   refuses the other side's secrets: the fulfillment process never loads `@mtcute/*` or better-sqlite3, the
@@ -151,10 +151,11 @@ inside its 512m limit leaves room for the AOF-rewrite/BGSAVE fork (copy-on-write
   | `redis_users.acl`          | redis image    | 999   |
   | `wallet_enc_key`           | worker         | 10003 |
   | `fragment_session_enc_key` | worker         | 10003 |
+  | `ton_witness_api_key`      | worker         | 10003 |
   | `bank_feed_enc_key`        | bankfeed       | 10004 |
 
 - Install (root, `deploy/vps/README-2.md` step 12): `install -m 0400 -o 10003 -g 10003 <src>
-/etc/ggpin/secrets/wallet_enc_key` (and `fragment_session_enc_key`), `install -m 0400 -o 10004 -g 10004
+/etc/ggpin/secrets/wallet_enc_key` (and `fragment_session_enc_key`, `ton_witness_api_key`), `install -m 0400 -o 10004 -g 10004
 <src> /etc/ggpin/secrets/bank_feed_enc_key`. An existing file: `chown 10003:10003` / `chown 10004:10004`
   and `chmod 0400`. `preflight.sh` fails on any other owner or mode.
 - The worker image runs as 10003 and bankfeed as 10004 (H-1, "Container uids" above), so the real keys
@@ -195,7 +196,8 @@ its notifier swallows the error: the owner's alert is lost silently. Runbook: P1
 | `bankfeed`    | queues `bank-message`, `card-limit`, `topup-expire`, `payment-reconcile`, `notify-bankfeed`; `bankfeed:*`, `lock:bank-feed`; only `DEL` on `wallet:*`                                                                                                                      | P2P role (D-76)                                                                            |
 
 api's own keys: `worker:watchdog:*`, `wallet:*`, `rl:*`, `rcpt:*`, `owner-otp:*`, `tg:login-contact:*`,
-`tg-outbox:chat:*`, `payments:methods`. A queue is `~bull:<name>:*` (BullMQ default prefix `bull`, every
+`tg-outbox:chat:*`, `payments:methods`, and the admin panel's `admin-otp:*`, `admin-otp-daily:*`,
+`adm:login-origin:*`, `adm:log:*`, `adm:dash:*` (p9). A queue is `~bull:<name>:*` (BullMQ default prefix `bull`, every
 key of a queue sits under it). Queue names: `packages/shared/src/queues.ts`. Key owners (who reads,
 writes or only deletes each prefix): `packages/shared/src/redis-key-owners.ts`; its unit test fails when a
 role line's `~`/`%R~`/selector/`&` tokens differ from the map by even one token or carry a wildcard

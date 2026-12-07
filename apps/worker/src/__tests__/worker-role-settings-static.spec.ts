@@ -29,6 +29,7 @@ const FULFILLMENT_CONFIG = [
   'ton-env.ts',
   'ton-env-live.ts',
   'ton-api-key.ts',
+  'ton-witness-env.ts',
   'ton-cli-env.ts',
   'wallet-secret.ts',
   'fragment-session-env.ts',

@@ -76,7 +76,7 @@ secret_owner_uid() {
   case "${1##*/}" in
     postgres_password) echo 70 ;;
     redis_users.acl) echo 999 ;;
-    wallet_enc_key|fragment_session_enc_key) echo 10003 ;;
+    wallet_enc_key|fragment_session_enc_key|ton_witness_api_key) echo 10003 ;;
     bank_feed_*) echo 10004 ;;
     # P11-S8/S9 (deploy/monitor/compose.monitor.yml, deploy/backup/compose.backup.yml).
     ops_bot_token|deadman_host_url) echo 10006 ;;
@@ -87,7 +87,7 @@ secret_owner_hint() {
   case "${1##*/}" in
     postgres_password) echo "uid 70 (postgres image)" ;;
     redis_users.acl) echo "uid 999 (redis image)" ;;
-    wallet_enc_key|fragment_session_enc_key) echo "uid 10003 (worker)" ;;
+    wallet_enc_key|fragment_session_enc_key|ton_witness_api_key) echo "uid 10003 (worker)" ;;
     bank_feed_*) echo "uid 10004 (bankfeed)" ;;
     ops_bot_token|deadman_host_url) echo "uid 10006 (monitor)" ;;
     backup_pgpass|restic_password|backup_s3_credentials|deadman_backup_url) echo "uid 70 (backup)" ;;
@@ -119,7 +119,7 @@ $(find "$SECRETS_DIR" -type f 2>/dev/null)
 EOF
   [ "$nfiles" -gt 0 ] || warn "$SECRETS_DIR has no files yet (S5)"
   # The compose secrets: compose refuses to start a service whose secret file is missing.
-  for n in postgres_password redis_users.acl wallet_enc_key fragment_session_enc_key bank_feed_enc_key \
+  for n in postgres_password redis_users.acl wallet_enc_key fragment_session_enc_key ton_witness_api_key bank_feed_enc_key \
     ops_bot_token deadman_host_url backup_pgpass restic_password backup_s3_credentials deadman_backup_url; do
     [ -f "$SECRETS_DIR/$n" ] || warn "$SECRETS_DIR/$n missing (expected owner $(secret_owner_hint "$n"), 0400)"
   done

@@ -74,7 +74,7 @@ describe('fragment-record: the full money-free flow', () => {
     expect(h.staged('get-buy-stars-link.json')).toContain(FRAGMENT_PAY_ADDRESS);
     const summary = JSON.parse(h.staged('summary.json')) as Record<string, unknown>;
     expect(summary).toMatchObject({
-      format: 4,
+      format: 6,
       tonSent: false,
       stoppedBy: null,
       skipped: ['search-premium-holder'],
@@ -144,6 +144,20 @@ describe('fragment-record: the full money-free flow', () => {
     const inits = fake.calls.filter((c) => c.form?.get('method') === 'initBuyStarsRequest');
     expect(inits.map((c) => c.form?.get('recipient'))).toEqual([FAKE.recipient, FAKE.recipient]);
     expect(readdirSync(h.stagingDir())).toContain('init-buy-stars-after-10min.json');
+    // Q-4: the search is repeated after the wait and the summary says whether `recipient` held.
+    expect(readdirSync(h.stagingDir())).toContain('search-stars-recipient-after-10min.json');
+    const summary = JSON.parse(h.staged('summary.json')) as Record<string, unknown>;
+    expect(summary['recipientStable']).toBe(true);
+  });
+
+  it('--not-found-check searches one random username nobody owns (Q-5)', async () => {
+    const { fake } = await runRecorder(h, [...CONFIRM, '--not-found-check']);
+    const searches = fake.calls.filter((c) => c.form?.get('method') === 'searchStarsRecipient');
+    expect(searches).toHaveLength(2);
+    expect(searches[1]?.form?.get('query')).toMatch(/^nf[a-z0-9]{22}$/);
+    expect(readdirSync(h.stagingDir())).toContain('search-stars-not-found.json');
+    const summary = JSON.parse(h.staged('summary.json')) as Record<string, unknown>;
+    expect(summary['recipientStable']).toBeNull();
   });
 
   it('n2: the age check never runs without the no-payment confirmation', async () => {

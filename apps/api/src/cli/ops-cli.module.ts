@@ -6,6 +6,11 @@ import { AppConfigModule, type AppConfig } from '../config/config.module';
 import { PrismaModule } from '../infra/prisma/prisma.module';
 import { QueueModule } from '../infra/queue/queue.module';
 import { RedisModule } from '../infra/redis/redis.module';
+import { AdminAccountsService } from '../modules/admin/admins/admin-accounts.service';
+import { AdminLifecycleService } from '../modules/admin/admins/admin-lifecycle.service';
+import { AdminUsersRepository } from '../modules/admin/admins/admin-users.repository';
+import { AdminLoginRequestRepository } from '../modules/admin/auth/admin-login-request.repository';
+import { AdminSessionRepository } from '../modules/admin/auth/admin-session.repository';
 import { CardAdminRepository } from '../modules/payments/card-admin.repository';
 import { CardAdminService } from '../modules/payments/card-admin.service';
 import { CARD_LOCK_TIMING, DEFAULT_CARD_LOCK_TIMING } from '../modules/payments/card-lock-timing';
@@ -30,10 +35,14 @@ import { FxAdminService } from '../modules/fx-admin/fx-admin.service';
 import { OrderAdminEffects } from '../modules/orders/admin/order-admin-effects';
 import { OrderAdminReadService } from '../modules/orders/admin/order-admin-read.service';
 import { OrderAdminRepository } from '../modules/orders/admin/order-admin.repository';
+import { OrderQuarantineRepository } from '../modules/orders/admin/order-quarantine.repository';
+import { OrderQuarantineService } from '../modules/orders/admin/order-quarantine.service';
+import { OrderRestoreDeliverService } from '../modules/orders/admin/order-restore-deliver.service';
 import { OrderRetryService } from '../modules/orders/admin/order-retry.service';
 import { OrderReviewService } from '../modules/orders/admin/order-review.service';
 import { TonHintRepository } from '../modules/orders/admin/tx-hint.repository';
 import { TonHintService } from '../modules/orders/admin/tx-hint.service';
+import { WorkerLiveness } from '../modules/orders/admin/worker-liveness';
 import { CardListing } from './card-listing';
 import { CLI_CHANNEL_PROVIDER } from './cli-channel';
 
@@ -60,6 +69,11 @@ export class OpsCliModule {
         { provide: CARD_LOCK_TIMING, useValue: DEFAULT_CARD_LOCK_TIMING },
         // The CLI channel (I-4): only this module graph provides it.
         CLI_CHANNEL_PROVIDER,
+        AdminAccountsService,
+        AdminLifecycleService,
+        AdminLoginRequestRepository,
+        AdminSessionRepository,
+        AdminUsersRepository,
         CardAdminRepository,
         CardAdminService,
         CardListing,
@@ -71,10 +85,14 @@ export class OpsCliModule {
         OrderAdminEffects,
         OrderAdminReadService,
         OrderAdminRepository,
+        OrderQuarantineRepository,
+        OrderQuarantineService,
+        OrderRestoreDeliverService,
         OrderRetryService,
         OrderReviewService,
         TonHintRepository,
         TonHintService,
+        WorkerLiveness,
         OwnerOtpIssuer,
         OwnerOtpVerifier,
         PaymentsAlerts,

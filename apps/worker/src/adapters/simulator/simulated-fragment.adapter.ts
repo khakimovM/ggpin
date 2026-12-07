@@ -33,6 +33,12 @@ import {
 // core hands to the TON module; the payout itself happens on the in-memory chain. `send` and
 // `confirm` are not used for a TON-paid adapter (the TON module sends and confirms), so they
 // answer UNKNOWN: a misuse ends in NEEDS_REVIEW, never in a delivery.
+// Like a real Fragment link, the instruction carries a deadline (S8 round 2): wall clock +
+// SIMULATED_LINK_VALID_SEC, so the TON module's "never sign after the payee's deadline" check runs
+// in every dry-run payout too (the fake chain's clock follows the wall clock unless a test sets it).
+
+/** How long a simulated payment link stays valid (a guess; the real lifetime: TODO(fixtures)). */
+export const SIMULATED_LINK_VALID_SEC = 600;
 
 /**
  * The simulated Fragment price of an order line, nanotons (simulated-fragment-prices.ts). The
@@ -102,9 +108,13 @@ export class SimulatedFragmentAdapter implements FulfillmentAdapter {
       return Promise.resolve({ status: 'REFUSED', reason: 'simulated: not a Premium term' });
     }
     const costMinor = scenario === 'PRICE_UP' ? base * 2n : base;
+    // Stage 2 parity: like a real link, the payload names its own request (`Ref#<reqId>`) and the
+    // attempt carries the request id, so the Ref binding and the one-request-one-order rule run
+    // in a dry run too.
+    const reqId = `sim-${context.orderId}-${String(context.attemptNo)}`;
     const payload = beginCell()
       .storeUint(0, 32)
-      .storeStringTail(`simulated order ${context.orderId} #${String(context.attemptNo)}`)
+      .storeStringTail(`simulated order Ref#${reqId}`)
       .endCell();
     return Promise.resolve({
       status: 'READY',
@@ -114,10 +124,12 @@ export class SimulatedFragmentAdapter implements FulfillmentAdapter {
         costMinor,
         request: {
           simulated: true,
+          fragment: { product: kind ?? 'STARS', reqId },
           ton: {
             toAddress: SIMULATED_FRAGMENT_PAY_ADDRESS,
             amountNano: costMinor.toString(),
             payloadBoc: payload.toBoc().toString('base64'),
+            linkValidUntilSec: Math.floor(Date.now() / 1_000) + SIMULATED_LINK_VALID_SEC,
           },
         },
         externalRef: null,

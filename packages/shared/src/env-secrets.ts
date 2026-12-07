@@ -28,6 +28,11 @@ export const WORKER_ONLY_SECRETS = [
   // The Docker-secret file holding FRAGMENT_SESSION_ENC_KEY (the key of the Fragment cookie jar,
   // phase 5 S7): named explicitly like the wallet key file (S7 audit I-7).
   'FRAGMENT_SESSION_ENC_KEY_FILE',
+  // D-60 (2) second chain source (tonapi, owner 2026-12-02 Q-6): the file holding its API key, and
+  // its endpoint. The endpoint is no secret, but which chain witness the wallet process trusts is
+  // the worker's business only: an API that sees either refuses to boot.
+  'TON_WITNESS_API_KEY_FILE',
+  'TON_WITNESS_ENDPOINT',
 ] as const;
 
 // Secrets that only apps/api may hold. The worker refuses to boot with one: a worker that

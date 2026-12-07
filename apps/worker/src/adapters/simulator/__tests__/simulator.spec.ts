@@ -19,6 +19,7 @@ const DRY = { NODE_ENV: 'test', FULFILLMENT_DRY_RUN: true };
 function context(orderId: string, providerRef: string | null = simulatedProviderRef('alice')) {
   return {
     orderId,
+    userId: 'cm0user1',
     attemptNo: 1,
     product: { id: 'p1', slug: 'stars' },
     sku: { id: null, quantity: 50 },

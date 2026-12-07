@@ -64,6 +64,8 @@ const FULFILLMENT_REFS: Readonly<Record<FulfillmentNotifyAlert, WorkerRefRule>> 
   tonDailyLimit: of(`${ID}_${ID_ONLY}`, 'order'),
   heldExpiredRefunded: row('order'),
   orderNoPurchase: row('order'),
+  // fragment-alerts confirmFailed: the order id (one per order).
+  fragmentConfirmFailed: row('order'),
   // effectsOf: `<orderId>_<auditId>` (the audit row is checked too, notify-worker-audit.ts).
   reviewResolved: of(`${ID}_${ID_ONLY}`, 'order'),
   // episode-ref: `<orderId>_<review|ton|held>_<hour>`, `<orderId>_<heldlate|heldlive>_<day>`.
@@ -74,6 +76,10 @@ const FULFILLMENT_REFS: Readonly<Record<FulfillmentNotifyAlert, WorkerRefRule>> 
   // fragment-notifier deathRef: `<sessionId>_<deadAt ms>`; the text prints nothing of it.
   fragmentSessionDead: of(`${ID_ONLY}_\\d{1,15}`, null),
   fragmentSessionRestored: of(`${ID_ONLY}_\\d{1,15}`, null),
+  // fragment-alerts adapterDownRef: `<SHAPE|PAYEE|CONFIG>_<UTC day>` (one per cause and day, no
+  // row). CONFIG (p5 S8 stage 2): the live adapter is DOWN from boot (TON_SEND_VALID_SEC too long
+  // for Fragment's links, or no TON_WALLET_ADDRESS).
+  fragmentAdapterDown: of(`(?:SHAPE|PAYEE|CONFIG)_${PD}`, null),
   // ton-balance.monitor: the WalletSnapshot id.
   tonLowBalance: row('walletSnapshot'),
   // ton-notices (transferId), ton-late-hint foreignRef (`_foreign`).
@@ -165,6 +171,11 @@ const CUSTOMER_REFS = {
   ORDER_DELIVERED: row('order'),
   ORDER_REVIEW: row('order'),
   ORDER_REFUNDED: row('order'),
+  // The admin order outcomes (p9 S10h): only the api queues them (workerMayNotify refuses them
+  // from a worker queue first); the shapes are the api's (notify-order-kinds.ts).
+  ORDER_CANCELLED: row('order'),
+  ORDER_REFUNDED_AFTER_DELIVERY: row('order'),
+  ORDER_PARTIAL_REFUND: of(`${ID}_${ID_ONLY}`, 'order'),
 } as const satisfies Record<Exclude<NotifyJob['kind'], 'OWNER_ALERT'>, WorkerRefRule>;
 
 /** The subject row a worker job names, if any. */

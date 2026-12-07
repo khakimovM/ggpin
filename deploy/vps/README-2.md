@@ -176,6 +176,7 @@ Secret fayllar (S5) — har biri **o‘zini o‘qiydigan konteyner uid’iga**, 
 | `redis_users.acl`            | redis image    | `999:999`       |
 | `wallet_enc_key`             | worker         | `10003:10003`   |
 | `fragment_session_enc_key`   | worker         | `10003:10003`   |
+| `ton_witness_api_key`        | worker         | `10003:10003`   |
 | `bank_feed_enc_key`          | bankfeed       | `10004:10004`   |
 
 ```bash
@@ -189,16 +190,15 @@ sudo install -m 0400 -o 10003 -g 10003 <manba> /etc/ggpin/secrets/fragment_sessi
 sudo install -m 0400 -o 10004 -g 10004 <manba> /etc/ggpin/secrets/bank_feed_enc_key
 ```
 
-**Worker va bankfeed kalitlari uchun qoida (SA N-2):** egasi **faqat** o‘qiydigan konteynerning uid’i: `wallet_enc_key` va
-`fragment_session_enc_key` — **10003** (worker), `bank_feed_enc_key` — **10004** (bankfeed). Worker image endi uid 10003 da, bankfeed
-10004 da ishlaydi (H-1), shuning uchun haqiqiy kalitlar S5 da shu egalar bilan qo‘yiladi. Worker kodi ham buni tekshiradi: fayl egasi
-jarayon uid’idan boshqa bo‘lsa yoki ruxsat 0600 dan keng bo‘lsa, kalitni rad etadi. Fayl allaqachon bor bo‘lsa (masalan placeholder):
-`sudo sh -c 'cd /etc/ggpin/secrets && chown 10003:10003 wallet_enc_key fragment_session_enc_key && chown 10004:10004 bank_feed_enc_key && chmod 0400 *'` (glob root shell’ida ochiladi: papka 0700).
+**Worker va bankfeed kalitlari uchun qoida (SA N-2):** egasi **faqat** o‘qiydigan konteynerning uid’i: `wallet_enc_key`, `fragment_session_enc_key` va
+`ton_witness_api_key` — **10003** (worker), `bank_feed_enc_key` — **10004** (bankfeed). Worker image endi uid 10003 da, bankfeed 10004 da ishlaydi (H-1), shuning
+uchun haqiqiy kalitlar S5 da shu egalar bilan qo‘yiladi. Worker kodi ham buni tekshiradi: fayl egasi jarayon uid’idan boshqa bo‘lsa yoki ruxsat 0600 dan keng bo‘lsa, kalitni rad etadi. Fayl allaqachon bor bo‘lsa (masalan placeholder):
+`sudo sh -c 'cd /etc/ggpin/secrets && chown 10003:10003 wallet_enc_key fragment_session_enc_key ton_witness_api_key && chown 10004:10004 bank_feed_enc_key && chmod 0400 *'` (glob root shell’ida ochiladi: papka 0700).
 
-S5 gacha compose bu uchta secret faylni baribir mount qiladi, fayl bo‘lmasa `up` yiqiladi: o‘rniga **tasodifiy placeholder** qo‘yiladi (o‘sha egalar bilan). Haqiqiy kalit S5 da placeholder’ning ustidan yoziladi:
+S5 gacha compose bu to‘rtta secret faylni baribir mount qiladi, fayl bo‘lmasa `up` (va `--dry-run`) yiqiladi: o‘rniga **tasodifiy placeholder** qo‘yiladi (o‘sha egalar bilan). Haqiqiy kalit S5 da placeholder’ning ustidan yoziladi (tonapi kaliti — [SECRETS-TONAPI.md](SECRETS-TONAPI.md) 3, jonli rejimdan oldin):
 
 ```bash
-for f in wallet_enc_key fragment_session_enc_key; do
+for f in wallet_enc_key fragment_session_enc_key ton_witness_api_key; do
   openssl rand -base64 32 | sudo install -m 0400 -o 10003 -g 10003 /dev/stdin /etc/ggpin/secrets/$f
 done
 openssl rand -base64 32 | sudo install -m 0400 -o 10004 -g 10004 /dev/stdin /etc/ggpin/secrets/bank_feed_enc_key
@@ -251,7 +251,7 @@ cat /proc/$pid/environ              # kutilgan: Permission denied
 Ikkalasi ham rad etilishi shart. `preflight.sh` tekshiradi: uid to‘qnashuvi; compose faylidagi har servisning `user:` qiymati (worker
 `10003:10003`, bankfeed `10004:10004`, migrate `10005:10005`, proxy 65532, postgres 70, redis 999); ishlayotgan har ggpin konteyneri jarayonining haqiqiy
 uid/gid’i (`/proc/<pid>/status`); secret fayllar: `0400`, login akkaunt emas, `postgres_password` faqat 70, `redis_users.acl` faqat 999,
-`wallet_enc_key` va `fragment_session_enc_key` faqat 10003, `bank_feed_*` faqat 10004, boshqalari 10001–10005.
+`wallet_enc_key`, `fragment_session_enc_key` va `ton_witness_api_key` faqat 10003, `bank_feed_*` faqat 10004, boshqalari 10001–10005.
 
 ---
 

@@ -21,7 +21,8 @@ import type { FragmentSessionStore } from './fragment-session.store';
 /** The page script of the dry-run probe (dev: logged in; tests script it). */
 export const FRAGMENT_PAGE_SCRIPT = Symbol('FRAGMENT_PAGE_SCRIPT');
 
-const nodeFetch: FragmentFetch = (input, init) => fetch(input, init);
+/** Node's fetch, handed to FragmentHttp only on a live branch (here and in fragment-live.ts). */
+export const nodeFetch: FragmentFetch = (input, init) => fetch(input, init);
 
 export function buildFragmentProbe(
   config: Pick<WorkerConfig, 'FULFILLMENT_DRY_RUN' | 'NODE_ENV'>,

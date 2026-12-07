@@ -66,6 +66,10 @@ export const FULFILLMENT_ALERT_KINDS = [
   // found on the chain: money may have left twice. The order and the ledger are not touched.
   // refId = the transfer.
   'tonLateConfirmed',
+  // Phase 5 S8 stage 2 (owner 2026-12-02, Q-3 B): Fragment's confirmReq failed every try AFTER the
+  // order was DELIVERED on chain. Nothing is resent or refunded; the owner checks Fragment by hand.
+  // refId = the order.
+  'fragmentConfirmFailed',
 ] as const;
 
 export const FulfillmentAlertKindSchema = z.enum(FULFILLMENT_ALERT_KINDS);

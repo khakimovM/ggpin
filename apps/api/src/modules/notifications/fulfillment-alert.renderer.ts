@@ -4,6 +4,7 @@ import {
   HELD_REASON_LABEL_KEYS,
   QUEUE_STUCK_AFTER_MS,
   formatMajor,
+  isRestoreQuarantined,
   parseWorkerDownRef,
   refIdSubject,
   shortTonAddress,
@@ -56,6 +57,16 @@ export class FulfillmentAlertRenderer {
     return translate(OWNER_LOCALE, `alerts.fulfillment.${alert}`, declared);
   }
 
+  /**
+   * Owner 2026-12-04 (review M3): no needsReview alert for an order the restore quarantine parked;
+   * the owner ran the quarantine and decides each order with the CLI. Its resolution is alerted.
+   */
+  async silenced(alert: FulfillmentAlertKind, refId: string): Promise<boolean> {
+    if (alert !== 'needsReview') return false;
+    const row = await this.sources.order(refIdSubject(refId) ?? refId);
+    return row !== null && isRestoreQuarantined(row);
+  }
+
   private async params(alert: FulfillmentAlertKind, refId: string): Promise<Params> {
     switch (alert) {
       case 'needsReview':
@@ -67,6 +78,11 @@ export class FulfillmentAlertRenderer {
         return this.orderParams(refId);
       case 'heldExpiredRefunded':
         return this.orderParams(refId, { withRefund: true });
+      case 'fragmentConfirmFailed': {
+        // Owner text 2026-12-02: `{order}` is `#<number>` (`#?` when the order cannot be read).
+        const params = await this.orderParams(refId);
+        return { order: `#${String(params['number'] ?? '?')}` };
+      }
       case 'queueStuck': {
         const params = await this.orderParams(refId);
         return { ...params, minutes: QUEUE_STUCK_AFTER_MS / 60_000 };

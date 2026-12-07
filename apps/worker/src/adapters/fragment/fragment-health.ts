@@ -6,6 +6,7 @@ import {
   type FragmentHealthValue,
 } from '@repo/shared';
 import { RedisService } from '../../infra/redis/redis.service';
+import { sessionReadiness, type SessionReadiness } from './fragment-readiness';
 import { FragmentSessionRepository } from './fragment-session.repository';
 
 // Fragment session health (phase 5 S7, plan §7), in two places:
@@ -57,12 +58,18 @@ export class FragmentHealth {
   }
 
   /**
-   * For the real Fragment adapter (S8): only an ACTIVE session row can reach Fragment (decided by
-   * the database, like `read()`; the Redis value plays no part here); a dead session or no
-   * session at all is DOWN.
+   * For the real Fragment adapter (S8 gate, S7 re-review N9: fail-closed before paying): OK only
+   * for an ACTIVE row the keep-alive has seen logged in within `maxOkAgeMs`, with no failure
+   * since (fragment-readiness.ts). A session imported and not yet probed, a failing one, a dead
+   * one or none at all is DOWN. Decided by the database; the Redis value plays no part here.
    */
-  async liveAdapterHealth(): Promise<AdapterHealth> {
-    return (await this.read()) === 'ok' ? 'OK' : 'DOWN';
+  async liveAdapterHealth(maxOkAgeMs: number, now: Date = new Date()): Promise<AdapterHealth> {
+    return (await this.liveReadiness(maxOkAgeMs, now)) === 'READY' ? 'OK' : 'DOWN';
+  }
+
+  /** Why the real adapter may or may not use the session now (logs: a code, never a value). */
+  async liveReadiness(maxOkAgeMs: number, now: Date = new Date()): Promise<SessionReadiness> {
+    return sessionReadiness(await this.sessions.active(), now.getTime(), maxOkAgeMs);
   }
 
   /**

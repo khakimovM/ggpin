@@ -90,8 +90,8 @@ export class TonLateService {
         notices,
       );
       if (result.kind === 'REFUSED' && result.cause === 'UNIQUE') {
-        // The fact stays on the row that cannot hold it: the late scan of it ends here (F3).
-        await this.writer.write(transfer.id, { kind: 'LATE_SEQNO_HELD', tx: step.tx }, []);
+        // The fact stays on the row that cannot hold it (F3; delta CR #3: which index, writer).
+        await this.writer.keepHeld(transfer.id, step.tx, result);
       }
       return result;
     });

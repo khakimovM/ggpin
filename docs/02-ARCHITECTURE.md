@@ -42,6 +42,23 @@ packages/
 Prisma sxemasi `packages/db/prisma/schema.prisma`da (D-22); api va worker bitta generatsiya
 qilingan klientni `@repo/db` orqali ishlatadi.
 
+**DB sessiya limitlari (9-B M-1, D-70 Q4).** `createPrismaClient` har sessiyaga ulanish parametri
+sifatida `TimeZone=UTC` va chaqiruvchi so‘ragan limitlarni beradi. Konstantalar kodda, env emas.
+
+- **API** (HTTP, bot, API navbatlari, owner CLI): `statement_timeout` 20 s,
+  `idle_in_transaction_session_timeout` 30 s (`apps/api/src/infra/prisma/api-session-timeouts.ts`).
+- **Worker** (`PrismaService` va DB ochadigan CLI’lar): faqat `idle_in_transaction_session_timeout`
+  120 s (`apps/worker/src/infra/prisma/worker-session-timeouts.ts`). `statement_timeout` = 0:
+  reconcile, price-sync va TON skanlari uzun so‘rov yuborishi mumkin. Worker tranzaksiyalari ichida
+  tashqi chaqiruv (HTTP, TON, Fragment, Redis, kutish) yo‘q.
+- **Testlar va seed** limit bermaydi.
+- `DATABASE_URL` da `options`, `statement_timeout`, `idle_in_transaction_session_timeout`
+  parametrlari config’da rad etiladi (barcha muhitlarda). Production boot’i jonli qiymatlarni
+  tekshiradi va mos kelmasa ishga tushmaydi: API 20 s / 30 s, worker 0 / 120 s.
+- DB yoki rol darajasida default limit yo‘q. Prod rolga `ALTER ROLE … SET statement_timeout` (yoki
+  `ALTER DATABASE … SET`) qo‘yilmaydi: u worker’ning uzun so‘rovlarini ham uzib qo‘yadi. Worker
+  boot’i buni `statement_timeout ≠ 0` deb rad etadi.
+
 ## Nega worker alohida?
 
 - **Kalitlarni izolyatsiya qilish:** TON mnemonic, Fragment cookie'lari va ta'minotchi kalitlari
@@ -216,14 +233,14 @@ o‘chirish ham, uni `completed` ga ko‘chirish ham shunga kiradi. Bo‘linmasa
   | `bankChatAnomaly`                                                                       | 6 (2 bot × 3 sabab)         | 12    |
   | `listenerStopped`                                                                       | 6 (sabab bo‘yicha bittadan) | 12    |
   | `newAuthorization`                                                                      | 3                           | 6     |
-  | `foreignChat`, `fragmentSessionDead`, `fragmentSessionRestored`                         | 2                           | 6     |
+  | `foreignChat`, `fragmentSessionDead`, `fragmentSessionRestored`, `fragmentAdapterDown`  | 2                           | 6     |
   | `listenerDown`, `accountBound`, `authorizationsBaseline`, `reconcileOk/Mismatch/Failed` | 1                           | 6     |
 
   Jadval kodda bitta joyda (`ROWLESS_HONEST_HOURLY_MAX`), har bir raqamning izohi producer bilan birga.
   Qatorli alertlar, mijoz xabarlari va api’ning o‘z navbati sanalmaydi; kechikkan kritik alert o‘z claim’i bilan
   (soatiga bitta) o‘tadi.
   **Qoldiq xavf:** qatorsiz turlarda shakl va davr tekshiriladi, mazmun emas — `fragmentSessionDead`,
-  `fragmentSessionRestored`, `foreignChat`, `listenerDown`, `listenerStopped`, `bankChatAnomaly`, `accountBound`,
+  `fragmentSessionRestored`, `fragmentAdapterDown` (S8 2-tur: fulfillment roli prodyuseri, refId `<SHAPE|PAYEE>_<UTC kun>`), `foreignChat`, `listenerDown`, `listenerStopped`, `bankChatAnomaly`, `accountBound`,
   `authorizationsBaseline`, `newAuthorization`, `reconcileOk`, `reconcileMismatch`, `reconcileFailed`. Buzilgan
   worker shu turlarda joriy davr ichida soxta (lekin to‘g‘ri shakldagi) alert yubora oladi; matnda faqat
   soat/kun/hash kabi raqamlar bo‘ladi; soni tur bo‘yicha soatlik limit bilan cheklangan (yuqoridagi jadval). `newAuthorization` hash’ida

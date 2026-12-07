@@ -26,8 +26,13 @@ export function orderRow(over: Partial<OrderRow> = {}): OrderRow {
 }
 
 export interface FakeSources {
-  order?: () => Promise<OrderRow | null>;
-  orderRefund?: () => Promise<{ amountTiyin: bigint } | null>;
+  order?: (id: string) => Promise<OrderRow | null>;
+  orderRefund?: (orderId: string) => Promise<{ amountTiyin: bigint } | null>;
+  orderMoved?: (orderId: string, from: string, to: string) => Promise<boolean>;
+  orderPartialRefund?: (
+    orderId: string,
+    auditId: string,
+  ) => Promise<{ amountTiyin: bigint } | null>;
   tonTransfer?: () => Promise<unknown>;
   walletSnapshot?: () => Promise<unknown>;
 }
@@ -36,6 +41,8 @@ export function fakeSources(fake: FakeSources): NotifySourcesRepository {
   return {
     order: () => Promise.resolve(null),
     orderRefund: () => Promise.resolve(null),
+    orderMoved: () => Promise.resolve(false),
+    orderPartialRefund: () => Promise.resolve(null),
     tonTransfer: () => Promise.resolve(null),
     walletSnapshot: () => Promise.resolve(null),
     ...fake,

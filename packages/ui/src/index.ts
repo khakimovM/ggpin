@@ -43,8 +43,17 @@ export { StockChip, type StockChipProps } from './components/StockChip';
 export { Card, type CardProps } from './components/Card';
 export { Avatar, initialsOf, type AvatarProps } from './components/Avatar';
 export { Sheet, type SheetProps } from './components/Sheet';
+export { Dialog, type DialogProps } from './components/Dialog';
+export {
+  Sidebar,
+  type SidebarGroup,
+  type SidebarItem,
+  type SidebarLinkProps,
+  type SidebarProps,
+} from './components/Sidebar';
 export { Tabs, type TabItem, type TabsProps } from './components/Tabs';
 export { Accordion, type AccordionItem, type AccordionProps } from './components/Accordion';
+export { Drawer, type DrawerProps } from './components/Drawer';
 export { Toast, type ToastProps } from './components/Toast';
 export { ToastProvider, type ToastProviderProps } from './components/ToastProvider';
 
@@ -52,6 +61,20 @@ export { ToastProvider, type ToastProviderProps } from './components/ToastProvid
 export { Skeleton, type SkeletonProps } from './components/Skeleton';
 export { EmptyState, type EmptyStateProps } from './components/EmptyState';
 export { ErrorState, type ErrorStateProps } from './components/ErrorState';
+export {
+  DataTable,
+  type DataTableColumn,
+  type DataTableProps,
+  type DataTableState,
+} from './components/DataTable';
+export { TablePager, type TablePagerProps } from './components/TablePager';
+
+// Admin dashboard figures and charts (plain SVG, no chart library)
+export { KpiCard, type KpiCardProps } from './components/KpiCard';
+export { AreaChart, type AreaChartProps, type AreaSeries } from './components/AreaChart';
+export { DonutChart, type DonutChartProps, type DonutSlice } from './components/DonutChart';
+export { BarChart, type BarChartProps, type BarRow } from './components/BarChart';
+export { type ChartTone } from './lib/chart-tones';
 export {
   Timeline,
   type TimelineItem,
@@ -72,4 +95,4 @@ export {
   useReducedMotion,
 } from './lib/motion';
 export { cn } from './lib/cn';
-export { HIT_AREA_44, HIT_AREA_44_Y, HIT_AREA_LINK } from './lib/styles';
+export { FIELD_FOCUS, FOCUS_RING, HIT_AREA_44, HIT_AREA_44_Y, HIT_AREA_LINK } from './lib/styles';

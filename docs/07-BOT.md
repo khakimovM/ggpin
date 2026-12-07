@@ -66,17 +66,20 @@ Salomlashish xabari (rasm/banner + matn):
 
 ## Bildirishnomalar (outbox orqali)
 
-| Hodisa                 | Xabar (uz)                                                                                                     |
-| ---------------------- | -------------------------------------------------------------------------------------------------------------- |
-| Balans to‘ldirildi     | "✅ Hisobingiz to‘ldirildi: {amount}↵Balans: {balance}" (+ "➕ Hisobni to‘ldirish" tugmasi, Mini App `/topup`) |
-| Kech tushgan to‘lov    | "✅ Kechikkan to‘lovingiz hisobga tushdi: {amount}↵Balans: {balance}" (+ o‘sha tugma)                          |
-| Buyurtma qabul qilindi | "🧾 #{number} buyurtma qabul qilindi: {product} → {recipient}" (+ "Buyurtmani ko‘rish" tugmasi)                |
-| Yetkazildi             | "🎉 #{number} yetkazildi! {product} → {recipient}" (+ "Buyurtmani ko‘rish" tugmasi)                            |
-| Voucher                | "🎟 #{number}: kodingiz Mini App'da" (kod chatga yuborilmaydi — faqat ilovada)                                  |
-| Muvaffaqiyatsiz        | "⚠️ #{number} bajarilmadi. {amount} balansingizga qaytarildi." (+ o‘sha tugma)                                 |
-| Tekshirilmoqda         | "⏳ #{number} tekshirilmoqda. Odatda 15 daqiqagacha. Pul xavfsiz." (+ o‘sha tugma)                             |
-| Referal bonus          | "🎁 Do‘stingiz xarid qildi — sizga {amount} bonus!"                                                            |
-| Bonus kod              | "🎁 Bonus kod faollashtirildi: +{amount}"                                                                      |
+| Hodisa                          | Xabar (uz)                                                                                                                         |
+| ------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| Balans to‘ldirildi              | "✅ Hisobingiz to‘ldirildi: {amount}↵Balans: {balance}" (+ "➕ Hisobni to‘ldirish" tugmasi, Mini App `/topup`)                     |
+| Kech tushgan to‘lov             | "✅ Kechikkan to‘lovingiz hisobga tushdi: {amount}↵Balans: {balance}" (+ o‘sha tugma)                                              |
+| Buyurtma qabul qilindi          | "🧾 #{number} buyurtma qabul qilindi: {product} → {recipient}" (+ "Buyurtmani ko‘rish" tugmasi)                                    |
+| Yetkazildi                      | "🎉 #{number} yetkazildi! {product} → {recipient}" (+ "Buyurtmani ko‘rish" tugmasi)                                                |
+| Voucher                         | "🎟 #{number}: kodingiz Mini App'da" (kod chatga yuborilmaydi — faqat ilovada)                                                      |
+| Muvaffaqiyatsiz                 | "⚠️ #{number} bajarilmadi. {amount} balansingizga qaytarildi." (+ o‘sha tugma)                                                     |
+| Bekor qilindi (admin)           | "↩️ #{number} buyurtma bekor qilindi. {amount} balansingizga qaytarildi." (+ o‘sha tugma; faqat CANCELLED→REFUNDED, D-78 (3))      |
+| Yetkazilgandan keyin qaytarildi | "↩️ #{number} buyurtma uchun {amount} balansingizga qaytarildi." (+ o‘sha tugma; to‘liq admin refundi, D-78 (3))                   |
+| Qisman qaytarildi               | "↩️ #{number} buyurtma uchun {amount} qisman qaytarildi." (+ o‘sha tugma; summa shu refundning `ADMIN_ACTION` yozuvidan, D-78 (3)) |
+| Tekshirilmoqda                  | "⏳ #{number} tekshirilmoqda. Odatda 15 daqiqagacha. Pul xavfsiz." (+ o‘sha tugma)                                                 |
+| Referal bonus                   | "🎁 Do‘stingiz xarid qildi — sizga {amount} bonus!"                                                                                |
+| Bonus kod                       | "🎁 Bonus kod faollashtirildi: +{amount}"                                                                                          |
 
 Ruscha matnlar `ru.json`da. Xabarlar HTML parse mode, foydalanuvchi matnlari escape qilinadi.
 
@@ -95,7 +98,7 @@ Premium misoli (6-bosqich; paket nomi oylar bilan, `bot.order.*` katalogi, `orde
 xabari boradi (sababi xabarda ko‘rsatilmaydi; u faqat admin voqealar tarixida).
 Botni bloklagan foydalanuvchiga yuborilmaydi. Buyurtma xabardagi holatdan o‘tib ketgan bo‘lsa (masalan,
 «qabul qilindi» kelguncha yetkazilgan), eski xabar yuborilmaydi. «Muvaffaqiyatsiz» summasi buyurtmaning
-`REFUND` yozuvidan olinadi; yetkazilgan buyurtmaning admin refundida bu xabar yuborilmaydi (o‘z xabari S10 da). Egaga
+`REFUND` yozuvidan olinadi; yetkazilgan buyurtmaning admin refundida bu xabar yuborilmaydi: unga «Yetkazilgandan keyin qaytarildi» yoki «Qisman qaytarildi» boradi, admin bekor qilgan buyurtmaga esa «Bekor qilindi (admin)» (9-bosqich S10h; summa doim ledger’dan, holat o‘tib ketgan bo‘lsa xabar yuborilmaydi, har biri o‘z job id’si bilan bir marta). Egaga
 fulfillment alertlari (`alerts.fulfillment.*`) faqat o‘zbekcha, D-53 bo‘yicha hamma sheriklarga
 boradi; TON manzili qisqartirilgan (`0:abcd…7890`), cookie, mnemonic va kalit hech qachon yozilmaydi.
 

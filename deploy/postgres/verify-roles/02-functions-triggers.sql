@@ -3,10 +3,11 @@
 DO $verify$
 DECLARE
   runtime CONSTANT text[] := ARRAY['ggpin_api', 'ggpin_fulfillment', 'ggpin_bankfeed'];
-  -- Table | trigger | function: every user trigger of schema public (migrations 2-12). A trigger
+  -- Table | trigger | function: every user trigger of schema public (migrations 2-15). A trigger
   -- dropped, renamed, added or disabled (ALTER TABLE ... DISABLE TRIGGER: tgenabled <> 'O') turns a
   -- money guard off without any error, so the list is exact.
   expected_triggers CONSTANT text[] := ARRAY[
+    'AdminSession|AdminSession_guard|ggpin_admin_session_guard',
     'AuditLog|AuditLog_append_only|ggpin_forbid_mutation',
     'BankMessage|BankMessage_append_only|ggpin_forbid_mutation',
     'BankMessage|BankMessage_card_guard|ggpin_bank_message_card_guard',
@@ -19,6 +20,7 @@ DECLARE
     'FulfillmentAttempt|FulfillmentAttempt_confirmed_insert_check|ggpin_attempt_confirmed_check',
     'FulfillmentAttempt|FulfillmentAttempt_guard|ggpin_attempt_guard',
     'FulfillmentAttempt|FulfillmentAttempt_no_delete|ggpin_forbid_delete_guard',
+    'FulfillmentAttempt|FulfillmentAttempt_restore_evidence_check|ggpin_attempt_restore_evidence_check',
     'FxRate|FxRate_no_update|ggpin_forbid_mutation',
     'LedgerEntry|LedgerEntry_append_only|ggpin_forbid_mutation',
     'LedgerEntry|LedgerEntry_purchase_order_check|ggpin_ledger_purchase_order_check',
@@ -28,6 +30,10 @@ DECLARE
     'Order|Order_immutable_guard|ggpin_order_immutable_guard',
     'Order|Order_no_delete|ggpin_order_no_delete_guard',
     'Order|Order_purchase_ledger_check|ggpin_order_purchase_ledger_check',
+    -- Migration 15 (restore_quarantine, owner 2026-12-04).
+    'Order|Order_quarantine_audit_check|ggpin_order_quarantine_audit_check',
+    'Order|Order_quarantine_exit_check|ggpin_order_quarantine_exit_check',
+    'Order|Order_quarantine_guard|ggpin_order_quarantine_guard',
     'Order|Order_refund_ledger_check|ggpin_order_refund_ledger_check',
     'Order|Order_review_audit_check|ggpin_order_review_audit_check',
     'Order|Order_special_transfer_check|ggpin_order_special_transfer_check',
@@ -47,6 +53,15 @@ DECLARE
   pinned_path CONSTANT text := 'search_path=public, pg_temp';
   -- md5(prosrc) of ggpin_payment_card_cap_check (migration p11_ledger_links, rounds 6-7).
   card_cap_md5 CONSTANT text := '2de6fce876a1238f3bf8bf987b01b80c';
+  -- md5(prosrc) of ggpin_admin_session_guard (migration 14, p9_admin_session_guard; T-2).
+  admin_session_guard_md5 CONSTANT text := 'fd359488618131dbb8c16fef01bc3ec3';
+  -- Migration 14 (SA L-1): the session CHECK exactly as pg_get_constraintdef prints it on PG 16,
+  -- validated, and the guard trigger's tgtype (ROW 1 + BEFORE 2 + INSERT 4 + UPDATE 16 = 23).
+  admin_session_check_def CONSTANT text := 'CHECK ((("expiresAt" <= ("createdAt" + ''08:00:00''::interval)) AND ("lastUsedAt" >= "createdAt") AND ("lastUsedAt" <= "expiresAt")))';
+  admin_session_guard_tgtype CONSTANT int := 23;
+  con_def text;
+  con_valid boolean;
+  tg_type int;
   fn_md5 text;
   all_roles CONSTANT text[] := ARRAY['ggpin_owner', 'ggpin_api', 'ggpin_fulfillment',
                                      'ggpin_bankfeed', 'ggpin_backup', 'umami'];
@@ -99,6 +114,33 @@ BEGIN
   IF fn_md5 IS DISTINCT FROM card_cap_md5 THEN
     RAISE NOTICE 'verify-roles: FAIL function public.ggpin_payment_card_cap_check body differs (md5 %)',
       coalesce(fn_md5, '<missing>');
+    fails := fails + 1;
+  END IF;
+  checks := checks + 1;
+  SELECT pg_catalog.md5(p.prosrc) INTO fn_md5
+  FROM pg_catalog.pg_proc p JOIN pg_catalog.pg_namespace n ON n.oid = p.pronamespace
+  WHERE n.nspname = 'public' AND p.proname = 'ggpin_admin_session_guard';
+  IF fn_md5 IS DISTINCT FROM admin_session_guard_md5 THEN
+    RAISE NOTICE 'verify-roles: FAIL function public.ggpin_admin_session_guard body differs (md5 %)',
+      coalesce(fn_md5, '<missing>');
+    fails := fails + 1;
+  END IF;
+  checks := checks + 1;
+  SELECT pg_catalog.pg_get_constraintdef(c.oid), c.convalidated INTO con_def, con_valid
+  FROM pg_catalog.pg_constraint c
+  WHERE c.conname = 'AdminSession_lifetime_check' AND c.conrelid = 'public."AdminSession"'::regclass;
+  IF con_def IS DISTINCT FROM admin_session_check_def OR con_valid IS DISTINCT FROM true THEN
+    RAISE NOTICE 'verify-roles: FAIL AdminSession_lifetime_check is % (validated %)',
+      coalesce(con_def, '<missing>'), coalesce(con_valid::text, '<missing>');
+    fails := fails + 1;
+  END IF;
+  checks := checks + 1;
+  SELECT t.tgtype::int INTO tg_type
+  FROM pg_catalog.pg_trigger t
+  WHERE t.tgname = 'AdminSession_guard' AND t.tgrelid = 'public."AdminSession"'::regclass;
+  IF tg_type IS DISTINCT FROM admin_session_guard_tgtype THEN
+    RAISE NOTICE 'verify-roles: FAIL trigger AdminSession_guard tgtype is % (want BEFORE INSERT OR UPDATE FOR EACH ROW = 23)',
+      coalesce(tg_type::text, '<missing>');
     fails := fails + 1;
   END IF;
 

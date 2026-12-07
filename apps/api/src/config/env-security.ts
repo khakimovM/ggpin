@@ -97,3 +97,9 @@ export function telegramModeProblems(source: Source): string[] {
   }
   return problems;
 }
+
+// An empty `FOO=` line in a .env file means "unset"; otherwise optional vars would fail
+// URL/enum checks and `.default()` would never apply (moved from env.ts, 9B-M round 3 CR #7).
+export function withoutBlanks(source: NodeJS.ProcessEnv): Record<string, string | undefined> {
+  return Object.fromEntries(Object.entries(source).filter(([, v]) => !isBlank(v)));
+}

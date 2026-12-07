@@ -1,3 +1,5 @@
+import { isUniqueViolationOn } from '../bank-feed/prisma-errors';
+
 // SQLSTATEs the TON repositories react to, read structurally (no Prisma runtime class imported):
 // Prisma 7 with the pg driver adapter puts the server's code in
 // `meta.driverAdapterError.cause.originalCode`; node-postgres errors carry it in `code`; the
@@ -40,4 +42,15 @@ export function errorKind(error: unknown): string {
   const name = error instanceof Error ? error.name : typeof error;
   const code = field(error, 'code');
   return typeof code === 'string' ? `${name}(${code})` : name;
+}
+
+/** Migration 13 (S8 round 2, SA M-2): one live ORDER transfer per payload. */
+const ORDER_PAYLOAD_KEY = {
+  index: 'TonTransfer_order_payloadHash_active_key',
+  columns: ['payloadHash'],
+} as const;
+
+/** The insert hit that index: another order's live transfer already carries this payload. */
+export function isOrderPayloadDuplicate(error: unknown): boolean {
+  return isUniqueViolationOn(error, ORDER_PAYLOAD_KEY);
 }

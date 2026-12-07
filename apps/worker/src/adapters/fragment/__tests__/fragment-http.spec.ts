@@ -179,6 +179,48 @@ describe('FragmentHttp', () => {
     ).resolves.toMatchObject({ body: 'x'.repeat(100) });
   });
 
+  it('S8: the XHR headers of an API call go out; only fragment.com as origin/referer', async () => {
+    const { fetch, calls } = recorder(page('{}'));
+    const http = new FragmentHttp({ fetch, timeoutMs: 100 });
+    await http.request({
+      method: 'POST',
+      path: '/api?hash=abc123',
+      cookieHeader: COOKIE,
+      form: { method: 'm' },
+      headers: {
+        accept: 'application/json',
+        origin: 'https://fragment.com',
+        referer: 'https://fragment.com/stars/buy',
+        'x-requested-with': 'XMLHttpRequest',
+      },
+    });
+    expect(calls[0]?.init.headers).toMatchObject({
+      accept: 'application/json',
+      origin: 'https://fragment.com',
+      referer: 'https://fragment.com/stars/buy',
+      'x-requested-with': 'XMLHttpRequest',
+    });
+    for (const headers of [
+      { referer: 'https://evil.example/stars/buy' },
+      { origin: 'http://fragment.com' },
+    ]) {
+      await expect(
+        codeOf(http.request({ method: 'GET', path: '/', cookieHeader: COOKIE, headers })),
+      ).resolves.toBe('FOREIGN_HOST');
+    }
+    // CR #13: a line break is header injection, its own code (also inside a fragment.com URL).
+    for (const headers of [
+      { 'x-requested-with': 'XMLHttpRequest\r\nx-injected: 1' },
+      { referer: 'https://fragment.com/stars/buy\nx-injected: 1' },
+      { accept: 'text/html\r' },
+    ]) {
+      await expect(
+        codeOf(http.request({ method: 'GET', path: '/', cookieHeader: COOKIE, headers })),
+      ).resolves.toBe('BAD_HEADER');
+    }
+    expect(calls).toHaveLength(1);
+  });
+
   it('a timeout option longer than an adapter call may take is capped (I-1)', async () => {
     const timeout = jest.spyOn(AbortSignal, 'timeout');
     try {

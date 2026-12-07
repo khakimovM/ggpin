@@ -24,7 +24,7 @@ Har qadam oxirida tekshiruv bor. Hammasi tugagach `preflight.sh` FAIL’siz o‘
 
 1. **Joylashuv keyin o‘zgarmaydi** — faqat serverni qayta o‘rnatish (hamma narsa o‘chadi) bilan. Joylashuvni yurist javobidan keyin tanlang.
 2. **30 kunlik qaytarish muddati.** Shu muddat ichida tekshiriladi, natija yomon bo‘lsa — refund:
-   - `reachability.sh` (1-qadam): Telegram Bot API, MTProto DC’lar, fragment.com, TON API, Let’s Encrypt, registry;
+   - `reachability.sh` (1-qadam): Telegram Bot API, MTProto DC’lar, fragment.com, TON API, tonapi (ikkinchi TON manba, D-60 (2)), Let’s Encrypt, registry;
    - O‘zbekiston mobil operatorlaridan (**Uzmobile, Beeline, Ucell, Mobiuz**) test sahifasiga kirish (1b-qadam).
 3. **Panel brauzer terminali va VNC konsoli — faqat favqulodda** (SSH/WireGuard yopilib qolsa). Kundalik ish — WireGuard + SSH.
 4. **Hostinger’ning haftalik bepul backup’i — qo‘shimcha qatlam, xolos.** Asosiy backup — bizning shifrlangan off-site backup’imiz
