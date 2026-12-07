@@ -6,11 +6,11 @@ files, uids): `deploy/vps/README-2.md` step 12.
 ## Commands
 
 ```bash
-C="sudo docker compose -p ggpin --env-file /etc/ggpin/compose.env -f /opt/ggpin/compose.prod.yml"
+C="sudo docker compose -p ggpin --env-file /etc/ggpin/compose.env"   # files: COMPOSE_FILE in compose.env
 $C config -q
 $C pull                                    # then preflight.sh (Roles: deploy order)
 $C --profile migrate run --rm migrate      # explicit deploy step BEFORE `up` (docs/05 runbook 13)
-$C up -d
+$C up -d  # stop if /etc/<project>/restore-quarantine exists
 ```
 
 - Migrations never run implicitly; no service depends on `migrate`. Never `migrate reset` on this stack.
@@ -74,7 +74,7 @@ One worker image (`WORKER_IMAGE`), two containers. `WORKER_ROLE` is set in each 
   as worker: a plain `up -d` starts it. Until the Telegram session exists, `BANK_FEED_MODE=off` in
   bankfeed.env keeps the listener off (D-76 (5)); the matcher, expiry and reconcile still run.
 - The image carries `LABEL uz.ggpin.worker-roles="fulfillment,bankfeed"`. `preflight.sh`
-  (`preflight-roles.sh`) fails on a compose without both roles, a bankfeed with `profiles:`/`command:`/
+  (`preflight-compose.sh` on the rendered config, `preflight-roles.sh` on the image) fails on a compose without both roles, a bankfeed with `profiles:`/`command:`/
   `restart: "no"` (the pre-D-76 file), a `WORKER_IMAGE` without the label (the pre-D-76 image would
   ignore `WORKER_ROLE` and run every module), and on any container whose `/run/secrets` names differ
   from the table (names only, never contents).
@@ -82,18 +82,28 @@ One worker image (`WORKER_IMAGE`), two containers. `WORKER_ROLE` is set in each 
 ### Deploy order (both roles)
 
 1. `$C config -q`, then `$C pull` (the images must be on the host before preflight looks at them).
-2. `sudo bash deploy/vps/preflight.sh`: compose roles and secret lists, the `WORKER_IMAGE` label (an image
+2. `sudo bash deploy/vps/preflight.sh` (one `--compose` per `-f` of `$C`, and `--project` if not `ggpin`): the
+   rendered compose of every profile (`docker compose --profile '*' config --format json`, read by
+   `preflight-facts.py` with `python3 -I`): an allowlist of service keys, mounts, networks, top-level
+   volumes/networks, and the repo's own command/entrypoint/healthcheck (a change to the three compose
+   files must update the tables in `preflight-facts.py` in the same commit, or preflight FAILs); each
+   image = its `*_IMAGE` in compose.env, no `COMPOSE_*`/`DOCKER_*` line but `COMPOSE_FILE` there;
+   `preflight-envfacts.py`: without env files the project must equal the render of the repo's own
+   files (every value, tmpfs, ulimits, secret modes, ipam), and every environment name must be set by
+   the repo's compose or listed in `deploy/env/<service>.env.example` (a new variable: add it to the
+   example in the same commit); `NODE_*` (not `NODE_ENV`), `LD_*`, `*_PROXY`, `SSL_CERT_*`, ... never;
+   images by digest, users, roles, secret lists and sources, env files, env names; the `WORKER_IMAGE` label (an image
    that is not on the host is a FAIL; `--before-pull` turns it into a WARN, only on a fresh host before
    its first pull, and refused once a ggpin container or a `ggpin_pgdata` volume exists), uids, secret files.
    Preflight is not a security boundary: it catches operator mistakes, and anyone with access to Docker is
    effectively root on the host. From `/etc/ggpin` only the five secret files are mounted; any other mount
    of it (the directory, an env file, a parent such as `/etc` or `/`, a symlink to it) is a FAIL in preflight.
-3. `$C --profile migrate run --rm migrate` (the new code may need the new schema), then `$C up -d`:
+3. `$C --profile migrate run --rm migrate` (the new code may need the new schema), then `$C up -d`: (stop if `/etc/<project>/restore-quarantine` exists)
    worker and bankfeed are recreated from the same `WORKER_IMAGE`.
 4. `$C logs worker bankfeed | grep "worker started"`: `role=fulfillment` and `role=bankfeed`, each with
    only its own consumers; both `healthy` in `$C ps`; then `preflight.sh --expect-running` (all eight
    services must be running; uids, secret names, roles of the running containers).
-5. Bank feed live (after docs/05 runbook 1/1a): `BANK_FEED_MODE=live` in bankfeed.env, `$C up -d bankfeed`.
+5. Bank feed live (after docs/05 runbook 1/1a): `BANK_FEED_MODE=live` in bankfeed.env, `$C up -d bankfeed`. (stop if `/etc/<project>/restore-quarantine` exists)
 
 ## Container uids (SA H-1)
 
@@ -105,7 +115,7 @@ is the `/tmp` tmpfs (mode 1777), and neither role writes to disk: the MTProto cl
 in memory (`MemoryStorage`, `apps/worker/src/bank-feed/client/mtcute-loader.ts`; better-sqlite3 only opens
 `:memory:`), the session blob and keys come from env/secret files, and the Fragment recorder (the only
 code that writes files) is removed from the image. `preflight.sh` checks every service's `user:` in the
-compose file, the real uid of each running ggpin container (`/proc/<pid>/status`) and the owner of each
+rendered compose config, the real uid of each running ggpin container (`/proc/<pid>/status`) and the owner of each
 secret file.
 
 ## Migrate
@@ -148,7 +158,7 @@ inside its 512m limit leaves room for the AOF-rewrite/BGSAVE fork (copy-on-write
 <src> /etc/ggpin/secrets/bank_feed_enc_key`. An existing file: `chown 10003:10003` / `chown 10004:10004`
   and `chmod 0400`. `preflight.sh` fails on any other owner or mode.
 - The worker image runs as 10003 and bankfeed as 10004 (H-1, "Container uids" above), so the real keys
-  may go onto the VPS (S5). Host login accounts use uids 2001+ (README step 3), never 10001–10005.
+  may go onto the VPS (S5). Host login accounts use uids 2001+ (README step 3), never 10001–10006.
 - Values the code reads only from the environment (JWT/OTP/pay-token peppers, the bot token,
   DATABASE_URL/REDIS_URL with their passwords, TON_MNEMONIC_ENC, BANK_FEED_SESSION_ENC, ...) live in
   per-service env files outside the repo: `/etc/ggpin/<service>.env`, 0600 root (`env_file`).
@@ -160,22 +170,11 @@ inside its 512m limit leaves room for the AOF-rewrite/BGSAVE fork (copy-on-write
 ## Redis users (P11-S6)
 
 The ACL file is `deploy/env/redis-users.acl.example`: one line per user, placeholders only. Redis 7.4
-allows no comments in an ACL file, so the reasons live here. Install (root, `deploy/vps/README-2.md`
-step 12). A password is never typed or pasted on a command line (shell history, process list):
-
-```bash
-umask 077
-for u in ops api worker bankfeed; do
-  openssl rand -hex 32 | tr -d '\n' > /etc/ggpin/redis_${u}_password   # 256-bit, root, 0400 below
-  chmod 0400 /etc/ggpin/redis_${u}_password
-  echo "$u $(sha256sum < /etc/ggpin/redis_${u}_password | cut -d' ' -f1)"
-done
-```
-
-Put each printed hash in place of its `<sha256-of-...-password>`, then
-`install -m 0400 -o 999 -g 999 <file> /etc/ggpin/secrets/redis_users.acl`. The clear-text passwords go
-only into REDIS_URL of api.env / worker.env / bankfeed.env (copied from the file, not retyped); `ops`'s
-stays in its file (below). Redis does not slow down AUTH attempts, so the only protection is that each
+allows no comments in an ACL file, so the reasons live here. Install: only by `deploy/vps/README-3.md`
+step 3 (passwords made straight into files with `openssl rand | install`, never typed or pasted; the ACL
+gets their SHA-256; the api/worker/bankfeed passwords live in `/run/ggpin-pw` (RAM) until `env-set.sh
+--redis-url` has written REDIS_URL, then are shredded; only `ops`'s stays, in
+`/etc/ggpin/redis_ops_password`, for the preflight). Redis does not slow down AUTH attempts, so the only protection is that each
 password is 256 random bits; checking that every REDIS_URL password is at least 64 hex characters is the
 preflight's job (P11-S6-F). No user holds `ACL LOAD` (admin), so a changed file needs
 `docker compose restart redis` (a short outage: api producers fail fast, `enableOfflineQueue=false`; AOF

@@ -20,23 +20,27 @@ const KEY = randomBytes(32);
 class MtcuteUnsupported extends Error {}
 Object.defineProperty(MtcuteUnsupported, 'name', { value: 'MtUnsupportedError' });
 
-function io(answers: string[], hidden: string[] = []) {
+// `phone` and `hidden` are both answered through the hidden prompt, in that order (SA L-2: nothing
+// of the login is ever echoed); a visible prompt is recorded and fails the run.
+function io(phone: string[], hidden: string[] = []) {
   const said: string[] = [];
   const prompts: string[] = [];
+  const visible: string[] = [];
+  const queue = [...phone, ...hidden];
   const terminal: LoginIo = {
     ask: (prompt) => {
-      prompts.push(prompt);
-      return Promise.resolve(answers.shift() ?? '');
+      visible.push(prompt);
+      return Promise.reject(new Error(`visible prompt used: ${prompt}`));
     },
     askHidden: (prompt) => {
       prompts.push(prompt);
-      return Promise.resolve(hidden.shift() ?? '');
+      return Promise.resolve(queue.shift() ?? '');
     },
     say: (line) => {
       said.push(line);
     },
   };
-  return { terminal, said, prompts };
+  return { terminal, said, prompts, visible };
 }
 
 function telegram(overrides: Partial<MtLoginTelegram> = {}) {
@@ -72,6 +76,13 @@ describe('runLogin (bank-feed login CLI)', () => {
     const blob = await runLogin(tg, t.terminal, KEY);
     expect(blob).not.toContain(SESSION);
     expect(decryptSession(blob, KEY)).toBe(SESSION);
+  });
+
+  it('asks the phone number through the hidden prompt: nothing is asked visibly (SA L-2)', async () => {
+    const t = io([PHONE], [CODE]);
+    await runLogin(telegram().tg, t.terminal, KEY);
+    expect(t.visible).toEqual([]);
+    expect(t.prompts[0]).toMatch(/^Phone number .*not shown/);
   });
 
   it('2FA: SESSION_PASSWORD_NEEDED asks the password through the hidden prompt', async () => {

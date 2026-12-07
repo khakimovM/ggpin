@@ -279,10 +279,15 @@ holat, `receiveLimitTiyin`, ixtiyoriy `monthlyLimitTiyin`, `autoCreditPaused`.
 12. _7 kundan eski o‘tkazma bo‘yicha shikoyat (S9 m1):_ `wallet:adjust` to‘sig‘i faqat oxirgi 7 kunda **tasdiqlangan** avtomatik to‘lovlarni ko‘radi
     (oyna hozirdan sanaladi, o‘tkazma vaqtidan emas). Shuning uchun bunday shikoyatda pul berishdan oldin foydalanuvchining to‘lovlar tarixini
     qo‘lda tekshiring (to‘siq uni ko‘rmaydi): o‘sha o‘tkazma allaqachon avtomatik yozilgan bo‘lishi mumkin.
-13. _Worker image va deploy (S7d):_ tartib — `docker compose build worker migrate`, `docker compose run --rm migrate`, keyin `up`. `migrate`
-    image’i (`apps/worker/Dockerfile`, target `migrate`) faqat `@repo/db` + prisma’dan iborat, faqat `DATABASE_URL` oladi va faqat ichki tarmoqda
-    yuradi. Migratsiya roli (DDL, jadvallar egasi) runtime rolidan alohida bo‘lsin; runtime roli superuser ham, ega ham bo‘lmasin — aks holda
-    buzilgan api/worker `ALTER DATABASE … SET ggpin.env` yoki AuditLog o‘chirishi mumkin (r3 I-C, I-3). `worker` va `bankfeed` konteynerlari (bitta image, D-76) `read_only: true` va
+13. _Worker image va deploy (S7d, P11-S6):_ production’da VPS’da `build` yo‘q — image’lar registry’dan digest bilan (`deploy/COMPOSE.md`);
+    tartib — `pull`, `preflight.sh`, `--profile migrate run --rm migrate` (`prisma migrate deploy` + `grants.sql`), keyin `up -d` va
+    `preflight.sh --expect-running` (`deploy/vps/README-3.md`). `migrate` image’i (`apps/worker/Dockerfile`, target `migrate`) faqat `@repo/db` +
+    prisma’dan iborat, schema-engine binari sha256 bilan pinlangan (S6-G), faqat `DATABASE_URL` oladi va faqat ichki tarmoqda yuradi.
+    Rollar (D-77): migrate — `ggpin_owner` (DDL, jadvallar egasi); api — `ggpin_api`, worker — `ggpin_fulfillment`, bankfeed — `ggpin_bankfeed`;
+    runtime hech qachon superuser ham, ega ham emas — aks holda buzilgan api/worker `ALTER DATABASE … SET ggpin.env` yoki AuditLog o‘chirishi
+    mumkin (r3 I-C, I-3); qaytarishda ham (README-3 C). Redis’da har servis o‘z ACL foydalanuvchisi bilan. Har env fayldagi foydalanuvchi,
+    ACL lint, `verify-roles`, `ACL DRYRUN`/`ACL LOG` va Postgres logidagi `permission denied` — `preflight.sh` tekshiradi. Kalit va sessiya
+    CLI’lari (login, `ton:encrypt-mnemonic`, `fragment:session-import`) bir martalik `run --rm` konteynerda (`deploy/vps/SECRETS.md` §3). `worker` va `bankfeed` konteynerlari (bitta image, D-76) `read_only: true` va
     `tmpfs: ["/tmp"]` bilan ishlaydi (`off` rejimda sinalgan; `live` sessiyasi doim `MemoryStorage` da — `mtcute-loader.ts` — faylga
     yozilmaydi, S11 da `live` + `read_only` bilan bir marta tasdiqlanadi). Secret fayllar — 7-banddagidek `install -m 0400`, egasi o‘qiydigan konteyner (worker 10003, bankfeed 10004).
     Sog‘liq: Dockerfile’dagi `HEALTHCHECK` rolning o‘z kalitini tekshiradi — fulfillment `worker:heartbeat`, bankfeed `bankfeed:process-heartbeat`

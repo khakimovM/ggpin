@@ -60,15 +60,15 @@ mumkin), xavf (sertifikat yangilanmay qolishi) katta — avtomatik 308 qoldirild
 ## 5. Birinchi ishga tushirish: avval staging ACME
 
 ```bash
-C="sudo docker compose -p ggpin --env-file /etc/ggpin/compose.env -f /opt/ggpin/compose.prod.yml"
+C="sudo docker compose -p ggpin --env-file /etc/ggpin/compose.env"   # fayllar: compose.env dagi COMPOSE_FILE
 # /etc/ggpin/compose.env: PROXY_TLS=<ega e-mail>, PROXY_ACME_CA=https://acme-staging-v02.api.letsencrypt.org/directory
 $C up -d
 $C logs proxy | grep -E '"certificate obtained successfully"|"error"' | head
-sudo bash /root/preflight.sh --allow-staging     # faqat shu bosqichda: staging CA — WARN; bayroqsiz — FAIL
+sudo bash /opt/ggpin/vps/preflight.sh --allow-staging # faqat shu bosqichda: staging CA — WARN; bayroqsiz — FAIL
 # staging sertifikatlari olindi -> PROXY_ACME_CA qatorini o‘chiring (default = production), staging sertifikatlarni tashlang:
 $C stop proxy && sudo docker run --rm -v ggpin_caddy_data:/data --entrypoint sh <PROXY_IMAGE> -c 'rm -rf /data/caddy/certificates/acme-staging*'
 $C up -d proxy
-sudo bash /root/preflight.sh                     # bayroqsiz: PROXY_TLS e-mail va staging yo‘q, aks holda FAIL
+sudo bash /opt/ggpin/vps/preflight.sh                 # bayroqsiz: PROXY_TLS e-mail va staging yo‘q, aks holda FAIL
 ```
 
 Staging bilan boshlash Let’s Encrypt’ning production limitlariga (bir domenga haftasiga 5 ta takror sertifikat) tushib qolmaslik uchun.
@@ -158,3 +158,37 @@ bash deploy/proxy/admin-prefix-test.sh /yo'l/Caddyfile # boshqa nusxani solishti
 
 API tomoni (qaysi yo‘llar admin route’iga yetadi) `apps/api/src/common/http/__tests__/router-options.spec.ts` da qotirilgan:
 router opsiyalari o‘zgarsa, shu test va bu skriptdagi holatlar birga qayta ko‘riladi.
+
+## 11. Telegram webhook (P11-S7)
+
+**Yo‘l (koddan):** `POST /api/v1/telegram/webhook` — global prefiks `api` + URI versiya `1` (`app.setup.ts`, `api-path.ts`) +
+`@Controller('telegram')` `@Post('webhook')` (`telegram-webhook.controller.ts`). `api.env`: `TELEGRAM_BOT_MODE=webhook`
+(production’da boshqasi boot’da rad), `TELEGRAM_WEBHOOK_URL=https://api.ggpin.uz/api/v1/telegram/webhook` (port 443),
+`TELEGRAM_WEBHOOK_SECRET` — 32–256 ta `A-Za-z0-9_-` (masalan `openssl rand -hex 32`), faqat `api.env` da.
+
+**Himoya ikki qavat:** (1) API `X-Telegram-Bot-Api-Secret-Token` ni doimiy vaqtda solishtiradi; har xato (yo‘q, bo‘sh, prefiks,
+ortiqcha belgi, boshqa harf, ikki marta yuborilgan sarlavha) — 404, update ishlanmaydi (`telegram-webhook-secret.spec.ts`,
+`telegram-webhook.e2e-spec.ts`); (2) proxy faqat `149.154.160.0/20` va `91.108.4.0/22` dan o‘tkazadi (§8). Sarlavha log’ga yozilmaydi.
+
+**Restart:** har boot’da `setWebhook` bir marta (bir xil URL va secret, `drop_pending_updates` yo‘q), jarayon davomida qayta
+chaqirilmaydi; to‘xtashda `deleteWebhook`/`close` yo‘q, kutilayotgan update’lar yo‘qolmaydi (`bot-lifecycle-restart.spec.ts`).
+Secret almashtirish = `api.env` ni o‘zgartirib api’ni qayta yaratish.
+
+**Regressiya testi:** `bash deploy/proxy/webhook-ip-test.sh` — haqiqiy Caddyfile; mijozlar Telegram oraliqlari (va qo‘shni
+oraliqlar) subnetlarida: Telegram IP → upstream (secret sarlavhasi o‘zgarmay yetadi), boshqa IP → har yozilish shaklida
+(`%77ebhook`, `//`, katta harf, oxirgi `/`, `?x`) proxy 404, log’da secret yo‘q. Kutilgan: `SUMMARY fail=0`.
+
+**Deploydan keyin:** `deploy/deploy.sh` smoke’i `getWebhookInfo` ni api konteyneri ichida chaqiradi (token host’ga chiqmaydi):
+`url_match=true`, yangi API ko‘tarilgandan beri `last_error` yo‘q, `pending_update_count` (`deploy/RELEASE.md`).
+
+### BotFather (ega bajaradi, production bot)
+
+1. `/mybots` → bot → **Bot Settings → Configure Mini App → Enable Mini App**, URL: `https://ggpin.uz/tg`.
+2. **Bot Settings → Menu Button**: URL `https://ggpin.uz/tg`, qisqa matn (masalan «Do‘kon»). API ham boot’da menyu tugmasini
+   `setChatMenuButton` bilan qo‘yadi; BotFather’dagisi zaxira.
+3. **Edit Bot → Edit Description** va **Edit About**: asosiy matn o‘zbekcha, so‘ng BotFather til tanlovida **ru** uchun ruscha.
+   Buyruqlar ro‘yxatini API o‘zi `setMyCommands` bilan uz/ru qo‘yadi — BotFather’da qo‘lda kiritmang.
+4. **Edit Botpic** — brend rasmi.
+5. Webhook’ni BotFather emas, API qo‘yadi. Token faqat `api.env` da; `/revoke` bo‘lsa — yangi token `api.env` ga, api qayta yaratiladi.
+6. **Staging:** alohida test bot (`/newbot`), o‘z tokeni va secret’i, Mini App URL — staging domeni. Production tokeni staging yoki
+   dev’da hech qachon ishlatilmaydi (polling webhook’ni o‘chirib yuborardi — API buni rad etadi).
