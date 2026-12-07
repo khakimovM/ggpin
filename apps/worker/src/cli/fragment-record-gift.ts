@@ -4,9 +4,9 @@ import { linkFields, takeLink } from './fragment-record-link';
 import { foundSecrets, readFound, readReqId } from './fragment-record-read';
 
 // The gift steps of `fragment:record` (--gift-recipient): the production shape, where Stars and
-// Premium go to ANOTHER account (myself=false). Fragment answered the owner's own Premium gift
-// request with "Access denied" (recording 1, 2026-11-30), so the purchase request and its payment
-// link DESCRIPTION are recorded for an account that agreed to it. Money-free like every other
+// Premium go to ANOTHER account (myself=false); the purchase request and its payment link
+// DESCRIPTION are recorded for an account that agreed to it. ("Access denied" on the Premium init
+// in recordings 1 and 2 came from a missing payment_method=ton, fixed 2026-12-07.) Money-free like every other
 // step: nothing is signed or sent; the tool has no such code.
 
 /** The gift recipient's searches: a third person's answers, always under strict text. */
@@ -92,7 +92,8 @@ export function premiumGiftSpec(call: ApiCall, months: string): GiftSpec {
     searchMethod: 'searchPremiumGiftRecipient',
     searchFields: (query) => ({ query, months }),
     initMethod: 'initGiftPremiumRequest',
-    initFields: (recipient) => ({ recipient, months }),
+    // payment_method=ton as Fragment's own page sends it (without it: "Access denied").
+    initFields: (recipient) => ({ recipient, months, payment_method: 'ton' }),
     linkMethod: 'getGiftPremiumLink',
     call,
   };

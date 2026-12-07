@@ -102,7 +102,9 @@ export function initForm(
   if (kind === 'STARS') {
     return { recipient, quantity: String(units), payment_method: 'ton' };
   }
-  return { recipient, months: String(units) };
+  // Fragment's own page sends payment_method=ton for Premium too; without it the gift request is
+  // refused with "Access denied" (browser capture, 2026-12-07).
+  return { recipient, months: String(units), payment_method: 'ton' };
 }
 
 /**

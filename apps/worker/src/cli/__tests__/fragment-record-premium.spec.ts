@@ -59,6 +59,7 @@ describe('P6-S0a: the Premium steps', () => {
     expect(Object.fromEntries(init?.form ?? [])).toEqual({
       recipient: FAKE.recipient,
       months: '3',
+      payment_method: 'ton',
       method: 'initGiftPremiumRequest',
     });
     expect(Object.fromEntries(link?.form ?? [])).toEqual({
@@ -85,6 +86,7 @@ describe('P6-S0a: the Premium steps', () => {
       expectClean(h.staged(file), [FAKE.telegramId]);
     }
     expect(h.staged('init-gift-premium.json')).toContain('"months": 3');
+    expect(h.staged('init-gift-premium.json')).toContain('"payment_method": "ton"');
   });
 
   it('redacts a payload that is not a BOC and names nobody (always, fail-closed)', async () => {
@@ -184,7 +186,11 @@ describe('P6-S0a: the client gate under the flow (--confirm-no-payment)', () => 
   it('allows them with the confirmation; updatePremiumState is never allowed', async () => {
     const fake = fakeFragment();
     const client = new FragmentRecorderClient(fake.fetch, null, 1000, true);
-    await client.api(FAKE.hash, 'initGiftPremiumRequest', { recipient: 'r', months: '3' });
+    await client.api(FAKE.hash, 'initGiftPremiumRequest', {
+      recipient: 'r',
+      months: '3',
+      payment_method: 'ton',
+    });
     const other = ['update', 'Premium', 'State'].join('');
     await expect(client.api(FAKE.hash, other as RecorderApiMethod, {})).rejects.toThrow(
       'method not allowed',

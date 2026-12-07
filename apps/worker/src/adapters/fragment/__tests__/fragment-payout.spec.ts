@@ -109,7 +109,11 @@ describe('FragmentAdapter.prepare: READY', () => {
       'getGiftPremiumLink',
     ]);
     expect(api.calls[0]?.fields).toEqual({ query: 'synthetic_user', months: '6' });
-    expect(api.calls[1]?.fields).toEqual({ recipient: STORED_REF, months: '6' });
+    expect(api.calls[1]?.fields).toEqual({
+      recipient: STORED_REF,
+      months: '6',
+      payment_method: 'ton',
+    });
     expect(result.prepared.request).toMatchObject({ fragment: { product: 'PREMIUM', months: 6 } });
   });
 

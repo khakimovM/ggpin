@@ -90,12 +90,12 @@ Sahifa: `GET /premium/gift` (API chaqiruvlarining `Referer`’i ham shu sahifa).
 `hash` alohida o‘qiladi; u Stars sahifasidagi bilan bir xilmi — `summary.json` →
 `premiumApiHash.sameAsStars`. **taxmin**
 
-| Metod                        | Yozib olish vositasi yuboradigan maydonlar                                                       | Pul bilan bog‘liqmi                               | Vositada                                                | Belgi  |
-| ---------------------------- | ------------------------------------------------------------------------------------------------ | ------------------------------------------------- | ------------------------------------------------------- | ------ |
-| `searchPremiumGiftRecipient` | `query` (username, `@`siz), `months=3`                                                           | yo‘q                                              | har doim (ega); `--premium-holder` bilan yana bir marta | taxmin |
-| `initGiftPremiumRequest`     | `recipient` (qidiruv javobidan), `months=3`                                                      | so‘rov yaratadi, pul yo‘q                         | faqat `--confirm-no-payment` bilan                      | taxmin |
-| `getGiftPremiumLink`         | `id` (= `req_id`), `transaction=1`, `show_sender=0`, `account`/`device` (`--ton-connect` bo‘lsa) | tranzaksiya **tavsifi**; imzolanmaguncha pul yo‘q | faqat `--confirm-no-payment` bilan                      | taxmin |
-| `updatePremiumState`         | —                                                                                                | noma’lum                                          | **chaqirilmaydi** (pastga qarang)                       | taxmin |
+| Metod                        | Yozib olish vositasi yuboradigan maydonlar                                                          | Pul bilan bog‘liqmi                               | Vositada                                                | Belgi  |
+| ---------------------------- | --------------------------------------------------------------------------------------------------- | ------------------------------------------------- | ------------------------------------------------------- | ------ |
+| `searchPremiumGiftRecipient` | `query` (username, `@`siz), `months=3`                                                              | yo‘q                                              | har doim (ega); `--premium-holder` bilan yana bir marta | taxmin |
+| `initGiftPremiumRequest`     | `recipient` (qidiruv javobidan), `months=3`, `payment_method=ton` (brauzerda kuzatildi, 2026-12-07) | so‘rov yaratadi, pul yo‘q                         | faqat `--confirm-no-payment` bilan                      | taxmin |
+| `getGiftPremiumLink`         | `id` (= `req_id`), `transaction=1`, `show_sender=0`, `account`/`device` (`--ton-connect` bo‘lsa)    | tranzaksiya **tavsifi**; imzolanmaguncha pul yo‘q | faqat `--confirm-no-payment` bilan                      | taxmin |
+| `updatePremiumState`         | —                                                                                                   | noma’lum                                          | **chaqirilmaydi** (pastga qarang)                       | taxmin |
 
 - Javob shakllari Stars’ga o‘xshash deb taxmin qilinadi (`found.recipient`, `req_id`,
   `transaction.messages[]`); mos kelmasa keyingi qadam o‘tkazib yuboriladi, taxmin qilinmaydi.
@@ -199,7 +199,10 @@ holder name N partly found`) → staging’ga hech narsa yozilmaydi, exit 1 (oda
 - **`--gift-recipient <username>`** (ixtiyoriy, 2026-11-30): sotib olish so‘rovi va to‘lov havolasi
   TAVSIFINI egasining o‘ziga emas, **rozilik bergan BOSHQA akkauntga** yozadi. Sabab: 1-yozuvda
   (2026-11-30) `initGiftPremiumRequest` egasining O‘Z akkauntiga `{"error":"Access denied"}`
-  qaytardi (akkauntda Premium yo‘q; sababi tasdiqlanmagan — ehtimol o‘ziga sovg‘a taqiqlangan),
+  qaytardi (akkauntda Premium yo‘q). 2-yozuvda (2026-12-07) boshqa akkauntga ham shu javob keldi;
+  brauzer DevTools’da fragment.com sahifasi init’ga `payment_method=ton` ham yuborishi va so‘rov
+  yaratilishi ko‘rindi — rad etish sababi shu maydon yo‘qligi (tuzatildi; «o‘ziga sovg‘a taqiqlangan»
+  gipotezasi tasdiqlanmagan, ehtimoli past). Bundan tashqari,
   ishlab chiqarishda esa Stars ham, Premium ham boshqa foydalanuvchiga ketadi (`myself=false`).
   Egasi qarori (2026-11-30): rozilik bergan akkaunt bilan, pulsiz qayta yoziladi.
   - Qoidalar: kamida bitta `--gift-recipient-name "<ko‘rinadigan ism>"` (takrorlanadi, har biri
@@ -211,7 +214,8 @@ holder name N partly found`) → staging’ga hech narsa yozilmaydi, exit 1 (oda
     (`searchStarsRecipient`, `quantity=''`) → `init-buy-stars-gift` (`initBuyStarsRequest`, topilgan
     `recipient`, `quantity=50`, `payment_method=ton`) → `get-buy-stars-gift-link` (`getBuyStarsLink`).
     Premium: `search-premium-gift-recipient` (`searchPremiumGiftRecipient`, `months=3`) →
-    `init-gift-premium-gift` (`initGiftPremiumRequest`) → `get-gift-premium-gift-link`
+    `init-gift-premium-gift` (`initGiftPremiumRequest`, topilgan `recipient`, `months=3`,
+    `payment_method=ton`) → `get-gift-premium-gift-link`
     (`getGiftPremiumLink`). Egasining o‘ziga `init-buy-stars`/`get-buy-stars-link` va
     `init-gift-premium`/`get-gift-premium-link` bu holatda yurgizilmaydi (`skipped`, stdout’da
     `--gift-recipient given`; o‘ziga Stars 1-yozuvda bor).

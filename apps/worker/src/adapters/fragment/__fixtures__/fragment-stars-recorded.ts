@@ -48,5 +48,5 @@ export function buyStarsLink(address: string, from: string, payload: string) {
   };
 }
 
-/** initGiftPremiumRequest for the owner's own account (Premium stays unverified). */
+/** initGiftPremiumRequest sent without payment_method=ton (recordings of 2026-11-30 and 2026-12-07). */
 export const accessDenied = { error: 'Access denied' };
