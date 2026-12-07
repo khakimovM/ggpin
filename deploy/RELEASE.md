@@ -1,0 +1,191 @@
+# Release, deploy va rollback (P11-S14)
+
+Image’lar faqat CI’da yig‘iladi va yopiq registry’ga digest bilan qo‘yiladi (D-73 (5)). VPS’da manba ham, kompilyator ham
+yo‘q. Bitta release = bitta commit’ning oltita image’i (D-76 (6)).
+
+| Fayl                                | Vazifasi                                                                                              |
+| ----------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| `.github/workflows/release.yml`     | qo‘lda ishga tushadi (`main`; `staging`, keyin `production`), manifestni chiqaradi va artifact qiladi |
+| `.github/scripts/release-images.sh` | staging: oltitasini yangidan yig‘adi; production: staging digest’larini oladi, faqat `web`/`admin`    |
+| `deploy/deploy.sh`                  | manifest bo‘yicha deploy                                                                              |
+| `deploy/rollback.sh`                | oxirgi tugagan yoki oldingi release’ga qaytish (faqat kod)                                            |
+| `deploy/release-lib.sh`             | umumiy funksiyalar; `release-state.sh` — ishlayotgan holat, `pending.env`, preflight, almashtirish    |
+| `deploy/release-smoke.sh` va boshq. | smoke; `release-staging.sh` — staging himoyasi; `rollback-schema.sh` — rollback sxema tekshiruvi      |
+
+## 1. Bir martalik sozlash (ega)
+
+1. **Registry: GHCR** (tavsiya, ega tasdiqlaydi). CI o‘zining `GITHUB_TOKEN` i bilan push qiladi (`packages: write`), repo’da registry
+   siri saqlanmaydi. Private repo’ning paketlari private bo‘ladi.
+2. **GitHub Environments:** `staging` va `production` (Settings → Environments). `production` ga **Required reviewers = ega**.
+3. **Environment variables** (secret emas, hammasi brauzerga chiqadi), har environment’da o‘z qiymati:
+   `NEXT_PUBLIC_API_URL`, `NEXT_PUBLIC_SITE_URL`, `NEXT_PUBLIC_BOT_USERNAME`, `VITE_API_URL` (majburiy);
+   `NEXT_PUBLIC_SUPPORT_URL`, `NEXT_PUBLIC_TELEGRAM_CHANNEL_URL`, `NEXT_PUBLIC_ANALYTICS_SITE_ID`, `VITE_ENV_LABEL` (ixtiyoriy).
+   Production: `VITE_API_URL=https://admin.ggpin.uz/api/v1`, `VITE_ENV_LABEL=PRODUCTION`.
+4. **VPS’da registry’dan o‘qish:** GitHub’da faqat `read:packages` huquqli token (classic PAT), VPS’da bir marta TTY orqali:
+   `sudo docker login ghcr.io -u <github-login>` (parol so‘raganda tokenni kiriting; buyruq qatoriga yozmang).
+5. **Branch protection:** `main` uchun `verify`, `roles`, `e2e-web`, `e2e-webkit`, `gitleaks`, `audit` majburiy tekshiruvlar.
+   Release workflow ham shu oltita job’ning **eng so‘nggi** natijasi (`ci.yml`, `security.yml`, shu commit, `main`) yashil
+   bo‘lmasa to‘xtaydi.
+6. **`compose.env`** (`deploy/env/compose.env.example`): `GGPIN_ENV_DIR=/etc/<project>`, `GGPIN_SECRETS_DIR=/etc/<project>/secrets`
+   (aynan shu; boshqa qiymat bo‘lsa deploy rad etadi — staging prod fayllarini hech qachon ulamaydi) va
+   `GGPIN_REGISTRY_PREFIX=ghcr.io/<owner>` (manifestdagi har image `<prefix>/ggpin-<servis>@sha256:…` bo‘lishi shart).
+7. **Staging** (`/etc/ggpin-staging`): o‘z boti (boshqa bot id va `TELEGRAM_BOT_USERNAME`), `FULFILLMENT_DRY_RUN=true`,
+   `TON_NETWORK=testnet` (yoki bo‘sh `TON_MNEMONIC_ENC`), o‘z sir fayllari, `BANK_FEED_MODE=off` (yoki BANK_FEED sirlarisiz).
+   `deploy.sh` va `rollback.sh` buni har staging ishidan oldin tekshiradi. Compose’ning o‘zi ko‘rsatgan config
+   (`--profile '*' config --format json`: `migrate` va `restore` one-off’lari ham, env_file’lar ichida) staging va prod
+   uchun olinadi va faqat pipe orqali tarmoqsiz, cheklangan (60 s, 128 MB, 32 pid, no-new-privileges) bir martalik
+   konteynerga (release’ning api image’i) beriladi: sirli kalitlar va URL ichidagi login/parol SHA-256 bilan solishtiriladi.
+   URL paroli login’dan alohida ham solishtiriladi. Hostda prod `compose.env` umuman yo‘q bo‘lsa — WARN (solishtirish
+   o‘tkazib yuboriladi, qolgan tekshiruvlar ishlaydi); u **bor-u render bo‘lmasa — FAIL** (ochish flag’i yo‘q). Staging
+   render’ida `migrate` servisi bo‘lmasa — FAIL: `--profile '*'` ni bilmaydigan eski compose. **Docker Compose talabi:**
+   `--profile '*'` hamma profilni render qilishi shart; tasdiqlangani v5.1.4 (lokal mashq), VPS’da
+   `docker compose version` shundan past bo‘lmasin. Bind mount faqat `/opt/ggpin/{proxy,postgres,redis,monitor}/`,
+   `/etc/ggpin-staging/`, `/var/lib/ggpin-staging/` dan; yo‘lning istalgan joyida `.` yoki `..` segmenti — rad. Nomli
+   volume faqat `ggpin-staging_…` nomli va `driver_opts` siz. `/etc/ggpin/` yoki `/var/lib/ggpin/` dan env_file/secret,
+   `external` volume/network/secret bo‘lsa — rad. Sir fayllari trim qilingan holda `cmp` bilan solishtiriladi.
+   `/etc/ggpin-staging` va `/var/lib/ggpin-staging` ichida symlink, ikkinchi hard link yoki tashqariga olib chiqadigan yo‘l
+   bo‘lsa — rad. Qiymatlar diskka ham, log’ga ham tushmaydi.
+8. **`COMPOSE_FILE`** faqat `/opt/ggpin/compose.prod.yml`, `backup/compose.backup.yml`, `monitor/compose.monitor.yml` bo‘lishi mumkin
+   (staging’da faqat `compose.prod.yml`). `compose.env` qatorlari faqat `KEY=qiymat`, `# izoh` yoki bo‘sh: `export KEY=`,
+   boshidagi bo‘shliq yoki `KEY = v` — rad (qator raqami chiqadi, qiymat emas).
+   Compose har doim bo‘sh muhitda (`env -i`: qat’iy `PATH=/usr/sbin:/usr/bin:/sbin:/bin`, `HOME=/root`,
+   `DOCKER_CONFIG=/root/.docker` va tekshirilgan ikki katalog) ishga tushadi, shuning uchun shell’dagi `*_IMAGE`, `COMPOSE_*`,
+   `DOCKER_*` va `sudo -E` bilan kelgan `HOME` (undagi `.docker/cli-plugins`) hech narsani o‘zgartirmaydi. `/root/.docker`
+   egasi root va ruxsati `0700` bo‘lmasa, deploy va rollback FAIL beradi (`sudo chmod 0700 /root/.docker`).
+
+### Pinning
+
+Barcha workflow’lardagi action’lar **commit SHA** bilan yozilgan (2026-11-30): `actions/checkout` v4.4.0 (`11d5960a…`),
+`actions/setup-node` v4.4.0 (`49933ea5…`), `actions/upload-artifact` v4.6.2 (`ea165f8d…`), `actions/cache` v4.3.0 (`0057852b…`),
+`gitleaks/gitleaks-action` v2.3.9 (`ff98106e…`). Versiyani yangilashda SHA’ni shunday oling:
+
+```bash
+gh api repos/actions/checkout/git/ref/tags/<versiya> --jq .object      # type=tag bo‘lsa: gh api repos/actions/checkout/git/tags/<sha> --jq .object.sha
+```
+
+## 2. Release (staging → production promotion)
+
+1. Actions → **Release** → Run workflow → `main`, `staging`. Bu run oltita image’ni yangidan yig‘adi (teg `<sha>-staging-<run>`,
+   hech qachon qayta ishlatilmaydi) va manifestni Summary’ga hamda `release-manifest-staging` artifact’iga yozadi.
+2. VPS’da (Summary’dagi buyruq): `sudo install -m 0600 -o root -g root /dev/stdin /etc/ggpin-staging/releases-incoming.env`
+   (manifestni joylang, Ctrl-D), keyin
+   `sudo bash /opt/ggpin/deploy.sh --project ggpin-staging --manifest /etc/ggpin-staging/releases-incoming.env`.
+3. Staging yashil bo‘lsa — **Release** → `production`, `staging_run_id` = 1-qadamdagi run raqami (ega tasdiqlaydi). Workflow o‘sha
+   run `release.yml`, shu commit, `main` va `success` ekanini tekshiradi, uning artifact’idan `api`/`worker`/`migrate`/`proxy`
+   digest’larini oladi (teg bo‘yicha emas; har biri digest bilan pull qilinib revision label tekshiriladi) va faqat `web`/`admin` ni
+   production URL’lari bilan yig‘adi. Shu tarzda staging’da sinalgan aynan o‘sha baytlar production’ga boradi — `web`/`admin`
+   bundan mustasno: ular production URL’lari bilan qayta yig‘iladi va staging’da sinalmaydi.
+4. VPS’da: `/etc/ggpin/releases-incoming.env` (xuddi shunday, 0600 root), keyin
+   `sudo bash /opt/ggpin/deploy.sh --project ggpin --manifest /etc/ggpin/releases-incoming.env`.
+
+Manifest — sir emas (image nomlari va digestlar). Unda boshqa qator, boshqa registry/repo, digestsiz image yoki boshqa muhit
+bo‘lsa deploy rad etadi.
+
+## 3. `deploy.sh` tartibi
+
+**`deploy.sh` va `rollback.sh` ni faqat `tmux` yoki `screen` ichida yurgizing** (`tmux new -s deploy`): ssh uzilsa skript
+HUP olib yarmida to‘xtamasligi uchun. Ayniqsa 6-qadam (migrate) uzilmasligi kerak: u yerda signal kelsa, skript §5 xabarini
+chiqaradi — `_prisma_migrations` ni tekshirmaguncha hech narsa qilmang.
+
+1. manifestning shaxsiy nusxasi, keyin faqat nusxa tekshiriladi va ishlatiladi
+2. digest bo‘yicha `pull`; har image’ning `org.opencontainers.image.revision` = release commit (web/admin: `uz.ggpin.release-env` ham)
+3. `pending.env` yoziladi (oldingisi `pending.prev` ga), keyin `compose.env` dagi oltita `*_IMAGE` qatori almashtiriladi, `config -q`, atomik
+4. preflight: production — `vps/preflight.sh` (COMPOSE_FILE’dagi har fayl uchun `--compose`); staging — `release-staging.sh` (§1.7)
+   Ega vazifasi (CI’ga ulanguncha, reliz tag’idan oldin): repo ildizida `node deploy/vps/env-names-check.mjs` → `SUMMARY gaps=0` (ilova o‘qiydigan env nomi example/compose’da bo‘lmasa preflight FAIL beradi).
+5. **deploydan oldingi backup** (`/opt/ggpin/backup/pre-deploy.sh --project <p> --reason "pre-deploy <sha>"`, P11-S9; yo‘q yoki xato
+   bo‘lsa deploy to‘xtaydi)
+6. `--profile migrate run --rm -T migrate` (`migrate deploy` + `grants.sql`); o‘tsa `pending.prev` o‘chiriladi
+7. api → web + admin → proxy (har biri healthy)
+8. **worker, keyin bankfeed oxirida** (SIGTERM; exit 143 yoki 0 — normal, 137 — WARN)
+9. smoke: `/health/live` proxy orqali 200, `/health/ready` tashqaridan 404, ichkarida `db=ok redis=ok` (+ worker heartbeat),
+   `getWebhookInfo`: URL bizniki va yangi API ko‘tarilgandan beri xato yo‘q
+10. `current.env`/`previous.env` yoziladi, `pending.env` o‘chiriladi (`/var/lib/<project>/releases/`)
+
+Exit: `0` — tayyor, `2` — WARN bilan tayyor (o‘qing), `1` — xato.
+
+**Expand/contract majburiy.** 6-qadamdan 8-qadam tugaguncha **eski worker va bankfeed yangi sxemada ishlaydi** (7-qadamda esa
+yangi api ham, eski worker ham bir vaqtda). Shuning uchun har migratsiya eski kod bilan ham ishlashi kerak: faqat qo‘shish
+(nullable yoki default’li ustun, yangi jadval/indeks); o‘chirish, nomini o‘zgartirish, tur o‘zgartirish — faqat keyingi
+release’da, eski kod undan foydalanmay qo‘ygandan keyin.
+
+### 3a. Qaysi qadamda yiqilsa — holat va harakat
+
+| Yiqilgan qadam                                | `compose.env`         | `current` / `pending` | Konteynerlar                                                             | Harakat                                                                                                             |
+| --------------------------------------------- | --------------------- | --------------------- | ------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------- |
+| 1–5 (manifest, pull, env, preflight, backup)  | qaytarilgan (oldingi) | eski / oldingi holati | o‘zgarmagan                                                              | sababni tuzating, deployni qayta yurgizing                                                                          |
+| 3–6 da TERM/HUP/INT (ssh uzildi)              | qaytarilgan (oldingi) | eski / oldingi holati | o‘zgarmagan                                                              | deployni qayta yurgizing                                                                                            |
+| 3–6 da `kill -9` / elektr                     | **yangi**             | eski / **yangi**      | o‘zgarmagan                                                              | `rollback.sh --project <p>`: hamma servis `current` da → **repair** (hech narsa qayta ishga tushmaydi)              |
+| 6 — migratsiyalardan bir qismi qo‘llangan     | qaytarilgan (oldingi) | eski / oldingi holati | o‘zgarmagan; baza: qo‘llanganlari yangi, yiqilgani `finished_at IS NULL` | §5; eski kod qo‘shilgan qismlar bilan ishlaydi (expand/contract)                                                    |
+| 6 — migratsiyalar o‘tdi, `grants.sql` yiqildi | qaytarilgan (oldingi) | eski / oldingi holati | o‘zgarmagan; sxema yangi, huquqlar qisman                                | `grants.sql` xatosini tuzating, deployni qayta yurgizing (grants idempotent)                                        |
+| 7 — api/web/admin/proxy                       | **yangi**             | eski / **yangi**      | bir qismi yangi, worker/bankfeed eski                                    | `sudo bash /opt/ggpin/rollback.sh --project <p>` (nishon = `current.env`) yoki fix forward                          |
+| 8 — worker/bankfeed                           | **yangi**             | eski / **yangi**      | api/web/admin/proxy yangi; worker yoki bankfeed eski yoki to‘xtagan      | xuddi shu rollback buyrug‘i                                                                                         |
+| 9 — smoke                                     | **yangi**             | eski / **yangi**      | hammasi yangi                                                            | xuddi shu rollback buyrug‘i (yoki sababi tashqi bo‘lsa — tuzatib, deployni qayta)                                   |
+| 7–9 da TERM/HUP/INT                           | **yangi**             | eski / **yangi**      | qisman yangi (FAIL xabari aytadi)                                        | xabardagi rollback buyrug‘i                                                                                         |
+| 10 — yozuv (`current.env`) yiqildi            | **yangi**             | eski / **yangi**      | hammasi yangi                                                            | sababni tuzating, keyin xabardagi `rollback.sh --to <state>/pending.env` — repair, hech narsa qayta ishga tushmaydi |
+
+«Oldingi holat»: B deployi 7–9-qadamda yiqilib, keyin C deployi 1–6-qadamda yiqilsa, `compose.env` ham, `pending.env` ham B ga
+qaytadi, shuning uchun rollback yana `current` (A) ga boradi. Har FAIL xabari konteynerlarning haqiqiy holatini aytadi
+(`running: <release> for api,web; <release> for worker`): bu compose.env’dan emas, konteynerlar ishlayotgan image’dan olinadi.
+Rollback yarmida (4–6-qadam) yiqilgan bo‘lsa (`rollback.env` bor), keyingi deploy shu rollback nishonini «qaytish yo‘li» deb
+biladi: u ham yiqilsa, rollback `current` ga emas, aynan shu nishonga boradi; deploy muvaffaqiyatli tugasa, `previous.env` shu
+nishon bo‘ladi. `deploy.sh` 7–9-qadamda yiqilsa, aniq buyruqni o‘zi chiqaradi. Birinchi deploy (hali `current.env` yo‘q) yiqilsa — rollback yo‘q,
+faqat fix forward.
+
+## 4. Rollback
+
+```bash
+sudo bash /opt/ggpin/rollback.sh --project ggpin        # nishon: pastdagi tartib
+sudo bash /opt/ggpin/rollback.sh --project ggpin --to <manifest>
+```
+
+Default nishon, tartib bilan: tugamagan rollback (`rollback.env`) — davom ettiriladi; tugamagan deploy (`pending.env`) —
+`current.env`; aks holda `previous.env`. **Rollback’dan keyin `previous.env` siljimaydi**: O → P rollback’dan keyin O (endigina
+qochilgan buzuq release) hech qachon default nishon bo‘lmaydi. History’dagi oxirgi amal rollback bo‘lsa, default rad etiladi —
+nishonni `--to <manifest>` bilan aniq bering (avvalgi Release run’laridagi manifest). `previous.env` ni faqat deploy siljitadi.
+
+Faqat kod. Migratsiya **hech qachon** orqaga qaytarilmaydi, `migrate` ishlamaydi. Nima ishlayotgani konteynerlardan o‘qiladi:
+
+- hamma servis nishonda, healthy va yozib qo‘yilgan (`pending`/`rollback.env` yo‘q, `current` = nishon) — «nothing to roll
+  back to», exit 1;
+- hamma servis nishonda va healthy, lekin yozuv orqada (deploy 3–6 da `kill -9` bo‘ldi yoki rollback smoke’da yiqildi) —
+  **repair**: yiqilgan migratsiya qatori yo‘q va `migrate` one-off ishlamayotgan bo‘lsa, `compose.env` nishonga, smoke, yozuv,
+  markerlar tozalanadi; hech narsa qayta ishga tushmaydi;
+- aks holda to‘liq rollback: avval `rollback.env` yoziladi, keyin `compose.env`, preflight va sxema tekshiruvi. Shu yerda rad
+  yoki TERM/HUP/INT bo‘lsa, ikkalasi ham qaytariladi. Almashtirish boshlangandan keyin yiqilsa, **xuddi shu buyruqni qayta
+  yurgizing** — u o‘sha nishonga davom etadi.
+
+To‘liq rollback’da `compose.env` dan keyin deploy’ning 4-qadamidagi preflight o‘tadi (`--to` bilan ham). So‘ng bazadagi
+`_prisma_migrations` nishon migrate image’idagi `prisma/migrations` bilan solishtiriladi (`prisma migrate status` bunday
+holatni ko‘rmaydi — 2026-11-30 mashqi):
+
+- yiqilgan migratsiya qatori (`finished_at IS NULL`, `rolled_back_at IS NULL`) bo‘lsa — **har doim** rad (§5);
+- nishonda bazada qo‘llanmagan migratsiya bo‘lsa — rad (bu oldingi release emas);
+- bazada nishon bilmaydigan migratsiyalar bo‘lsa — rad; ro‘yxat chiqadi. Har birining SQL’ini o‘qing va tekshiring:
+  faqat **qo‘shuvchi** (expand/contract), va eski kod e’tiborsiz qoldiradigan **yangi holat, bayroq yoki enum qiymati yo‘q**
+  (masalan, yangi kod yozgan yangi `status` qiymatini eski kod tushunmasa, rollback pulni noto‘g‘ri yo‘lga solishi mumkin).
+  Shunda `--accept-newer-schema=<nom1>,<nom2>` bilan aynan shu nomlarni bering; ro‘yxat to‘liq mos kelmasa — rad.
+
+Eski kod yangi sxema bilan ishlay olmasa — bu rollback emas, backup’dan tiklash (buzuvchi amal, faqat ega qarori, `deploy/backup/`).
+
+## 5. Migratsiya xato bersa
+
+`_prisma_migrations` da `finished_at IS NULL` qator — Prisma keyingi `migrate deploy` ni ham, `rollback.sh` ni ham to‘xtatadi.
+PostgreSQL’da Prisma migratsiya faylini bitta ko‘p-buyruqli so‘rov qilib yuboradi va server uni bitta yashirin tranzaksiyada
+bajaradi: yiqilgan fayl odatda hech narsa qoldirmaydi. Istisnolar: faylda o‘zining `BEGIN`/`COMMIT` i bo‘lsa (shu nuqtagacha
+qolganlari saqlanadi) va `CREATE INDEX CONCURRENTLY` (tranzaksiya ichida ishlamaydi; bunday migratsiya yozilmaydi yoki alohida
+qilinadi). Hozirgi migratsiyalarda ikkalasi ham yo‘q (plpgsql funksiyalaridagi `BEGIN` bundan mustasno). Avval sababni toping,
+`migrate resolve` faqat tushungandan keyin. `migrate reset` — **hech qachon** (production va staging).
+
+## 6. Lokal mashq
+
+`deploy.sh --rehearsal --project ggpin-rehearsal…`: digestsiz lokal image’lar (WARN), `pull` va `getWebhookInfo` yo‘q, proxy
+sertifikati tekshirilmaydi. `ggpin`/`ggpin-staging` bilan ishlamaydi. Faqat shu rejimda `GGPIN_DEPLOY_DIR`, `GGPIN_ENV_DIR`,
+`GGPIN_STATE_DIR`, `GGPIN_COMPOSE_FILE`, `GGPIN_BACKUP_CMD` va `GGPIN_PREFLIGHT` (preflight o‘rnidagi stub; bo‘lmasa preflight
+o‘tkazib yuboriladi) ishlaydi. Production yoki staging’da ulardan biri o‘rnatilgan bo‘lsa — FAIL. Rehearsal’ning
+biror yo‘li (default’lari ham) `/opt/ggpin`, `/etc/ggpin*` yoki `/var/lib/ggpin*` ichida bo‘lsa — FAIL.
+
+## 7. Staging va Telegram porti
+
+Telegram webhook faqat 443/80/88/8443 portlarga keladi; ACME sertifikati 80/443 ni talab qiladi. Launch’gacha prod stek ko‘tarilmagan
+paytda staging 80/443 da o‘z boti bilan ishlaydi (Q16), launch’dan oldin o‘chiriladi. Ikkalasi bir vaqtda kerak bo‘lsa — ikkinchi IPv4
+yoki DNS-01 (Caddy plagini = yangi bog‘liqlik) — ega qarori.

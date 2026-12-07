@@ -27,14 +27,45 @@ jobs:
       REDIS_URL: redis://localhost:6379
       FULFILLMENT_DRY_RUN: 'true'
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with: { node-version: 24, cache: npm }
       - run: npm ci
       - run: npm run verify
       - run: npm run db:deploy
       # web e2e (Playwright) has its own job below: it needs browsers, not Postgres/Redis.
       - run: npx turbo run test:e2e --concurrency=1 --filter="!web"
+  # P11-S6-H: production DB roles + grants (roles.sql, migrate as ggpin_owner, grants.sql,
+  # verify-roles) on the pinned Postgres image with the production conf/hba, the forward-only and
+  # upgrade-path migration checks against the base commit (code review m4), then the Redis ACL
+  # suites on the pinned Redis image. Steps: .github/scripts/roles-ci.sh (also runs locally).
+  roles:
+    runs-on: ubuntu-24.04
+    # About 6 minutes: install, two images, migrations up to three times, the ACL suites.
+    timeout-minutes: 25
+    steps:
+      # Every action pinned by commit SHA (owner rule; deploy/RELEASE.md "Pinning").
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with: { fetch-depth: 0, persist-credentials: false }
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      # The exact images production runs (digests in deploy/compose.prod.yml); the script and the
+      # ACL runner never pull themselves (--pull never).
+      - name: Pull the pinned Postgres and Redis images
+        run: |
+          for var in POSTGRES_IMAGE REDIS_IMAGE; do
+            ref=$(sed -n -E "s/^[[:space:]]*image:[[:space:]]*\\\$\\{$var:-([^}@[:space:]]+@sha256:[0-9a-f]{64})\\}[[:space:]]*\$/\\1/p" deploy/compose.prod.yml | head -n 1)
+            [ -n "$ref" ] || { echo "no pinned $var in deploy/compose.prod.yml" >&2; exit 1; }
+            docker pull "$ref" || exit 1
+          done
+      - name: Roles, grants, upgrade path, Redis ACL
+        env:
+          # The PR's base commit; on a push to main, the commit main pointed at before.
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          case "$BASE_SHA" in 0000000000000000000000000000000000000000) BASE_SHA= ;; esac
+          BASE_SHA="$BASE_SHA" bash .github/scripts/roles-ci.sh
   e2e-web:
     runs-on: ubuntu-latest
     # The full matrix (about 2,500 tests on 2 workers) needs about 35 minutes plus the builds.
@@ -57,8 +88,8 @@ jobs:
     env:
       E2E_DATABASE_URL: postgresql://ggpin:ggpin@localhost:5432/ggpin_web_e2e_test
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with: { node-version: 24, cache: npm }
       - run: npm ci
       # apps/web imports @repo/shared from dist; Playwright builds and starts apps/web itself.
@@ -67,7 +98,7 @@ jobs:
       - run: npx turbo run build --filter=api... --filter=worker...
       - name: Cache Playwright browsers
         id: playwright-cache
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
@@ -82,7 +113,7 @@ jobs:
       - run: npm run test:e2e -w web
       - name: Upload Playwright report
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: playwright-report
           path: apps/web/playwright-report
@@ -98,8 +129,8 @@ jobs:
     env:
       PW_WEBKIT: '1'
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with: { node-version: 24, cache: npm }
       - run: npm ci
       # apps/web imports @repo/shared, @repo/ui and @repo/i18n from dist/source; Playwright builds
@@ -107,7 +138,7 @@ jobs:
       - run: npx turbo run build --filter="web^..."
       - name: Cache Playwright browsers
         id: playwright-cache
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ~/.cache/ms-playwright
           key: playwright-webkit-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
@@ -123,7 +154,7 @@ jobs:
         working-directory: apps/web
       - name: Upload Playwright report
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: playwright-report-webkit
           path: apps/web/playwright-report
@@ -138,7 +169,7 @@ jobs:
     # (about 20 minutes), plus install and build. The ceiling stops a hung Chrome.
     timeout-minutes: 40
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with: { fetch-depth: 0 }
       - name: Did the website change
         id: changes
@@ -158,7 +189,7 @@ jobs:
             echo "run=false" >> "$GITHUB_OUTPUT"
             echo "The website did not change: Lighthouse skipped."
           fi
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         if: steps.changes.outputs.run == 'true'
         with: { node-version: 24, cache: npm }
       - run: npm ci
@@ -171,7 +202,7 @@ jobs:
       - name: Cache Playwright browsers
         id: playwright-cache
         if: steps.changes.outputs.run == 'true'
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
@@ -188,7 +219,7 @@ jobs:
         run: npm run lighthouse -w web -- --build
       - name: Upload Lighthouse report
         if: always() && steps.changes.outputs.run == 'true'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: lighthouse-report
           path: apps/web/lighthouse-report

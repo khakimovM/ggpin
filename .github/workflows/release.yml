@@ -1,0 +1,148 @@
+name: Release
+# P11-S14 (D-73 (5), D-76 (6)): the images of ONE commit of main, pushed to the private registry,
+# and the release manifest (every image pinned by digest) that deploy/deploy.sh takes on the VPS.
+# Staging builds all six; production promotes the staging release's api/worker/migrate/proxy
+# digests (staging_run_id) and builds only web/admin (.github/scripts/release-images.sh). The VPS
+# never builds and holds no source. Owner runbook: deploy/RELEASE.md. Started by hand on main only.
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: 'Target: staging first, production after the staging run is green'
+        type: choice
+        options: [staging, production]
+        required: true
+      staging_run_id:
+        description: 'production only: the run id of the green staging Release run of this same commit'
+        type: string
+        required: false
+        default: ''
+permissions:
+  contents: read
+# One release per environment at a time; a second one waits instead of cancelling the first.
+concurrency:
+  group: release-${{ inputs.environment }}
+  cancel-in-progress: false
+jobs:
+  images:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    # GitHub Environment: its variables hold the public build values (NEXT_PUBLIC_*, VITE_*) and the
+    # `production` environment requires the owner's approval before this job starts.
+    environment: ${{ inputs.environment }}
+    permissions:
+      contents: read
+      # Push to ghcr.io with the job's own token: no long-lived registry secret in the repository.
+      packages: write
+      # The CI gate reads the workflow runs/jobs of this commit; production downloads the staging
+      # run's manifest artifact.
+      actions: read
+    steps:
+      - name: Only main is released
+        env:
+          REF: ${{ github.ref }}
+        run: |
+          if [ "$REF" != "refs/heads/main" ]; then
+            echo "A release is built from main only, not $REF." >&2
+            exit 1
+          fi
+      # Every action pinned by commit SHA (owner rule; deploy/RELEASE.md "Pinning").
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: CI is green for this commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ github.sha }}
+        run: |
+          # Fail closed. Only the jobs of ci.yml and security.yml runs on main for this exact commit
+          # count, and per job name only its LATEST completed run (a later red re-run wins).
+          set -o pipefail
+          {
+            for wf in ci.yml security.yml; do
+              ids=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$wf/runs?head_sha=$SHA&branch=main&event=push&per_page=50" \
+                --jq '.workflow_runs[].id') || exit 1
+              for id in $ids; do
+                gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id/jobs?filter=latest&per_page=100" \
+                  --jq '.jobs[] | {name, conclusion, completed_at}' || exit 1
+              done
+            done
+          } > "$RUNNER_TEMP/jobs.jsonl" || exit 1
+          runs=$(jq -s -r 'map(select(.completed_at != null)) | group_by(.name) | map(max_by(.completed_at))
+            | .[] | "\(.name)=\(.conclusion)"' "$RUNNER_TEMP/jobs.jsonl") || exit 1
+          printf '%s\n' "$runs"
+          for name in verify roles e2e-web e2e-webkit gitleaks audit; do
+            if ! printf '%s\n' "$runs" | grep -qx "$name=success"; then
+              echo "Job '$name' (latest run of ci.yml/security.yml) has not succeeded for $SHA: no release." >&2
+              exit 1
+            fi
+          done
+      - name: Staging release to promote
+        if: inputs.environment == 'production'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ github.sha }}
+          RUN_ID: ${{ inputs.staging_run_id }}
+        run: |
+          if ! printf '%s' "$RUN_ID" | grep -qE '^[0-9]+$'; then
+            echo "production promotes a staging release: set staging_run_id" >&2
+            exit 1
+          fi
+          info=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID" \
+            --jq '[.path, .head_sha, .head_branch, .event, .conclusion] | join(" ")') || exit 1
+          want=".github/workflows/release.yml $SHA main workflow_dispatch success"
+          if [ "$info" != "$want" ]; then
+            echo "run $RUN_ID is not a green Release run of $SHA on main: $info" >&2
+            exit 1
+          fi
+          gh run download "$RUN_ID" -R "$GITHUB_REPOSITORY" -n release-manifest-staging -D "$RUNNER_TEMP/staging"
+          test -s "$RUNNER_TEMP/staging/release.env"
+      - name: Log in to the registry
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+      - name: Build and push the images
+        env:
+          RELEASE_SHA: ${{ github.sha }}
+          RELEASE_ENV: ${{ inputs.environment }}
+          RUN_ID: ${{ github.run_id }}
+          MANIFEST_OUT: ${{ runner.temp }}/out/release.env
+          PROMOTE_MANIFEST: ${{ inputs.environment == 'production' && format('{0}/staging/release.env', runner.temp) || '' }}
+          NEXT_PUBLIC_API_URL: ${{ vars.NEXT_PUBLIC_API_URL }}
+          NEXT_PUBLIC_SITE_URL: ${{ vars.NEXT_PUBLIC_SITE_URL }}
+          NEXT_PUBLIC_BOT_USERNAME: ${{ vars.NEXT_PUBLIC_BOT_USERNAME }}
+          NEXT_PUBLIC_SUPPORT_URL: ${{ vars.NEXT_PUBLIC_SUPPORT_URL }}
+          NEXT_PUBLIC_TELEGRAM_CHANNEL_URL: ${{ vars.NEXT_PUBLIC_TELEGRAM_CHANNEL_URL }}
+          NEXT_PUBLIC_ANALYTICS_SITE_ID: ${{ vars.NEXT_PUBLIC_ANALYTICS_SITE_ID }}
+          VITE_API_URL: ${{ vars.VITE_API_URL }}
+          VITE_ENV_LABEL: ${{ vars.VITE_ENV_LABEL }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/out"
+          REGISTRY_PREFIX="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}" bash .github/scripts/release-images.sh
+      # The production run promotes this artifact of the staging run (not secret: names and digests).
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: release-manifest-${{ inputs.environment }}
+          path: ${{ runner.temp }}/out/release.env
+          if-no-files-found: error
+          retention-days: 90
+      - name: Release manifest
+        env:
+          MANIFEST: ${{ runner.temp }}/out/release.env
+          RELEASE_ENV: ${{ inputs.environment }}
+          PROJECT: ${{ inputs.environment == 'production' && 'ggpin' || 'ggpin-staging' }}
+        run: |
+          # Not secret (image names and digests). The owner copies it to the VPS (deploy/RELEASE.md §2).
+          {
+            echo "### Release manifest ($RELEASE_ENV), run $GITHUB_RUN_ID"
+            echo
+            echo "On the VPS: \`sudo install -m 0600 -o root -g root /dev/stdin /etc/$PROJECT/releases-incoming.env\`"
+            echo "(paste, then Ctrl-D), then \`sudo bash /opt/ggpin/deploy.sh --project $PROJECT --manifest /etc/$PROJECT/releases-incoming.env\`."
+            echo
+            echo '```'
+            cat "$MANIFEST"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Log out of the registry
+        if: always()
+        run: docker logout ghcr.io
