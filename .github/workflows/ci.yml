@@ -9,9 +9,9 @@ permissions:
 jobs:
   verify:
     runs-on: ubuntu-latest
-    # A green run takes about 7 minutes. The ceiling stops a hung suite (an open handle keeps
-    # Jest alive forever) from holding the PR for the 6-hour default.
-    timeout-minutes: 30
+    # A green run takes about 28 minutes (2026-12-07, after phases 10 and 11). The ceiling stops a
+    # hung suite (an open handle keeps Jest alive forever) from holding the PR for the 6-hour default.
+    timeout-minutes: 45
     services:
       postgres:
         image: postgres:16-alpine
@@ -41,7 +41,7 @@ jobs:
   # suites on the pinned Redis image. Steps: .github/scripts/roles-ci.sh (also runs locally).
   roles:
     runs-on: ubuntu-24.04
-    # About 6 minutes: install, two images, migrations up to three times, the ACL suites.
+    # About 2 minutes (2026-12-07): install, two images, migrations up to three times, the ACL suites.
     timeout-minutes: 25
     steps:
       # Every action pinned by commit SHA (owner rule; deploy/RELEASE.md "Pinning").
@@ -71,7 +71,7 @@ jobs:
           BASE_SHA="$BASE_SHA" bash .github/scripts/roles-ci.sh
   e2e-web:
     runs-on: ubuntu-latest
-    # The full matrix (about 2,500 tests on 2 workers) needs about 35 minutes plus the builds.
+    # The full matrix (about 2,500 tests on 2 workers) needs about 55 minutes with the builds (2026-12-07).
     timeout-minutes: 90
     # Journey 4 runs against the real API: it needs Postgres and Redis. The e2e database is
     # created and migrated by the Playwright setup project (it is not ggpin_test, which the backend
