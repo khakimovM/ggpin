@@ -1,13 +1,13 @@
 import {
   CancelTopupIntentResponseSchema,
   IdempotencyConflictDetailsSchema,
+  MiniAppTopupIntentCreatedSchema,
+  MiniAppTopupIntentSchema,
   PAY_TOKEN_HEADER,
   PAY_TOKEN_PATTERN,
   PayLinkResponseSchema,
   PayViewSchema,
   TopupAlreadyPendingDetailsSchema,
-  TopupIntentCreatedSchema,
-  TopupIntentSchema,
   readPayTokenFromHash,
 } from '@repo/shared';
 import { expect, test } from '@playwright/test';
@@ -41,7 +41,7 @@ test.describe('one request, from creation to cancellation', () => {
     other = await newPayer(request);
   });
 
-  test('POST /payments/intents: 201 with the card, the exact amount and a pay link', async ({
+  test('POST /payments/intents: 201 with the exact amount and a pay link, never the card (D-84)', async ({
     request,
   }) => {
     const response = await send(request, 'POST', '/payments/intents', {
@@ -49,17 +49,14 @@ test.describe('one request, from creation to cancellation', () => {
       headers: { 'idempotency-key': idempotencyKey },
       body: createBody(BASE),
     });
-    const { data } = parsed(response, TopupIntentCreatedSchema, 201);
+    const { data } = parsed(response, MiniAppTopupIntentCreatedSchema, 201);
     expectNoStore(response);
     intentId = data.intentId;
     payAmount = data.payAmountTiyin;
 
     expect(data.status).toBe('PENDING');
     expect(data.baseAmountTiyin).toBe(BASE);
-    expect(data.card.bank).toBe('HUMO');
-    expect(data.card.number).toBe(stack.card().pan); // the card of this run, not another
-    expect(data.card.holderName).toBe('WEB E.'); // the short form: the full name never leaves
-    expect(JSON.stringify(response.body)).not.toContain('HOLDER');
+    expect(JSON.stringify(response.body)).not.toContain(stack.card().pan); // D-84: pay page only
     const link = new URL(data.redirectUrl);
     expect(link.origin).toBe('http://localhost:3100');
     expect(link.pathname).toBe(`/pay/${intentId}`);
@@ -78,7 +75,7 @@ test.describe('one request, from creation to cancellation', () => {
       headers: { 'idempotency-key': idempotencyKey },
       body: createBody(BASE),
     });
-    const { data } = parsed(response, TopupIntentCreatedSchema, 201);
+    const { data } = parsed(response, MiniAppTopupIntentCreatedSchema, 201);
     expect(data.intentId).toBe(intentId);
     expect(data.payAmountTiyin).toBe(payAmount);
     const token = readPayTokenFromHash(new URL(data.redirectUrl).hash) ?? '';
@@ -113,11 +110,11 @@ test.describe('one request, from creation to cancellation', () => {
     expect(errorDetails(waiting, TopupAlreadyPendingDetailsSchema)).toEqual({ intentId });
   });
 
-  test('GET /payments/intents and /:id: the owner reads it; the card shows while PENDING', async ({
+  test('GET /payments/intents and /:id: the owner reads it; a Mini App session never gets the card', async ({
     request,
   }) => {
     const one = await send(request, 'GET', `/payments/intents/${intentId}`, { session: payer });
-    const { data } = parsed(one, TopupIntentSchema);
+    const { data } = parsed(one, MiniAppTopupIntentSchema);
     expectNoStore(one);
     expect(data).toMatchObject({
       intentId,
@@ -126,17 +123,17 @@ test.describe('one request, from creation to cancellation', () => {
       paidAt: null,
       creditedTiyin: null,
     });
-    expect(data.card?.number).toBe(stack.card().pan);
+    expect(data.card).toBeNull(); // D-84, even while PENDING
 
     const list = parsed(
       await send(request, 'GET', '/payments/intents?status=PENDING&limit=5', { session: payer }),
-      TopupIntentSchema.array(),
+      MiniAppTopupIntentSchema.array(),
     );
     expect(list.data.map((item) => item.intentId)).toEqual([intentId]);
     expect(list.meta).toBeUndefined();
     const paid = parsed(
       await send(request, 'GET', '/payments/intents?status=PAID', { session: payer }),
-      TopupIntentSchema.array(),
+      MiniAppTopupIntentSchema.array(),
     );
     expect(paid.data).toEqual([]);
 
@@ -171,11 +168,11 @@ test.describe('one request, from creation to cancellation', () => {
     }
     const list = parsed(
       await send(request, 'GET', '/payments/intents', { session: other }),
-      TopupIntentSchema.array(),
+      MiniAppTopupIntentSchema.array(),
     );
     expect(list.data).toEqual([]);
     const mine = await send(request, 'GET', `/payments/intents/${intentId}`, { session: payer });
-    expect(parsed(mine, TopupIntentSchema).data.status).toBe('PENDING');
+    expect(parsed(mine, MiniAppTopupIntentSchema).data.status).toBe('PENDING');
   });
 
   test('GET /payments/pay/:intentId: the token alone opens the view; anything else is one bare 404', async ({
@@ -188,7 +185,10 @@ test.describe('one request, from creation to cancellation', () => {
     expectNoStore(view);
     expect(view.headers['referrer-policy']).toBe('no-referrer');
     expect(data).toMatchObject({ intentId, status: 'PENDING', payAmountTiyin: payAmount });
-    expect(data.card?.number).toBe(stack.card().pan);
+    expect(data.card?.bank).toBe('HUMO');
+    expect(data.card?.number).toBe(stack.card().pan); // the card of this run, not another
+    expect(data.card?.holderName).toBe('WEB E.'); // the short form: the full name never leaves
+    expect(JSON.stringify(view.body)).not.toContain('HOLDER');
     expect(data.ownerHint).toBe(`P***${String(payer.telegramId).slice(-1)}`);
     expect(Object.keys(view.body as object).sort()).toEqual(['data', 'success']);
 
@@ -256,7 +256,7 @@ test.describe('one request, from creation to cancellation', () => {
       status: 'CANCELLED',
     });
     const after = await send(request, 'GET', `/payments/intents/${intentId}`, { session: payer });
-    expect(parsed(after, TopupIntentSchema).data).toMatchObject({
+    expect(parsed(after, MiniAppTopupIntentSchema).data).toMatchObject({
       status: 'CANCELLED',
       card: null, // nobody is sent to a card for a request that is over
       paidAt: null,

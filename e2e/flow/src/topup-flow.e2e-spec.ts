@@ -51,7 +51,6 @@ afterAll(async () => {
   await outbox.close();
 });
 
-/** The row id of a stored message; a test that expected "stored" fails here otherwise. */
 /**
  * The Mini App's top-up as the user lives it (D-84): the request answers `card: null`, the card is
  * read from the site's pay page with the link's pay token, and the money goes to THAT card.
@@ -67,6 +66,7 @@ async function request() {
   return { ...r, token, page, pan: page.card.number, last4: page.card.number.slice(-4) };
 }
 
+/** The row id of a stored message; a test that expected "stored" fails here otherwise. */
 function storedId(received: Awaited<ReturnType<WorkerSide['receive']>>): string {
   if (!received.stored) throw new Error(`message not stored: ${received.reason}`);
   return received.bankMessageId;
