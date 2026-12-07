@@ -1,0 +1,36 @@
+# PITR start (P11-S9, code review D-1): the third file over compose.prod.yml + compose.backup.yml,
+# ONLY while a point-in-time restore is checked (deploy/backup/DISASTER.md "PITR"). Never in
+# COMPOSE_FILE: it is given with -f on the PITR commands and nowhere else.
+#   - pgdata: the restored volume <project>_pgdata_restored replaces the live one. Compose merges a
+#     service's volumes by their target path, so this entry replaces compose.prod.yml's
+#     `pgdata:/var/lib/postgresql/data` (PGDATA stays the image default).
+#   - /pitr: the fetched base + WAL (restore_command of pitr-prepare.sh reads /pitr/wal-archive).
+#   - command: compose.prod.yml's own, WITHOUT the archive settings of compose.backup.yml: the
+#     restored timeline must not enter the production WAL archive before it is verified
+#     (command-line settings would win over the archive_mode = 'off' pitr-prepare.sh writes).
+#   - entrypoint: postgres itself, not the image's docker-entrypoint.sh: that script runs initdb on
+#     an empty data directory, so a failed fetch/prepare would come up as a NEW EMPTY cluster that
+#     "recovers" at once (the fix-1 rehearsal showed exactly that). postgres alone refuses to start
+#     on a directory that is not a cluster. The server runs as 70:70 (compose.prod.yml) either way.
+#   - restart 'no' (code review #10): a server that refuses the directory stops and stays stopped
+#     (the runbook sees it exit) instead of compose.prod.yml's unless-stopped restart loop.
+# Both volumes carry the project name (ggpin and ggpin-staging never share one) and are created by
+# hand in the runbook, which stops if they exist already (external: compose never creates or
+# removes them).
+
+services:
+  postgres:
+    entrypoint: ['postgres']
+    command: ['-c', 'config_file=/etc/postgresql/postgresql.conf']
+    restart: 'no'
+    volumes:
+      - pgdata_restored:/var/lib/postgresql/data
+      - pitr:/pitr:ro
+
+volumes:
+  pgdata_restored:
+    external: true
+    name: ${COMPOSE_PROJECT_NAME:?run with docker compose -p <project>}_pgdata_restored
+  pitr:
+    external: true
+    name: ${COMPOSE_PROJECT_NAME:?run with docker compose -p <project>}_pitr

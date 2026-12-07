@@ -1,0 +1,11 @@
+# Every 30 s (P11-S8 [A]); the monitor alerts when the state file is older than 180 s.
+[Unit]
+Description=ggpin container state for the ops monitor, every 30 s
+
+[Timer]
+OnBootSec=30s
+OnUnitActiveSec=30s
+AccuracySec=1s
+
+[Install]
+WantedBy=timers.target

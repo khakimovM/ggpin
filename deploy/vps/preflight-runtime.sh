@@ -29,8 +29,10 @@ if have docker; then
   fi
   if systemctl cat docker.service 2>/dev/null | grep -E '^ExecStart' | grep -q -- '-H tcp\|--host=tcp\|tcp://'; then fail "dockerd started with a TCP host"; else pass "dockerd has no TCP host in its unit"; fi
   # Published ports: only the reverse proxy may publish, and only 80/443 (S2).
-  pubs=$(docker ps --format '{{.Names}} {{.Ports}}' 2>/dev/null | grep -E '0\.0\.0\.0:|\[::\]:|:::')
-  if [ -z "$pubs" ]; then
+  # A failed docker ps lists nothing: unproven, not "nothing published" (CR #6).
+  if ! pubs=$(docker ps --format '{{.Names}} {{.Ports}}' 2>/dev/null); then
+    fail "docker ps failed: published ports unproven"
+  elif pubs=$(printf '%s\n' "$pubs" | grep -E '0\.0\.0\.0:|\[::\]:|:::'); [ -z "$pubs" ]; then
     pass "no container publishes a port on a public address"
   else
     printf '%s\n' "$pubs" | sed 's/^/      /'
@@ -40,51 +42,6 @@ if have docker; then
   if [ -z "$members" ]; then pass "docker group empty (docker via sudo, logged)"; else warn "docker group members: $members (docker group = root)"; fi
 else
   fail "docker not installed"
-fi
-
-# ---------------------------------------------------------------------------------------------
-# The uid:gid each compose service must run as (H-1). proxy, worker, bankfeed, migrate, postgres and
-# redis state it in the compose file; api, web and admin take it from their image's USER.
-expected_user() {
-  case "$1" in
-    proxy|admin) echo 65532:65532 ;;
-    api) echo 10001:10001 ;;
-    web) echo 10002:10002 ;;
-    worker) echo 10003:10003 ;;
-    bankfeed) echo 10004:10004 ;;
-    migrate) echo 10005:10005 ;;
-    postgres) echo 70:70 ;;
-    redis) echo 999:999 ;;
-  esac
-}
-COMPOSE_USER_REQUIRED="proxy worker bankfeed migrate postgres redis"
-
-section "Compose file: every service's user: (H-1: worker 10003, bankfeed 10004, migrate 10005)"
-# Read from the file itself, not from `docker compose config`: that output inlines the env files.
-# Two-space service keys under `services:`, four-space `user:` lines, as in deploy/compose.prod.yml.
-if [ -r "$COMPOSE_FILE" ]; then
-  cusers=$(awk '
-    /^[^ #]/ { in_s = ($0 ~ /^services:/) }
-    in_s && /^  [a-z][a-z0-9_-]*:[[:space:]]*$/ { svc = $1; sub(/:$/, "", svc); print svc " -" }
-    in_s && svc != "" && /^    user:/ { u = $2; gsub(/["\047]/, "", u); print svc " " u }
-  ' "$COMPOSE_FILE")
-  for svc in $(printf '%s\n' "$cusers" | awk '{print $1}' | sort -u); do
-    got=$(printf '%s\n' "$cusers" | awk -v s="$svc" '$1 == s && $2 != "-" {print $2}' | tail -n 1)
-    want=$(expected_user "$svc")
-    required=0
-    case " $COMPOSE_USER_REQUIRED " in *" $svc "*) required=1 ;; esac
-    if [ -n "$got" ] && [ -n "$want" ] && [ "$got" = "$want" ]; then pass "$svc user: $got"
-    elif [ -n "$got" ] && [ -n "$want" ]; then fail "$svc user: '$got', expected $want"
-    elif [ -n "$got" ]; then warn "$svc user: '$got' (no expected uid for this service)"
-    elif [ "$required" -eq 1 ]; then fail "$svc has no user: in $COMPOSE_FILE (expected $want)"
-    elif [ -n "$want" ]; then pass "$svc: no user:, the image's USER applies (expected $want, checked below when running)"
-    fi
-  done
-  for svc in $COMPOSE_USER_REQUIRED; do
-    printf '%s\n' "$cusers" | awk -v s="$svc" '$1 == s {f = 1} END {exit !f}' || fail "service $svc not found in $COMPOSE_FILE"
-  done
-else
-  warn "$COMPOSE_FILE not readable (S2): compose users not checked"
 fi
 
 # ---------------------------------------------------------------------------------------------
@@ -119,16 +76,21 @@ secret_owner_uid() {
   case "${1##*/}" in
     postgres_password) echo 70 ;;
     redis_users.acl) echo 999 ;;
-    wallet_enc_key|fragment_session_enc_key) echo 10003 ;;
+    wallet_enc_key|fragment_session_enc_key|ton_witness_api_key) echo 10003 ;;
     bank_feed_*) echo 10004 ;;
+    # P11-S8/S9 (deploy/monitor/compose.monitor.yml, deploy/backup/compose.backup.yml).
+    ops_bot_token|deadman_host_url) echo 10006 ;;
+    backup_pgpass|restic_password|backup_s3_credentials|deadman_backup_url) echo 70 ;;
   esac
 }
 secret_owner_hint() {
   case "${1##*/}" in
     postgres_password) echo "uid 70 (postgres image)" ;;
     redis_users.acl) echo "uid 999 (redis image)" ;;
-    wallet_enc_key|fragment_session_enc_key) echo "uid 10003 (worker)" ;;
+    wallet_enc_key|fragment_session_enc_key|ton_witness_api_key) echo "uid 10003 (worker)" ;;
     bank_feed_*) echo "uid 10004 (bankfeed)" ;;
+    ops_bot_token|deadman_host_url) echo "uid 10006 (monitor)" ;;
+    backup_pgpass|restic_password|backup_s3_credentials|deadman_backup_url) echo "uid 70 (backup)" ;;
     *) echo "one of $CONTAINER_UIDS" ;;
   esac
 }
@@ -141,7 +103,8 @@ uid_allowed_for_secret() {
 section "Secret files in $SECRETS_DIR (0400, owned by its container uid, never a login account)"
 if [ -d "$SECRETS_DIR" ]; then
   dmode=$(stat -c '%a %U' "$SECRETS_DIR")
-  case "$dmode" in '700 root'|'711 root'|'755 root') pass "$SECRETS_DIR $dmode" ;; *) warn "$SECRETS_DIR is '$dmode' (expected root-owned, 0700/0711/0755)" ;; esac
+  # The same rule as the $ENV_DIR tree check in preflight-access.sh (SA L-4, CR #3): 0700 root.
+  case "$dmode" in '700 root') pass "$SECRETS_DIR $dmode" ;; *) fail "$SECRETS_DIR is '$dmode' (expected 0700 root: sudo chown root:root $SECRETS_DIR && sudo chmod 0700 $SECRETS_DIR)" ;; esac
   nfiles=0
   while IFS= read -r f; do
     [ -n "$f" ] || continue
@@ -156,7 +119,8 @@ $(find "$SECRETS_DIR" -type f 2>/dev/null)
 EOF
   [ "$nfiles" -gt 0 ] || warn "$SECRETS_DIR has no files yet (S5)"
   # The compose secrets: compose refuses to start a service whose secret file is missing.
-  for n in postgres_password redis_users.acl wallet_enc_key fragment_session_enc_key bank_feed_enc_key; do
+  for n in postgres_password redis_users.acl wallet_enc_key fragment_session_enc_key ton_witness_api_key bank_feed_enc_key \
+    ops_bot_token deadman_host_url backup_pgpass restic_password backup_s3_credentials deadman_backup_url; do
     [ -f "$SECRETS_DIR/$n" ] || warn "$SECRETS_DIR/$n missing (expected owner $(secret_owner_hint "$n"), 0400)"
   done
 else
@@ -164,23 +128,6 @@ else
 fi
 
 # ---------------------------------------------------------------------------------------------
-section "Images in $ENV_DIR/compose.env pinned by digest (D-73 (5): a tag can be moved, a digest cannot)"
-if [ -r "$ENV_DIR/compose.env" ]; then
-  nimg=0
-  while IFS= read -r line; do
-    nimg=$((nimg + 1))
-    name=${line%%=*}
-    value=${line#*=}
-    if printf '%s' "$value" | grep -q -E '@sha256:[0-9a-f]{64}$'; then pass "$name pinned by digest"
-    else fail "$name is not pinned by @sha256:<64 hex> (got '${value}')"; fi
-  done <<EOF
-$(grep -E '^[[:space:]]*[A-Z0-9_]+_IMAGE=' "$ENV_DIR/compose.env" | sed 's/^[[:space:]]*//')
-EOF
-  [ "$nimg" -gt 0 ] || fail "$ENV_DIR/compose.env sets no *_IMAGE"
-else
-  warn "$ENV_DIR/compose.env missing (S2): image digests not checked"
-fi
-
 # ---------------------------------------------------------------------------------------------
 section "Proxy ACME settings in $ENV_DIR/compose.env (a real account e-mail, production CA: K3)"
 # env_value(): preflight-select.sh (the last assignment wins). The e-mail itself is not
@@ -201,32 +148,11 @@ if [ -r "$ENV_DIR/compose.env" ]; then
       if [ "$ALLOW_STAGING" -eq 1 ]; then warn "PROXY_ACME_CA is a STAGING directory (--allow-staging: first-start step only)"
       else fail "PROXY_ACME_CA is a STAGING directory: browsers do not trust its certificates (deploy/proxy/README.md §5)"; fi ;;
     https://acme-v02.api.letsencrypt.org/directory) pass "PROXY_ACME_CA = Let's Encrypt production" ;;
-    *) warn "PROXY_ACME_CA is '$ca' (not Let's Encrypt production; CAA allows only letsencrypt.org)" ;;
+    *) cah=$(printf '%s\n' "$ca" | sed -n -E 's#^https://([a-z0-9.-]+)([:/].*)?$#\1#p')   # host only (SA r10 I-1)
+       warn "PROXY_ACME_CA host '${cah:-<other>}' is not Let's Encrypt production (CAA allows only letsencrypt.org)" ;;
   esac
 else
   warn "$ENV_DIR/compose.env missing (S2): proxy ACME settings not checked"
-fi
-
-# ---------------------------------------------------------------------------------------------
-section "Runtime services do not log in to Postgres as the superuser (P11-S6 before the first up)"
-# The superuser is POSTGRES_USER of the postgres service in the compose file. Only the USER part of
-# each DATABASE_URL is compared and printed; the password is never read into a variable or printed.
-# A value compose accepts (quoted or not) whose user cannot be read is a FAIL: unproven is not safe.
-# A missing env file stays a WARN: `up` cannot start that service without it anyway.
-su_user=$(awk '/POSTGRES_USER:/ {print $2; exit}' "$COMPOSE_FILE" 2>/dev/null | tr -d "\"'")
-if [ ! -r "$COMPOSE_FILE" ]; then
-  warn "$COMPOSE_FILE not readable (S2): runtime DB users not checked"
-elif [ -z "$su_user" ]; then
-  fail "POSTGRES_USER not found in $COMPOSE_FILE: runtime DB users cannot be checked"
-else
-  for svc in api worker bankfeed; do
-    f="$ENV_DIR/$svc.env"
-    [ -r "$f" ] || { warn "$f missing: DB user of $svc not checked"; continue; }
-    db_user=$(sed -n -E "s#^[[:space:]]*DATABASE_URL=[\"']?[a-z][a-z0-9+.-]*://([^:@/]*)(:[^@/]*)?@.*#\\1#p" "$f" | head -1)
-    if [ -z "$db_user" ]; then fail "$f: the DATABASE_URL user cannot be read (it must name a user, a password and a host)"
-    elif [ "$db_user" = "$su_user" ]; then fail "$svc.env DATABASE_URL uses the superuser '$su_user' (create the runtime role first: P11-S6)"
-    else pass "$svc.env DATABASE_URL user '$db_user' is not the superuser"; fi
-  done
 fi
 
 # ---------------------------------------------------------------------------------------------

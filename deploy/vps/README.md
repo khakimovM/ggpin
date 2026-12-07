@@ -24,7 +24,7 @@ Har qadam oxirida tekshiruv bor. Hammasi tugagach `preflight.sh` FAIL’siz o‘
 
 1. **Joylashuv keyin o‘zgarmaydi** — faqat serverni qayta o‘rnatish (hamma narsa o‘chadi) bilan. Joylashuvni yurist javobidan keyin tanlang.
 2. **30 kunlik qaytarish muddati.** Shu muddat ichida tekshiriladi, natija yomon bo‘lsa — refund:
-   - `reachability.sh` (1-qadam): Telegram Bot API, MTProto DC’lar, fragment.com, TON API, Let’s Encrypt, registry;
+   - `reachability.sh` (1-qadam): Telegram Bot API, MTProto DC’lar, fragment.com, TON API, tonapi (ikkinchi TON manba, D-60 (2)), Let’s Encrypt, registry;
    - O‘zbekiston mobil operatorlaridan (**Uzmobile, Beeline, Ucell, Mobiuz**) test sahifasiga kirish (1b-qadam).
 3. **Panel brauzer terminali va VNC konsoli — faqat favqulodda** (SSH/WireGuard yopilib qolsa). Kundalik ish — WireGuard + SSH.
 4. **Hostinger’ning haftalik bepul backup’i — qo‘shimcha qatlam, xolos.** Asosiy backup — bizning shifrlangan off-site backup’imiz
@@ -58,8 +58,7 @@ kirish internetga ochiq bo‘ladi — shuning uchun bu birinchi qadam.
 Kompyuteringizdan skriptlarni nusxalang (VPS’ga manba kodi kerak emas, faqat `deploy/vps/` fayllari):
 
 ```bash
-scp deploy/vps/reachability.sh deploy/vps/preflight.sh deploy/vps/preflight-runtime.sh \
-  deploy/vps/preflight-select.sh deploy/vps/preflight-roles.sh root@<VPS_IP>:/root/
+scp deploy/vps/reachability.sh root@<VPS_IP>:/root/       # preflight esa faqat /opt/ggpin/vps dan ishlaydi (README-2 11–12)
 ssh root@<VPS_IP> 'bash /root/reachability.sh | tee /root/reachability-$(date -u +%F).txt'
 ```
 
@@ -108,8 +107,9 @@ ssh-keygen -t ed25519 -a 100 -C "<ism>@ggpin" -f ~/.ssh/ggpin_ed25519           
 ```
 
 VPS’da (root; `<owner>`, `<partner>` — haqiqiy nomlar). Login akkauntlar uid’i **aniq beriladi: ega 2001, sherik 2002**
-(keyingi odamlar 2003… 9999 gacha). **10001–10005 konteynerlarga ajratilgan** (api, web, worker, bankfeed, migrate; README-2, 12-qadam) — bu uid’lar xostda
-yaratilmaydi: shu uid’dagi odam konteyner jarayonining sirlarini ko‘ra olardi. 1000 ni hech bir konteyner ishlatmaydi.
+(keyingi odamlar 2003… 9999 gacha). **10001–10006 konteynerlarga ajratilgan** (api, web, worker, bankfeed, migrate, monitor; README-2, 12-qadam),
+**70** — postgres va backup (`postgres_password`, `backup_pgpass`, `restic_password`, `backup_s3_credentials` fayllarining egasi) — bu uid’lar
+xostda yaratilmaydi: shu uid’dagi odam konteyner jarayonining sirlarini ko‘ra olardi. 1000 ni hech bir konteyner ishlatmaydi.
 
 ```bash
 uid=2001
@@ -175,7 +175,7 @@ AllowedIPs = 10.66.0.3/32
 ```
 
 ```bash
-sudo chmod 0700 /etc/wireguard && sudo chmod 0600 /etc/wireguard/*
+sudo sh -c 'chmod 0700 /etc/wireguard && chmod 0600 /etc/wireguard/*'   # glob root shell’ida (papka 0700)
 sudo systemctl enable --now wg-quick@wg0
 sudo wg show
 ```

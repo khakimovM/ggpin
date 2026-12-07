@@ -103,10 +103,10 @@
 Bitta worker image’i ikki konteynerda ishlaydi; rolni compose `environment:` dagi `WORKER_ROLE` belgilaydi (env fayli uni o‘zgartira olmaydi;
 production’da rol majburiy, `all` rad etiladi).
 
-| Konteyner  | Rol           | uid   | Sirlari (`/run/secrets`)                                                           | Rad etadi (boot)                                                                         |
-| ---------- | ------------- | ----- | ---------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
-| `worker`   | `fulfillment` | 10003 | `wallet_enc_key`, `fragment_session_enc_key` (+ env: `TON_MNEMONIC_ENC`, Fragment) | `BANK_FEED_*` sirlari, MTProto shaklidagi qiymatlar, `BANK_FEED_MODE` ≠ `off`            |
-| `bankfeed` | `bankfeed`    | 10004 | `bank_feed_enc_key` (+ env: `BANK_FEED_SESSION_ENC`, `BANK_FEED_API_*`)            | hamyon, TON, Fragment, ta’minotchi sirlari; `FULFILLMENT_DRY_RUN` faqat `true` yoki yo‘q |
+| Konteyner  | Rol           | uid   | Sirlari (`/run/secrets`)                                                                                                          | Rad etadi (boot)                                                                         |
+| ---------- | ------------- | ----- | --------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| `worker`   | `fulfillment` | 10003 | `wallet_enc_key`, `fragment_session_enc_key`, `ton_witness_api_key` (+ env: `TON_MNEMONIC_ENC`, Fragment, `TON_WITNESS_ENDPOINT`) | `BANK_FEED_*` sirlari, MTProto shaklidagi qiymatlar, `BANK_FEED_MODE` ≠ `off`            |
+| `bankfeed` | `bankfeed`    | 10004 | `bank_feed_enc_key` (+ env: `BANK_FEED_SESSION_ENC`, `BANK_FEED_API_*`)                                                           | hamyon, TON, Fragment, ta’minotchi sirlari; `FULFILLMENT_DRY_RUN` faqat `true` yoki yo‘q |
 
 - Ikki devor: env yuklovchi boshqa rolning kalit faylini hech qachon o‘qimaydi va uning nomlari bo‘lsa boot’ni to‘xtatadi; Nest grafida
   boshqa rolning modullari umuman yo‘q (fulfillment jarayoni `@mtcute/*` va better-sqlite3 ni yuklamaydi, bankfeed TON hamyonini qurmaydi).
@@ -115,14 +115,22 @@ production’da rol majburiy, `all` rad etiladi).
   Bu ikkinchi konteyner orqali pul harakatini to‘xtatmaydi — quyidagi F-6 ga qarang.
 - `preflight.sh` (`preflight-roles.sh`): compose’da ikkala rol, bankfeed’da profil/hard-stop yo‘q, `WORKER_IMAGE` da
   `uz.ggpin.worker-roles` label’i, har konteynerning `/run/secrets` nomlari (faqat nomlar, mazmuni o‘qilmaydi) — farq bo‘lsa FAIL.
-- **Qoldiq xavf (F-6) — launch blocker, P11-S6 da yopiladi:** ikkala konteynerning Redis ACL foydalanuvchilari **alohida, lekin bir
-  xil keng** (`~* &* +@all -@dangerous`) va ikkalasi **bitta Postgres runtime roli** bilan ishlaydi. Ta’siri: hozircha `bankfeed`
-  buzilsa, u kalitsiz ham DB’ga `PAID` buyurtma va `PURCHASE` ledger yozuvini, Redis’ga esa `fulfill-order` job’ini yozib, `worker`
-  orqali hamyondan **limitlar doirasida** (`TON_MAX_PER_ORDER_NANO`, `TON_MAX_DAILY_NANO`) pul chiqartirishi mumkin; `TOPUP` yozib
-  istalgan foydalanuvchiga balans ham yaratishi mumkin. Teskarisi ham: buzilgan `worker` bankfeed navbatlariga va lock/heartbeat
-  kalitlariga yoza oladi. P11-S6 gacha heartbeat kalitlari (`bankfeed:process-heartbeat`, `bankfeed:heartbeat`)
-  orqali `bankfeedDown` alertini o‘chirish va top-up gate’ini ochiq ushlab turish ham mumkin. Yopilishi (**P11-S6, launch’dan oldin, shartsiz**): har rol uchun tor Redis ACL (faqat o‘z navbatlari va
-  kalitlari) va alohida DB roli (faqat o‘z jadvallari/ustunlari; bankfeed — `Order`/`PURCHASE` ga yozmaydi, worker — `TOPUP` ga).
+- **F-6 — repo tomonida yopildi (P11-S6, D-77); S6-D/S6-E testlari va VPS’da `preflight.sh --expect-running` `fail=0` bilan yakunlanadi.** Avval ikkala konteynerning Redis foydalanuvchilari bir xil keng (`~* &* +@all -@dangerous`) edi va
+  ikkalasi bitta Postgres roli bilan ishlardi: buzilgan `bankfeed` kalitsiz ham `PAID` buyurtma, `PURCHASE` va `fulfill-order` job’ini
+  yozib, `worker` orqali hamyondan limitlar doirasida pul chiqartira olardi. Endi: har servis o‘z DB roli (`ggpin_api`,
+  `ggpin_fulfillment`, `ggpin_bankfeed`; DDL faqat `ggpin_owner`, superuser faqat socket orqali) va o‘z Redis ACL foydalanuvchisi bilan
+  (faqat o‘z navbatlari va kalitlari; `default off`). Bankfeed `Order`/`PURCHASE`/`fulfill-order` ga, worker `TOPUP`/`Payment` va
+  bankfeed navbatlariga yoza olmaydi. **B-6 ham (repo tomonida):** `bankfeed:heartbeat` va `bankfeed:process-heartbeat` ni faqat bankfeed yozadi
+  (api faqat o‘qiydi, worker umuman ko‘rmaydi), shuning uchun boshqa rol `bankfeedDown` alertini o‘chira yoki top-up gate’ini ochiq ushlab
+  tura olmaydi. Isbot: `npm run test:roles -w worker` (Redis, bor) va S6-C smoke (Postgres, vaqtinchalik); repo’dagi Postgres va to‘liq oqim testlari — S6-D/S6-E, **kutilmoqda** (docs/03); har deploy’da
+  `preflight.sh --expect-running` (`verify-roles`, `ACL DRYRUN` matritsasi, `ACL LOG` bo‘sh, Postgres logida `permission denied` yo‘q;
+  har env faylda o‘z foydalanuvchisi) — `deploy/vps/README-3.md`. Runtime’ni superuser yoki egaga qaytarish taqiqlangan (qaytarishda ham).
+- **F-6 dan keyin ham qolgan xavf (Q8, qabul qilingan):** buzilgan `bankfeed` baribir `TOPUP` yozadi — bu uning o‘z vazifasi, uni faqat
+  guard’lar, karta cheki va limitlar cheklaydi (pastdagi 1-band); buzilgan `worker` mavjud `PAID` buyurtmalar uchun limit ichida TON
+  chiqaradi (2-band). Redis: har rol Redis’ni yuklab qo‘yishi mumkin (Lua, xotira, ulanishlar), `EVAL` hamma rolda (Redis 7.4.9 Lua CVE’lari
+  launch oldidan qayta ko‘riladi), producer rate cap yo‘q, `ops` `ACL LOG RESET` bilan izni o‘chira oladi, BullMQ yangilanishida parent va
+  dependency kalitlari qayta tekshiriladi; Redis AUTH va scram urinishlarni sekinlashtirmaydi (himoya — 256-bit parollar, ichki tarmoq,
+  preflight log skani).
 - **P11-S6 DB rollaridan keyin qolgan xavflar** (security audit, S6-C, 2026-11-29; qaror D-77). Rollar, RLS va Migratsiya 12 triggerlari
   (`deploy/postgres/grants.sql`, `docs/03`) yopmaydigan narsalar:
   1. **bankfeed — bank xabarlari uchun ishonch ildizi.** Buzilgan bankfeed soxta PARSED CREDIT xabar yozib, ochiq so‘rovni (`PENDING` yoki
@@ -168,7 +176,7 @@ production’da rol majburiy, `all` rad etiladi).
 - [ ] Hot wallet limitlari production qiymatlarida, sovuq hamyon alohida
 - [ ] Barcha provayder sandbox testlari o‘tgan, production kalitlari faqat VPS'dagi env fayllarida (repoda emas)
 - [ ] Admin: faqat kerakli ID'lar, OWNER bitta
-- [ ] **Launch blocker F-6 (P11-S6):** worker rollari uchun tor Redis ACL va alohida DB rollari; `preflight.sh --expect-running` da `fail=0`
+- [ ] **Launch blocker F-6 (P11-S6):** worker rollari uchun tor Redis ACL va alohida DB rollari — repo tomoni: S6-A/B/C/F/G tayyor, S6-D/E testlari kutilmoqda (`deploy/vps/README-3.md`); VPS’da `preflight.sh --expect-running` da `fail=0` bo‘lganda belgilanadi
 - [ ] Backup va restore sinab ko‘rilgan
 - [ ] Ogohlantirishlar egaga yetib kelishi sinalgan
 - [ ] Ommaviy oferta, maxfiylik siyosati, qaytarish qoidalari sahifalari bor (yurist bilan)

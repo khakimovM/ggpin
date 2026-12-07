@@ -68,7 +68,7 @@ services:
     <<: *hardened
     image: ${API_IMAGE:?set API_IMAGE (registry digest) in compose.env}
     env_file:
-      - ${GGPIN_ENV_DIR:-/etc/ggpin}/api.env
+      - ${GGPIN_ENV_DIR:?set GGPIN_ENV_DIR=/etc/<project> in compose.env}/api.env
     environment:
       NODE_ENV: production
       API_PORT: '5000'
@@ -125,7 +125,7 @@ services:
     container_name: ${COMPOSE_PROJECT_NAME}-worker
     user: '10003:10003'
     env_file:
-      - ${GGPIN_ENV_DIR:-/etc/ggpin}/worker.env
+      - ${GGPIN_ENV_DIR:?set GGPIN_ENV_DIR=/etc/<project> in compose.env}/worker.env
     environment:
       NODE_ENV: production
       WORKER_ROLE: fulfillment
@@ -157,7 +157,7 @@ services:
     container_name: ${COMPOSE_PROJECT_NAME}-bankfeed
     user: '10004:10004'
     env_file:
-      - ${GGPIN_ENV_DIR:-/etc/ggpin}/bankfeed.env
+      - ${GGPIN_ENV_DIR:?set GGPIN_ENV_DIR=/etc/<project> in compose.env}/bankfeed.env
     environment:
       NODE_ENV: production
       WORKER_ROLE: bankfeed
@@ -187,7 +187,7 @@ services:
     user: '10005:10005'
     restart: 'no'
     env_file:
-      - ${GGPIN_ENV_DIR:-/etc/ggpin}/migrate.env
+      - ${GGPIN_ENV_DIR:?set GGPIN_ENV_DIR=/etc/<project> in compose.env}/migrate.env
     environment:
       NODE_ENV: production
     networks: [data-workers]
@@ -295,15 +295,15 @@ volumes:
 
 secrets:
   postgres_password:
-    file: ${GGPIN_SECRETS_DIR:-/etc/ggpin/secrets}/postgres_password
+    file: ${GGPIN_SECRETS_DIR:?set GGPIN_SECRETS_DIR=/etc/<project>/secrets in compose.env}/postgres_password
   redis_users_acl:
-    file: ${GGPIN_SECRETS_DIR:-/etc/ggpin/secrets}/redis_users.acl
+    file: ${GGPIN_SECRETS_DIR:?set GGPIN_SECRETS_DIR=/etc/<project>/secrets in compose.env}/redis_users.acl
   # Host files 0400, owned by their one reader (COMPOSE.md "Secrets"): worker 10003, bankfeed 10004.
   wallet_enc_key:
-    file: ${GGPIN_SECRETS_DIR:-/etc/ggpin/secrets}/wallet_enc_key
+    file: ${GGPIN_SECRETS_DIR:?set GGPIN_SECRETS_DIR=/etc/<project>/secrets in compose.env}/wallet_enc_key
   fragment_session_enc_key:
-    file: ${GGPIN_SECRETS_DIR:-/etc/ggpin/secrets}/fragment_session_enc_key
+    file: ${GGPIN_SECRETS_DIR:?set GGPIN_SECRETS_DIR=/etc/<project>/secrets in compose.env}/fragment_session_enc_key
   ton_witness_api_key:
-    file: ${GGPIN_SECRETS_DIR:-/etc/ggpin/secrets}/ton_witness_api_key
+    file: ${GGPIN_SECRETS_DIR:?set GGPIN_SECRETS_DIR=/etc/<project>/secrets in compose.env}/ton_witness_api_key
   bank_feed_enc_key:
-    file: ${GGPIN_SECRETS_DIR:-/etc/ggpin/secrets}/bank_feed_enc_key
+    file: ${GGPIN_SECRETS_DIR:?set GGPIN_SECRETS_DIR=/etc/<project>/secrets in compose.env}/bank_feed_enc_key

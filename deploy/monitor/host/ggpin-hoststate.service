@@ -1,0 +1,15 @@
+# ggpin host-state writer for the ops monitor (P11-S8 [A]); started by ggpin-hoststate.timer.
+# Install: deploy/monitor/MONITOR.md "Host timer".
+[Unit]
+Description=ggpin container state for the ops monitor
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/opt/ggpin/monitor/host/ggpin-hoststate.sh ggpin /var/lib/ggpin-monitor/state
+# Reads Docker state and writes one directory. No ProtectSystem/ProtectHome: the docker CLI needs
+# /run/docker.sock and root's ~/.docker; not verified under those sandboxes (VPS check, MONITOR.md).
+PrivateTmp=true
+NoNewPrivileges=true
+TimeoutStartSec=25

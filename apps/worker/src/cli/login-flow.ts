@@ -7,7 +7,7 @@ export const MAX_PASSWORD_TRIES = 3;
 /** The operator's terminal: prompts and notes go to stderr, never to stdout (the blob's). */
 export interface LoginIo {
   ask(prompt: string): Promise<string>;
-  /** Not echoed (the 2FA password). */
+  /** Not echoed (phone number, login code, 2FA password). */
   askHidden(prompt: string): Promise<string>;
   say(line: string): void;
 }
@@ -105,10 +105,10 @@ async function enterPassword(tg: MtLoginTelegram, io: LoginIo): Promise<void> {
  * written nowhere.
  */
 export async function runLogin(tg: MtLoginTelegram, io: LoginIo, key: Buffer): Promise<string> {
-  const phone = (await io.ask('Phone number of the working account (+998...): ')).replace(
-    /[\s-]/g,
-    '',
-  );
+  // Hidden too (SA L-2): the working account's number identifies the bank-feed session to attack.
+  const phone = (
+    await io.askHidden('Phone number of the working account (+998..., not shown): ')
+  ).replace(/[\s-]/g, '');
   if (!PHONE.test(phone)) throw new LoginError('BAD_PHONE');
   let sent: { readonly phoneCodeHash: string } | null;
   try {

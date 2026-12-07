@@ -39,3 +39,6 @@ deploy/env/*.acl
 
 # Lighthouse run output (phase 8): JSON + HTML per page, uploaded as a CI artifact
 apps/web/lighthouse-report
+
+# Python bytecode (deploy/vps/preflight-*.py run on the VPS; never committed)
+__pycache__/

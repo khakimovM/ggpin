@@ -3,22 +3,35 @@
 #
 # Proves the bootstrap of deploy/vps/README.md + README-2.md: Ubuntu 24.04, UTC + chrony, accounts
 # and sudo, SSH ed25519 keys only and only through WireGuard (D-73 (10)), ufw (IPv4 + IPv6),
-# listeners; then (preflight-runtime.sh) Docker, container uids, secret files, compose.env image
-# digests, the proxy's ACME settings, runtime DB users, swap, core dumps, sysctl and unattended-upgrades;
-# then (preflight-roles.sh) the worker roles (D-76) and each container's secret names (F-5). The
+# listeners; then (preflight-compose.sh) the compose project as compose renders it (images by digest,
+# users, secrets, env files, env names, host access); (preflight-runtime.sh) Docker, container uids, secret files,
+# the proxy's ACME settings, swap, core dumps, sysctl and unattended-upgrades; then
+# (preflight-access.sh) each env file's own DB role and Redis user, foreign secret names and the Redis
+# ACL lint (P11-S5, S6-F); then (preflight-roles.sh) the worker roles (D-76) and each container's
+# secret names (F-5); last (preflight-live.sh) each running container's environment names and, with
+# --expect-running, verify-roles, the ACL DRYRUN matrix, the ACL LOG and the Postgres log. The
 # running containers checked are chosen in preflight-select.sh (any project name or compose file).
 #
 # Usage:  sudo bash preflight.sh [--wg-if wg0] [--wg-port 51820] [--wg-addr 10.66.0.1]
 #                               [--secrets-dir /etc/ggpin/secrets] [--env-dir /etc/ggpin]
-#                               [--compose /opt/ggpin/compose.prod.yml] [--allow-staging]
+#                               [--compose /opt/ggpin/compose.prod.yml [--compose <overlay>]...]
+#                               [--project ggpin] [--allow-staging]
 #                               [--before-pull] [--expect-running] [--help]
+# --compose:      repeatable, in COMPOSE_FILE order: the base compose.prod.yml FIRST (its directory is
+#                  the deploy dir), then each overlay (backup/compose.backup.yml, monitor/...). The
+#                  static checks come from `docker compose -p <project> --env-file <env-dir>/compose.env
+#                  -f ... config --format json` (compose's own merge), read by python3 -I
+#                  preflight-facts.py; a running service no file defines is a FAIL (SA D-4, S7 SA I-6).
+#                  Without --compose: COMPOSE_FILE of <env-dir>/compose.env, as deploy uses it (CR r6).
+# --project:      the compose project name deploy uses (default ggpin).
 # --allow-staging: only during the first-start staging ACME step (deploy/proxy/README.md §5); without
 #                  it a staging PROXY_ACME_CA in compose.env is a FAIL.
 # --before-pull:   only before the first `pull` on a fresh host: a WORKER_IMAGE that is not on the
 #                  host yet is a WARN. Without it (the deploy order is pull, then preflight) a FAIL.
 #                  Refused (FAIL) when a ggpin container runs or a ggpin*_pgdata volume exists.
 # --expect-running: after `up -d`: all eight services (proxy api web admin worker bankfeed postgres
-#                  redis) must be running ggpin containers. Not together with --before-pull (exit 2).
+#                  redis) must be running ggpin containers, and the live role checks run
+#                  (preflight-live.sh). Not together with --before-pull (exit 2).
 # Exit:   0 = no FAIL (WARN lines still deserve a look), 1 = at least one FAIL, 2 = bad usage.
 # Root is needed for `sshd -T`, `ufw status`, `wg show` and reading other users' authorized_keys;
 # all of them only read. The output contains no secret (no key material, only key TYPES).
@@ -33,12 +46,14 @@ WG_ADDR="10.66.0.1"
 SECRETS_DIR="/etc/ggpin/secrets"
 ENV_DIR="/etc/ggpin"
 COMPOSE_FILE="/opt/ggpin/compose.prod.yml"
+COMPOSE_FILES=()
+PROJECT="ggpin"
 ALLOW_STAGING=0
 BEFORE_PULL=0
 EXPECT_RUNNING=0
-# Container uids (H-1): never a host account. api, web, worker, bankfeed, migrate; admin and proxy
+# Container uids (H-1): never a host account. api, web, worker, bankfeed, migrate, monitor (S8); admin and proxy
 # run as 65532. The exact uid of each compose service: expected_user() in preflight-runtime.sh.
-CONTAINER_UIDS="10001 10002 10003 10004 10005"
+CONTAINER_UIDS="10001 10002 10003 10004 10005 10006"
 
 usage() { sed -n '2,/(end of usage text)/p' "$0" | sed -e '/(end of usage text)/d' -e 's/^# \{0,1\}//'; }
 
@@ -49,7 +64,8 @@ while [ $# -gt 0 ]; do
     --wg-addr) WG_ADDR="${2:-}"; shift 2 || { usage >&2; exit 2; } ;;
     --secrets-dir) SECRETS_DIR="${2:-}"; shift 2 || { usage >&2; exit 2; } ;;
     --env-dir) ENV_DIR="${2:-}"; shift 2 || { usage >&2; exit 2; } ;;
-    --compose) COMPOSE_FILE="${2:-}"; shift 2 || { usage >&2; exit 2; } ;;
+    --compose) COMPOSE_FILES+=("${2:-}"); shift 2 || { usage >&2; exit 2; } ;;
+    --project) PROJECT="${2:-}"; shift 2 || { usage >&2; exit 2; } ;;
     --allow-staging) ALLOW_STAGING=1; shift ;;
     --before-pull) BEFORE_PULL=1; shift ;;
     --expect-running) EXPECT_RUNNING=1; shift ;;
@@ -62,7 +78,18 @@ case "$WG_IF" in ''|*[!A-Za-z0-9_.-]*) echo "--wg-if must be an interface name" 
 case "$WG_ADDR" in ''|*[!0-9.]*) echo "--wg-addr must be an IPv4 address" >&2; exit 2 ;; esac
 case "$SECRETS_DIR" in /*) ;; *) echo "--secrets-dir must be absolute" >&2; exit 2 ;; esac
 case "$ENV_DIR" in /*) ;; *) echo "--env-dir must be absolute" >&2; exit 2 ;; esac
-case "$COMPOSE_FILE" in /*) ;; *) echo "--compose must be absolute" >&2; exit 2 ;; esac
+case "$PROJECT" in ''|*[!a-z0-9_-]*) echo "--project must be a compose project name" >&2; exit 2 ;; esac
+CF_FROM_ENV=""   # set when the files come from compose.env: ok, missing or odd (reported in preflight-compose.sh)
+if [ "${#COMPOSE_FILES[@]}" -eq 0 ] && [ -r "$ENV_DIR/compose.env" ]; then   # last COMPOSE_FILE=, ':'-separated
+  IFS=: read -r -a COMPOSE_FILES <<<"$(sed -n 's/^COMPOSE_FILE=//p' "$ENV_DIR/compose.env" | tail -n 1 | tr -d "\"' \r")"
+  CF_FROM_ENV=ok; [ "${#COMPOSE_FILES[@]}" -gt 0 ] || CF_FROM_ENV=missing
+  grep -E '^[[:space:]]*(export[[:space:]]+)?COMPOSE_FILE[[:space:]]*[=:]' "$ENV_DIR/compose.env" | grep -q -v -E '^COMPOSE_FILE=' && CF_FROM_ENV=odd
+fi
+[ "${#COMPOSE_FILES[@]}" -gt 0 ] || COMPOSE_FILES=("$COMPOSE_FILE")
+COMPOSE_FILE=${COMPOSE_FILES[0]}
+for cf in "${COMPOSE_FILES[@]}"; do
+  case "$cf" in /*) ;; *) echo "--compose must be absolute" >&2; exit 2 ;; esac
+done
 if [ "$BEFORE_PULL" -eq 1 ] && [ "$EXPECT_RUNNING" -eq 1 ]; then
   echo "--before-pull (fresh host) and --expect-running (after a deploy) exclude each other" >&2; exit 2
 fi
@@ -80,7 +107,7 @@ if [ "$(id -u)" -ne 0 ]; then
   exit 2
 fi
 HERE=$(cd "$(dirname "$0")" && pwd)
-for part in preflight-select.sh preflight-runtime.sh preflight-roles.sh; do
+for part in preflight-select.sh preflight-compose.sh preflight-facts.py preflight-envfacts.py preflight-runtime.sh preflight-access.sh preflight-roles.sh preflight-live.sh; do
   [ -r "$HERE/$part" ] || { echo "$part missing next to $0" >&2; exit 2; }
 done
 
@@ -251,11 +278,20 @@ fi
 # Which running containers are ggpin's (GGPIN_CONTAINERS), then their checks.
 # shellcheck source-path=SCRIPTDIR source=preflight-select.sh
 . "$HERE/preflight-select.sh"
+# The compose project as compose renders it: users, images, secrets, env files, env names (round 4).
+# shellcheck source-path=SCRIPTDIR source=preflight-compose.sh
+. "$HERE/preflight-compose.sh"
 # shellcheck source-path=SCRIPTDIR source=preflight-runtime.sh
 . "$HERE/preflight-runtime.sh"
+# Each env file's own DB role / Redis user, foreign secret names, the Redis ACL lint (S5, S6-F).
+# shellcheck source-path=SCRIPTDIR source=preflight-access.sh
+. "$HERE/preflight-access.sh"
 # Worker roles (D-76) and each container's secret names (F-5).
 # shellcheck source-path=SCRIPTDIR source=preflight-roles.sh
 . "$HERE/preflight-roles.sh"
+# Running containers' environment names; with --expect-running verify-roles, ACL DRYRUN/LOG, pg log.
+# shellcheck source-path=SCRIPTDIR source=preflight-live.sh
+. "$HERE/preflight-live.sh"
 
 printf '\nSUMMARY  fail=%d  warn=%d\n' "$FAILS" "$WARNS"
 [ "$FAILS" -eq 0 ] || exit 1

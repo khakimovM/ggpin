@@ -140,8 +140,18 @@ RUN cd apps/worker/dist \
 # the lockfile's integrity chain. It runs with the DDL owner's database URL (ggpin_owner, never a
 # runtime role), so this container stays on the internal network.
 # The engines postinstall swallows download and checksum errors, so the build itself fails when no
-# schema-engine binary came out of it (not the first deploy). Pinning the engine's sha256 here is
-# an S11 item (S7d audit L-1).
+# schema-engine binary came out of it (not the first deploy), and the binary is pinned by its own
+# sha256 below (P11-S6-G, S7d audit L-1): exactly ONE schema-engine-* file, the debian-openssl-3.0.x
+# one (this base image), with this hash. A changed binary (another engines version, a swapped file
+# on binaries.prisma.sh or on the way) fails the build instead of reaching the DDL owner's URL.
+# Hash source (trust on first use, 2026-11-30): computed with `sha256sum` from the binary inside
+# four local migrate images built from this lockfile (@prisma/engines 7.10.1, engines commit
+# d1b3f377ca835d73fd50954a5e22128b9ebdd6b8) on 2026-11-10, -25 and -26 (x2); all four identical.
+# Cross-check (security audit, 2026-11-30): equal to Prisma's published .sha256 for that commit and
+# debian-openssl-3.0.x (same host that serves the binary, so not an independent source).
+# linux/amd64 ONLY: an arm64 build gets another binary and fails here on purpose (add its own hash).
+# A Prisma upgrade changes it: rebuild once, compare the new binary's hash with the .sha256 file
+# Prisma serves for that commit, and update the line in the same change as the lockfile.
 # No --include-workspace-root: the root devDependencies (turbo, eslint, prettier, husky, ...)
 # would land in the image that holds the DDL owner's URL (S7d audit L-2).
 # CHECKPOINT_DISABLE: the Prisma CLI would otherwise report usage on every command.
@@ -150,7 +160,9 @@ FROM manifests AS migrate-deps
 RUN npm ci --ignore-scripts -w @repo/db --no-audit --no-fund \
  && npm rebuild @prisma/engines prisma --foreground-scripts \
  && npm cache clean --force \
- && test -n "$(find node_modules/@prisma/engines -maxdepth 1 -type f -name 'schema-engine-*')" \
+ && test "$(find node_modules/@prisma/engines -maxdepth 1 -type f -name 'schema-engine-*' | wc -l)" -eq 1 \
+ && echo '7116e00278a793ee13db6f0a732c1aaec10f795a37bc02e3a7df3b06b2f1311f  node_modules/@prisma/engines/schema-engine-debian-openssl-3.0.x' \
+      | sha256sum -c - \
  && test ! -e node_modules/.bin/turbo && test ! -e node_modules/.bin/eslint \
  && test ! -e node_modules/.bin/prettier && test ! -e node_modules/.bin/husky
 

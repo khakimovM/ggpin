@@ -14,7 +14,8 @@
 # Target line format (FILE):  <name> <tcp|https> <host> <port> [path]
 #   '#' starts a comment. path = a plain path ([A-Za-z0-9._/-], starting with /).
 #   Example:  fragment https fragment.com 443 /
-# Environment overrides: TON_API_HOST (default toncenter.com), REGISTRY_HOST (default ghcr.io,
+# Environment overrides: TON_API_HOST (default toncenter.com), TON_WITNESS_ENDPOINT (the worker's
+# second TON source, D-60 (2): an https origin, default https://tonapi.io), REGISTRY_HOST (default ghcr.io,
 # the private registry chosen in S14), EXTRA_TARGETS_FILE (appended, e.g. the off-site backup and
 # dead-man hosts once the owner has picked them; an unreadable file is an error).
 # Exit: 0 = every target reachable, 1 = at least one FAIL, 2 = bad usage, bad target or missing tool.
@@ -52,6 +53,14 @@ if [ -n "${EXTRA_TARGETS_FILE:-}" ] && [ ! -r "$EXTRA_TARGETS_FILE" ]; then
 fi
 
 TON_API_HOST="${TON_API_HOST:-toncenter.com}"
+# The host of TON_WITNESS_ENDPOINT, the same value as the worker's env (an https origin, no path).
+TON_WITNESS_ENDPOINT="${TON_WITNESS_ENDPOINT:-https://tonapi.io}"
+TON_WITNESS_HOST="${TON_WITNESS_ENDPOINT#https://}"
+TON_WITNESS_HOST="${TON_WITNESS_HOST%/}"
+case "$TON_WITNESS_ENDPOINT" in "https://$TON_WITNESS_HOST"|"https://$TON_WITNESS_HOST/") ;; *) TON_WITNESS_HOST="" ;; esac
+case "$TON_WITNESS_HOST" in ''|*[!A-Za-z0-9.-]*)
+  echo "TON_WITNESS_ENDPOINT must be https://<host> (no port, path or credentials)" >&2; exit 2 ;;
+esac
 REGISTRY_HOST="${REGISTRY_HOST:-ghcr.io}"
 
 default_targets() {
@@ -71,6 +80,8 @@ mtproto-dc5             tcp   149.154.171.5             443
 fragment                https fragment.com              443 /
 # TON HTTP API (worker: wallet, chain confirmation)
 ton-api                 https ${TON_API_HOST}           443 /
+# TON chain witness, the second source (worker: EXPIRED proof, D-60 (2))
+ton-witness             https ${TON_WITNESS_HOST}       443 /
 # Let's Encrypt ACME (Caddy automatic TLS)
 letsencrypt-acme        https acme-v02.api.letsencrypt.org 443 /directory
 # Image registry (deploy pulls images by digest)

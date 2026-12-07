@@ -1,0 +1,10 @@
+# Overlay for the one-off key containers of SECRETS.md 3 only (P11-S5, SA S5D-10): no log driver, so
+# nothing a TTY CLI writes to stdout/stderr (prompts, an error that quotes input) lands in
+# /var/lib/docker/containers/*-json.log or journald. Never passed to `up` or to deploy.sh.
+services:
+  worker:
+    logging:
+      driver: none
+  bankfeed:
+    logging:
+      driver: none
