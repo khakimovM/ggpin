@@ -1,8 +1,8 @@
 import {
   PayViewSchema,
   QUEUES,
-  TopupIntentCreatedSchema,
-  TopupIntentSchema,
+  MiniAppTopupIntentCreatedSchema,
+  MiniAppTopupIntentSchema,
   formatMoney,
   walletCacheKey,
 } from '@repo/shared';
@@ -64,7 +64,7 @@ describe('P2P top-up, the API half of the flow (fake Telegram)', () => {
     expect(await walletOf(user)).toBe(amount.toString());
     expect(await ledgerSum(user.id)).toBe(amount); // balance == SUM(ledger)
 
-    const paid = TopupIntentSchema.parse(
+    const paid = MiniAppTopupIntentSchema.parse(
       (await e2e.get(`/payments/intents/${intent.intentId}`, user)).body.data,
     );
     expect(paid).toMatchObject({ status: 'PAID', card: null, creditedTiyin: amount.toString() });
@@ -92,7 +92,7 @@ describe('P2P top-up, the API half of the flow (fake Telegram)', () => {
     const b = await login();
     const bRes = await e2e.create(b);
     expect(bRes.status).toBe(201);
-    const bIntent = TopupIntentCreatedSchema.parse(bRes.body.data);
+    const bIntent = MiniAppTopupIntentCreatedSchema.parse(bRes.body.data);
 
     for (const res of [
       await e2e.get(`/payments/intents/${a.intent.intentId}`, b),

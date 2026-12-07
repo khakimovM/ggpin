@@ -36,6 +36,8 @@ describe('query keys', () => {
           qk.payments.methods(),
           qk.payments.intents({}),
           qk.payments.intent('i1'),
+          qk.payments.tgIntent('i1'),
+          qk.payments.tgPending(),
           qk.payments.display('i1'),
         ],
       ],

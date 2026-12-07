@@ -3,7 +3,7 @@
 import type { TopupIntent } from '@repo/shared';
 import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, useRef, useState } from 'react';
-import { cancelTopupIntent, createPayLink } from '../../lib/api/payments';
+import { cancelTopupIntent, createPayLink, type TopupIntentStatus } from '../../lib/api/payments';
 import { qk } from '../../lib/query-keys';
 import { haptics } from '../../telegram/haptics';
 import { openLink, resolveSiteUrl } from '../../telegram/open-link';
@@ -76,7 +76,8 @@ export function useOpenPayPage() {
 /**
  * `POST /payments/intents/:id/cancel`. On success the cache is written AT ONCE (the request reads
  * CANCELLED, with no card, and no request is waiting) so a stale answer can never show the old card
- * number again; then everything about payments is asked for again.
+ * number again (the web store) or the old request as waiting (the Mini App, whose views never hold a
+ * card); then everything about payments is asked for again.
  */
 export function useCancelIntent() {
   const queryClient = useQueryClient();
@@ -92,7 +93,11 @@ export function useCancelIntent() {
         queryClient.setQueryData<TopupIntent>(qk.payments.intent(intentId), (intent) =>
           intent === undefined ? intent : { ...intent, status: 'CANCELLED', card: null },
         );
+        queryClient.setQueryData<TopupIntentStatus>(qk.payments.tgIntent(intentId), (intent) =>
+          intent === undefined ? intent : { ...intent, status: 'CANCELLED' },
+        );
         queryClient.setQueryData<TopupIntent | null>(qk.payments.intents(PENDING_FILTER), null);
+        queryClient.setQueryData<TopupIntentStatus | null>(qk.payments.tgPending(), null);
         await queryClient.invalidateQueries({ queryKey: qk.payments.all });
         return true;
       } catch {

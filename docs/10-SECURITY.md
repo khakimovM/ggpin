@@ -69,6 +69,11 @@
 - **Havola tokeni (D-39).** 256 bit, DB’da faqat HMAC xeshi (`PAY_TOKEN_PEPPER`), bitta so‘rovga bog‘langan, faqat o‘qish, `expiresAt` gacha;
   havolada URL **fragmentida** (`/pay/<id>?locale=<uz|ru>#t=<token>`), API’ga `X-Pay-Token` sarlavhasida. Har qanday xato (noto‘g‘ri id ham) bir xil
   `404`. Token hech qachon log’ga yozilmaydi.
+- **Mini App sessiyasiga karta berilmaydi (D-84).** Mini App sessiyasiga hech qachon karta raqami yoki egasining ismi berilmaydi:
+  `POST/GET /payments/intents[/:id]` Mini App (`tg` Bearer) sessiyasiga har holatda `card: null` qaytaradi. Sessiya turi faqat server
+  tekshirgan token `typ` idan olinadi (klient sarlavhasidan emas). Mapper fail-closed: kartani faqat aniq `web` sessiyaga beradi, boshqa har
+  qanday qiymatda `null`. Mini App klienti karta bor javobni rad etadi. Karta faqat sayt `/pay` sahifasida (havola tokeni) va web
+  sessiyada (cookie) ko‘rinadi (docs/04 «To‘lovlar»).
 - **Fail-closed.** Tushunilmagan, rad etilgan, mos kelmagan, noaniq, takroriy, zanjiri uzilgan, kech saqlangan (D-47) xabar, qo‘lda pul berilgandan
   keyingi xabar (`MANUAL_CREDIT_SEEN`), bloklangan yoki limitdan oshgan foydalanuvchi — hech qachon avtomatik yozilmaydi: review + alert. Xabarning
   oxirgi urinishi kutilmagan xato bilan tugasa — review `PROCESSING_FAILED`, karta `autoCreditPaused`; review yozib bo‘lmasa `messageStuck`;

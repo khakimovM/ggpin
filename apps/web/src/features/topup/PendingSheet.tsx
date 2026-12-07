@@ -1,16 +1,17 @@
 'use client';
 
-import type { TopupIntent } from '@repo/shared';
 import { Button, Icon, Sheet } from '@repo/ui';
 import { Clock } from 'lucide-react';
 import { useTranslations } from 'next-intl';
+import type { TopupIntentStatus } from '../../lib/api/payments';
 import { Money } from '../../lib/format/money';
 import { mmss } from '../pay/PayCountdown';
 import { TopupNotes } from './TopupNotes';
 
 export interface PendingSheetProps {
   open: boolean;
-  intent: TopupIntent;
+  /** The Mini App's card-less view: this sheet never has a card to show. */
+  intent: TopupIntentStatus;
   msLeft: number;
   onOpenPage: () => void;
   onCancelAndNew: () => void;

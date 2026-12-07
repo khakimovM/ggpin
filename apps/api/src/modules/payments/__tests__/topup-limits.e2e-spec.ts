@@ -144,17 +144,19 @@ describe('POST /payments/intents: listener and card capacity (503)', () => {
       await e2e.card({ status });
     }
     await e2e.card({ autoCreditPaused: true });
-    const user = await e2e.newUser();
+    // A web session: the only one whose answer names the card.
+    const user = await e2e.asWeb(await e2e.newUser());
     expect((await e2e.create(user)).status).toBe(503);
 
     const active = await e2e.card();
     const res = await e2e.create(user);
-    expect(TopupIntentCreatedSchema.parse(res.body.data).card?.number).toBe(active.pan);
+    expect(TopupIntentCreatedSchema.parse(res.body.data).card.number).toBe(active.pan);
   });
 
   it('the bank filter: UZCARD asked, UZCARD given; HUMO asked with only UZCARD cards: 503', async () => {
     const uzcard = await e2e.card({ bank: 'UZCARD' });
-    const res = await e2e.create(await e2e.newUser(), createBody(BASE_TIYIN, { bank: 'UZCARD' }));
+    const web = await e2e.asWeb(await e2e.newUser());
+    const res = await e2e.create(web, createBody(BASE_TIYIN, { bank: 'UZCARD' }));
     expect(TopupIntentCreatedSchema.parse(res.body.data).card).toMatchObject({
       bank: 'UZCARD',
       number: uzcard.pan,
@@ -166,7 +168,8 @@ describe('POST /payments/intents: listener and card capacity (503)', () => {
   it('sticky card: the card of the user’s previous request comes first while it has room', async () => {
     await e2e.card({ limitTiyin: 900_000_000_000_000n });
     const previous = await e2e.card({ limitTiyin: 10_000_000_000n });
-    const user = await e2e.newUser({ ageDays: 30 });
+    // A web session: the only one whose answer names the card.
+    const user = await e2e.asWeb(await e2e.newUser({ ageDays: 30 }));
     const createdAt = new Date(Date.now() - 3 * HOUR);
     await e2e.fixtureIntent(user.id, {
       cardId: previous.id,
@@ -177,9 +180,10 @@ describe('POST /payments/intents: listener and card capacity (503)', () => {
       reservedUntil: new Date(createdAt.getTime() + HOUR),
     });
     const sticky = TopupIntentCreatedSchema.parse((await e2e.create(user)).body.data);
-    expect(sticky.card?.number).toBe(previous.pan);
+    expect(sticky.card.number).toBe(previous.pan);
     // Another user without history gets the card with the most free capacity.
-    const fresh = TopupIntentCreatedSchema.parse((await e2e.create(await e2e.newUser())).body.data);
-    expect(fresh.card?.number).not.toBe(previous.pan);
+    const stranger = await e2e.asWeb(await e2e.newUser());
+    const fresh = TopupIntentCreatedSchema.parse((await e2e.create(stranger)).body.data);
+    expect(fresh.card.number).not.toBe(previous.pan);
   });
 });

@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { PAY_TOKEN_HEADER, TopupIntentCreatedSchema } from '@repo/shared';
+import { MiniAppTopupIntentCreatedSchema, PAY_TOKEN_HEADER } from '@repo/shared';
 import { CaptureStream } from '../../../common/logging/__tests__/capture-stream';
 import { hashPayToken } from '../pay-token';
 import { TEST_HOLDER } from './payments.fixtures';
@@ -28,10 +28,16 @@ function otherId(id: string): string {
 async function open(user: TestUser) {
   const res = await e2e.create(user);
   expect(res.status).toBe(201);
-  const data = TopupIntentCreatedSchema.parse(res.body.data);
+  // newUser() is a Mini App session: its answer has no card, so the PAN the log must never
+  // carry is read from the row.
+  const data = MiniAppTopupIntentCreatedSchema.parse(res.body.data);
   const token = tokenOf(data.redirectUrl);
   leaks.add(token);
-  if (data.card !== null) leaks.add(data.card.number);
+  const row = await e2e.db().paymentIntent.findUniqueOrThrow({
+    where: { id: data.intentId },
+    select: { card: { select: { pan: true } } },
+  });
+  if (row.card !== null) leaks.add(row.card.pan);
   return { ...data, token };
 }
 

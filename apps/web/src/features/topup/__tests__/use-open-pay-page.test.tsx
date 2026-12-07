@@ -4,6 +4,7 @@ import { act, renderHook } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { env } from '../../../env';
+import type { TopupIntentStatus } from '../../../lib/api/payments';
 import { qk } from '../../../lib/query-keys';
 import { createFakeWebApp, installWebApp } from '../../../telegram/__tests__/fake-webapp';
 import { PENDING_FILTER } from '../use-intent-status';
@@ -129,6 +130,21 @@ describe('useCancelIntent', () => {
     expect(cached?.status).toBe('CANCELLED');
     expect(cached?.card).toBeNull();
     expect(client.getQueryData(qk.payments.intents(PENDING_FILTER))).toBeNull();
+  });
+
+  it('the Mini App views (no card) read CANCELLED and no waiting request at once', async () => {
+    mocks.cancelTopupIntent.mockResolvedValue({ intentId: 'cm3intent1', status: 'CANCELLED' });
+    const { client, result } = setup();
+    const { card: _card, ...status } = intent();
+    client.setQueryData(qk.payments.tgIntent('cm3intent1'), status);
+    client.setQueryData(qk.payments.tgPending(), status);
+    await act(async () => {
+      expect(await result.current.cancel('cm3intent1')).toBe(true);
+    });
+    const cached = client.getQueryData<TopupIntentStatus>(qk.payments.tgIntent('cm3intent1'));
+    expect(cached).toEqual({ ...status, status: 'CANCELLED' });
+    expect(cached).not.toHaveProperty('card');
+    expect(client.getQueryData(qk.payments.tgPending())).toBeNull();
   });
 
   it('a failed cancel changes nothing', async () => {

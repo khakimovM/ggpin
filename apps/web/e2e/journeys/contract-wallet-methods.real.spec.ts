@@ -1,11 +1,11 @@
 import {
   CancelTopupIntentResponseSchema,
   LedgerItemSchema,
+  MiniAppTopupIntentCreatedSchema,
+  MiniAppTopupIntentSchema,
   PAY_TOKEN_HEADER,
   PaymentMethodsResponseSchema,
   TopupAmountOutOfRangeDetailsSchema,
-  TopupIntentCreatedSchema,
-  TopupIntentSchema,
   WalletResponseSchema,
   readPayTokenFromHash,
 } from '@repo/shared';
@@ -134,7 +134,7 @@ test('POST /payments/intents: 422 limits come with details; none of them is a re
 
   const none = parsed(
     await send(request, 'GET', '/payments/intents', { session: payer }),
-    TopupIntentSchema.array(),
+    MiniAppTopupIntentSchema.array(),
   );
   expect(none.data).toEqual([]);
   expect(none.meta).toBeUndefined(); // docs/04: a plain array, no pagination meta
@@ -214,7 +214,7 @@ test('GET /payments/pay/:intentId: past 30 reads a minute for one request it is 
     headers: { 'idempotency-key': key() },
     body: createBody(BASE),
   });
-  const { data } = parsed(made, TopupIntentCreatedSchema, 201);
+  const { data } = parsed(made, MiniAppTopupIntentCreatedSchema, 201);
   const token = readPayTokenFromHash(new URL(data.redirectUrl).hash) ?? '';
 
   const statuses: number[] = [];
