@@ -87,7 +87,7 @@ describe('GET /me/ledger', () => {
     await e2e.seedEntry(
       user.id,
       'REFERRAL_BONUS',
-      50n,
+      5_000n,
       { refType: 'REFERRAL', refId: e2e.ref('ref_secret_1') },
       at(4),
     );

@@ -6,8 +6,8 @@
 // deduplication. The rendered text (with the amount and balance) exists only in the tg-outbox
 // job, which is kept one day.
 import { z } from 'zod';
-import { FulfillmentAlertKindSchema } from './fulfillment/fulfillment-alerts';
-import { BankFeedAlertKindSchema, type BankFeedSource } from './payments/bank-feed';
+import { OwnerAlertKindSchema } from './owner-alert-kind';
+import type { BankFeedSource } from './payments/bank-feed';
 import {
   NotifyIdSegmentSchema,
   ORDER_NOTIFY_KINDS,
@@ -23,17 +23,21 @@ export * from './notify-order-kinds';
 /** The BullMQ job name of every `notify` job: one copy, so a producer cannot misspell it (N5). */
 export const NOTIFY_JOB_NAME = 'notify';
 
+/** Phase 10 (D-72): `refId` = the delivered order / the BonusRedemption. A reversal sends nothing. */
+export const PROMO_NOTIFY_KINDS = ['REFERRAL_BONUS', 'BONUS_REDEEMED'] as const;
+export type PromoNotifyKind = (typeof PROMO_NOTIFY_KINDS)[number];
+
 export const NOTIFY_KINDS = [
   'TOPUP_CREDITED',
   'TOPUP_LATE_CREDITED',
   ...ORDER_NOTIFY_KINDS,
+  ...PROMO_NOTIFY_KINDS,
   'OWNER_ALERT',
 ] as const;
 export type NotifyKind = (typeof NOTIFY_KINDS)[number];
 
-/** Every alert the owner can receive: the bank-feed ones and the fulfillment ones. */
-export const OwnerAlertKindSchema = z.union([BankFeedAlertKindSchema, FulfillmentAlertKindSchema]);
-export type OwnerAlertKind = z.infer<typeof OwnerAlertKindSchema>;
+/** Every alert the owner can receive (owner-alert-kind.ts). */
+export { OwnerAlertKindSchema, type OwnerAlertKind } from './owner-alert-kind';
 
 const IdSegmentSchema = NotifyIdSegmentSchema;
 
@@ -41,6 +45,13 @@ const topupNotifySchema = z.strictObject({
   kind: z.enum(['TOPUP_CREDITED', 'TOPUP_LATE_CREDITED']),
   // No userId: the API reads it from the Payment row, so a job can never address another user.
   /** The Payment that credited the wallet. */
+  refId: IdSegmentSchema,
+});
+
+// No userId and no amount, as for the order kinds: the API reads both from the OrderReward /
+// BonusRedemption row.
+const promoNotifySchema = z.strictObject({
+  kind: z.enum(PROMO_NOTIFY_KINDS),
   refId: IdSegmentSchema,
 });
 
@@ -55,6 +66,7 @@ export const notifyJobSchema = z.discriminatedUnion('kind', [
   topupNotifySchema,
   wholeOrderNotifySchema,
   partialRefundNotifySchema,
+  promoNotifySchema,
   ownerAlertSchema,
 ]);
 export type NotifyJob = z.infer<typeof notifyJobSchema>;
@@ -166,8 +178,8 @@ export function refIdSubject(refId: string): string | null {
 }
 
 /**
- * Stable per logical notification: `topup-<paymentId>`, `order-<orderId>-<event>` and
- * `alert-<alert>-<refId>`. BullMQ drops an `add()` whose id still exists, so a retried producer
+ * Stable per logical notification: `topup-<paymentId>`, `order-<orderId>-<event>`,
+ * `referral-<orderId>`, `bonus-<redemptionId>` and `alert-<alert>-<refId>`. BullMQ drops an `add()` whose id still exists, so a retried producer
  * notifies once. An alert that must repeat for the same row (listener still down an hour later)
  * puts a time bucket in `refId`. An order is told about each event once: a second HELD of the
  * same order does not send a second "being checked" message.
@@ -179,6 +191,10 @@ export function notifyJobId(job: NotifyJob): string {
     case 'TOPUP_CREDITED':
     case 'TOPUP_LATE_CREDITED':
       return tgOutboxJobId('topup', job.refId);
+    case 'REFERRAL_BONUS':
+      return tgOutboxJobId('referral', job.refId);
+    case 'BONUS_REDEEMED':
+      return tgOutboxJobId('bonus', job.refId);
     default:
       return orderNotifyJobId(job);
   }

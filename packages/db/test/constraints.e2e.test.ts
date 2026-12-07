@@ -4,6 +4,7 @@ import { expectGuard } from './check-helpers';
 import { db } from './client';
 import { createIntent, createOrder, createUser } from './factories';
 import { walkTo } from './order-fixtures';
+import { decidedOrder } from './reward-decision';
 import { createConfirmedPayment } from './payments-factories';
 
 // Prisma maps Postgres 23505 -> P2002 and 23503 -> P2003, whichever driver adapter is in use.
@@ -154,15 +155,15 @@ describe('idempotency uniques', () => {
   });
 
   it('CoinEntry(refType, refId, kind)', async () => {
-    const user = await createUser();
+    // The first cashback EARN as a delivery's decision (p10_rewards_guard, phase 10 S3).
+    const { order } = await decidedOrder({ cashbackCoins: 10n });
     const entry = {
-      userId: user.id,
+      userId: order.userId,
       kind: 'EARN',
       coins: 10n,
       refType: 'ORDER',
-      refId: 'o_1',
+      refId: order.id,
     } as const;
-    await db.coinEntry.create({ data: entry });
     await expectPrismaError(db.coinEntry.create({ data: entry }), 'P2002');
   });
 });

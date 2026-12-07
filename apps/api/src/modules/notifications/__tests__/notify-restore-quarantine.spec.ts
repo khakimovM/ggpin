@@ -3,6 +3,7 @@ import { buildTestEnv } from '../../../config/__tests__/test-env';
 import { FulfillmentAlertRenderer } from '../fulfillment-alert.renderer';
 import { NotifyConsumer } from '../notify.consumer';
 import type { OwnerAlertRenderer } from '../owner-alert.renderer';
+import type { ReferralBonusRenderer } from '../referral-bonus.renderer';
 import type { TgOutboxEnqueuer } from '../tg-outbox.enqueuer';
 import { fakeSources, orderRenderer, orderRow } from './order-notify.test-fixtures';
 
@@ -32,6 +33,7 @@ function consumerWith(row: ReturnType<typeof orderRow> | null, failRead = false)
     orderRenderer({ order: () => Promise.resolve(row) }),
     new FulfillmentAlertRenderer(sources, { now: () => new Date() }),
     { now: () => new Date() },
+    {} as ReferralBonusRenderer,
   );
   return { consumer, sent };
 }

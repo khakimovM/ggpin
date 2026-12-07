@@ -1,10 +1,18 @@
 import { randomBytes } from 'node:crypto';
 import { getQueueToken } from '@nestjs/bullmq';
 import { quarantineOrderAfterRestore, sumBalance } from '@repo/db';
-import { QUEUES, tiyinToSom } from '@repo/shared';
+import {
+  QUEUES,
+  cashbackCoins,
+  coinsCacheKey,
+  notifyJobId,
+  referralBonusTiyin,
+  tiyinToSom,
+} from '@repo/shared';
 import type { Queue } from 'bullmq';
 import { sentCodeFor } from '../../common/admin/owner-otp/__tests__/owner-otp.testing';
 import { OwnerOtpVerifier } from '../../common/admin/owner-otp/owner-otp.verifier';
+import { RedisService } from '../../infra/redis/redis.service';
 import {
   PRICE_TIYIN,
   buildOrdersCatalog,
@@ -15,12 +23,16 @@ import {
 import type { OperatorChannel } from '../../modules/orders/admin/operator-channel';
 import { OrderQuarantineRepository } from '../../modules/orders/admin/order-quarantine.repository';
 import { OrderRestoreDeliverService } from '../../modules/orders/admin/order-restore-deliver.service';
+import { OrderRewardEffects } from '../../modules/orders/admin/order-reward-effects';
 import { ACTOR, useOpsE2e } from './ops-e2e.harness';
+import { TEST_COIN_UNIT_TIYIN, withTestCoinUnit } from './promo-settings.fixture';
 
 // order:deliver-after-restore on the real database (owner decision 2026-12-04): a quarantined order
 // that was delivered after the restore point becomes DELIVERED with the owner's evidence, in ONE
-// transaction (re-created CONFIRMED attempt, AuditLog, OrderEvent); no money, no message, no reward
-// (none exists before phase 10); the owner's code always; one piece of evidence = one order.
+// transaction (re-created CONFIRMED attempt, AuditLog, OrderEvent); no money for the buyer and no
+// "delivered" message; the delivery rewards like any delivery (phase 10, D-79: the inviter's bonus,
+// the buyer's cashback, then the REFERRAL_BONUS notice and the caches after the commit), exactly
+// once; the owner's code always; one piece of evidence = one order.
 
 const t = useOpsE2e();
 const REASON = 'Fragment history shows the stars delivered';
@@ -76,6 +88,13 @@ const notifyCount = () =>
     .getJobCountByTypes('waiting', 'delayed', 'prioritized', 'active');
 const deliverAudits = (orderId: string) =>
   t.db().auditLog.findMany({ where: { targetId: orderId, action: 'ORDER_RESTORE_DELIVER' } });
+/** The buyer's cached coin balance (CR #6): set a stale value, or read it back. */
+const cachedCoins = async (userId: string, value: string | null) => {
+  const redis = t.app().get(RedisService).client;
+  if (value === null) return redis.get(coinsCacheKey(userId));
+  await redis.set(coinsCacheKey(userId), value);
+  return value;
+};
 const statusOf = async (orderId: string) =>
   (await t.db().order.findUniqueOrThrow({ where: { id: orderId } })).status;
 
@@ -92,6 +111,7 @@ describe('order:deliver-after-restore (real Postgres)', () => {
       t.app().get(OrderQuarantineRepository),
       t.app().get(OwnerOtpVerifier),
       lookAlike,
+      t.app().get(OrderRewardEffects),
     );
     await expect(
       notOwner.deliver({ orderId, tonTx: hash(), reason: REASON, operator: ACTOR.operator }),
@@ -100,16 +120,17 @@ describe('order:deliver-after-restore (real Postgres)', () => {
     expect(await deliverAudits(orderId)).toEqual([]);
   });
 
-  it('with the code: DELIVERED, the attempt and the audit row; no money, no message, no reward; a re-run writes nothing', async () => {
+  it('with the code: DELIVERED, the attempt and the audit row; the rewards once; no buyer money, no "delivered" message; a re-run writes nothing', async () => {
     const { orderId, buyerId, inviterId } = await quarantinedOrder();
     const txHash = hash();
     const notifyBefore = await notifyCount();
+    await t.cachedBalance(inviterId, '0');
+    await cachedCoins(buyerId, '0');
     const argv = argvOf(orderId, ['--ton-tx', txHash.toUpperCase()]);
-
-    const first = await t.run(argv, [
-      tiyinToSom(PRICE_TIYIN),
-      () => sentCodeFor(t.app(), target(orderId)),
-    ]);
+    // The migration's D-72 rates with a 10 so'm coin, so the factory order earns whole coins.
+    const first = await withTestCoinUnit(t.db(), () =>
+      t.run(argv, [tiyinToSom(PRICE_TIYIN), () => sentCodeFor(t.app(), target(orderId))]),
+    );
     expect(first.err).toEqual([]);
     expect(first.code).toBe(0);
     expect(first.asked).toHaveLength(2);
@@ -123,17 +144,52 @@ describe('order:deliver-after-restore (real Postgres)', () => {
     expect(audits).toHaveLength(1);
     expect(audits[0]).toMatchObject({ actorType: 'CLI', actorId: null, reason: REASON });
     expect(audits[0]?.after).toMatchObject({ attemptId: attempt.id, otpVerified: true });
-    // No money and no reward: the buyer is still debited, the inviter got nothing.
+    // The buyer is still debited; the delivery rewards are granted as for any delivery (D-79).
+    const bonus = referralBonusTiyin(PRICE_TIYIN, 100);
+    const coins = cashbackCoins(PRICE_TIYIN, 50, TEST_COIN_UNIT_TIYIN);
+    expect([bonus > 0n, coins > 0n]).toEqual([true, true]);
     expect(await sumBalance(t.db(), buyerId)).toBe(-PRICE_TIYIN);
-    expect(await sumBalance(t.db(), inviterId)).toBe(0n);
-    expect(await t.db().coinEntry.count({ where: { userId: buyerId } })).toBe(0);
-    expect(await notifyCount()).toBe(notifyBefore);
+    expect(await sumBalance(t.db(), inviterId)).toBe(bonus);
+    const rewardRows = async () => ({
+      reward: await t.db().orderReward.findUniqueOrThrow({ where: { orderId } }),
+      bonus: await t
+        .db()
+        .ledgerEntry.findMany({ where: { refId: orderId, kind: 'REFERRAL_BONUS' } }),
+      cashback: await t.db().coinEntry.findMany({ where: { refId: orderId, kind: 'EARN' } }),
+    });
+    const rows = await rewardRows();
+    expect(rows.reward).toMatchObject({
+      referrerId: inviterId,
+      referralTiyin: bonus,
+      cashbackCoins: coins,
+    });
+    expect(rows.bonus).toMatchObject([
+      { userId: inviterId, amountTiyin: bonus, refType: 'REFERRAL' },
+    ]);
+    expect(rows.cashback).toMatchObject([{ userId: buyerId, coins, refType: 'ORDER' }]);
+    // After the commit: the inviter's cached balance and the buyer's cached coins are dropped and
+    // only the bonus notice is queued.
+    expect(await t.cachedBalance(inviterId, null)).toBeNull();
+    expect(await cachedCoins(buyerId, null)).toBeNull();
+    const notify = t.app().get<Queue>(getQueueToken(QUEUES.NOTIFY));
+    const referralId = notifyJobId({ kind: 'REFERRAL_BONUS', refId: orderId });
+    expect(await notify.getJob(referralId)).toBeDefined();
+    expect(await notifyCount()).toBe(notifyBefore + 1);
 
+    // A re-run writes nothing but repeats the effects under the same ids (CR #5): the caches go
+    // again and the notice is not queued twice.
+    await t.cachedBalance(inviterId, '0');
+    await cachedCoins(buyerId, '0');
     const again = await t.run(argv);
     expect(again.code).toBe(0);
     expect(again.asked).toEqual([]);
     expect(fields(again.out)).toMatchObject({ applied: 'false' });
     expect(await deliverAudits(orderId)).toHaveLength(1);
+    expect(await rewardRows()).toEqual(rows);
+    expect(await sumBalance(t.db(), inviterId)).toBe(bonus);
+    expect(await notifyCount()).toBe(notifyBefore + 1);
+    expect(await t.cachedBalance(inviterId, null)).toBeNull();
+    expect(await cachedCoins(buyerId, null)).toBeNull();
   });
 
   it('the same transaction on another order is refused (one piece of evidence = one order)', async () => {

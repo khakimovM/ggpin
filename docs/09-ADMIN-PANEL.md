@@ -59,6 +59,14 @@ Interfeys tili — o‘zbekcha.
 ### 5. Narx va sozlamalar
 
 - Global: referal %, keshbek %, chegirma tier'lari, to‘ldirish min/max, narx toleransi, kurs manbalari.
+- **Promo sozlamalari (10-bosqich, D-72 (10)):** `Setting` jadvalidagi `REFERRAL_BPS` (1%), `CASHBACK_BPS` (0,5%), `COIN_UNIT_TIYIN`
+  (1 tanga = 100 so‘m), `REFERRAL_DAILY_CAP_TIYIN` (inviter’ga kuniga 100 000 so‘m). Faqat OWNER o‘zgartiradi, sabab majburiy, har
+  o‘zgarish `AuditLog` ga (oldin/keyin). Chegaralar: referal ≤ 3%, keshbek ≤ 3%, referal + keshbek + eng katta faol tier ≤ 5%
+  (`PromoSettingsSchema`, `withinPromoBudget` — `packages/shared/src/promo/promo-settings.ts`). Yangi qiymat keyingi yetkazishlarga
+  amal qiladi; yetkazilgan buyurtmalarning mukofoti qayta hisoblanmaydi.
+- **Chegirma tier’lari:** `bps` (< 100%), narxi tangada, bitta kodning eng katta chegirmasi (so‘m), amal qilish muddati (kun), faol/nofaol.
+  Boshlang‘ich to‘rttasi: 0,2% / 15, 0,5% / 35, 1% / 70, 1,5% / 90 tanga; chegara 2 000 / 5 000 / 10 000 / 15 000 so‘m; 30 kun (D-72 (5)).
+  Tier o‘zgarishi allaqachon sotilgan kodlarga ta’sir qilmaydi (kod `bps` va chegarani nusxa qilib oladi). OPERATOR va SUPPORT faqat ko‘radi.
 - Kurslar tarixi (USDT/UZS, TON/USDT) va qo‘lda kurs (favqulodda holat).
 
 ### 6. To‘lovlar
@@ -76,9 +84,21 @@ Interfeys tili — o‘zbekcha.
 
 ### 8. Marketing
 
-- Bonus kodlar (yaratish: mukofot turi, qiymat, limit, muddat; statistika).
-- Rassilka (uz/ru matn, rasm, tugma, auditoriya, oldindan ko‘rish, test yuborish o‘zingizga, hisobot).
-- Referal statistikasi (top taklif qiluvchilar, shubhali faollik).
+Yozuvchi amallar faqat OWNER (sabab + `AuditLog`); OPERATOR va SUPPORT faqat ko‘radi (D-72 (12)). Ekranlar 10-bosqichda (API S9,
+SPA S12).
+
+- **Bonus kodlar** (D-72 (9)): yaratish — mukofot turi (hamyonga so‘m yoki tanga), qiymat, `maxUses` va muddat (ikkalasi majburiy),
+  ichki nom (`label`), «faqat xarid qilganlarga» (so‘m beruvchi kodda standart yoqilgan). Kod tasodifiy (≥ 10 belgi) yoki qo‘lda
+  tanlangan (vanity, ≥ 6 belgi); ochiq matni **faqat yaratilganda bir marta** ko‘rsatiladi, bazada HMAC xeshi. Ro‘yxatda: `hint`
+  (oxirgi 2 belgi), nom, ishlatilgan / limit, muddat, faol/nofaol; o‘chirib qo‘yish (nofaol qilish). Statistika: faollashtirishlar soni
+  va berilgan jami summa/tanga.
+- **Rassilka** (D-72 (11)): uz/ru matn, tugma (matn + https havola), auditoriya (hammasi / til / oxirgi N kun faol / xarid qilganlar),
+  oldindan ko‘rish, **majburiy** test o‘zingizga, keyin yuborish; kuniga ≤ 2 ta, 22:00–09:00 (Toshkent) yuborilmaydi; hisobot:
+  yuborildi / xato / bloklangan. Rasm keyinroq. Tafsilot — `docs/07-BOT.md` «Rassilka».
+- **Referal statistikasi:** top taklif qiluvchilar (taklif qilinganlar soni, net bonus), kunlik cheklovga yetganlar
+  (`OrderReward.skipReason = DAILY_CAP`), shubhali faollik.
+- Foydalanuvchi tafsilotida (3-bo‘lim) «Tangalar» (`CoinEntry` tarixi va balans) va «Kodlar» (chegirma kodlari, ishlatilgan bonus kodlar)
+  tablari.
 
 ### 9. Audit log
 
@@ -142,8 +162,10 @@ order:deliver-after-restore <orderId> (--ton-tx <hash> | --fragment-ref <ref>) -
   `extMsgHash` i, `ton:hint`, `order:resolve` proof’idagi istalgan hash) yoki boshqa buyurtmani yetkazgan bo‘lsa — `EVIDENCE_USED`.
 - **Tasdiq:** har doim ega kodi: buyurtma summasi qayta kiritiladi, kod amal `order:deliver-restored`, buyurtma va dalil kalitiga bog‘langan.
 - **Nima qiladi (bitta tranzaksiya):** dalilni tasdiqlangan to‘lov yozuvi sifatida qayta tiklaydi — `FulfillmentAttempt` (adapter `RESTORE_EVIDENCE`,
-  CONFIRMED; TonTransfer yasalmaydi), `AuditLog(ORDER_RESTORE_DELIVER)`, `OrderEvent`, holat DELIVERED. Pul harakatlanmaydi, mijozga yetkazish xabari
-  ketmaydi (ega qarori: u mahsulotni restore’dan oldin olgan). Bonuslar: docs/03 migratsiya 15.
+  CONFIRMED; TonTransfer yasalmaydi), `AuditLog(ORDER_RESTORE_DELIVER)`, `OrderEvent`, holat DELIVERED. Xaridorning puli harakatlanmaydi va unga
+  yetkazish xabari ketmaydi (ega qarori: u mahsulotni restore’dan oldin olgan). Yetkazish mukofotlari esa har qanday yetkazishdagidek beriladi
+  (D-79): inviter’ga referal bonusi, xaridorga cashback tangalari (EARN) va inviter’ga `REFERRAL_BONUS` xabari. Xuddi shu dalil bilan qayta yurish
+  hech narsa yozmaydi, faqat keshlarni o‘chirish va xabarni o‘sha id’lar bilan qaytaradi. Tafsilot: docs/03 migratsiya 15.
 - **Rad etishlar:** `NOT_QUARANTINED`, `LIVE_PAYOUT` (uchib ketayotgan urinish yoki hal bo‘lmagan transfer — `order:resolve` / `ton:hint`),
   `EVIDENCE_USED`, `INVALID_EVIDENCE`, OTP xatolari. Xuddi shu dalil bilan qayta yurish — `applied=false`, kod so‘ralmaydi.
 - **Natija:** `order`, `status`, `total`, `evidence`, so‘ng `applied`, `delivered`, `attempt`, `audit`.

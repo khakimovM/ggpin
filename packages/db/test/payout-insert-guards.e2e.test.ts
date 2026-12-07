@@ -12,6 +12,7 @@ import {
   statusOf,
   walkTo,
 } from './order-fixtures';
+import { decideRewards } from './reward-decision';
 
 // Audit N1 (review R1): an attempt is born SENDING for a PROCESSING order, a transfer is born SIGNED
 // for a SENDING attempt of a PROCESSING order; the reference of an attempt is written only while it
@@ -88,6 +89,7 @@ describe('the reference of an attempt is written only while it is alive', () => 
         data: { externalRef: 'ref-1', status: 'CONFIRMED' },
       });
       await tx.order.update({ where: { id: order.id }, data: { status: 'DELIVERED' } });
+      await decideRewards(tx, order.id);
     });
   });
 });

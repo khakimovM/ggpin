@@ -62,6 +62,16 @@ describe('worker-queued order notices', () => {
     expect(workerNoticeOk(delivered, order({ deliveredAt: null }), NOW)).toBe(false);
   });
 
+  it('referral bonus (phase 10): as delivered, within 48 h of deliveredAt', () => {
+    const bonus = { kind: 'REFERRAL_BONUS', refId: 'o1' } as const;
+    expect(workerNoticeVerdict(bonus, order(), NOW)).toBe('ok');
+    const old = order({ deliveredAt: ago(WORKER_NOTICE_MAX_AGE_MS + 1) });
+    expect(workerNoticeVerdict(bonus, old, NOW)).toBe('stale');
+    const never = order({ status: 'PROCESSING', deliveredAt: null });
+    expect(workerNoticeVerdict(bonus, never, NOW)).toBe('refused');
+    expect(workerNoticeVerdict(bonus, payment(), NOW)).toBe('refused');
+  });
+
   it('refunded: within 48 h of its REFUND ledger entry', () => {
     const fresh = order({ status: 'REFUNDED', refundedAt: ago(HOUR) });
     expect(workerNoticeOk(refunded, fresh, NOW)).toBe(true);
@@ -134,6 +144,8 @@ describe('worker-queued order notices', () => {
     }
     const partial = { kind: 'ORDER_PARTIAL_REFUND', refId: 'o1_a1' } as const;
     expect(workerNoticeVerdict(partial, order(), NOW)).toBe('refused');
+    const redeemed = { kind: 'BONUS_REDEEMED', refId: 'r1' } as const;
+    expect(workerNoticeVerdict(redeemed, order(), NOW)).toBe('refused');
     expect(workerNoticeOk(delivered, payment(), NOW)).toBe(false);
   });
 });

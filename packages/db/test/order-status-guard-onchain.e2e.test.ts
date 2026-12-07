@@ -16,6 +16,7 @@ import {
   statusOf,
   uniqueHash,
 } from './order-fixtures';
+import { confirmAndDeliver } from './reward-decision';
 import { REVIEW_ONLY, refundIn } from './order-onchain-fixtures';
 
 // Owner decisions A1-A4 (D-59), the database side: a transfer that failed ON THE CHAIN, was BOUNCED
@@ -174,13 +175,7 @@ describe('DELIVERED -> REFUNDED (audit Y1, L5, Q4)', () => {
     const { order } = await paidOrder('PROCESSING');
     const attempt = await addAttempt(order.id, 'SENDING');
     await addTransfer(attempt.id, 'CONFIRMED');
-    await db.$transaction(async (tx) => {
-      await tx.fulfillmentAttempt.update({
-        where: { id: attempt.id },
-        data: { status: 'CONFIRMED' },
-      });
-      await tx.order.update({ where: { id: order.id }, data: { status: 'DELIVERED' } });
-    });
+    await confirmAndDeliver(order.id, attempt.id);
     await refundTx(order);
     expect(await statusOf(order.id)).toBe('REFUNDED');
   });

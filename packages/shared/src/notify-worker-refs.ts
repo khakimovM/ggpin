@@ -94,6 +94,9 @@ const FULFILLMENT_REFS: Readonly<Record<FulfillmentNotifyAlert, WorkerRefRule>> 
   // ton-late.service (transferId), ton-notices (`<transferId>_<attemptId|auditId>`).
   tonLateConfirmed: of(`${ID}(?:_${ID_ONLY})?`, 'tonTransfer'),
   adminAction: row('auditLog'),
+  // delivery-reward-effects (phase 10 S3): the Tashkent day (yyyymmdd) of the delivery, one alert
+  // per day; the text prints only that day.
+  rewardsSettingsInvalid: of(TASHKENT_DAY, null),
 };
 
 const review = row('paymentReview');
@@ -176,6 +179,12 @@ const CUSTOMER_REFS = {
   ORDER_CANCELLED: row('order'),
   ORDER_REFUNDED_AFTER_DELIVERY: row('order'),
   ORDER_PARTIAL_REFUND: of(`${ID}_${ID_ONLY}`, 'order'),
+  // Phase 10 (D-72): the delivered order, queued by fulfillment's reward effects (the api checks
+  // the order like an ORDER_DELIVERED notice, notify-worker-notices.ts).
+  REFERRAL_BONUS: row('order'),
+  // The BonusRedemption: only the api queues it (workerMayNotify refuses it from a worker queue
+  // first, and workerNoticeVerdict refuses it again); the shape alone, no row of a worker table.
+  BONUS_REDEEMED: of(ID, null),
 } as const satisfies Record<Exclude<NotifyJob['kind'], 'OWNER_ALERT'>, WorkerRefRule>;
 
 /** The subject row a worker job names, if any. */

@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { RedisLockStore } from '../bank-feed/client/leader-lock';
 import { WORKER_CONFIG, type WorkerConfig } from '../config/config.module';
 import { RedisService } from '../infra/redis/redis.service';
+import { RewardEffectsModule } from '../rewards/reward-effects.module';
 import { TonBalanceMonitor } from './ton-balance.monitor';
 import { TonChainReader } from './ton-chain-reader';
 import { TonConfirmService } from './ton-confirm.service';
@@ -47,6 +48,8 @@ import type { TonWallet } from './ton-wallet';
 // and writes stay inside (never exported, like the chain reader and the outcome writes, S9c CR5);
 // the wallet's address is exported, its signer is not (audit L1). Prisma, Redis and the notify queue come from the worker's global modules.
 @Module({
+  // The delivery-reward effects TonNotifier runs after an ORDER_DELIVERED notice (phase 10 S3).
+  imports: [RewardEffectsModule],
   providers: [
     {
       provide: TON_WALLET,

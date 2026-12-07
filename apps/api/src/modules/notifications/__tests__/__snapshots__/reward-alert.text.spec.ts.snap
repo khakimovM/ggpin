@@ -1,0 +1,3 @@
+// Jest Snapshot v1, https://jestjs.io/docs/snapshot-testing
+
+exports[`rewardsSettingsInvalid owner alert prints the Tashkent day of the refId (snapshot) 1`] = `"⚠️ Mukofot sozlamalari noto‘g‘ri (30.11.2026): referal bonusi va keshbek berilmadi, buyurtmalar yetkazilmoqda. Setting jadvalidagi REFERRAL_BPS, CASHBACK_BPS, COIN_UNIT_TIYIN va REFERRAL_DAILY_CAP_TIYIN qiymatlarini tekshiring."`;

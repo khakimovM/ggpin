@@ -12,19 +12,27 @@ DECLARE
     'AuditLog|audit_insert_bankfeed|INSERT|ggpin_bankfeed||(("actorType" = ''SYSTEM''::text) AND ("actorId" IS NULL) AND (ip IS NULL) AND (((action = ANY (ARRAY[''CARD_PAUSE''::text, ''CARD_RETIRE_DRAINED''::text])) AND ("targetType" = ''TopupCard''::text)) OR ((action = ''PAYMENT_RECONCILE''::text) AND ("targetType" = ''PaymentReconcileDay''::text))))',
     'AuditLog|audit_insert_fulfillment|INSERT|ggpin_fulfillment||(("actorType" = ''SYSTEM''::text) AND ("actorId" IS NULL) AND (ip IS NULL) AND (action = ''ORDER_REVIEW_RESOLVE''::text) AND ("targetType" = ''Order''::text) AND ((after ->> ''resolver''::text) = ''reconciler''::text) AND ((after -> ''operator''::text) = ''null''::jsonb) AND ((after -> ''osUser''::text) = ''null''::jsonb) AND ((after -> ''otpVerified''::text) = ''null''::jsonb) AND (((((after -> ''proof''::text) ->> ''kind''::text) = ''TON_TX''::text) AND (((after -> ''proof''::text) - ARRAY[''kind''::text, ''extMsgHash''::text, ''walletAddress''::text, ''txHash''::text, ''lt''::text, ''reason''::text]) = ''{}''::jsonb)) OR ((((after -> ''proof''::text) ->> ''kind''::text) = ''TON_NOT_SENT''::text) AND (((after -> ''proof''::text) - ARRAY[''kind''::text, ''extMsgHash''::text, ''walletAddress''::text, ''seqno''::text, ''validUntil''::text, ''checkedSeqno''::text, ''checkedAt''::text, ''reason''::text]) = ''{}''::jsonb))))',
     'AuditLog|audit_select|SELECT|ggpin_api,ggpin_bankfeed,ggpin_fulfillment|true|',
+    -- Phase 10 (D-79 (5)): the cashback coins (grants.sql, merge of main 2026-12-06); the api writes
+    -- only the cashback EARN its deliveries decided, as fulfillment does (security audit L-2).
+    'CoinEntry|coin_insert_api|INSERT|ggpin_api||((kind = ''EARN''::"CoinKind") AND ("refType" = ''ORDER''::text) AND (EXISTS ( SELECT 1 FROM ("OrderReward" r JOIN "Order" o ON ((o.id = r."orderId"))) WHERE ((r."orderId" = "CoinEntry"."refId") AND (r."buyerId" = "CoinEntry"."userId") AND (r."cashbackCoins" = "CoinEntry".coins) AND (o.status = ''DELIVERED''::"OrderStatus")))))',
+    'CoinEntry|coin_insert_fulfillment|INSERT|ggpin_fulfillment||((kind = ''EARN''::"CoinKind") AND ("refType" = ''ORDER''::text) AND (EXISTS ( SELECT 1 FROM ("OrderReward" r JOIN "Order" o ON ((o.id = r."orderId"))) WHERE ((r."orderId" = "CoinEntry"."refId") AND (r."buyerId" = "CoinEntry"."userId") AND (r."cashbackCoins" = "CoinEntry".coins) AND (o.status = ''DELIVERED''::"OrderStatus")))))',
+    'CoinEntry|coin_select|SELECT|ggpin_api,ggpin_fulfillment|true|',
     'FulfillmentAttempt|attempt_insert_api|INSERT|ggpin_api||(adapter = ''RESTORE_EVIDENCE''::text)',
     'FulfillmentAttempt|attempt_insert_fulfillment|INSERT|ggpin_fulfillment||(adapter <> ''RESTORE_EVIDENCE''::text)',
     'FulfillmentAttempt|attempt_select|SELECT|ggpin_api,ggpin_fulfillment|true|',
     'FulfillmentAttempt|attempt_update|UPDATE|ggpin_api,ggpin_fulfillment|true|true',
     'LedgerEntry|ledger_insert_api|INSERT|ggpin_api||true',
     'LedgerEntry|ledger_insert_bankfeed|INSERT|ggpin_bankfeed||((kind = ''TOPUP''::"LedgerKind") AND ("refType" = ''PAYMENT''::text) AND (EXISTS ( SELECT 1 FROM "Payment" p WHERE ((p.id = "LedgerEntry"."refId") AND (p."userId" = "LedgerEntry"."userId") AND (p."amountTiyin" = "LedgerEntry"."amountTiyin") AND (p.status = ''CONFIRMED''::"PaymentStatus") AND (p."intentId" IS NOT NULL)))))',
-    'LedgerEntry|ledger_insert_fulfillment|INSERT|ggpin_fulfillment||((kind = ''REFUND''::"LedgerKind") AND ("refType" = ''ORDER''::text) AND (EXISTS ( SELECT 1 FROM "Order" o WHERE ((o.id = "LedgerEntry"."refId") AND (o."userId" = "LedgerEntry"."userId") AND ((o."priceTiyin" - o."discountTiyin") = "LedgerEntry"."amountTiyin") AND (o.status = ''REFUNDED''::"OrderStatus")))))',
+    -- Phase 10 (D-79): fulfillment also writes the inviter's REFERRAL_BONUS of a DELIVERED order,
+    -- exactly as its OrderReward decided (grants.sql, merge of main 2026-12-06).
+    'LedgerEntry|ledger_insert_fulfillment|INSERT|ggpin_fulfillment||(((kind = ''REFUND''::"LedgerKind") AND ("refType" = ''ORDER''::text) AND (EXISTS ( SELECT 1 FROM "Order" o WHERE ((o.id = "LedgerEntry"."refId") AND (o."userId" = "LedgerEntry"."userId") AND ((o."priceTiyin" - o."discountTiyin") = "LedgerEntry"."amountTiyin") AND (o.status = ''REFUNDED''::"OrderStatus"))))) OR ((kind = ''REFERRAL_BONUS''::"LedgerKind") AND ("refType" = ''REFERRAL''::text) AND (EXISTS ( SELECT 1 FROM ("OrderReward" r JOIN "Order" o ON ((o.id = r."orderId"))) WHERE ((r."orderId" = "LedgerEntry"."refId") AND (r."referrerId" = "LedgerEntry"."userId") AND (r."referralTiyin" = "LedgerEntry"."amountTiyin") AND (o.status = ''DELIVERED''::"OrderStatus"))))))',
     'LedgerEntry|ledger_select|SELECT|ggpin_api,ggpin_bankfeed,ggpin_fulfillment|true|',
     'Payment|payment_insert_api|INSERT|ggpin_api||true',
     'Payment|payment_insert_bankfeed|INSERT|ggpin_bankfeed||((provider = ''P2P_CARD''::"PaymentProviderCode") AND (status = ''CONFIRMED''::"PaymentStatus") AND ("intentId" IS NOT NULL) AND ("bankMessageId" IS NOT NULL) AND ("reviewId" IS NULL) AND (EXISTS ( SELECT 1 FROM "PaymentIntent" i WHERE ((i.id = "Payment"."intentId") AND (i.status = ANY (ARRAY[''PENDING''::"IntentStatus", ''EXPIRED''::"IntentStatus"])) AND (timezone(''UTC''::text, now()) <= i."reservedUntil")))))',
     'Payment|payment_select|SELECT|ggpin_api,ggpin_bankfeed|true|',
     'Payment|payment_update_api|UPDATE|ggpin_api|true|true'];
-  rls_tables CONSTANT text[] := ARRAY['AuditLog', 'FulfillmentAttempt', 'LedgerEntry', 'Payment'];
+  rls_tables CONSTANT text[] := ARRAY['AuditLog', 'CoinEntry', 'FulfillmentAttempt', 'LedgerEntry',
+                                       'Payment'];
   owner_oid oid;
   fails int := 0;
   checks int := 0;

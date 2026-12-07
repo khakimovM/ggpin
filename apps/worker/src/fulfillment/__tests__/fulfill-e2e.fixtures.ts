@@ -40,6 +40,8 @@ export interface OrderOptions {
   readonly noRoute?: boolean;
   /** The route's adapter when it differs from the one the quote was priced with. */
   readonly routeAdapter?: string;
+  /** The buyer's inviter (bound at sign-up, before the order: phase 10 S3 delivery rewards). */
+  readonly referredById?: string;
 }
 
 function costOf(adapter: string) {
@@ -67,6 +69,7 @@ export async function paidOrder(
     data: {
       telegramId: BigInt(`8${String(Date.now()).slice(-9)}${String(counter)}`),
       referralCode: `ful${t}`,
+      referredById: options.referredById ?? null,
     },
   });
   // The wallet row every user gets at sign-up: the refund path locks it (rules/20).

@@ -3,6 +3,8 @@ import { expectGuard } from './check-helpers';
 import { db } from './client';
 import { createOrder, createQuote, createUser } from './factories';
 import { PRICE, addAttempt, forceAttempt, orderIn, paidOrder, statusOf } from './order-fixtures';
+import { refusedAtCommit } from './promo-fixtures';
+import { decideRewards } from './reward-decision';
 
 // Review R4: the two exits that move money or decide an unknown outcome leave their trace in the
 // same transaction, checked at COMMIT (deferred constraint triggers). Audit N5: the guard functions
@@ -93,11 +95,11 @@ describe('REFUNDED needs its REFUND ledger entry at commit (R4)', () => {
     await refundWith(plain.order, plain.user.id, PRICE);
     expect(await statusOf(plain.order.id)).toBe('REFUNDED');
     // With a discount the refund is price - discount: the full price is too much.
-    const discounted = await paidOrder('FAILED', 1_200_000n);
+    const discounted = await paidOrder('FAILED', 200_000n);
     await expect(refundWith(discounted.order, discounted.user.id, PRICE)).rejects.toThrow(
       'REFUNDED without',
     );
-    await refundWith(discounted.order, discounted.user.id, PRICE - 1_200_000n);
+    await refundWith(discounted.order, discounted.user.id, PRICE - 200_000n);
     expect(await statusOf(discounted.order.id)).toBe('REFUNDED');
   });
 
@@ -122,18 +124,27 @@ describe('leaving NEEDS_REVIEW needs the ORDER_REVIEW_RESOLVE audit row at commi
       const { order } = await paidOrder('NEEDS_REVIEW');
       // DELIVERED is judged by the delivery rule first (audit Y1): give the order its confirmed attempt.
       if (to === 'DELIVERED') await forceAttempt(order.id, 'CONFIRMED');
-      await expectGuard(
-        db.order.update({
-          where: { id: order.id },
-          data: {
-            status: to,
-            ...(to === 'DELIVERED'
-              ? { deliveredAt: new Date() }
-              : { statusReason: 'ADAPTER_ERROR' }),
-          },
-        }),
-        'without its ORDER_REVIEW_RESOLVE audit row',
-      );
+      if (to === 'FAILED') {
+        await expectGuard(
+          db.order.update({
+            where: { id: order.id },
+            data: { status: to, statusReason: 'ADAPTER_ERROR' },
+          }),
+          'without its ORDER_REVIEW_RESOLVE audit row',
+        );
+      } else {
+        // With its reward decision (p10_rewards_guard), so only the audit row is missing.
+        await refusedAtCommit(
+          db.$transaction(async (tx) => {
+            await tx.order.update({
+              where: { id: order.id },
+              data: { status: to, deliveredAt: new Date() },
+            });
+            await decideRewards(tx, order.id);
+          }),
+          'without its ORDER_REVIEW_RESOLVE audit row',
+        );
+      }
       expect(await statusOf(order.id)).toBe('NEEDS_REVIEW');
     },
   );
@@ -165,6 +176,7 @@ describe('leaving NEEDS_REVIEW needs the ORDER_REVIEW_RESOLVE audit row at commi
         where: { id: order.id },
         data: { status: 'DELIVERED', deliveredAt: new Date() },
       });
+      await decideRewards(tx, order.id);
       await tx.auditLog.create({
         data: {
           actorType: 'SYSTEM',

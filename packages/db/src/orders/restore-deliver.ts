@@ -115,10 +115,11 @@ async function tonHashKnown(tx: Tx, txHash: string): Promise<boolean> {
  * transition core (OrderEvent). No TonTransfer is invented: its signed-message columns are not
  * known, and a supplier-style attempt without one is what the delivery rule accepts.
  *
- * No money moves here and no notice is sent. The delivery rewards are the transition core's
- * business: on this branch there are none; with phase 10 the core grants them once per order
- * (OrderReward is unique per order), which is right because the restore removed the earlier grant
- * together with the delivery.
+ * The buyer's money does not move here and no "delivered" notice goes to the buyer. The delivery
+ * rewards are the transition core's business (D-79): NEEDS_REVIEW -> DELIVERED grants the referral
+ * bonus and the cashback EARN once per order (OrderReward is unique per order) in this same
+ * transaction; their post-commit effects (the caches, the REFERRAL_BONUS notice) are the caller's.
+ * That is right because the restore removed the earlier grant together with the delivery.
  *
  * Idempotent: the same evidence on an order it already delivered returns `applied: false`. The
  * unique (adapter, externalRef) keeps one piece of evidence to one order even under a race.

@@ -33,6 +33,9 @@ import { WalletUnfreezeService } from '../modules/wallet/wallet-unfreeze.service
 import { FxAdminRepository } from '../modules/fx-admin/fx-admin.repository';
 import { FxAdminService } from '../modules/fx-admin/fx-admin.service';
 import { OrderAdminEffects } from '../modules/orders/admin/order-admin-effects';
+import { OrderRewardEffects } from '../modules/orders/admin/order-reward-effects';
+import { OrderRewardRepository } from '../modules/orders/admin/order-reward.repository';
+import { CoinsCache } from '../modules/wallet/coins-cache';
 import { OrderAdminReadService } from '../modules/orders/admin/order-admin-read.service';
 import { OrderAdminRepository } from '../modules/orders/admin/order-admin.repository';
 import { OrderQuarantineRepository } from '../modules/orders/admin/order-quarantine.repository';
@@ -83,6 +86,9 @@ export class OpsCliModule {
         FxAdminRepository,
         FxAdminService,
         OrderAdminEffects,
+        OrderRewardEffects,
+        OrderRewardRepository,
+        CoinsCache,
         OrderAdminReadService,
         OrderAdminRepository,
         OrderQuarantineRepository,

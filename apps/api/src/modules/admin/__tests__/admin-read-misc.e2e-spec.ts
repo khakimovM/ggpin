@@ -53,13 +53,13 @@ describe('admin read: dashboard, catalog, settings, infra, admins (real app)', (
     const data = one(body);
     expect(data['period']).toEqual({ from, to });
     expect(data['kpi']).toEqual({
-      revenueTiyin: '1500000',
+      revenueTiyin: '1520000',
       ordersCount: 1,
       deliveredCount: 1,
       deliveryRateBps: 10_000,
       // deliveredAt - createdAt of the one order, as the database stamped them (>= 1 s, rounded).
       avgDeliverySec: w.deliverySec,
-      grossProfitTiyin: '250000',
+      grossProfitTiyin: '270000',
       newUsersCount: 1,
       topupsTiyin: TOPUP_TIYIN.toString(),
       topupsCount: 1,
@@ -69,9 +69,9 @@ describe('admin read: dashboard, catalog, settings, infra, admins (real app)', (
       (sum, day) => sum + BigInt(String(day['revenueTiyin'])),
       0n,
     );
-    expect(chartSum).toBe(1_500_000n);
+    expect(chartSum).toBe(1_520_000n);
     expect(charts['productShare']).toEqual([
-      expect.objectContaining({ productId: w.productId, revenueTiyin: '1500000', ordersCount: 1 }),
+      expect.objectContaining({ productId: w.productId, revenueTiyin: '1520000', ordersCount: 1 }),
     ]);
     expect(charts['topupBankShare']).toEqual([
       { bank: 'HUMO', amountTiyin: TOPUP_TIYIN.toString(), count: 1 },

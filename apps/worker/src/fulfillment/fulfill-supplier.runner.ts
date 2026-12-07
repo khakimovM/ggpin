@@ -8,6 +8,7 @@ import type {
   PreparedFulfillment,
   SendResult,
 } from '../adapters/fulfillment-adapter';
+import { rewardCommitFailedLine, rewardCommitFailure } from '../rewards/reward-commit-failure';
 import { toAttemptJson } from './attempt-json';
 import { AttemptsRepository, type AttemptRow } from './attempts.repository';
 import { FulfillReviewer } from './fulfill-review';
@@ -125,7 +126,16 @@ export class FulfillSupplierRunner {
   }
 
   private async deliver(orderId: string, attemptId: string): Promise<RunStep> {
-    if (await this.attempts.deliver(orderId, attemptId, { confirm: 'DELIVERED' })) {
+    let delivered: boolean;
+    try {
+      delivered = await this.attempts.deliver(orderId, attemptId, { confirm: 'DELIVERED' });
+    } catch (error) {
+      // Fulfillment review L-2: a reward rule that stopped the delivery gets its own tagged line.
+      const reward = rewardCommitFailure(error);
+      if (reward !== null) this.logger.error(rewardCommitFailedLine(`order ${orderId}`, reward));
+      throw error;
+    }
+    if (delivered) {
       this.logger.log(`order ${orderId}: DELIVERED`);
       await this.notifier.send([deliveredNotice(orderId)]);
     }

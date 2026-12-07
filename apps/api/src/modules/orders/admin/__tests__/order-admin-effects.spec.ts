@@ -16,6 +16,7 @@ import {
   type ResolvedEffects,
 } from '../order-admin-effects';
 import { ORDER_RETRY_ACTION, REVIEW_RESOLVE_ACTION } from '../order-admin.repository';
+import type { OrderRewardEffects } from '../order-reward-effects';
 
 // Regression of the move to the shared effects plan (phase 5 S9a): the jobs, their ids, their
 // order and the report must be exactly what S10's OrderAdminEffects produced. `legacy` below is
@@ -71,12 +72,15 @@ function harness(failing: ReadonlySet<string> = new Set()) {
       return failing.has(opts.jobId) ? Promise.reject(new Error('redis down')) : Promise.resolve();
     }),
   };
+  // The reward effects have their own spec (order-reward-effects.spec.ts); here only WHEN they run.
+  const rewards = { afterDelivered: jest.fn(() => Promise.resolve()) };
   const effects = new OrderAdminEffects(
     cache as unknown as WalletCache,
     {} as unknown as FulfillOrderEnqueuer,
     queue as unknown as Queue,
+    rewards as unknown as OrderRewardEffects,
   );
-  return { effects, steps, names };
+  return { effects, steps, names, rewards };
 }
 
 const BASE = {
@@ -117,6 +121,25 @@ describe('OrderAdminEffects on the shared plan (S9a regression)', () => {
         const expected = legacy(e, failing);
         expect(h.steps).toEqual(expected.steps);
         expect(report).toEqual(expected.report);
+      }
+    },
+  );
+
+  it.each(CASES)(
+    'afterResolve %j: the reward effects run once, only for DELIVERED, last',
+    async (e) => {
+      const h = harness();
+      let addsBefore = -1;
+      h.rewards.afterDelivered.mockImplementation(() => {
+        addsBefore = h.steps.length;
+        return Promise.resolve();
+      });
+      await h.effects.afterResolve(e);
+      if (e.to === 'DELIVERED') {
+        expect(h.rewards.afterDelivered.mock.calls).toEqual([[BASE.orderId]]);
+        expect(addsBefore).toBe(h.steps.length);
+      } else {
+        expect(h.rewards.afterDelivered).not.toHaveBeenCalled();
       }
     },
   );

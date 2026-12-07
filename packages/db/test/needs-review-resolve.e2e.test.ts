@@ -113,14 +113,14 @@ describe('a proof that fits the order leaves NEEDS_REVIEW', () => {
   });
 
   it('refunds price minus discount', async () => {
-    const { user, order, transfer } = await reviewOrder('EXPIRED', 'UNKNOWN', 1_200_000n);
+    const { user, order, transfer } = await reviewOrder('EXPIRED', 'UNKNOWN', 200_000n);
     const result = await resolve({
       orderId: order.id,
       to: 'FAILED',
       proof: notSentProof(transfer),
       resolver: RECONCILER,
     });
-    expect(result.refund).toMatchObject({ amountTiyin: PRICE - 1_200_000n });
+    expect(result.refund).toMatchObject({ amountTiyin: PRICE - 200_000n });
     expect(await sumBalance(db, user.id)).toBe(0n);
   });
 

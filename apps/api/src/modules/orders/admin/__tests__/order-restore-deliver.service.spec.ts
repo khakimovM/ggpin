@@ -2,6 +2,7 @@ import type { OwnerOtpVerifier } from '../../../../common/admin/owner-otp/owner-
 import { cliChannelForCliModule, type OperatorChannel } from '../operator-channel';
 import type { OrderQuarantineRepository, RestoreOrderRow } from '../order-quarantine.repository';
 import { OrderRestoreDeliverService } from '../order-restore-deliver.service';
+import type { OrderRewardEffects } from '../order-reward-effects';
 
 // order:deliver-after-restore around its one transaction (owner 2026-12-04): CLI channel only,
 // valid evidence, a quarantined order, the owner's code always (bound to total, order, evidence).
@@ -22,9 +23,18 @@ const quarantinedRow = (over: Partial<RestoreOrderRow> = {}): RestoreOrderRow =>
   ...over,
 });
 
-function serviceWith(row: RestoreOrderRow | null, channel: unknown = cliChannelForCliModule()) {
+function serviceWith(
+  row: RestoreOrderRow | null,
+  channel: unknown = cliChannelForCliModule(),
+  applied = true,
+) {
   const deliver = jest.fn((_tx: unknown, input: { orderId: string }) =>
-    Promise.resolve({ applied: true, orderId: input.orderId, attemptId: 'at1', auditId: 'au1' }),
+    Promise.resolve({
+      applied,
+      orderId: input.orderId,
+      attemptId: 'at1',
+      auditId: applied ? 'au1' : null,
+    }),
   );
   const restoreOrder = jest.fn(() => Promise.resolve(row));
   const repo = {
@@ -33,12 +43,14 @@ function serviceWith(row: RestoreOrderRow | null, channel: unknown = cliChannelF
     deliver,
   };
   const verify = jest.fn(() => Promise.resolve());
+  const afterDelivered = jest.fn(() => Promise.resolve());
   const service = new OrderRestoreDeliverService(
     repo as unknown as OrderQuarantineRepository,
     { verify } as unknown as OwnerOtpVerifier,
     channel as OperatorChannel,
+    { afterDelivered } as unknown as OrderRewardEffects,
   );
-  return { service, deliver, verify, restoreOrder };
+  return { service, deliver, verify, restoreOrder, afterDelivered };
 }
 
 describe('OrderRestoreDeliverService', () => {
@@ -64,15 +76,56 @@ describe('OrderRestoreDeliverService', () => {
     });
   });
 
-  it('a re-run with the same evidence: nothing asked, nothing written', async () => {
-    const { service, deliver, verify } = serviceWith(
+  it('runs the delivery reward effects after the commit of a written delivery (phase 10)', async () => {
+    const { service, deliver, afterDelivered } = serviceWith(quarantinedRow());
+    await service.deliver({ ...BASE, tonTx: HASH, confirmAmountTiyin: 500_000n, otp: OTP });
+    expect(afterDelivered).toHaveBeenCalledTimes(1);
+    expect(afterDelivered).toHaveBeenCalledWith(ORDER);
+    expect(afterDelivered.mock.invocationCallOrder[0]).toBeGreaterThan(
+      deliver.mock.invocationCallOrder[0] ?? Number.POSITIVE_INFINITY,
+    );
+  });
+
+  it('a race lost inside the transaction (applied: false) still runs the reward effects (CR #5)', async () => {
+    const { service, deliver, afterDelivered } = serviceWith(
+      quarantinedRow(),
+      cliChannelForCliModule(),
+      false,
+    );
+    await expect(
+      service.deliver({ ...BASE, tonTx: HASH, confirmAmountTiyin: 500_000n, otp: OTP }),
+    ).resolves.toMatchObject({ applied: false });
+    // Stable ids: a repeat duplicates nothing, and it cures effects a crashed first run lost.
+    expect(afterDelivered).toHaveBeenCalledTimes(1);
+    expect(afterDelivered).toHaveBeenCalledWith(ORDER);
+    expect(afterDelivered.mock.invocationCallOrder[0]).toBeGreaterThan(
+      deliver.mock.invocationCallOrder[0] ?? Number.POSITIVE_INFINITY,
+    );
+  });
+
+  it('a re-run with the same evidence: nothing asked or written, the effects run again (CR #5)', async () => {
+    const { service, deliver, verify, afterDelivered } = serviceWith(
       quarantinedRow({ status: 'DELIVERED', statusReason: null, deliveredByEvidence: true }),
     );
-    await expect(service.deliver({ ...BASE, tonTx: HASH })).resolves.toMatchObject({
+    await expect(service.deliver({ ...BASE, tonTx: HASH })).resolves.toEqual({
       applied: false,
+      orderId: ORDER,
+      attemptId: null,
+      auditId: null,
     });
     expect(verify).not.toHaveBeenCalled();
     expect(deliver).not.toHaveBeenCalled();
+    expect(afterDelivered).toHaveBeenCalledTimes(1);
+    expect(afterDelivered).toHaveBeenCalledWith(ORDER);
+  });
+
+  it('a refusal before the transaction runs no reward effects', async () => {
+    const { service, deliver, afterDelivered } = serviceWith(quarantinedRow());
+    await expect(service.deliver({ ...BASE, tonTx: HASH })).rejects.toMatchObject({
+      details: { field: 'otp', reason: 'OTP_REQUIRED' },
+    });
+    expect(deliver).not.toHaveBeenCalled();
+    expect(afterDelivered).not.toHaveBeenCalled();
   });
 
   it('refuses before the code: bad or double evidence, a missing order, an order not quarantined', async () => {

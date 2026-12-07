@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { AdaptersModule } from '../../adapters/adapters.module';
 import { WalletCacheInvalidator } from '../../bank-feed/wallet-cache-invalidator';
 import { FulfillmentModule } from '../../fulfillment/fulfillment.module';
+import { RewardEffectsModule } from '../../rewards/reward-effects.module';
 import { TonModule } from '../../ton/ton.module';
 import { AuditEffectsRepository } from './audit-effects.repository';
 import { AuditEffectsStep } from './audit-effects.step';
@@ -24,6 +25,7 @@ import { reconcileOrderLockProvider } from './reconcile-order-lock';
 import { RECONCILE_STEPS, type ReconcileStep } from './reconcile-step';
 import { ReviewResolver } from './review-resolver';
 import { ReviewSweepStep } from './review-sweep.step';
+import { RewardEffectsStep } from './reward-effects.step';
 import { StaleOrdersStep } from './stale-orders.step';
 import { TransferSweepStep } from './transfer-sweep.step';
 import { WalletBlockedStep } from './wallet-blocked.step';
@@ -37,9 +39,9 @@ import { WalletBlockedStep } from './wallet-blocked.step';
 // Prisma, Redis and the queues come from the worker's global modules. A later slice adds a step by
 // providing it and listing it in RECONCILE_STEPS below, in its place in the fixed order (transfers,
 // review, stale + stuck lease + notice resend S9d, held + blocked-wallet reminder S9e, late facts
-// S9f, audit effects S9h).
+// S9f, audit effects S9h, delivery-reward effects phase 10 S3).
 @Module({
-  imports: [TonModule, AdaptersModule, FulfillmentModule],
+  imports: [TonModule, AdaptersModule, FulfillmentModule, RewardEffectsModule],
   providers: [
     reconcileOrderLockProvider,
     WalletCacheInvalidator,
@@ -62,6 +64,7 @@ import { WalletBlockedStep } from './wallet-blocked.step';
     LateFactsStep,
     AuditEffectsRepository,
     AuditEffectsStep,
+    RewardEffectsStep,
     {
       provide: RECONCILE_STEPS,
       inject: [
@@ -74,6 +77,7 @@ import { WalletBlockedStep } from './wallet-blocked.step';
         WalletBlockedStep,
         LateFactsStep,
         AuditEffectsStep,
+        RewardEffectsStep,
       ],
       useFactory: (...steps: ReconcileStep[]): readonly ReconcileStep[] => steps,
     },

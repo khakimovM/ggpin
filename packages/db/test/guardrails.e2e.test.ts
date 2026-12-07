@@ -4,6 +4,7 @@ import { expectGuard } from './check-helpers';
 import { db } from './client';
 import { createOrder, createUser } from './factories';
 import { walkTo } from './order-fixtures';
+import { decidedOrder } from './reward-decision';
 
 async function expectPrismaError(promise: Promise<unknown>, code: string): Promise<void> {
   const error: unknown = await promise.then(
@@ -65,9 +66,15 @@ describe('FulfillmentAttempt(adapter, externalRef)', () => {
 
 describe('LedgerKind.REFERRAL_BONUS_REVERSAL', () => {
   it('reverses a referral bonus alongside the original (distinct kind, same reference)', async () => {
+    // The bonus is a delivery's decision (p10_rewards_guard, phase 10 S3): the inviter of the buyer.
     const user = await createUser();
-    const entry = { userId: user.id, refType: 'REFERRAL', refId: 'o1' } as const;
-    await db.ledgerEntry.create({ data: { ...entry, kind: 'REFERRAL_BONUS', amountTiyin: 100n } });
+    const buyer = await createUser();
+    await db.user.update({ where: { id: buyer.id }, data: { referredById: user.id } });
+    const { order } = await decidedOrder(
+      { referrerId: user.id, referralTiyin: 100n, skipReason: null },
+      buyer,
+    );
+    const entry = { userId: user.id, refType: 'REFERRAL', refId: order.id } as const;
     await db.ledgerEntry.create({
       data: { ...entry, kind: 'REFERRAL_BONUS_REVERSAL', amountTiyin: -100n },
     });

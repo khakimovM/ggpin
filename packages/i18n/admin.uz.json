@@ -403,13 +403,16 @@
         "refund": "Qaytarish",
         "referralBonus": "Referal bonusi",
         "referralBonusReversal": "Referal bonusi qaytarildi",
-        "adjustment": "Tuzatish"
+        "adjustment": "Tuzatish",
+        "bonusCode": "Bonus kod"
       },
       "refType": {
         "payment": "To‘lov",
         "order": "Buyurtma",
         "referral": "Referal",
-        "adminAction": "Admin amali"
+        "adminAction": "Admin amali",
+        "bonus": "Bonus kod",
+        "discountCode": "Chegirma kodi"
       }
     },
     "sessions": {

@@ -12,6 +12,7 @@ import { OwnerOtpVerifier } from '../../../common/admin/owner-otp/owner-otp.veri
 import { AppError } from '../../../common/exceptions/app-error';
 import { asRefusal, retryOnDeadlock } from './order-admin-errors';
 import { OrderQuarantineRepository } from './order-quarantine.repository';
+import { OrderRewardEffects } from './order-reward-effects';
 import {
   OPERATOR_CHANNEL,
   assertOwnerChannel,
@@ -62,11 +63,17 @@ export interface RestoreDeliverOutcome {
  * that was in fact delivered after the restore point is closed as DELIVERED with the owner's
  * evidence (a TON transaction hash or a Fragment reference), in ONE transaction inside
  * `deliverQuarantinedOrder` (@repo/db): the re-created CONFIRMED attempt, the AuditLog
- * ORDER_RESTORE_DELIVER and NEEDS_REVIEW -> DELIVERED. No money moves and no notice is sent: the
- * customer got the goods before the restore, a second "delivered" message would be noise.
+ * ORDER_RESTORE_DELIVER and NEEDS_REVIEW -> DELIVERED, which grants the delivery rewards like any
+ * other delivery (phase 10, D-79: the transition core's hook; the restore removed the earlier grant
+ * together with the delivery). No ORDER_DELIVERED notice is sent: the customer got the goods before
+ * the restore, a second "delivered" message would be noise. After the commit the rewards' own
+ * effects run (OrderRewardEffects: the inviter's wallet cache, the buyer's coin cache, the
+ * REFERRAL_BONUS notice under its stable id `referral-<orderId>`).
  *
  * The owner only (I-4: the CLI channel), always with the owner's code, bound to the order total, the
- * order and the evidence key. A re-run with the same evidence writes nothing and asks nothing.
+ * order and the evidence key. A re-run with the same evidence writes nothing and asks nothing, but
+ * runs the reward effects again (CR #5): a crash between the commit and the effects is cured by a
+ * re-run, and their stable ids (cache drops, `referral-<orderId>`) make a repeat duplicate nothing.
  */
 @Injectable()
 export class OrderRestoreDeliverService {
@@ -74,6 +81,7 @@ export class OrderRestoreDeliverService {
     private readonly repo: OrderQuarantineRepository,
     private readonly otp: OwnerOtpVerifier,
     @Inject(OPERATOR_CHANNEL) private readonly channel: OperatorChannel,
+    private readonly rewards: OrderRewardEffects,
   ) {}
 
   async preview(request: RestoreDeliverRequest): Promise<RestoreDeliverPreview> {
@@ -101,7 +109,10 @@ export class OrderRestoreDeliverService {
     const actor = checkedActor(input);
     const reason = checkedReason(input.reason);
     const p = await this.preview(input);
-    if (p.replay) return { applied: false, orderId: p.orderId, attemptId: null, auditId: null };
+    if (p.replay) {
+      await this.rewards.afterDelivered(p.orderId);
+      return { applied: false, orderId: p.orderId, attemptId: null, auditId: null };
+    }
     if (p.status !== 'NEEDS_REVIEW' || p.statusReason !== 'RESTORE_QUARANTINE') {
       throw validationError('order', 'NOT_QUARANTINED');
     }
@@ -114,20 +125,25 @@ export class OrderRestoreDeliverService {
       flags: p.evidenceKey,
     });
     const operator = cliQuarantineOperator(this.channel, actor);
+    let done: Awaited<ReturnType<OrderQuarantineRepository['deliver']>>;
     try {
-      const done = await retryOnDeadlock(() =>
+      done = await retryOnDeadlock(() =>
         this.repo.transaction((tx) =>
           this.repo.deliver(tx, { orderId: p.orderId, evidence: p.evidence, operator, reason }),
         ),
       );
-      return {
-        applied: done.applied,
-        orderId: done.orderId,
-        attemptId: done.attemptId,
-        auditId: done.auditId,
-      };
     } catch (error) {
       throw asRefusal(error);
     }
+    // After the commit and never throwing (the delivery stands). Also when a race made this run
+    // write nothing (applied: false): the order is DELIVERED by this evidence either way and the
+    // effects' ids are stable, so running them again duplicates nothing.
+    await this.rewards.afterDelivered(done.orderId);
+    return {
+      applied: done.applied,
+      orderId: done.orderId,
+      attemptId: done.attemptId,
+      auditId: done.auditId,
+    };
   }
 }

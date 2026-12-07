@@ -4,6 +4,7 @@
 import { createPrismaClient, markDevDatabase } from '../src/index.js';
 import { inactiveProductsNote, shouldActivateProducts } from './seed/activation.js';
 import { seedCatalog } from './seed/seed-catalog.js';
+import { seedDiscountTiers } from './seed/seed-promo.js';
 
 async function main(): Promise<void> {
   const databaseUrl = process.env['DATABASE_URL'];
@@ -21,6 +22,7 @@ async function main(): Promise<void> {
         `${created.routes} routes, ${created.skus} skus` +
         inactiveProductsNote(activateProducts),
     );
+    console.log(`seed: created ${await seedDiscountTiers(db)} discount tiers`);
     // D-52 r2: the dev marker (ggpin.env = dev) is set by the same explicit NODE_ENV check, so a
     // seed run on a real database never marks it; a production boot refuses a marked database.
     if (activateProducts) {

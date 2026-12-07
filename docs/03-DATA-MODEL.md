@@ -12,7 +12,8 @@
 > `20261105200000_p4_wallet_p2p_immutables` + `20261107090000_p4_bank_message_card_date_index` ("Migratsiya 9") va
 > `20261111100000_p5_orders_fulfillment` + `20261111100100_p5_orders_fulfillment_checks` +
 > `20261111100200_p4_bank_message_source_msg_index` ("Migratsiya 10"), `20261113120000_p5_order_purchase_ledger_check`
-> ("Migratsiya 11"), `20261128100000_p11_ledger_links` ("Migratsiya 12") va `20261129100000_p9_admin_indexes` ("Migratsiya 13"). Bu hujjat sxemani tushuntiradi, nusxasini
+> ("Migratsiya 11"), `20261128100000_p11_ledger_links` ("Migratsiya 12"), `20261129100000_p9_admin_indexes` ("Migratsiya 13") va
+> `20261127100000_p10_promo` + `20261127100100_p10_promo_checks` + `20261130100000_p10_rewards_guard` ("Migratsiya 16"). Bu hujjat sxemani tushuntiradi, nusxasini
 > saqlamaydi: ikkalasi farq qilsa, to‘g‘ri bo‘lgani — `schema.prisma`. Sxema o‘zgarsa shu fayl
 > ham o‘sha o‘zgarishda yangilanadi.
 
@@ -118,7 +119,7 @@ Prisma ifodalay olmaydigan qismlar (trigger va `CHECK`) xom SQL sifatida shu mig
    | Jadval                         | Cheklov                                                                                                                                                        |
    | ------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
    | `LedgerEntry`                  | ishora turga qarab (jadval pastda); noma'lum tur rad etiladi (`ELSE false`) — yangi tur qo‘shilsa, cheklov ham yangilanadi                                     |
-   | `CoinEntry`                    | `EARN` > 0; `SPEND`, `EXPIRE` < 0; `ADJUSTMENT`, `REVERSAL` ≠ 0 (`REVERSAL` EARN yoki SPEND'ni bekor qilishi mumkin)                                           |
+   | `CoinEntry`                    | `EARN` > 0; `SPEND`, `EXPIRE` < 0; `ADJUSTMENT` ≠ 0; `REVERSAL` < 0 (faqat keshbekni qaytaradi; migratsiya 12, `CoinEntry_reversal_sign_check`)                |
    | `Order`, `Quote`               | `quantity` > 0, `priceTiyin` > 0, `costMinor` > 0, `maxCostMinor` ≥ `costMinor`                                                                                |
    | `Order`                        | `0 ≤ discountTiyin < priceTiyin` (`priceTiyin` — chegirmadan oldingi narx; 3-migratsiyada qat'iylashtirilgan)                                                  |
    | `PaymentIntent`, `Payment`     | `amountTiyin` > 0                                                                                                                                              |
@@ -1046,8 +1047,10 @@ bilan dalil asosida hal qilinadi. `SET lock_timeout = '5s'`.
   `attempt_update` — ikkala rol uchun `true`. `verify-roles/03-privileges.sql` (`FulfillmentAttempt|SIU|SIU|-`) va `04-rls.sql` (to‘rt policy, RLS jadvali)
   yangilandi. Karantin va restore yetkazishi `ggpin_api` huquqlari bilan ishlaydi; `ggpin_fulfillment` ikkala audit qatorini yoza olmaydi (AuditLog RLS),
   shuning uchun karantin qirralarini ham, restore yetkazishini ham ololmaydi (`packages/db/test/restore-roles.e2e.test.ts`, `SET LOCAL ROLE`).
-  **p10 merge’da:** restore yetkazishi transition core orqali bonus yozadi (`OrderReward`, `CoinEntry`, `REFERRAL_BONUS`) — `ggpin_api` ga shu
-  jadvallar uchun grant/policy kerak bo‘ladi (hozir `CoinEntry` va `OrderReward` ga runtime huquq yo‘q).
+  **p10 merge’da (2026-12-06):** restore yetkazishi transition core orqali mukofotlarni yozadi (`OrderReward`, `CoinEntry`, `REFERRAL_BONUS`),
+  shuning uchun `ggpin_api` ga `OrderReward` va `CoinEntry` uchun SELECT/INSERT grant’i berildi; `CoinEntry` da `coin_insert_api` policy’si
+  fulfillment’nikidek: faqat EARN/ORDER, `EXISTS OrderReward`, buyurtma DELIVERED, tangalar qarorga teng (SA L-2); `REFERRAL_BONUS` ni
+  `ledger_insert_api` qabul qiladi. Isbot: `packages/db/test/reward-roles.e2e.test.ts`, `verify-roles/04-rls.sql`.
 - **Xabarlar (review M3, ega qarori 2026-12-04):** karantindagi buyurtma (`isRestoreQuarantined`: NEEDS_REVIEW + `RESTORE_QUARANTINE`) uchun
   mijozga ORDER_REVIEW / ORDER_ACCEPTED xabari va egaga `needsReview` alerti yuborilmaydi: API’ning `OrderNotifyRenderer` va `NotifyConsumer`
   (`FulfillmentAlertRenderer.silenced`) ularni yubormasdan yopadi — qaysi producer qo‘ygan bo‘lsa ham (worker notice-resend, sweep, fulfill replay).
@@ -1083,12 +1086,140 @@ bilan dalil asosida hal qilinadi. `SET lock_timeout = '5s'`.
   `AuditLog(ORDER_RESTORE_DELIVER)` (`before = {status, statusReason}`, `after = {status, attemptId, evidence {…, key}, operator {type, id, role: OWNER},
 osUser, otpVerified: true}`), so‘ng transition core orqali NEEDS_REVIEW → DELIVERED (`OrderEvent actor = ADMIN:<operator>`,
   `note = restore delivery (audit <id>)`, `deliveredAt` DB soati). **TonTransfer yasalmaydi:** imzolangan xabar ustunlari (seqno, BOC, hash…) noma’lum;
-  transfersiz urinishni DELIVERED qoidasi qabul qiladi. Pul harakati va xabar yo‘q; `audit-effects` bu action’ni o‘qimaydi. Xatolar: `RestoreDeliverError`
+  transfersiz urinishni DELIVERED qoidasi qabul qiladi. Xaridorning puli harakatlanmaydi va unga «yetkazildi» xabari ketmaydi; yetkazish
+  mukofotlari (referal bonusi, cashback EARN) va `REFERRAL_BONUS` xabari esa beriladi (pastda «Bonuslar»); `audit-effects` bu action’ni o‘qimaydi. Xatolar: `RestoreDeliverError`
   (`NOT_QUARANTINED`, `LIVE_PAYOUT`, `EVIDENCE_USED`, `INVALID_EVIDENCE`). Xuddi shu dalil bilan qayta yurish — `applied: false`.
-- **Bonuslar (referral, cashback):** bu tarmoqda DELIVERED bonus bermaydi (mexanizm p10 da). p10 merge’dan keyin bonus transition core’dagi yagona
-  hook’da (`grantDeliveryRewards`, `OrderReward.orderId` unique, `REFERRAL/<orderId>` ledger kaliti) va restore yetkazishi ham shu yerdan o‘tadi:
-  restore oldingi bonusni yetkazish bilan birga o‘chirgan, shuning uchun bitta yangi qaror — ikki marta emas va yo‘qolmaydi. p10 guard’i
-  (`Order_delivered_reward_check`) DELIVERED’ni OrderReward’siz baribir qabul qilmaydi. Merge’da: inviter hamyon keshi va bonus xabari (p10 reward-effects) tekshirilsin.
+- **Bonuslar (referral, cashback; p10 merge 2026-12-06):** restore yetkazishi ham transition core’dagi yagona hook’dan o‘tadi (D-79;
+  `grantDeliveryRewards`, `OrderReward.orderId` unique, `REFERRAL/<orderId>` ledger va `ORDER/<orderId>` CoinEntry kalitlari): o‘sha
+  tranzaksiyada `OrderReward`, inviter’ga `LedgerEntry(REFERRAL_BONUS)` va xaridorga `CoinEntry(EARN)` yoziladi. Restore oldingi mukofotni
+  yetkazish bilan birga o‘chirgan, shuning uchun bitta yangi qaror — ikki marta emas va yo‘qolmaydi. p10 guard’i (`Order_delivered_reward_check`)
+  DELIVERED’ni OrderReward’siz qabul qilmaydi. Commit’dan keyin api `OrderRewardEffects.afterDelivered`: inviter’ning `wallet:` va xaridorning
+  `coins:` keshi o‘chiriladi, `REFERRAL_BONUS` xabari `referral-<orderId>` id bilan navbatga qo‘yiladi. Xuddi shu dalil bilan qayta yurish
+  (`applied: false`) hech narsa yozmaydi, lekin effektlarni qaytaradi: id’lar barqaror, dublikat bo‘lmaydi, yo‘qolgan effekt tiklanadi (CR #5).
+  Isbot: `packages/db/test/restore-rewards.e2e.test.ts`, `order-restore-deliver.service.spec.ts`, `ops-cli-order-restore-deliver.e2e-spec.ts`.
+
+## Migratsiya 16: 10-bosqich — promo (`20261127100000_p10_promo` + `20261127100100_p10_promo_checks`, S3: `20261130100000_p10_rewards_guard`)
+
+> Raqam: 10-bosqich `main` ga 12–15 dan keyin qo‘shildi, shuning uchun bo‘lim 16; vaqt belgilariga ko‘ra toza bazada bu migratsiyalar 12 dan
+> oldin (`p10_promo*`) va 13 bilan 14 orasida (`p10_rewards_guard`) qo‘llanadi. Ular 12–15 dagi funksiya va trigger’larni qayta yozmaydi
+> (`ggpin_order_status_guard` ni faqat shu bo‘lim yozadi), shuning uchun ikkala tartibda (toza baza yoki 12–15 allaqachon qo‘llangan baza)
+> natija bir xil.
+
+> 10-bosqich S2 (D-72). Ikki migratsiya: birinchisi ustun, enum qiymati va jadvallarni qo‘shadi; ikkinchisi CHECK, trigger va
+> guard funksiyalarini qo‘shadi (yangi enum qiymati uni qo‘shgan tranzaksiyada ishlatilmaydi). `BonusCode`, `DiscountTier` va
+> `DiscountCode` ga standartsiz NOT NULL ustunlar qo‘shilgani uchun birinchi migratsiya avval bu jadvallar bo‘shligini tekshiradi va
+> bo‘sh bo‘lmasa aniq GG002 xato bilan to‘xtaydi.
+>
+> **Rejadan og‘ish (Variant A, 2026-11-27):** `Order.status → DELIVERED` ⇒ `OrderReward` deferred guard’i S2 da yo‘q. U S3 da alohida
+> migratsiya (`…_p10_rewards_guard`, faqat SQL) bo‘lib, yetkazish hook’i bilan birga keladi. S2 da `OrderReward` jadvali, unique,
+> indekslar, qiymat CHECK’i va append-only trigger bor.
+
+Faqat **qo‘shimcha** o‘zgarishlar: hech bir ustun o‘chirilmaydi va nomi o‘zgarmaydi; yangi trigger va deferred guard’lar faqat yangi
+qatorlarga ta’sir qiladi.
+
+| Joy                                        | O‘zgarish                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | Sabab                                                                                |
+| ------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| `LedgerKind`                               | `BONUS_CODE` qiymati; belgi CHECK’ida musbat                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                | D-72 (9): bonus kodning so‘mi `ADJUSTMENT` emas                                      |
+| `LEDGER_REF_TYPES` (`@repo/db`)            | `BONUS` (bonus kod, `refId` = `BonusRedemption.id`), `DISCOUNT_CODE` (`CoinEntry(SPEND)`, `refId` = `DiscountCode.id`)                                                                                                                                                                                                                                                                                                                                                                                                                                                      | idempotentlik kaliti `(refType, refId, kind)`                                        |
+| `Quote`                                    | `discountTiyin BigInt @default(0)`; CHECK `0 ≤ discountTiyin < priceTiyin`, kodsiz kotirovkada `0`; o‘zgarmaslik trigger’iga qo‘shiladi                                                                                                                                                                                                                                                                                                                                                                                                                                     | chegirma kotirovkada qulflanadi                                                      |
+| `Order` INSERT guard (`CREATE OR REPLACE`) | `NEW.discountTiyin = quote.discountTiyin`; kodli kotirovkada `DiscountCode.userId = NEW.userId`; deferred: tranzaksiya oxirida `DiscountCode.usedOrderId = NEW.id`                                                                                                                                                                                                                                                                                                                                                                                                          | kod faqat egasiga va bir marta                                                       |
+| `DiscountTier`                             | `maxDiscountTiyin BigInt` (NOT NULL, standartsiz; CHECK `> 0`: har tier’da chegara bor, 0 chegara tangani olib chegirma bermaydi), `validDays Int @default(30)` (CHECK `≥ 1`)                                                                                                                                                                                                                                                                                                                                                                                               | D-72 (5): kod chegarasi va muddati                                                   |
+| `DiscountCode`                             | `maxDiscountTiyin BigInt` (NOT NULL, tier’dan nusxa, CHECK `> 0`). O‘chirilmaydi; `usedOrderId` faqat shu egasining shu kod kotirovkasidan qilingan `PAID` buyurtmasiga yoziladi. Guard: INSERT ⇒ shu tranzaksiyada `CoinEntry(SPEND, DISCOUNT_CODE/<id>) = −tier.priceCoins` va `bps = tier.bps`; `userId, tierId, bps, code, maxDiscountTiyin, expiresAt` o‘zgarmas; `usedOrderId` faqat `NULL → id`, istisno `id → NULL` faqat buyurtma `REFUNDED` va hech qachon `DELIVERED` bo‘lmagan bo‘lsa                                                                           | D-72 (8): avtomatik refund’da kod qaytadi                                            |
+| **`OrderReward`** (yangi)                  | `orderId @unique`, `buyerId`, `referrerId?`, `referralBps`, `referralTiyin BigInt`, `cashbackBps`, `cashbackCoins BigInt`, `skipReason?` (`NO_REFERRER`, `REFERRER_BLOCKED`, `DAILY_CAP`, `RATE_ZERO`, `SETTINGS_INVALID`; S3 da `BUYER_BLOCKED`), `coinUnitTiyin BigInt` (S3), `createdAt`; append-only; `@@index([referrerId, createdAt])`, `@@index([buyerId])`, `@@index([createdAt, id])` (S3); CHECK: bps 0..300, summalar ≥ 0, `referrerId <> buyerId`, taklif qiluvchisiz `referralTiyin = 0`. DELIVERED ⇒ `OrderReward` deferred guard’i S3 da (yuqoridagi og‘ish) | D-72 (6): mukofot qarori izi; qaytarish berilgan summani qayta hisoblamaydi          |
+| `User`                                     | `referredById` o‘zgarmas (faqat `NULL → id`); `marketingOptOut Boolean @default(false)`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | inviter almashtirilmaydi; rassilkadan chiqish (D-72 (11))                            |
+| `BonusCode`                                | `isActive Boolean @default(true)`, `hint String` (oxirgi 2 belgi), `label String` (ichki nom), `requiresPurchase Boolean @default(true)`                                                                                                                                                                                                                                                                                                                                                                                                                                    | D-72 (9)                                                                             |
+| `BonusRedemption`                          | append-only trigger; deferred guard: redemption ⇒ mos `LedgerEntry(BONUS_CODE, BONUS/<id>)` yoki `CoinEntry(EARN, BONUS/<id>)`; teskari deferred guard: har `BONUS_CODE` yozuvi o‘z foydalanuvchisining so‘m kodli redemption mukofoti                                                                                                                                                                                                                                                                                                                                      | mukofotsiz yoki ikki mukofotli redemption yo‘q                                       |
+| `Broadcast`                                | `buttonTextUz?`, `buttonTextRu?`, `buttonUrl?`, `cursorUserId?`, `blockedCount Int @default(0)`, `testSentAt?`, `startedAt?`, `finishedAt?`; CHECK `status IN (DRAFT, SENDING, DONE, CANCELLED)`                                                                                                                                                                                                                                                                                                                                                                            | D-72 (11): kursor bilan yuborish va hisobot                                          |
+| `Setting` qatorlari                        | `REFERRAL_BPS` = 100, `CASHBACK_BPS` = 50, `COIN_UNIT_TIYIN` = `"10000"`, `REFERRAL_DAILY_CAP_TIYIN` = `"10000000"`                                                                                                                                                                                                                                                                                                                                                                                                                                                         | D-72 (3), (4); `PromoSettingsSchema` (`packages/shared/src/promo/promo-settings.ts`) |
+| Seed                                       | 4 tier: 0,2% / 15, 0,5% / 35, 1% / 70, 1,5% / 90 tanga; chegara 2 000 / 5 000 / 10 000 / 15 000 so‘m; 30 kun                                                                                                                                                                                                                                                                                                                                                                                                                                                                | D-72 (5); `DISCOUNT_TIERS_DEFAULT`                                                   |
+
+- Hamma pul `BigInt` tiyinda, tangalar butun son (`BigInt`). JSON’da (`Setting.value`) pul — string, bps — son.
+- Yaxlitlash (`packages/shared/src/promo/reward-math.ts`): foydalanuvchiga beriladigan (referal bonus, keshbek, chegirma) — pastga;
+  foydalanuvchidan qaytarib olinadigan (mukofot qaytarilishi) — yuqoriga, lekin berilgandan oshmaydi.
+- `CoinEntry` jadvali va `CoinKind` (EARN, SPEND, EXPIRE, ADJUSTMENT, REVERSAL) allaqachon bor (migratsiya 2); `refType` lari: keshbek
+  `ORDER/<orderId>`, qaytarish `ORDER/<orderId>` (to‘liq) yoki `ADMIN_ACTION/<AuditLog.id>` (qisman), chegirma kodi
+  `DISCOUNT_CODE/<id>`, bonus kod `BONUS/<redemptionId>`.
+- Isbot (S2): `packages/db/test/promo-guards.e2e.test.ts`, `promo-discount-code.e2e.test.ts`, `promo-bonus-settings.e2e.test.ts` — har
+  CHECK va trigger uchun ijobiy va salbiy holat; `schema.test.ts` da `LedgerKind` ↔ shared `LEDGER_KINDS` va `LEDGER_REF_TYPES` moslik testlari.
+- `deliveredAt` faqat DELIVERED ga o‘tishda yoziladi va keyin hech o‘zgarmaydi, REFUNDED orqali ham (`Order_status_guard`, migratsiya 10),
+  shuning uchun kodni qaytarish sharti `deliveredAt IS NULL` = «hech qachon yetkazilmagan».
+
+### Review raundi (CR/SA, 2026-11-27) — shu ikki migratsiyaga qo‘shilgan guard’lar
+
+- **`Quote_discount_guard`** (BEFORE INSERT): kodli kotirovkada kod shu foydalanuvchiniki, ishlatilmagan, `expiresAt > clock_timestamp()`
+  va `discountTiyin` = 1 .. `min(kodning maxDiscountTiyin, priceTiyin × bps / 10000 pastga)`. Kodsiz — `0` (`Quote_discount_check`).
+  `Order` guard’idagi «kod buyurtma egasiniki» tekshiruvi endi ikkinchi chiziq.
+- **bps chegarasi:** `DiscountTier_bps_range_check` va `DiscountCode_bps_range_check` — `bps BETWEEN 1 AND 500` (`PROMO_TOTAL_MAX_BPS`);
+  eski CHECK’lar o‘zgarmagan. `validDays` 1..365. `DiscountCode.expiresAt` NOT NULL.
+- **`BonusCode_guard`** (BEFORE UPDATE/DELETE): `id, codeHash, hint, rewardType, rewardTiyin, rewardCoins, createdById, createdAt`
+  o‘zgarmas; `usedCount` kamaymaydi; DELETE yo‘q (o‘chirish o‘rniga `isActive=false`).
+- **`BonusCode_used_count_check`** (deferred, INSERT va `usedCount` UPDATE): COMMIT’da `usedCount` = redemption’lar soni. Redemption guard’i
+  ham shuni va kod faol, muddati o‘tmaganini tekshiradi. Bir kodni bir vaqtda ishlatish `usedCount` qatori lock’i bilan ketma-ket bo‘ladi.
+- **`BonusCode_promo_check`:** `rewardTiyin ≤ 100 000 000` (1 mln so‘m), `rewardCoins ≤ 10 000`, `char_length(hint) = 2`,
+  `label` 1..100 belgi va bo‘sh emas.
+- **`CoinEntry_ref_type_check`:** EARN ∈ {ORDER, BONUS}, SPEND = DISCOUNT_CODE, REVERSAL ∈ {ORDER, ADMIN_ACTION}, ADJUSTMENT = ADMIN_ACTION;
+  EXPIRE hozircha umuman rad etiladi. **CoinEntry teskari guard’lari** (deferred, raund 2 da ikki trigger’ga bo‘lingan): EARN/BONUS ⇒ o‘z foydalanuvchisining COINS redemption’i,
+  `coins = rewardCoins`; SPEND ⇒ o‘z foydalanuvchisining kodi, tier narxida. EARN/ORDER S3 da tekshiriladi.
+- **`User.referredById`** `NULL → id` faqat foydalanuvchida hali buyurtma bo‘lmasa.
+- **`OrderReward_values_check`:** bps 0..300; `skipReason` faqat beshta qiymatdan biri (S3 da oltita, pastda). **`Broadcast_button_url_check`:** `NULL` yoki `https://`.
+- Pre-check xatosi **GG002**. Seed tier’larni faqat `DiscountTier` bo‘sh bo‘lsa yozadi.
+- `LedgerEntry` va `Quote` dagi yangi CHECK’lar `NOT VALID` + `VALIDATE` bilan qo‘shiladi.
+- **Rejadan og‘ishlar:** mukofot chegaralari (D-72 da yo‘q); `label` 1..100; EXPIRE rad etiladi; `hint` ham o‘zgarmas; `usedCount` tekshiruvi
+  INSERT’da ham; bitta migratsiya tranzaksiyasida `NOT VALID` + `VALIDATE` lock bo‘yicha yutuq bermaydi.
+- Isbot: `promo-review-orders.e2e.test.ts` (bir kodga ikki parallel buyurtma, CANCELLED → REFUNDED kodni qaytaradi, inviter, URL, OrderReward),
+  `promo-review-bonus.e2e.test.ts` (BonusCode guard, `usedCount`, chegaralar, CoinEntry).
+
+### Review raundi 2 (CR ship, SA pass with notes) — shu ikki migratsiyaga qo‘shilganlar
+
+- **CoinEntry teskari guard’i ikkiga bo‘lindi:** `CoinEntry_bonus_earn_check` (`WHEN kind = EARN AND refType = BONUS`) va
+  `CoinEntry_spend_check` (`WHEN kind = SPEND`). Keshbek `EARN/ORDER` hech birini yoqmaydi, shuning uchun fulfillment roli (p11) promo
+  jadvallarini o‘qishi shart emas (bitta funksiyadagi `IF` yetmaydi: Postgres so‘rovdagi har jadval huquqini tekshiradi).
+- **`BonusRedemption_stamp`** (BEFORE INSERT): `createdAt := timezone('UTC', clock_timestamp())` — muddat chaqiruvchi bergan vaqt bilan emas, DB soati bilan
+  tekshiriladi (boshqa promo vaqt tekshiruvlari kabi `clock_timestamp()`).
+- **`DiscountCode` INSERT:** `expiresAt` DB soatidan keyin va `≤ now + tier.validDays + 1 daqiqa`.
+- **`CoinEntry_reversal_sign_check`:** `REVERSAL < 0` (eski `CoinEntry_coins_sign_check` o‘zgarmagan; u REVERSAL’ni `≠ 0` deb qo‘yardi).
+- **`requiresPurchase`:** redemption guard’i — bayroq yoqilgan kodni faqat yetkazilgan xaridi bor foydalanuvchi ishlatadi
+  (D-72 (9) «≥ 1 yetkazilgan xarid»). Yetkazilgan xarid = `deliveredAt IS NOT NULL AND status <> 'REFUNDED'` (texnik qaror, review raundi 3):
+  to‘liq qaytarilgan buyurtma xarid hisoblanmaydi; qisman refund’dan keyin buyurtma `DELIVERED` qoladi (p9 S10 Q1=B) va hisoblanadi.
+- **`referredById` kech bog‘lash:** o‘zi kimnidir taklif qilgan foydalanuvchiga inviter yozilmaydi (sikl A → B → A yo‘q); inviter qatori
+  `FOR SHARE` bilan qulflanadi, ikki kesishgan bog‘lash ketma-ket bajariladi. Isbot: `promo-review-round3.e2e.test.ts` (ikki ulanish, A → B ochiq turganda B → A kutadi va rad etiladi).
+- **Qoldiq xavf:** `User` INSERT’ida `referredById` tekshirilmaydi (trigger faqat UPDATE’da). API inviter’ni yangi foydalanuvchiga
+  sign-up tranzaksiyasida UPDATE bilan yozadi; INSERT orqali sikl faqat bevosita SQL bilan mumkin.
+- **Statik test:** `packages/db/src/session-replication-role.test.ts` — `session_replication_role` faqat test papkalarida (SQL izohlaridan
+  tashqari).
+- Isbot: `promo-review-round2.e2e.test.ts`; bir kodga ikki buyurtma testida yutqazgan tomonning xatosi (`usedOrderId never moves`) tekshiriladi.
+
+### 10-bosqich S3 — `…_p10_rewards_guard` (yetkazishda mukofot)
+
+Mukofot (`OrderReward` qarori, inviter’ga `LedgerEntry(REFERRAL_BONUS, REFERRAL/<orderId>)`, xaridorga `CoinEntry(EARN, ORDER/<orderId>)`)
+DELIVERED bilan **bitta tranzaksiyada** yoziladi: yagona ilgak — `applyTransition` (`to = DELIVERED`), `packages/db/src/rewards/`.
+Yozish tartibi: avval hamma summa hisoblanadi, keyin `OrderReward`, undan keyin yozuvlar (CR #2: p11 RLS `EXISTS OrderReward` qattiq
+bo‘la oladi). Migratsiya qo‘shimcha: to‘rt funksiya va to‘rt deferred constraint trigger, bitta ustun, bitta CHECK, bitta indeks,
+`OrderReward_values_check` qayta yaratilgan (eski ro‘yxat yangisining qismi). Hamma guard GG001.
+
+| Trigger (deferred, COMMIT’da)      | Qoida                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Order_delivered_reward_check`     | `→ DELIVERED` ⇒ buyurtmaning `OrderReward`i bor, `buyerId` = buyurtma egasi, `referrerId` (bo‘lsa) = xaridorning `referredById`, `referralTiyin ≤ ⌊to‘langan × referralBps / 10000⌋`, `cashbackCoins ≤ ⌊⌊to‘langan × cashbackBps / 10000⌋ / coinUnitTiyin⌋` (to‘langan = `priceTiyin − discountTiyin`); `referralTiyin > 0` ⇔ aynan shu summadagi bitta REFERRAL_BONUS, `cashbackCoins > 0` ⇔ aynan shu tangadagi bitta EARN/ORDER |
+| `OrderReward_delivered_check`      | `OrderReward` faqat o‘z xaridorining buyurtmasi **shu tranzaksiyada** yetkazilganda: `deliveredAt = timezone('UTC', now())::timestamp(3)` (SA M-1). Avval yetkazilgan buyurtmaga keyin qaror, bonus yoki tanga qo‘shib bo‘lmaydi                                                                                                                                                                                                   |
+| `LedgerEntry_referral_bonus_check` | har REFERRAL_BONUS — `REFERRAL/<orderId>`, `OrderReward` dagi inviter va aynan uning summasi; qo‘lda bonus yo‘q (tuzatish — `ADJUSTMENT` + audit)                                                                                                                                                                                                                                                                                  |
+| `CoinEntry_cashback_check`         | har EARN/ORDER — `OrderReward` dagi xaridor va aynan uning tangasi (EARN/BONUS o‘z guard’ida, alohida WHEN)                                                                                                                                                                                                                                                                                                                        |
+
+- **`OrderReward.coinUnitTiyin BigInt NOT NULL`** (CR #12, ega 2026-11-30), CHECK `OrderReward_coin_unit_check`: `BETWEEN 1000 AND 1000000`
+  (SA N-1; `PromoSettingsSchema` dagi `COIN_UNIT_MIN_TIYIN`/`COIN_UNIT_MAX_TIYIN` ko‘zgusi — ikkalasi birga o‘zgaradi). Yetkazishda
+  o‘qilgan `COIN_UNIT_TIYIN` snapshot’i; sozlamalar buzuq (`SETTINGS_INVALID`) bo‘lsa D-72 standarti (10 000, oraliq ichida) yoziladi —
+  hech narsa konvertatsiya qilinmagan. Standartsiz NOT NULL: S3 gacha `OrderReward` qatori hech qayerda yo‘q (S3 birinchi yozuvchi).
+- **`OrderReward_values_check`** qayta yaratildi: `skipReason` oltita qiymatdan biri (`BUYER_BLOCKED` qo‘shildi) va `BUYER_BLOCKED` ⇒
+  `referralTiyin = 0`, `cashbackCoins = 0`; har qanday `skipReason` ⇒ `referralTiyin = 0` (har sabab taklif qiluvchi bonusini
+  to‘xtatadi) va `SETTINGS_INVALID` ⇒ `cashbackCoins = 0` (SA I-2). **`BUYER_BLOCKED`** (ega 2026-11-30, SA L-4): yetkazish paytida xaridor `isBlocked` yoki
+  `purchaseFrozen` — bonus ham, keshbek ham yo‘q, buyurtma baribir DELIVERED, alert yo‘q.
+- **`OrderReward_createdAt_id_idx`** (`@@index([createdAt, id])`, fulfillment M-1): reconciler’ning mukofot qadami shu tartibda sahifalaydi.
+- **Kunlik cheklov:** `pg_advisory_xact_lock('referral-cap:<referrerId>')` dan keyin bugungi yalpi REFERRAL_BONUS yig‘indisi; kun —
+  DB soati (`now()`) bo‘yicha Toshkent kalendar kuni. Lock’dan oldin `transaction_isolation = 'read committed'` tekshiriladi, aks holda
+  `RewardIsolationError` va butun yetkazish tranzaksiyasi qaytadi (p11 karta cheklovi GG006 kabi).
+- **Sozlamalar** (`PromoSettingsSchema`): har stavka 0..300 bps, `referralBps + cashbackBps ≤ 500`, `COIN_UNIT_TIYIN` 1 000..1 000 000
+  tiyin; buzilgan qiymat → hech narsa berilmaydi, `SETTINGS_INVALID` va egaga alert (kuniga bitta).
+- Isbot: `rewards-guard.e2e.test.ts`, `rewards-guard-late.e2e.test.ts`, `delivery-rewards.e2e.test.ts`, `delivery-rewards-cap.e2e.test.ts`,
+  `delivery-rewards-edges.e2e.test.ts`; worker: `reward-ton-failure.e2e-spec.ts` (invariant 4), `reward-step.e2e-spec.ts`.
 
 ## Seed (boshlang‘ich ma’lumotlar)
 
@@ -1109,13 +1240,13 @@ osUser, otpVerified: true}`), so‘ng transition core orqali NEEDS_REVIEW → DE
 
 ## Nima qayerda hisoblanadi
 
-| Ko‘rsatkich              | Qayerda                                                                               |
-| ------------------------ | ------------------------------------------------------------------------------------- |
-| Balans                   | `SUM(LedgerEntry.amountTiyin) WHERE userId` + Redis kesh                              |
-| Keshbek tangalari        | `SUM(CoinEntry.coins)`                                                                |
-| Referal daromadi         | `SUM(LedgerEntry WHERE kind=REFERRAL_BONUS)`                                          |
-| Buyurtma foydasi (admin) | `priceTiyin − discountTiyin − costMinor × fx` (buyurtmadagi snapshot bilan)           |
-| Hot wallet balansi       | worker, zanjirdan + `WalletSnapshot`                                                  |
-| Karta sig‘imi (P2P)      | `cardTotals` (`@repo/db`): `PARSED CREDIT` xabarlar + band to‘lanmagan so‘rovlar      |
-| Kunlik to‘ldirish limiti | `usedTopupBaseSince` (`@repo/db`): `baseAmountTiyin` + so‘rovsiz review credit (D-54) |
-| Qo‘lda berilgan pul      | `manualCreditsSince` (`@repo/db`): musbat `ADJUSTMENT` + review `TOPUP`               |
+| Ko‘rsatkich              | Qayerda                                                                                     |
+| ------------------------ | ------------------------------------------------------------------------------------------- |
+| Balans                   | `SUM(LedgerEntry.amountTiyin) WHERE userId` + Redis kesh                                    |
+| Keshbek tangalari        | `SUM(CoinEntry.coins)`                                                                      |
+| Referal daromadi         | net: `SUM(LedgerEntry WHERE kind IN (REFERRAL_BONUS, REFERRAL_BONUS_REVERSAL))` (D-72 (13)) |
+| Buyurtma foydasi (admin) | `priceTiyin − discountTiyin − costMinor × fx` (buyurtmadagi snapshot bilan)                 |
+| Hot wallet balansi       | worker, zanjirdan + `WalletSnapshot`                                                        |
+| Karta sig‘imi (P2P)      | `cardTotals` (`@repo/db`): `PARSED CREDIT` xabarlar + band to‘lanmagan so‘rovlar            |
+| Kunlik to‘ldirish limiti | `usedTopupBaseSince` (`@repo/db`): `baseAmountTiyin` + so‘rovsiz review credit (D-54)       |
+| Qo‘lda berilgan pul      | `manualCreditsSince` (`@repo/db`): musbat `ADJUSTMENT` + review `TOPUP`                     |

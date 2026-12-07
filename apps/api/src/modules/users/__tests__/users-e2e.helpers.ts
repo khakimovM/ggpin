@@ -6,6 +6,7 @@ import { createHttpAdapter } from '../../../common/http/create-http-adapter';
 import { buildE2eEnv } from '../../../config/__tests__/e2e-env';
 import { PrismaService } from '../../../infra/prisma/prisma.service';
 import { UsersService } from '../users.service';
+import { deleteTestUsers } from '../../../__tests__/delete-test-users';
 
 export interface UsersE2e {
   readonly now: Date;
@@ -46,9 +47,7 @@ export function useUsersE2e(): UsersE2e {
       select: { id: true },
     });
     const ids = rows.map((r) => r.id);
-    await client.user.updateMany({ where: { id: { in: ids } }, data: { referredById: null } });
-    await client.wallet.deleteMany({ where: { userId: { in: ids } } });
-    await client.user.deleteMany({ where: { id: { in: ids } } });
+    await deleteTestUsers(client, ids);
     await app.close();
   });
 

@@ -5,6 +5,7 @@ import { WalletCacheInvalidator } from '../bank-feed/wallet-cache-invalidator';
 import { WORKER_CONFIG, type WorkerConfig } from '../config/config.module';
 import { RedisService } from '../infra/redis/redis.service';
 import { TonSenderService } from '../ton/ton-sender.service';
+import { RewardEffectsModule } from '../rewards/reward-effects.module';
 import { TonModule } from '../ton/ton.module';
 import {
   ABANDON_COUNTER,
@@ -41,7 +42,7 @@ import { OrderStateRepository } from './order-state.repository';
 // worker's global modules.
 @Module({
   // The adapters, their scenario script and the router: one shared set (AdaptersModule, S3b).
-  imports: [TonModule, AdaptersModule],
+  imports: [TonModule, AdaptersModule, RewardEffectsModule],
   providers: [
     {
       provide: FULFILL_TIMING,
