@@ -16,7 +16,8 @@
 #   7. `npm run test:roles -w worker`: the Redis ACL suites against the pinned Redis image with the
 #      real redis.conf and ACL template (it starts and removes its own container, --pull never).
 #
-# Needs: docker, node + `npm ci` done, git history containing BASE_SHA (fetch-depth: 0), and both
+# Needs: docker, node + `npm ci` and `npx turbo run build --filter="worker^..."` done (the ACL
+# suites load @repo/db from dist), git history containing BASE_SHA (fetch-depth: 0), and both
 # pinned images already present (the workflow pulls them; this script never pulls).
 # Usage: BASE_SHA=<sha or empty> bash .github/scripts/roles-ci.sh
 # Exit 0 only when every step passed. Local run: the same command from the repo root (Git Bash).

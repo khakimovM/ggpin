@@ -50,6 +50,9 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with: { node-version: 24, cache: npm }
       - run: npm ci
+      # The Redis ACL suites load @repo/db from dist (jest-roles.json maps @repo/shared to src, but
+      # the db build needs shared built first).
+      - run: npx turbo run build --filter="worker^..."
       # The exact images production runs (digests in deploy/compose.prod.yml); the script and the
       # ACL runner never pull themselves (--pull never).
       - name: Pull the pinned Postgres and Redis images
