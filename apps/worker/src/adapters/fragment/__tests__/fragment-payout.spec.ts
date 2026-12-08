@@ -2,8 +2,11 @@ import { rawAddress, parseTonAddress } from '../../../ton/ton-address';
 import { judgePrepared, tonInstructionOf } from '../../../fulfillment/fulfill-steps';
 import { Cell } from '@ton/core';
 import { FragmentUnavailableError } from '../fragment-api-client';
+import { premiumComment } from '../__fixtures__/fragment-premium-recorded';
 import {
+  FRAGMENT_REF,
   HOT_WALLET,
+  commentBoc,
   REQ_ID,
   LINK_VALID_UNTIL,
   PAYEE,
@@ -81,7 +84,14 @@ describe('FragmentAdapter.prepare: READY', () => {
     });
     const payloadHash = Cell.fromBase64(PAYLOAD_BOC).hash().toString('hex');
     expect(prepared.request).toEqual({
-      fragment: { product: 'STARS', reqId: 'req_synthetic_1', quantity: 50, payloadHash },
+      fragment: {
+        product: 'STARS',
+        reqId: 'req_synthetic_1',
+        quantity: 50,
+        ref: FRAGMENT_REF,
+        refKey: FRAGMENT_REF.toLowerCase(),
+        payloadHash,
+      },
       ton: {
         toAddress: PAYEE,
         amountNano: '250000000',
@@ -100,7 +110,17 @@ describe('FragmentAdapter.prepare: READY', () => {
   });
 
   it('Premium: months in the search, the init and the attempt request (D-68 (9))', async () => {
-    const { adapter, api } = buildAdapter(NOW);
+    const built = buildAdapter(NOW);
+    const { adapter, api } = built;
+    // The recorded Premium comment form, naming the order's 6 months (fragment-payload.ts).
+    const payloadBoc = commentBoc(premiumComment(6, REQ_ID));
+    built.parser.linkAnswer = {
+      kind: 'OK',
+      from: HOT_WALLET,
+      confirmId: REQ_ID,
+      validUntilSec: LINK_VALID_UNTIL,
+      messages: [{ address: PAYEE, amountNano: 250_000_000n, payloadBoc }],
+    };
     const result = await adapter.prepare(premiumContext(6));
     if (result.status !== 'READY') throw new Error(`expected READY, got ${result.status}`);
     expect(api.methods()).toEqual([

@@ -8,6 +8,7 @@ import {
 } from '@repo/shared';
 import { beginCell } from '@ton/core';
 import { FRAGMENT_ADAPTER } from '../../pricing-sync/cost-sources/cost-source';
+import { fragmentRefKey } from '../../ton/ton-duplicate-payload';
 import type {
   AdapterBalance,
   ConfirmResult,
@@ -108,14 +109,29 @@ export class SimulatedFragmentAdapter implements FulfillmentAdapter {
       return Promise.resolve({ status: 'REFUSED', reason: 'simulated: not a Premium term' });
     }
     const costMinor = scenario === 'PRICE_UP' ? base * 2n : base;
-    // Stage 2 parity: like a real link, the payload names its own request (`Ref#<reqId>`) and the
-    // attempt carries the request id, so the Ref binding and the one-request-one-order rule run
-    // in a dry run too.
+    // Stage 2 parity: like a real link (owner's recording 2026-12-07), the payload is the recorded
+    // comment of the product and count with Fragment's own Ref (not the request id), and the
+    // attempt carries the request id, the count and the Ref, so the comment binding (owner
+    // 2026-12-08) and the one-request / one-Ref = one-order rules run in a dry run too.
+    const product = kind ?? 'STARS';
+    const count = context.sku.quantity;
     const reqId = `sim-${context.orderId}-${String(context.attemptNo)}`;
+    const ref = `simref-${context.orderId}-${String(context.attemptNo)}`;
+    const wording =
+      product === 'PREMIUM'
+        ? `Telegram Premium for ${String(count)} months`
+        : `${String(count)} Telegram Stars`;
     const payload = beginCell()
       .storeUint(0, 32)
-      .storeStringTail(`simulated order Ref#${reqId}`)
+      .storeStringTail(
+        `${wording} 
+
+Ref#${ref}`,
+      )
       .endCell();
+    // Typed as a JSON record: a ternary of two literals widens to optional undefined keys.
+    const units: Record<string, number> =
+      product === 'PREMIUM' ? { months: count } : { quantity: count };
     return Promise.resolve({
       status: 'READY',
       prepared: {
@@ -124,7 +140,7 @@ export class SimulatedFragmentAdapter implements FulfillmentAdapter {
         costMinor,
         request: {
           simulated: true,
-          fragment: { product: kind ?? 'STARS', reqId },
+          fragment: { product, reqId, ...units, ref, refKey: fragmentRefKey(ref) },
           ton: {
             toAddress: SIMULATED_FRAGMENT_PAY_ADDRESS,
             amountNano: costMinor.toString(),

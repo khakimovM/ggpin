@@ -1,7 +1,8 @@
 import { z } from 'zod';
 import type { SecretValue } from '../adapters/fragment/fixture-sanitizer';
 import { parseTonAddress } from '../adapters/fragment/ton-address-forms';
-import { payloadCommentTemplate } from './fragment-record-comment';
+import { payloadCommentTemplate, payloadCommentText } from './fragment-record-comment';
+import { refFacts, singleRefOf, type RefFacts } from './fragment-record-ref';
 
 // What the recorder needs from a response to take the next step. The shapes are GUESSES
 // (docs/suppliers/fragment.md, "taxmin") until the recording confirms them; a response that does
@@ -76,6 +77,11 @@ export interface PayloadInfo {
    * with the summary like every other value.
    */
   readonly comment: string | null;
+  /**
+   * Format 7 (delta CR, SA L-7): the Ref's length, character classes and the adapter's comment
+   * reading, never the Ref itself nor any hash of it (fragment-record-ref.ts); null without a `Ref#`.
+   */
+  readonly ref: RefFacts | null;
 }
 
 /** getBuyStarsLink → size, BOC magic and comment template of each message payload. */
@@ -90,9 +96,25 @@ export function readPayloadInfo(body: string, reqId: string): PayloadInfo[] {
         bytes: bytes.length,
         bocMagic: bytes.subarray(0, 4).toString('hex') === 'b5ee9c72',
         comment: payloadCommentTemplate(m.payload, reqId),
+        ref: refFacts(payloadCommentText(m.payload)),
       },
     ];
   });
+}
+
+/**
+ * The one payment Ref of a link answer (its one message's comment holding exactly one `Ref#`), or
+ * null. For --ref-repeat-check's in-memory comparison only: never written, logged or hashed.
+ */
+export function readSingleRef(body: string): string | null {
+  const parsed = PayloadSchema.safeParse(json(body));
+  if (!parsed.success) return null;
+  const payloads = parsed.data.transaction.messages.flatMap((m) =>
+    m.payload === undefined ? [] : [m.payload],
+  );
+  const [payload] = payloads;
+  if (payload === undefined || payloads.length !== 1) return null;
+  return singleRefOf(payloadCommentText(payload));
 }
 
 /** getBuyStarsLink → the destination addresses (Fragment's, public, kept in fixtures; Q7). */

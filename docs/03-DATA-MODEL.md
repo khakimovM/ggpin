@@ -906,7 +906,10 @@ CREATE UNIQUE INDEX "TonTransfer_order_payloadHash_active_key" ON "TonTransfer" 
 - Worker tekshiruvi ikki joyda: SENDING commit’ida va imzo tranzaksiyasida (imzodan oldin, `ton-order-sign-checks.ts`). Ikkinchisi bir vaqtdagi
   ikki SENDING commit’ini ushlaydi — commit tartibi tufayli (har buyurtmaning urinishi imzo tranzaksiyasidan oldin commit qilinadi, shuning
   uchun keyin tekshirgan buyurtma birinchisining urinishini ko‘radi; hamyon soniga bog‘liq emas, docs/06 «Bitta havola»). Fragment `reqId`
-  (`request.fragment.reqId`) ham xuddi shunday ikkinchi kalit (delta CR №2, indekssiz).
+  (`request.fragment.reqId`) ham xuddi shunday ikkinchi kalit (delta CR №2, indekssiz). Uchinchi kalit — payload izohidagi Fragment Ref’i
+  (ega 2026-12-08; Ref `req_id` emas): `request.fragment.ref` (yozilgan ko‘rinishi, zanjirda qidirish uchun) va `request.fragment.refKey`
+  (kichik harfga normallangan, SA L-2) — unikallik `refKey` bo‘yicha (advisory lock `ggpin:fragment-ref:<refKey>` + boshqa buyurtma urinishi →
+  HELD `DUPLICATE_PAYLOAD`, indekssiz). Mavjud JSON maydon, sxema o‘zgarmagan.
   Indeks — ikkala tekshiruv ortidagi DB to‘sig‘i.
   Holat filtrisiz so‘rov qisman indeksni ishlata olmaydi — launch’da jadval kichik; oddiy `TonTransfer(payloadHash) WHERE purpose='ORDER'`
   indeksi — keyingi sxema o‘zgarishi, egadan so‘raladi.

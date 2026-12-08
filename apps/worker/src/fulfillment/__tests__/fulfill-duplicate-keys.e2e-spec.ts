@@ -57,6 +57,27 @@ describe('fulfill-order: one Fragment request id = one order (delta CR #2)', () 
   });
 });
 
+// Owner 2026-12-08 (CR #2 / SA L-5, SA L-2): the payment comment's Ref is Fragment's own, not the
+// request id, so it is a third key: another request id and another payload hash, the same Ref
+// (in any case) on two orders -> the second is held before any attempt.
+describe('fulfill-order: one Fragment Ref = one order', () => {
+  it.each([
+    ['the same Ref', false],
+    ['the same Ref in another case', true],
+  ])('%s, other request id and hash: the second order is HELD', async (_, caseVariant) => {
+    pinChain(t.gateway, 0);
+    const worker = await kit.bootOneRef(caseVariant);
+    const first = await t.order();
+    await expect(run(worker, first.orderId)).resolves.toBe('DONE');
+    expect((await orderRow(t.db, first.orderId)).status).toBe('DELIVERED');
+
+    const second = await t.order();
+    await expect(run(worker, second.orderId)).resolves.toBe('DONE');
+    await kit.expectCoreHold(second.orderId);
+    expect(t.gateway.callCount('sendBoc')).toBe(1);
+  });
+});
+
 describe('fulfill-order: the payload key cannot fail open (delta CR #4, #8)', () => {
   it('a TON-paid order whose payload hash cannot be read: HELD ADAPTER_ERROR, no attempt', async () => {
     pinChain(t.gateway, 0);
