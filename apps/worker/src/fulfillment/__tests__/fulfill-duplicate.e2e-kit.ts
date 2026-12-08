@@ -107,11 +107,21 @@ export function useDuplicateKit(t: FulfillE2e) {
       },
     }));
 
-  async function bootWith(rewrite: Rewrite) {
+  async function bootWith(rewrite: Rewrite, payAddresses?: ReadonlySet<string>) {
     const fragment = new RewritingFragment(t.env, t.script);
     fragment.rewrite = rewrite;
-    return t.boot({ adapters: new Map([['FRAGMENT', fragment]]) });
+    return t.boot({
+      adapters: new Map([['FRAGMENT', fragment]]),
+      ...(payAddresses === undefined ? {} : { payAddresses }),
+    });
   }
+
+  /**
+   * D-89 SA L-3 (review CR): the simulator's link (its payload, count and Ref unchanged) paid to
+   * `toAddress`, with `payAddresses` as FRAGMENT_PAY_ADDRESSES.
+   */
+  const bootPayee = (toAddress: string, payAddresses: ReadonlySet<string>) =>
+    bootWith((request, ton) => ({ ...request, ton: { ...ton, toAddress } }), payAddresses);
 
   /** Every order gets the SAME payload (and so the same request id and Ref). */
   const bootOneLink = () =>
@@ -240,6 +250,7 @@ export function useDuplicateKit(t: FulfillE2e) {
     bootOneReqId,
     bootOneRef,
     bootRefMismatch,
+    bootPayee,
     holdNote,
     expectHeldNoTransfer,
     expectCoreHold,
