@@ -37,8 +37,9 @@ function isTonAddress(value: string): boolean {
  *   (docs/06: 5 minutes; it must outlast the EXPIRED proof, see workerTonProblems).
  * - TON_FEE_RESERVE_NANO: kept on top of the amount when the balance is checked (D-56 (12)).
  * - FRAGMENT_PAY_ADDRESSES: the only addresses an ORDER payout may go to (Q7; comma-separated,
- *   workchain 0). Required on a live mainnet worker; an ORDER payout to any other address is HELD
- *   before signing (audit L1), so an empty list holds every ORDER payout.
+ *   workchain 0). Required on a live mainnet worker, with BOTH recorded Fragment payees (D-89 SA
+ *   L-6, fragment-payees.ts); an ORDER payout to any other address is HELD before signing (audit
+ *   L1), so an empty list holds every ORDER payout.
  */
 /** The longest TON_CONFIRM_TIMEOUT_MS accepted (10 minutes). */
 export const TON_CONFIRM_TIMEOUT_MAX_MS = 600_000;

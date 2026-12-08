@@ -1,4 +1,5 @@
 import { Address } from '@ton/core';
+import { FRAGMENT_PAYEE_LABEL, productsWithoutPayee } from '../adapters/fragment/fragment-payees';
 import { TonAddressError, parseOrderPayoutAddress, rawAddress } from '../ton/ton-address';
 import type { TonNetwork } from '../ton/ton-mnemonic';
 
@@ -110,6 +111,16 @@ export function liveTonProblems(
     problems.push(
       'FRAGMENT_PAY_ADDRESSES: at least one address is required on mainnet with FULFILLMENT_DRY_RUN=false',
     );
+  } else if (network === 'mainnet') {
+    // D-89 SA L-6: BOTH recorded payees, whatever the catalog sells today (an admin may put the
+    // other product on sale without a restart). Each is bound to its own product (D-89 SA L-3), so
+    // listing both opens nothing; a missing one would hold that product's first order and latch
+    // the adapter for Stars and Premium alike. The message names the product, never the address.
+    for (const kind of productsWithoutPayee(payees)) {
+      problems.push(
+        `FRAGMENT_PAY_ADDRESSES: the recorded Fragment ${FRAGMENT_PAYEE_LABEL[kind]} payee is required on mainnet with FULFILLMENT_DRY_RUN=false (docs/suppliers/fragment.md §6)`,
+      );
+    }
   }
   for (const name of LIVE_EXPLICIT_LIMITS) {
     if (source[name] === undefined) {

@@ -51,6 +51,8 @@ export interface TonTiming {
 }
 
 export const DEFAULT_POLL_MS = 3_000;
+// TODO(S12, Q-15): settle from the owner's `ton:selftest --record` run (how long after our
+// transaction findResultTx still answered "not found": http.json / chain.json timings); docs/06.
 export const DEFAULT_DEST_GRACE_SEC = 20;
 export const DEFAULT_LOCK_TTL_MS = 120_000;
 // Review m5: chain time, our clock and the database clock must agree closely before anything is

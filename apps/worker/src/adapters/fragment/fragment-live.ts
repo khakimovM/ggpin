@@ -11,6 +11,7 @@ import { HEALTH_TTL_PERIODS, type FragmentHealth } from './fragment-health';
 import { FRAGMENT_LINK_LIFETIME_SEC, linkLifetimeFits } from './fragment-payout-link';
 import { FragmentHttp, type FragmentFetch } from './fragment-http';
 import { RECORDED_FRAGMENT_PARSER } from './fragment-parser';
+import { recordedPayeeProduct } from './fragment-payees';
 import type { FragmentRateLimiter } from './fragment-rate-limit';
 import type { FragmentSessionRepository } from './fragment-session.repository';
 import type { FragmentSessionStore } from './fragment-session.store';
@@ -25,9 +26,10 @@ import { FragmentAdapter } from './fragment.adapter';
 //
 // `parser`: RECORDED_FRAGMENT_PARSER (stage 2, owner 2026-12-02): Telegram Stars and Premium
 // verified from the owner's recordings (2026-11-30, 2026-12-07); FRAGMENT_PAY_ADDRESSES must list
-// BOTH payees (a Premium payee outside it closes the latch for Stars too, SA I-3 b). The live
-// registry exists only on mainnet, and a live
-// mainnet worker still refuses to boot until the D-60 (2) second chain source is configured.
+// BOTH payees (a Premium payee outside it closes the latch for Stars too, SA I-3 b; a live mainnet
+// worker refuses to boot without both, D-89 SA L-6), and each pays only its own product (D-89 SA
+// L-3, fragment-payees.ts). The live registry exists only on mainnet, and a live mainnet worker
+// still refuses to boot until the D-60 (2) second chain source is configured.
 
 export interface LiveFragmentDeps {
   readonly sessions: FragmentSessionRepository;
@@ -77,6 +79,26 @@ export function liveHotWalletRaw(
   }
 }
 
+/**
+ * D-89 SA L-2 (review): FRAGMENT_PAY_ADDRESSES entries that are no recorded Fragment payee
+ * (fragment-payees.ts) are judged by the allowlist alone, with no product binding. Legal (the owner
+ * may list a new Fragment account while the code catches up), but never silent: the live worker
+ * logs how many there are at build, never which (no address in the log). Returns the count.
+ */
+export function warnUnrecordedPayees(
+  payees: readonly string[],
+  logger: Pick<Logger, 'warn'> = new Logger('FragmentLive'),
+): number {
+  const count = payees.filter((raw) => recordedPayeeProduct(raw) === null).length;
+  if (count > 0) {
+    logger.warn(
+      `FRAGMENT_PAY_ADDRESSES: ${String(count)} address(es) are not a recorded Fragment payee ` +
+        '(fragment-payees.ts); they are allowed by the list alone, with no product binding',
+    );
+  }
+  return count;
+}
+
 export function buildLiveFragmentAdapter(
   config: WorkerConfig,
   deps: LiveFragmentDeps,
@@ -85,6 +107,8 @@ export function buildLiveFragmentAdapter(
   const hotWalletRaw = liveHotWalletRaw(config);
   // Owner 2026-12-02 (Q-1): DOWN by configuration is told to the owner, the boot goes on.
   if (hotWalletRaw === null) void deps.alerts.adapterDown('CONFIG');
+  const payAddresses = parsePayAddresses(config.FRAGMENT_PAY_ADDRESSES, config.TON_NETWORK).raw;
+  warnUnrecordedPayees(payAddresses);
   const client = new FragmentApiClient({
     http: new FragmentHttp({ fetch: deps.fetch ?? nodeFetch }),
     sessions: deps.sessions,
@@ -96,7 +120,7 @@ export function buildLiveFragmentAdapter(
     client,
     parser: deps.parser ?? RECORDED_FRAGMENT_PARSER,
     sessionHealth: () => deps.health.liveAdapterHealth(maxOkAgeMs),
-    payAddresses: new Set(parsePayAddresses(config.FRAGMENT_PAY_ADDRESSES, config.TON_NETWORK).raw),
+    payAddresses: new Set(payAddresses),
     linkMinValidityMs: linkMinValiditySec(config.TON_SEND_VALID_SEC) * 1_000,
     hotWalletRaw,
     // adapterDown logs its own failures and never rejects.

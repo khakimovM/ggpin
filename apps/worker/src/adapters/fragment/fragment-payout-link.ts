@@ -6,6 +6,7 @@ import { TonAddressError, parseTonAddress, rawAddress } from '../../ton/ton-addr
 import type { LinkAnswer } from './fragment-answers';
 import { FragmentUnavailableError } from './fragment-api-client';
 import { checkedMessage, checkedPayload } from './fragment-payload';
+import { payeeOfAnotherProduct } from './fragment-payees';
 import type { PayoutArgs, PayoutDeps, PayoutOutcome } from './fragment-payout';
 
 // The TON instruction of a Fragment payment link, or why it is not paid (phase 5 S8; split from
@@ -19,6 +20,7 @@ import type { PayoutArgs, PayoutDeps, PayoutOutcome } from './fragment-payout';
 // | payload not an op-0 comment of the recorded form   | SHAPE (latch) — owner 2026-12-08      |
 // | of THIS product with one well-shaped Ref           |                                       |
 // | payee not in FRAGMENT_PAY_ADDRESSES                | REFUSED PAYEE (HELD, latch)           |
+// | payee = the recorded payee of the OTHER product    | REFUSED PAYEE (HELD, latch) D-89 L-3  |
 // | no / unreadable `from`                             | SHAPE (latch)                         |
 // | `from` is not our hot wallet (owner decision 4)    | REFUSED WALLET (HELD + held alert)    |
 // | the comment names another count (Stars / months),  | REFUSED UNITS (HELD + held alert)     |
@@ -89,6 +91,12 @@ export function payoutOf(
   if (comment === null || comment.product !== args.spec.kind) return shape;
   if (!deps.payAddresses.has(checked.toAddress)) {
     return refused('PAYEE', 'the payee is not in FRAGMENT_PAY_ADDRESSES');
+  }
+  // D-89 SA L-3: the allowlist holds both products' payees; a link of this product paying the other
+  // product's recorded account is a Fragment change or someone in the middle, never a customer's
+  // doing (a customer types only the username), so it latches like a foreign payee.
+  if (payeeOfAnotherProduct(checked.toAddress, args.spec.kind)) {
+    return refused('PAYEE', 'the payee is the recorded payee of another Fragment product');
   }
   const from = link.from === null ? null : rawFrom(link.from);
   if (from === null) return shape;

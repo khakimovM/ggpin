@@ -4,8 +4,9 @@
 // - PAYMENT: one answer of a shape we do not know on the payment path's init or link closes it
 //   at once: that path is where value is about to move. The search again on the payment path does
 //   NOT (stage 2 fix, SA M-1): it reads what a customer typed, so it holds only that order.
-// - PAYEE: a link whose payee is not in FRAGMENT_PAY_ADDRESSES closes it at once (the strongest
-//   sign that Fragment changed, or that someone is in the middle).
+// - PAYEE: a link whose payee is not in FRAGMENT_PAY_ADDRESSES, or is the recorded payee of the
+//   other product (D-89 SA L-3, fragment-payees.ts), closes it at once (the strongest sign that
+//   Fragment changed, or that someone is in the middle).
 // - LOOKUP: a recipient check reads what a customer typed, so one odd answer may be about that
 //   one username. It only fails that check (UNAVAILABLE) and is counted per DISTINCT username
 //   (hashed) in LOOKUP_SHAPE_WINDOW_MS for the log; since stage 2 (SA M-1 / CR #2) it never closes
