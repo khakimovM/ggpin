@@ -69,6 +69,11 @@ export {
 } from './components/DataTable';
 export { TablePager, type TablePagerProps } from './components/TablePager';
 
+// Motion (page enter, skeleton → content)
+export { FadeIn, type FadeInProps } from './components/FadeIn';
+export { FixedLayer, type FixedLayerProps } from './components/FixedLayer';
+export { PageTransition, type PageTransitionProps } from './components/PageTransition';
+
 // Admin dashboard figures and charts (plain SVG, no chart library)
 export { KpiCard, type KpiCardProps } from './components/KpiCard';
 export { AreaChart, type AreaChartProps, type AreaSeries } from './components/AreaChart';

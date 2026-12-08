@@ -1,8 +1,9 @@
 'use client';
 
-import { Button, EmptyState, ErrorState, Icon, Skeleton } from '@repo/ui';
+import { Button, EmptyState, ErrorState, FadeIn, Icon, Skeleton } from '@repo/ui';
 import { PackageSearch, SearchX } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
+import { useState } from 'react';
 import { localizedPath } from '../../i18n/paths';
 import { useOnline } from '../../lib/use-online';
 import { isApiError } from '../../lib/api/errors';
@@ -43,6 +44,9 @@ export function CatalogView({
   const search = useCatalogSearch();
   const categories = useCategories();
   const products = useProducts({ category, q: search.query });
+  // Skeleton → content: only content that replaces a skeleton this mount showed fades in. Fixed
+  // at mount on purpose (accepted): a later hard reload of the data inside this mount does not fade.
+  const [hadSkeleton] = useState(() => products.isPending);
   const online = useOnline();
   const web = variant === 'web';
 
@@ -136,15 +140,17 @@ export function CatalogView({
       />
     );
   } else {
+    // Skeleton → products: a 140 ms fade. A new filter keeps this box mounted (the old grid stays,
+    // dimmed, while it loads), so changing the filter does not replay it.
     body = (
-      <>
+      <FadeIn animate={hadSkeleton}>
         <CatalogSections
           variant={variant}
           sections={sections}
           fallbackTitle={searching ? heading : null}
           productHref={productHref}
         />
-      </>
+      </FadeIn>
     );
   }
 
