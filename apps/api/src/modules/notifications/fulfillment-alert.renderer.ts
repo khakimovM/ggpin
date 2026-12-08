@@ -1,7 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import {
   FULFILLMENT_ALERT_PARAMS,
-  HELD_REASON_LABEL_KEYS,
   QUEUE_STUCK_AFTER_MS,
   formatMajor,
   isRestoreQuarantined,
@@ -16,6 +15,7 @@ import { CLOCK, type Clock } from '../../common/clock/clock';
 import { AppError } from '../../common/exceptions/app-error';
 import { translate, type TranslateParams } from '../../common/i18n/translate';
 import { PriceBookService } from '../pricing/price-book.service';
+import { groupedHoldRefParams, heldReasonText } from './held-alert.params';
 import { NotifySourcesRepository } from './notify-sources.repository';
 import { orderProductText } from './order-notify.renderer';
 import { moneyText } from './owner-alert.renderer';
@@ -43,8 +43,9 @@ const UNKNOWN = '?';
  *
  * refIds (worker ton-notices, docs/06 "S6 uchun"): needsReview / reviewResolved /
  * heldExpiredRefunded / orderNoPurchase = orderId (an abandoned fulfill-order job:
- * `<orderId>_abandoned`, so the plain id stays free for a later real review); held / tonDailyLimit
- * = `<orderId>_<attemptId>` (a core hold: `<orderId>_<HELD OrderEvent id>`);
+ * `<orderId>_abandoned`, so the plain id stays free for a later real review); held =
+ * `<reason>_<hour>` and tonDailyLimit = the Tashkent day `yyyymmdd` (K6: grouped, about no order;
+ * the text adds how many orders are HELD for that reason now);
  * reconcileGuardRefused = `<orderId>_<step or transferId>` (phase 5 S9); tonLowBalance = the
  * WalletSnapshot; ton* transfer alerts (tonLateConfirmed too) = the TonTransfer; workerDown and bankfeedDown = the outage start; queueStuck =
  * `<jobId>_<first seen ms>` (the job id is the order id, alertRef.queueStuck). Composite refIds are
@@ -103,14 +104,18 @@ export class FulfillmentAlertRenderer {
   private async params(alert: FulfillmentAlertKind, refId: string): Promise<Params> {
     switch (alert) {
       case 'needsReview':
-      case 'held':
       case 'reviewResolved':
-      case 'tonDailyLimit':
       case 'orderNoPurchase':
       case 'reconcileGuardRefused':
         return this.orderParams(refId);
       case 'heldExpiredRefunded':
         return this.orderParams(refId, { withRefund: true });
+      case 'held':
+      case 'tonDailyLimit': {
+        const { params, reason } = groupedHoldRefParams(alert, refId);
+        if (reason === null) return params;
+        return { ...params, count: await this.sources.heldCount(reason) };
+      }
       case 'fragmentConfirmFailed': {
         // Owner text 2026-12-02: `{order}` is `#<number>` (`#?` when the order cannot be read).
         const params = await this.orderParams(refId);
@@ -212,7 +217,7 @@ export class FulfillmentAlertRenderer {
     params['number'] = String(order.number);
     params['product'] = orderProductText(order, OWNER_LOCALE);
     params['status'] = order.status;
-    params['reason'] = reasonText(order.statusReason);
+    params['reason'] = heldReasonText(order.statusReason);
     if (withRefund) {
       const refund = await this.sources.orderRefund(order.id);
       if (refund !== null) params['amount'] = moneyText(refund.amountTiyin, OWNER_LOCALE);
@@ -238,13 +243,4 @@ export class FulfillmentAlertRenderer {
 
 function tonText(nanoTon: bigint): string {
   return translate(OWNER_LOCALE, 'common.money.ton', { amount: formatMajor('TON', nanoTon) });
-}
-
-/** A HELD reason as a label; another code as itself (our closed enum); none as `-`. */
-function reasonText(reason: string | null): string {
-  if (reason === null) return '-';
-  const key = Object.entries(HELD_REASON_LABEL_KEYS).find(([code]) => code === reason)?.[1];
-  return key === undefined
-    ? reason
-    : translate(OWNER_LOCALE, `alerts.fulfillment.heldReason.${key}`);
 }

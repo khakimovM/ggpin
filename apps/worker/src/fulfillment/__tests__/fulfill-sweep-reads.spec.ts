@@ -91,6 +91,8 @@ describe('FulfillReplay.resendHeldOrReview', () => {
       latestHold: jest
         .fn()
         .mockResolvedValue(hold === null ? null : { eventId: 'eventa', note: hold.note }),
+      // 2030-01-01 09:30 UTC: hour 525969 since the epoch (the HELD event's own time, K6).
+      heldAtMs: jest.fn().mockResolvedValue(Date.UTC(2030, 0, 1, 9, 30)),
     };
     const replay = new FulfillReplay(
       orders as unknown as OrderStateRepository,
@@ -119,10 +121,13 @@ describe('FulfillReplay.resendHeldOrReview', () => {
     },
   );
 
-  it('HELD by a core hold: its notices again, RESENT', async () => {
+  it('HELD by a core hold: its notices again (grouped by the hold hour, K6), RESENT', async () => {
     const { replay, send } = replayFor(order('HELD'), { note: coreHoldNote('ADAPTER_ERROR', 'x') });
     await expect(replay.resendHeldOrReview('ordera')).resolves.toBe('RESENT');
-    expect(send).toHaveBeenCalledTimes(1);
+    expect(send).toHaveBeenCalledWith([
+      { kind: 'ORDER_REVIEW', orderId: 'ordera' },
+      { kind: 'ALERT', alert: 'held', refId: 'ADAPTER_ERROR_525969' },
+    ]);
   });
 
   it('CR F5: HELD by a hold the core cannot name: nothing sent, UNNAMED (never RESENT)', async () => {

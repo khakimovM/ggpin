@@ -38,6 +38,7 @@ export interface FakeSources {
   tonTransfer?: () => Promise<unknown>;
   walletSnapshot?: () => Promise<unknown>;
   sku?: (id: string) => Promise<unknown>;
+  heldCount?: (reason: string) => Promise<number>;
 }
 
 export function fakeSources(fake: FakeSources): NotifySourcesRepository {
@@ -49,6 +50,7 @@ export function fakeSources(fake: FakeSources): NotifySourcesRepository {
     tonTransfer: () => Promise.resolve(null),
     walletSnapshot: () => Promise.resolve(null),
     sku: () => Promise.resolve(null),
+    heldCount: () => Promise.resolve(0),
     ...fake,
   } as unknown as NotifySourcesRepository;
 }

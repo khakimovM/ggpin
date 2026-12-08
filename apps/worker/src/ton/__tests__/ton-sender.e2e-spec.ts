@@ -3,6 +3,7 @@ import type { Address } from '@ton/core';
 import { buildTestEnv } from '../../config/__tests__/test-env';
 import { FakeTonGateway } from '../fake-ton.gateway';
 import type { TonAccountState } from '../ton-gateway';
+import { latestHeldAtMs } from '../held-at';
 import { heldNotices } from '../ton-notices';
 import {
   eventsTo,
@@ -198,15 +199,16 @@ describe('TON payout: sending (plan 6.4, docs/06)', () => {
       expect(rows.attempt).toMatchObject({ status: 'FAILED', error: reason, externalRef: null });
       expect(rows.order).toMatchObject({ status: 'HELD', statusReason: reason });
     }
+    const overOrderAt = await latestHeldAtMs(t.db, overOrder.orderId);
+    const overDailyAt = await latestHeldAtMs(t.db, overDaily.orderId);
     await t.expectJobs([
-      ...heldNotices(overOrder.orderId, overOrder.attemptId, 'LIMIT_PER_ORDER'),
-      ...heldNotices(overDaily.orderId, overDaily.attemptId, 'LIMIT_DAILY'),
+      ...heldNotices(overOrder.orderId, 'LIMIT_PER_ORDER', overOrderAt),
+      ...heldNotices(overDaily.orderId, 'LIMIT_DAILY', overDailyAt),
     ]);
-    await t.expectNoJob({
-      kind: 'ALERT',
-      alert: 'tonDailyLimit',
-      refId: `${overOrder.orderId}_${overOrder.attemptId}`,
-    });
+    // K6: the daily alert is about the day, only the LIMIT_DAILY hold raised it.
+    expect(heldNotices(overOrder.orderId, 'LIMIT_PER_ORDER', overOrderAt)).not.toContainEqual(
+      expect.objectContaining({ alert: 'tonDailyLimit' }),
+    );
   });
 
   it('a balance short of amount + fee reserve holds the order (LOW_BALANCE); exactly enough pays', async () => {
@@ -223,14 +225,19 @@ describe('TON payout: sending (plan 6.4, docs/06)', () => {
     expect(rows.attempt).toMatchObject({ status: 'FAILED', error: 'LOW_BALANCE' });
     expect(rows.order).toMatchObject({ status: 'HELD', statusReason: 'LOW_BALANCE' });
     expect(t.gateway.callCount('sendBoc')).toBe(0);
-    await t.expectJobs(heldNotices(short.orderId, short.attemptId, 'LOW_BALANCE'));
+    const shortHeld = heldNotices(
+      short.orderId,
+      'LOW_BALANCE',
+      await latestHeldAtMs(t.db, short.orderId),
+    );
+    await t.expectJobs(shortHeld);
     // The enqueue was lost (Redis away) and the job runs again: the hold is announced again.
-    await t.dropJobs(heldNotices(short.orderId, short.attemptId, 'LOW_BALANCE'));
+    await t.dropJobs(shortHeld);
     expect(await t.ton.sender.pay(payRequest(short, { amountNano: amount }))).toEqual({
       status: 'STOPPED',
       reason: 'ORDER_NOT_PROCESSING',
     });
-    await t.expectJobs(heldNotices(short.orderId, short.attemptId, 'LOW_BALANCE'));
+    await t.expectJobs(shortHeld);
     expect(t.gateway.callCount('getAccountState')).toBe(1);
     t.gateway.setBalance(t.wallet.address, amount + reserve);
     const enough = await t.order();

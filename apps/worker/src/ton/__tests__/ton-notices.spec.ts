@@ -50,22 +50,31 @@ describe('TON notices come from the final rows (replay-safe)', () => {
     ).toEqual([{ kind: 'ALERT', alert: 'tonSeqnoUnmatched', refId: 'tr1' }]);
   });
 
-  it('a hold tells the customer "being checked" and the owner why, per attempt (review m7)', () => {
-    expect(heldNotices('ord1', 'att1', 'LOW_BALANCE')).toEqual([
+  it('K6: a hold tells the customer "being checked", the owner once per reason and hour', () => {
+    // 2030-01-01 18:59:59 UTC = 23:59:59 in Tashkent (hour 525978, day 20300101).
+    const at = Date.UTC(2030, 0, 1, 18, 59, 59);
+    expect(heldNotices('ord1', 'LOW_BALANCE', at)).toEqual([
       { kind: 'ORDER_REVIEW', orderId: 'ord1' },
-      { kind: 'ALERT', alert: 'held', refId: 'ord1_att1' },
+      { kind: 'ALERT', alert: 'held', refId: 'LOW_BALANCE_525978' },
     ]);
-    expect(heldNotices('ord1', 'att1', 'LIMIT_DAILY')).toContainEqual({
+    expect(heldNotices('ord1', 'LIMIT_DAILY', at)).toContainEqual({
       kind: 'ALERT',
       alert: 'tonDailyLimit',
-      refId: 'ord1_att1',
+      refId: '20300101',
     });
-    // A later hold of the same order (another attempt) is a new owner alert; the customer's
-    // "being checked" stays one per order.
-    const ids = (attemptId: string) =>
-      heldNotices('ord1', attemptId, 'LOW_BALANCE').map((n) => notifyJobId(noticeJob(n)));
-    expect(ids('att1')[0]).toBe(ids('att2')[0]);
-    expect(ids('att1')[1]).not.toBe(ids('att2')[1]);
+    // One second later it is the next Tashkent day: a new daily alert (the limit is rolling 24 h,
+    // the alert is one per calendar day in Tashkent).
+    expect(heldNotices('ord2', 'LIMIT_DAILY', at + 1000)).toContainEqual({
+      kind: 'ALERT',
+      alert: 'tonDailyLimit',
+      refId: '20300102',
+    });
+    // Two orders held by the daily limit the same day: one daily alert id between them.
+    const ids = (orderId: string, atMs: number) =>
+      heldNotices(orderId, 'LIMIT_DAILY', atMs).map((n) => notifyJobId(noticeJob(n)));
+    const early = ids('ord1', at - 10 * 3_600_000);
+    expect(ids('ord2', at)[2]).toBe(early[2]);
+    expect(ids('ord2', at)[0]).not.toBe(early[0]);
   });
 
   it('a transfer left unresolved while its order is in review blocks the wallet (review M4)', () => {

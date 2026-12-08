@@ -1,4 +1,3 @@
-import type { NotifyJob } from '@repo/shared';
 import { fragmentReqIdOf } from '../../ton/ton-duplicate-payload';
 import { TON_SIGN_HOLD_NOTE } from '../../ton/ton-sign-guards';
 import { pinChain } from '../../ton/__tests__/ton-e2e.harness';
@@ -6,6 +5,7 @@ import * as steps from '../fulfill-steps';
 import { attemptsOf, orderRow, transfersOf } from './fulfill-e2e.fixtures';
 import { useFulfillE2e, type FulfillInstance } from './fulfill-e2e.harness';
 import { hex64, useDuplicateKit } from './fulfill-duplicate.e2e-kit';
+import { heldAlertJob } from './held-alert.fixtures';
 
 // Delta CR on S8 delta 2: the Fragment request id is a second key of "one link = one order" (#2),
 // a TON-paid order whose payload hash cannot be read is held before any attempt (#4), and the
@@ -16,12 +16,6 @@ const kit = useDuplicateKit(t);
 
 const run = (worker: FulfillInstance, orderId: string) =>
   worker.service.run(orderId, { finalAttempt: false });
-
-const heldAlert = (orderId: string, attemptId: string): NotifyJob => ({
-  kind: 'OWNER_ALERT',
-  alert: 'held',
-  refId: `${orderId}_${attemptId}`,
-});
 
 describe('fulfill-order: one Fragment request id = one order (delta CR #2)', () => {
   it("another order's attempt with the same request id (other payload): HELD before any attempt", async () => {
@@ -98,7 +92,7 @@ describe('fulfill-order: the payload key cannot fail open (delta CR #4, #8)', ()
     await expect(run(worker, order.orderId)).resolves.toBe('DONE');
     worker.hooks.afterSendingFn = () => Promise.resolve();
     const [attempt] = await attemptsOf(t.db, order.orderId);
-    const alert = heldAlert(order.orderId, attempt?.id ?? '');
+    const alert = await heldAlertJob(t.db, order.orderId, 'ADAPTER_ERROR');
     expect(await t.hasJob(alert)).toBe(true);
     // The first enqueue may have been lost: the rerun sends the hold's notice again, same id.
     await t.dropJob(alert);

@@ -15,6 +15,7 @@ import {
   type OrderStatusReason,
 } from '@repo/shared';
 import { PrismaService } from '../infra/prisma/prisma.service';
+import { latestHeldAtMs } from '../ton/held-at';
 
 // Order reads and status moves of the fulfillment core. Every move goes through @repo/db
 // (`transitionOrder`, `failAndRefundOrder`): the state machine of order-state.ts, a compare-and-set
@@ -151,7 +152,12 @@ export class OrderStateRepository {
     return outcome === false ? null : outcome;
   }
 
-  /** The order's latest HELD event (its id names the core hold's alert). */
+  /** When the order last moved into HELD, epoch ms (K6: the hour of its grouped alerts). */
+  heldAtMs(orderId: string): Promise<number> {
+    return latestHeldAtMs(this.prisma.client, orderId);
+  }
+
+  /** The order's latest HELD event (its note tells a core hold from an attempt hold). */
   async latestHold(orderId: string): Promise<HeldEvent | null> {
     const event = await this.prisma.client.orderEvent.findFirst({
       where: { orderId, to: 'HELD' },

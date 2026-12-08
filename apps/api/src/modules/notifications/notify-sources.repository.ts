@@ -6,6 +6,7 @@ import {
   RECONCILE_AUDIT,
   tashkentMonthStart,
   type OrderStatus,
+  type OrderStatusReason,
 } from '@repo/shared';
 import { PrismaService } from '../../infra/prisma/prisma.service';
 import { OVERSIZED, readBounded } from '../../infra/redis/bounded-read';
@@ -138,6 +139,11 @@ export class NotifySourcesRepository {
       where: { refType_refId_kind: { refType: 'ORDER', refId: orderId, kind: 'REFUND' } },
       select: { amountTiyin: true },
     });
+  }
+
+  /** How many orders are HELD for `reason` now (K6: the grouped `held` / `tonDailyLimit` text). */
+  heldCount(reason: OrderStatusReason): Promise<number> {
+    return this.prisma.client.order.count({ where: { status: 'HELD', statusReason: reason } });
   }
 
   /**
