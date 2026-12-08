@@ -5,6 +5,7 @@ import { installCatalogApi, type CatalogApiOptions } from '../fixtures/catalog';
 import { installFakeWebApp } from '../fixtures/telegram';
 import { installTgApi } from '../fixtures/tg-api';
 import { INIT_DATA } from './support';
+import { settle } from '../support/settle';
 
 // Shared by home.spec.ts and home-states.spec.ts: open the Mini App home as a signed-in user.
 
@@ -39,6 +40,7 @@ export const card = (page: Page, name: string) =>
 export const AMOUNT_5500 = '5.500';
 
 export async function attachShot(page: Page, testInfo: TestInfo, name: string) {
+  await settle(page);
   await testInfo.attach(name, {
     body: await page.screenshot({ fullPage: true }),
     contentType: 'image/png',

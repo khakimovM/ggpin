@@ -5,6 +5,7 @@ import { ThemeProvider } from '@repo/ui';
 import { useEffect, useLayoutEffect, useMemo, useSyncExternalStore, type ReactNode } from 'react';
 import { useTgUiStore } from '../stores/tg-ui-store';
 import { paintTelegramChrome } from './chrome-colors';
+import { isLowEndTelegramAndroid } from './performance-class';
 import { applySafeArea } from './safe-area';
 import { TelegramContext, type TelegramPhase } from './telegram-context';
 import { callSdk, getWebApp, type TelegramColorScheme } from './webapp';
@@ -34,6 +35,9 @@ function subscribeTheme(onChange: () => void): () => void {
 }
 
 const phaseSnapshot = (): TelegramPhase => (getWebApp() ? 'telegram' : 'browser');
+// Read once on the client: the User-Agent does not change during a visit.
+const lowEndSnapshot = (): boolean =>
+  getWebApp() !== null && isLowEndTelegramAndroid(navigator.userAgent);
 const schemeSnapshot = (): TelegramColorScheme => {
   const app = getWebApp();
   const dark = app ? app.colorScheme === 'dark' : (osMedia()?.matches ?? false);
@@ -49,6 +53,10 @@ const schemeSnapshot = (): TelegramColorScheme => {
 export function TelegramProvider({ children }: { children: ReactNode }) {
   const phase = useSyncExternalStore(noSubscription, phaseSnapshot, () => 'detecting' as const);
   const colorScheme = useSyncExternalStore(subscribeTheme, schemeSnapshot, () => 'light' as const);
+  // A LOW performance class turns "Animatsiyalarni kamaytirish" on until the user picks either way.
+  // Accepted risk: it applies only after hydration (the pre-paint theme script, CSP-hashed, does not
+  // read the User-Agent), so the splash may animate for a moment on such a device.
+  const lowEnd = useSyncExternalStore(noSubscription, lowEndSnapshot, () => false);
   const webApp = phase === 'telegram' ? getWebApp() : null;
   const setLocale = useTgUiStore((state) => state.setLocale);
 
@@ -87,7 +95,7 @@ export function TelegramProvider({ children }: { children: ReactNode }) {
   const context = useMemo(() => ({ phase, webApp }), [phase, webApp]);
   return (
     <TelegramContext.Provider value={context}>
-      <ThemeProvider variant="telegram" colorScheme={colorScheme}>
+      <ThemeProvider variant="telegram" colorScheme={colorScheme} defaultReducedMotion={lowEnd}>
         {children}
       </ThemeProvider>
     </TelegramContext.Provider>

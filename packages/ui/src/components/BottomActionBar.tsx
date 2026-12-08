@@ -3,6 +3,7 @@
 import type { ReactNode } from 'react';
 import { cn } from '../lib/cn';
 import { Button } from './Button';
+import { FixedLayer } from './FixedLayer';
 import { Skeleton } from './Skeleton';
 
 export interface BottomActionBarProps {
@@ -47,7 +48,7 @@ export function BottomActionBar({
   className,
 }: BottomActionBarProps) {
   const blocked = Boolean(disabledReason) || priceLoading;
-  return (
+  const bar = (
     <div
       // A pinned bar covers the end of the page: the page makes room for it (see StoreShell).
       data-fixed-bar={fixed ? '' : undefined}
@@ -92,4 +93,7 @@ export function BottomActionBar({
       </Button>
     </div>
   );
+  // A pinned bar goes through a FixedLayer: inside a page transition it lands in the slot right
+  // after the page, still inside the store frame, whose `:has([data-fixed-bar])` makes room for it.
+  return fixed ? <FixedLayer>{bar}</FixedLayer> : bar;
 }

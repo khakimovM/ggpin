@@ -10,6 +10,7 @@ import {
   type ReactNode,
 } from 'react';
 import { useMediaQuery } from '../lib/motion';
+import { useHydrated } from '../lib/use-hydrated';
 import {
   ThemeContext,
   type ThemeContextValue,
@@ -32,6 +33,11 @@ export interface ThemeProviderProps {
    * the OS setting is always honoured on top of it.
    */
   reducedMotion?: boolean;
+  /**
+   * The switch's value until the user has chosen (nothing stored), e.g. on for a low-end Android
+   * device in Telegram. A stored choice, either way, always wins over it.
+   */
+  defaultReducedMotion?: boolean;
   onReducedMotionChange?: (next: boolean) => void;
   children: ReactNode;
 }
@@ -46,21 +52,35 @@ const useIsoLayoutEffect = typeof window === 'undefined' ? useEffect : useLayout
 // value arrives right after hydration without a setState-in-effect, and other tabs stay in sync.
 const listeners = new Set<() => void>();
 
+// Storage can be blocked (private mode, embedded webviews) or full. A choice that could not be
+// stored is kept here instead, so the switch still works for this visit; it wins over storage,
+// which holds an older value or none. Accepted: it lives in this tab only (other tabs and the next
+// visit do not see it), which is all a blocked storage allows.
+const unsaved = new Map<string, string>();
+
 function readStorage(key: string): string | null {
+  const kept = unsaved.get(key);
+  if (kept !== undefined) return kept;
   try {
     return window.localStorage.getItem(key);
   } catch {
-    return null; // storage can be blocked (private mode, embedded webviews)
+    return null;
   }
 }
 
 function writeStorage(key: string, value: string): void {
   try {
     window.localStorage.setItem(key, value);
+    unsaved.delete(key);
   } catch {
-    // not persisted; the choice still applies for this visit
+    unsaved.set(key, value);
   }
   listeners.forEach((listener) => listener());
+}
+
+/** Test hook: forgets choices kept in memory. */
+export function resetThemeMemoryForTests(): void {
+  unsaved.clear();
 }
 
 function subscribeStorage(listener: () => void): () => void {
@@ -80,19 +100,6 @@ function useStored(key: string): string | null {
   );
 }
 
-// False while the page hydrates (the server snapshot), true on every later render. The values the
-// provider computes during hydration come from the server snapshots above (nothing stored, light
-// OS), so they can be wrong; the page's pre-paint script has already set the real ones, and
-// writing the wrong ones over it would flash the other theme.
-const noopSubscribe = () => () => undefined;
-function useHydrated(): boolean {
-  return useSyncExternalStore(
-    noopSubscribe,
-    () => true,
-    () => false,
-  );
-}
-
 function isPreference(value: string | null): value is ThemePreference {
   return value === 'light' || value === 'dark' || value === 'system';
 }
@@ -102,16 +109,20 @@ export function ThemeProvider({
   colorScheme = 'light',
   defaultPreference = 'system',
   reducedMotion,
+  defaultReducedMotion = false,
   onReducedMotionChange,
   children,
 }: ThemeProviderProps) {
   const storedTheme = useStored(THEME_KEY);
   const storedReduced = useStored(REDUCED_KEY);
   const systemDark = useMediaQuery('(prefers-color-scheme: dark)');
+  // False while the page hydrates: values computed then come from the server snapshots and can be
+  // wrong; the pre-paint script already set the real ones, so nothing is written until after.
   const hydrated = useHydrated();
 
   const preference: ThemePreference = isPreference(storedTheme) ? storedTheme : defaultPreference;
-  const reduced = reducedMotion ?? storedReduced === 'true';
+  const reduced =
+    reducedMotion ?? (storedReduced === null ? defaultReducedMotion : storedReduced === 'true');
 
   const theme: ThemeName =
     variant === 'telegram'
