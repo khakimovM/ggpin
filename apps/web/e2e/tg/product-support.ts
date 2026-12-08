@@ -6,6 +6,7 @@ import { installProductApi, type ProductApiOptions } from '../fixtures/product';
 import { installFakeWebApp, tgCalls } from '../fixtures/telegram';
 import { installTgApi } from '../fixtures/tg-api';
 import { INIT_DATA } from './support';
+import { settle } from '../support/settle';
 
 // Shared by the Mini App product specs: open /tg/products/<slug> as a signed-in user, and read the
 // state of Telegram's native MainButton from the calls the fake WebApp recorded.
@@ -76,6 +77,7 @@ export async function confirmRecipient(page: Page, lang: Lang = 'uz', username =
 }
 
 export async function attachShot(page: Page, testInfo: TestInfo, name: string) {
+  await settle(page);
   await testInfo.attach(name, {
     body: await page.screenshot({ fullPage: true }),
     contentType: 'image/png',

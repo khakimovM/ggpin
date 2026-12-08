@@ -1,11 +1,11 @@
-import { act, render, screen } from '@testing-library/react';
+import { act, cleanup, render, screen } from '@testing-library/react';
 import { renderToString } from 'react-dom/server';
 import { hydrateRoot } from 'react-dom/client';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { mockMatchMedia } from '../../../test/match-media';
 import { useTheme } from '../../lib/theme-context';
-import { ThemeProvider } from '../ThemeProvider';
+import { ThemeProvider, resetThemeMemoryForTests } from '../ThemeProvider';
 
 function Probe() {
   const { theme, preference, setPreference, reducedMotion, setReducedMotion } = useTheme();
@@ -106,6 +106,50 @@ describe('ThemeProvider', () => {
     expect(document.documentElement.dataset.reduced).toBe('true');
     await userEvent.click(screen.getByRole('button', { name: 'reduce' }));
     expect(onChange).toHaveBeenCalledWith(true);
+  });
+
+  it('blocked storage: the switch still works for this visit (kept in memory)', async () => {
+    const blocked = () => {
+      throw new DOMException('blocked', 'SecurityError');
+    };
+    const get = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(blocked);
+    const set = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(blocked);
+    try {
+      render(
+        <ThemeProvider variant="web">
+          <Probe />
+        </ThemeProvider>,
+      );
+      expect(screen.getByTestId('reduced')).toHaveTextContent('false');
+      await userEvent.click(screen.getByRole('button', { name: 'reduce' }));
+      expect(screen.getByTestId('reduced')).toHaveTextContent('true');
+      expect(document.documentElement.dataset.reduced).toBe('true');
+      await userEvent.click(screen.getByRole('button', { name: 'dark' }));
+      expect(screen.getByTestId('theme')).toHaveTextContent('dark');
+    } finally {
+      get.mockRestore();
+      set.mockRestore();
+      resetThemeMemoryForTests();
+    }
+  });
+
+  it('defaultReducedMotion turns the switch on only until the user chooses', () => {
+    render(
+      <ThemeProvider variant="telegram" defaultReducedMotion>
+        <Probe />
+      </ThemeProvider>,
+    );
+    expect(screen.getByTestId('reduced')).toHaveTextContent('true');
+    expect(document.documentElement.dataset.reduced).toBe('true');
+    cleanup();
+    window.localStorage.setItem('ggpin-reduced-motion', 'false');
+    render(
+      <ThemeProvider variant="telegram" defaultReducedMotion>
+        <Probe />
+      </ThemeProvider>,
+    );
+    expect(screen.getByTestId('reduced')).toHaveTextContent('false');
+    expect(document.documentElement.dataset.reduced).toBeUndefined();
   });
 
   it('hydration: never writes the server-snapshot theme over the one the page script set', () => {

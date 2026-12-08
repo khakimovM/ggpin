@@ -7,6 +7,12 @@ import { renderApp } from '../../auth/__tests__/test-utils';
 import { OrderScreen } from '../OrderScreen';
 import { claimBurst } from '../SuccessBurst';
 
+// The order fades in over the skeleton (FadeIn, 140 ms): it is visible once the fade has run.
+const shown = async (found: Promise<HTMLElement>) => {
+  const element = await found;
+  await waitFor(() => expect(element).toBeVisible());
+};
+
 const getOrder = vi.hoisted(() => vi.fn());
 vi.mock('../../../lib/api/orders', () => ({ getOrder }));
 
@@ -54,7 +60,7 @@ describe('the four states', () => {
     open();
     expect(await screen.findByText('Buyurtmani yuklab bo‘lmadi')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Qayta urinish' }));
-    expect(await screen.findByRole('heading', { level: 1, name: 'Bajarilmoqda' })).toBeVisible();
+    await shown(screen.findByRole('heading', { level: 1, name: 'Bajarilmoqda' }));
   });
 
   it('not found (an order of somebody else looks the same): a way home', async () => {
@@ -67,7 +73,7 @@ describe('the four states', () => {
   it('ready: the order', async () => {
     getOrder.mockResolvedValue(base('PROCESSING'));
     open();
-    expect(await screen.findByRole('heading', { level: 1, name: 'Bajarilmoqda' })).toBeVisible();
+    await shown(screen.findByRole('heading', { level: 1, name: 'Bajarilmoqda' }));
   });
 });
 
@@ -102,7 +108,7 @@ describe('what each status says', () => {
   it('delivered: "Yetkazildi!", a way to buy again, the burst claimed once', async () => {
     getOrder.mockResolvedValue(base('DELIVERED', { deliveredAt: '2026-11-08T10:03:00.000Z' }));
     open();
-    expect(await screen.findByRole('heading', { level: 1, name: /Yetkazildi!/ })).toBeVisible();
+    await shown(screen.findByRole('heading', { level: 1, name: /Yetkazildi!/ }));
     expect(screen.getByRole('link', { name: 'Yana xarid qilish' })).toHaveAttribute(
       'href',
       '/store/products/telegram-stars',
@@ -116,7 +122,7 @@ describe('what each status says', () => {
   it('under review: reassures, offers the way home', async () => {
     getOrder.mockResolvedValue(base('NEEDS_REVIEW'));
     open();
-    expect(await screen.findByRole('heading', { level: 1, name: 'Tekshirilmoqda' })).toBeVisible();
+    await shown(screen.findByRole('heading', { level: 1, name: 'Tekshirilmoqda' }));
     expect(screen.getByText(/Pulingiz xavfsiz/)).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Bosh sahifaga' })).toBeInTheDocument();
   });
@@ -131,7 +137,7 @@ describe('what each status says', () => {
       }),
     );
     open();
-    expect(await screen.findByRole('heading', { level: 1, name: 'Bajarilmadi' })).toBeVisible();
+    await shown(screen.findByRole('heading', { level: 1, name: 'Bajarilmadi' }));
     expect(screen.getByText(/110.000\s*so‘m balansingizga qaytarildi/)).toBeInTheDocument();
     expect(screen.getByText('Qaytarildi')).toBeInTheDocument();
     expect(screen.getByText(/^\+/)).toHaveTextContent(/\+\s*110.000\s*so‘m/);
@@ -152,7 +158,7 @@ describe('what each status says', () => {
       }),
     );
     open();
-    expect(await screen.findByRole('heading', { level: 1, name: 'Pul qaytarildi' })).toBeVisible();
+    await shown(screen.findByRole('heading', { level: 1, name: 'Pul qaytarildi' }));
     // the order's own total (110 000) is shown once, as the amount paid; no "+110 000" and no
     // "110 000 balansingizga qaytarildi"
     expect(screen.queryByText(/110.000\s*so‘m balansingizga/)).toBeNull();
@@ -164,7 +170,7 @@ describe('what each status says', () => {
   it('cancelled', async () => {
     getOrder.mockResolvedValue(base('CANCELLED'));
     open();
-    expect(await screen.findByRole('heading', { level: 1, name: 'Bekor qilindi' })).toBeVisible();
+    await shown(screen.findByRole('heading', { level: 1, name: 'Bekor qilindi' }));
   });
 
   it('in Russian, with the plural of months for Premium', async () => {
@@ -192,7 +198,7 @@ describe('the code of a voucher', () => {
     getOrder.mockResolvedValue(base('DELIVERED', { voucher: VOUCHER }));
     const user = userEvent.setup();
     open();
-    expect(await screen.findByRole('heading', { level: 1, name: 'Kod tayyor!' })).toBeVisible();
+    await shown(screen.findByRole('heading', { level: 1, name: 'Kod tayyor!' }));
     expect(screen.getByText(VOUCHER.code)).toBeInTheDocument();
     expect(screen.getByText('Kodni hech kimga ko‘rsatmang')).toBeInTheDocument();
 
@@ -233,9 +239,7 @@ describe('the web page from 768 px', () => {
     try {
       getOrder.mockResolvedValue(base('DELIVERED'));
       open();
-      expect(
-        await screen.findByRole('heading', { level: 2, name: 'Buyurtma tafsilotlari' }),
-      ).toBeVisible();
+      await shown(screen.findByRole('heading', { level: 2, name: 'Buyurtma tafsilotlari' }));
       const crumb = screen.getByRole('navigation', { name: 'Sahifa yo‘li' });
       expect(within(crumb).getByRole('link', { name: 'Tarix' })).toHaveAttribute(
         'href',
@@ -270,9 +274,7 @@ describe('the web page from 768 px', () => {
 
       wideNow = true;
       act(() => listeners.forEach((listener) => listener()));
-      expect(
-        await screen.findByRole('heading', { level: 2, name: 'Buyurtma tafsilotlari' }),
-      ).toBeVisible();
+      await shown(screen.findByRole('heading', { level: 2, name: 'Buyurtma tafsilotlari' }));
       expect(container.querySelector('[data-hero]')).toBe(before);
 
       wideNow = false;
