@@ -9,6 +9,7 @@ import { FX_COMMANDS } from './commands/fx.commands';
 import { ORDER_COMMANDS } from './commands/order.commands';
 import { UsageError, type CliCommand } from './commands/command';
 import { REVIEW_COMMANDS } from './commands/review.commands';
+import { STATS_COMMANDS } from './commands/stats.commands';
 import { WALLET_COMMANDS } from './commands/wallet.commands';
 
 export const OPS_COMMANDS: readonly CliCommand[] = [
@@ -18,6 +19,7 @@ export const OPS_COMMANDS: readonly CliCommand[] = [
   ...ADMIN_COMMANDS,
   ...ORDER_COMMANDS,
   ...FX_COMMANDS,
+  ...STATS_COMMANDS,
 ];
 
 /** 0 done, 1 refused or failed (nothing half-written: every command is one transaction), 2 usage. */
