@@ -189,8 +189,9 @@ export class FulfillTonRunner {
     // A Fragment link expires: without its deadline nothing could refuse a late sign (S8 round 2).
     const link = instruction.linkValidUntilSec;
     if (attempt.adapter === FRAGMENT_ADAPTER && link === undefined) return null;
-    // Stage 2 fix (CR #3 / SA L-1): a Fragment payout names its request (Ref binding, checked again
-    // under the signing locks); one without a request id is never signed: review (fail-closed).
+    // Stage 2 fix (CR #3 / SA L-1): a Fragment payout carries its request id, and its payload comment
+    // is checked again under the signing locks (product, count, Ref: assertFragmentPayload); one
+    // without a request id is never signed: review (fail-closed).
     if (attempt.adapter === FRAGMENT_ADAPTER && fragmentReqIdOf(attempt.request) === null) {
       return null;
     }

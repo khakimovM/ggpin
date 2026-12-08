@@ -13,6 +13,18 @@ import { fakeFragment, type FakeFragment, type Override } from './fake-fragment'
 // Runs `fragmentRecordMain` against the fake fragment.com in a fresh temp folder (outside every
 // git repository): raw responses in <tmp>/raw, staged fixtures in <tmp>/staging.
 
+/**
+ * One whole recorder run per test: a dozen fake exchanges, each sanitized and leak-checked
+ * (every secret form, base64 runs scanned at every bit offset) before a file is written. Alone it
+ * takes a second or two; in a full parallel `jest` run the CPU is shared with ~200 other suites
+ * and the same run took over 5 s on main too (2026-12-08: fragment-record-flow and -premium hit
+ * Jest's 5 s default there, and pass with --runInBand). The work is bounded and deterministic, so
+ * the suites that run the recorder (every one that imports this harness) get a longer limit;
+ * nothing is retried.
+ */
+export const RECORDER_RUN_TIMEOUT_MS = 30_000;
+jest.setTimeout(RECORDER_RUN_TIMEOUT_MS);
+
 export interface Harness {
   readonly base: () => string;
   readonly rawDir: () => string;

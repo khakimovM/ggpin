@@ -183,25 +183,23 @@ Secret fayllar (S5) — har biri **o‘zini o‘qiydigan konteyner uid’iga**, 
 sudo install -d -m 0700 -o root -g root /etc/ggpin /etc/ggpin/secrets   # ikkalasi 0700 (preflight L-4)
 sudo test -e /etc/ggpin/compose.env || sudo install -m 0600 -o root -g root /opt/ggpin/env/compose.env.example /etc/ggpin/compose.env
 sudoedit /etc/ggpin/compose.env                                            # cp emas: cp 0644 qiladi
-sudo install -m 0400 -o 70    -g 70    <manba> /etc/ggpin/secrets/postgres_password
-sudo install -m 0400 -o 999   -g 999   <manba> /etc/ggpin/secrets/redis_users.acl
-sudo install -m 0400 -o 10003 -g 10003 <manba> /etc/ggpin/secrets/wallet_enc_key
-sudo install -m 0400 -o 10003 -g 10003 <manba> /etc/ggpin/secrets/fragment_session_enc_key
-sudo install -m 0400 -o 10004 -g 10004 <manba> /etc/ggpin/secrets/bank_feed_enc_key
+# Secret fayllar shartsiz `install <manba>` bilan YOZILMAYDI (mavjud kalit ustidan yozilmasin):
+#   postgres_password, wallet/fragment/bank_feed kalitlari, ton_witness_api_key — SECRETS.md 1-buyruq (`mk`, faqat YO‘Q bo‘lsa);
+#   ataylab almashtirish — faqat SECRETS.md 4.0; redis_users.acl — README-3 3-qadam; haqiqiy tonapi kaliti — SECRETS-TONAPI.md 3.
 ```
 
 **Worker va bankfeed kalitlari uchun qoida (SA N-2):** egasi **faqat** o‘qiydigan konteynerning uid’i: `wallet_enc_key`, `fragment_session_enc_key` va
-`ton_witness_api_key` — **10003** (worker), `bank_feed_enc_key` — **10004** (bankfeed). Worker image endi uid 10003 da, bankfeed 10004 da ishlaydi (H-1), shuning
-uchun haqiqiy kalitlar S5 da shu egalar bilan qo‘yiladi. Worker kodi ham buni tekshiradi: fayl egasi jarayon uid’idan boshqa bo‘lsa yoki ruxsat 0600 dan keng bo‘lsa, kalitni rad etadi. Fayl allaqachon bor bo‘lsa (masalan placeholder):
+`ton_witness_api_key` — **10003** (worker), `bank_feed_enc_key` — **10004** (bankfeed). Worker image endi uid 10003 da, bankfeed 10004 da ishlaydi (H-1), shuning uchun haqiqiy kalitlar S5 da shu egalar bilan qo‘yiladi. Worker kodi ham buni tekshiradi: fayl egasi jarayon uid’idan boshqa bo‘lsa yoki ruxsat 0600 dan keng bo‘lsa, kalitni rad etadi. Fayl allaqachon bor bo‘lsa (masalan placeholder):
 `sudo sh -c 'cd /etc/ggpin/secrets && chown 10003:10003 wallet_enc_key fragment_session_enc_key ton_witness_api_key && chown 10004:10004 bank_feed_enc_key && chmod 0400 *'` (glob root shell’ida ochiladi: papka 0700).
 
-S5 gacha compose bu to‘rtta secret faylni baribir mount qiladi, fayl bo‘lmasa `up` (va `--dry-run`) yiqiladi: o‘rniga **tasodifiy placeholder** qo‘yiladi (o‘sha egalar bilan). Haqiqiy kalit S5 da placeholder’ning ustidan yoziladi (tonapi kaliti — [SECRETS-TONAPI.md](SECRETS-TONAPI.md) 3, jonli rejimdan oldin):
+S5 gacha compose bu secret fayllarni (`postgres_password`, `wallet_enc_key`, `fragment_session_enc_key`, `ton_witness_api_key`, `bank_feed_enc_key`) baribir mount qiladi, fayl bo‘lmasa `up` (va `--dry-run`) yiqiladi: o‘rniga **tasodifiy placeholder** qo‘yiladi (o‘sha egalar bilan). Har fayl **faqat YO‘Q bo‘lsa** yaratiladi: qayta ishga tushirish mavjud kalitga tegmaydi. Haqiqiy kalit S5 da placeholder’ning ustidan faqat [SECRETS.md](SECRETS.md) 4.0 bilan ataylab yoziladi (`wallet_enc_key` dan keyin `TON_MNEMONIC_ENC` qayta shifrlanadi — 4.1, aks holda worker boot qilmaydi; tonapi kaliti — [SECRETS-TONAPI.md](SECRETS-TONAPI.md) 3). `ton_witness_api_key` — `change-me-<rand>` (jonli worker uni rad etadi):
 
 ```bash
-for f in wallet_enc_key fragment_session_enc_key ton_witness_api_key; do
-  openssl rand -base64 32 | sudo install -m 0400 -o 10003 -g 10003 /dev/stdin /etc/ggpin/secrets/$f
-done
-openssl rand -base64 32 | sudo install -m 0400 -o 10004 -g 10004 /dev/stdin /etc/ggpin/secrets/bank_feed_enc_key
+mk() { sudo bash -c 'p=/etc/ggpin/secrets/$1; if [ -L "$p" ]; then cat >/dev/null; echo "symlink, qo‘lda tekshiring: $1" >&2; elif [ -d "$p" ]; then cat >/dev/null; echo "papka, qo‘lda tekshiring: $1" >&2; elif [ -s "$p" ]; then cat >/dev/null; echo "bor, tegilmadi: $1" >&2; elif [ -e "$p" ]; then cat >/dev/null; echo "bo‘sh, qo‘lda tekshiring: $1" >&2; else install -m 0400 -o "$2" -g "$2" /dev/stdin "$p"; fi' _ "$1" "$2"; }
+for f in wallet_enc_key fragment_session_enc_key; do openssl rand -base64 32 | mk "$f" 10003; done
+printf 'change-me-%s\n' "$(openssl rand -hex 16)" | mk ton_witness_api_key 10003
+openssl rand -base64 32 | mk bank_feed_enc_key 10004
+openssl rand -hex 32    | mk postgres_password 70   # SECRETS.md 1-buyruqdagi bilan bir xil: postgres uni birinchi initdb’da o‘qiydi
 ```
 
 **`deploy/` VPS’ga qanday boradi:** faqat repo’dagi `deploy/` papkasi (compose, `postgres/`, `redis/`, `env/*.example`, `vps/`) →

@@ -4,6 +4,7 @@ import type { Page, TestInfo } from '@playwright/test';
 import { installCatalogApi, type CatalogApiOptions } from '../fixtures/catalog';
 import { installProductApi, type ProductApiOptions } from '../fixtures/product';
 import { installFakeApi } from '../support/fake-api';
+import { settle } from '../support/settle';
 
 // Shared by the web store product specs: open /store/products/<slug> as a signed-in user.
 
@@ -64,6 +65,7 @@ export async function confirmRecipient(page: Page, lang: Lang = 'uz', username =
 }
 
 export async function shot(page: Page, testInfo: TestInfo, name: string) {
+  await settle(page);
   await testInfo.attach(name, {
     body: await page.screenshot({ fullPage: true }),
     contentType: 'image/png',

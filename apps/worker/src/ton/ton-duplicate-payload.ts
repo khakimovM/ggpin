@@ -3,8 +3,13 @@ import type { Prisma, Tx } from '@repo/db';
 /** The attempt request key that holds the TON payload's cell hash (fulfill-fresh writes it). */
 export const TON_PAYLOAD_HASH_KEY = 'tonPayloadHash';
 
-/** Where a Fragment attempt's request keeps Fragment's request id (fragment-payout.ts). */
+/** Where a Fragment attempt's request keeps Fragment's request id (fragment-payout-link.ts). */
 const FRAGMENT_REQ_ID_PATH = ['fragment', 'reqId'];
+/**
+ * Where it keeps the payload comment's `Ref#` NORMALIZED (lower case, SA L-2): the one-Ref-one-order
+ * key. `fragment.ref` keeps the Ref as written (the chain lookup); the key never differs by case.
+ */
+const FRAGMENT_REF_KEY_PATH = ['fragment', 'refKey'];
 
 // One payload hash belongs to ONE order (S8 round 2, owner 2026-11-30, SA M-2; delta re-review:
 // the head session's rule), and so does one Fragment request id (delta CR #2): a link's payload
@@ -14,7 +19,9 @@ const FRAGMENT_REQ_ID_PATH = ['fragment', 'reqId'];
 // whatever its status: an EXPIRED transfer may still get its late chain fact (the reconciler's
 // 72 h window) after we looked, and "provably unpaid now" is not "unpaid". Blocking too much costs
 // a HELD order (the owner looks), never money. Without a request id (not a Fragment attempt, an
-// older row) only the hash is compared.
+// older row) only the hash is compared. The payment comment's Ref is a third key (owner 2026-12-08):
+// since it is Fragment's own reference and not the req_id, a link that reuses ANOTHER order's Ref
+// under a new req_id and a re-serialised payload (both other keys new, D-82 (4)(a)) is held too.
 // Checked TWICE, each time under the order's row lock: in the SENDING commit (attempts.repository,
 // no attempt is created) and again in the signing transaction right before the message is signed
 // (ton-transfer.repository storeIn: the attempt is FAILED, the order HELD). The SAME order's
@@ -36,8 +43,22 @@ const FRAGMENT_REQ_ID_PATH = ['fragment', 'reqId'];
 
 /** Fragment's request id stored on an attempt's request, or null (not Fragment, an older row). */
 export function fragmentReqIdOf(request: unknown): string | null {
+  return fragmentStringAt(request, FRAGMENT_REQ_ID_PATH);
+}
+
+/** The normalized one-Ref-one-order key of a comment's Ref (SA L-2: case never makes two Refs). */
+export function fragmentRefKey(ref: string): string {
+  return ref.toLowerCase();
+}
+
+/** The normalized Ref key stored on an attempt's request, or null (not Fragment, an older row). */
+export function fragmentRefKeyOf(request: unknown): string | null {
+  return fragmentStringAt(request, FRAGMENT_REF_KEY_PATH);
+}
+
+function fragmentStringAt(request: unknown, path: readonly string[]): string | null {
   let value: unknown = request;
-  for (const key of FRAGMENT_REQ_ID_PATH) {
+  for (const key of path) {
     if (typeof value !== 'object' || value === null || Array.isArray(value)) return null;
     value = Reflect.get(value, key);
   }
@@ -46,7 +67,7 @@ export function fragmentReqIdOf(request: unknown): string | null {
 
 /**
  * Stage 2 fix round 2 (liveness of the money path): the SENDING commit takes a transaction-scoped
- * advisory lock per key (payload hash, then Fragment request id: always this order, so two keys
+ * advisory lock per key (payload hash, Fragment request id, then its Ref: always this order, so keys
  * never deadlock) BEFORE its duplicate check. Two orders of one link that reach SENDING at the same
  * moment are then serialized: the second one's check sees the first one's committed attempt and is
  * held before any attempt (core hold), so exactly one of them goes on to sign. Without it both
@@ -58,6 +79,7 @@ export async function lockPayloadKeys(
   tx: Pick<Tx, '$executeRaw'>,
   payloadHash: string,
   reqId: string | null,
+  refKey: string | null,
 ): Promise<void> {
   const hashKey = `ggpin:payload:${payloadHash}`;
   await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${hashKey}))`;
@@ -65,19 +87,25 @@ export async function lockPayloadKeys(
     const reqKey = `ggpin:fragment-req:${reqId}`;
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${reqKey}))`;
   }
+  if (refKey !== null) {
+    const lockKey = `ggpin:fragment-ref:${refKey}`;
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${lockKey}))`;
+  }
 }
 
-/** True when another order's attempt (hash or request id) or ORDER transfer has this payload. */
+/** True when another order's attempt (hash, request id or Ref) or ORDER transfer has this payload. */
 export async function duplicatePayload(
   tx: Pick<Tx, 'fulfillmentAttempt' | 'tonTransfer'>,
   orderId: string,
   payloadHash: string,
   reqId: string | null,
+  refKey: string | null,
 ): Promise<boolean> {
   const keys: Prisma.FulfillmentAttemptWhereInput[] = [
     { request: { path: [TON_PAYLOAD_HASH_KEY], equals: payloadHash } },
   ];
   if (reqId !== null) keys.push({ request: { path: FRAGMENT_REQ_ID_PATH, equals: reqId } });
+  if (refKey !== null) keys.push({ request: { path: FRAGMENT_REF_KEY_PATH, equals: refKey } });
   const attempt = await tx.fulfillmentAttempt.findFirst({
     where: { orderId: { not: orderId }, OR: keys },
     select: { id: true },

@@ -91,7 +91,7 @@ chiqaradi — `_prisma_migrations` ni tekshirmaguncha hech narsa qilmang.
 2. digest bo‘yicha `pull`; har image’ning `org.opencontainers.image.revision` = release commit (web/admin: `uz.ggpin.release-env` ham)
 3. `pending.env` yoziladi (oldingisi `pending.prev` ga), keyin `compose.env` dagi oltita `*_IMAGE` qatori almashtiriladi, `config -q`, atomik
 4. preflight: production — `vps/preflight.sh` (COMPOSE_FILE’dagi har fayl uchun `--compose`); staging — `release-staging.sh` (§1.7)
-   Ega vazifasi (CI’ga ulanguncha, reliz tag’idan oldin): repo ildizida `node deploy/vps/env-names-check.mjs` → `SUMMARY gaps=0` (ilova o‘qiydigan env nomi example/compose’da bo‘lmasa preflight FAIL beradi).
+   `node deploy/vps/env-names-check.mjs` → `SUMMARY gaps=0` CI’ning `verify` job’ida har PR’da ishlaydi (SA L-4; ilova o‘qiydigan env nomi example/compose’da bo‘lmasa yoki preflight’ning WORKER_ONLY/API_ONLY ro‘yxati `env-secrets.ts` dan farq qilsa FAIL); reliz tag’idan oldin CI yashil ekanini tekshiring.
 5. **deploydan oldingi backup** (`/opt/ggpin/backup/pre-deploy.sh --project <p> --reason "pre-deploy <sha>"`, P11-S9; yo‘q yoki xato
    bo‘lsa deploy to‘xtaydi)
 6. `--profile migrate run --rm -T migrate` (`migrate deploy` + `grants.sql`); o‘tsa `pending.prev` o‘chiriladi

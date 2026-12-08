@@ -109,6 +109,14 @@ if [ -d "$SECRETS_DIR" ]; then
   while IFS= read -r f; do
     [ -n "$f" ] || continue
     nfiles=$((nfiles + 1))
+    # SA F-2: only the known secrets live here. A leftover of SECRETS-TONAPI.md 3 (.ton_witness_api_key.next
+    # = an unproved key) or any other dot file is a FAIL (and nothing more is said about it: SA I-3);
+    # another unknown name is a WARN.
+    case "${f##*/}" in
+      .ton_witness_api_key.*) fail "$f: leftover staged tonapi key (finish or sudo rm -f it: SECRETS-TONAPI.md 3)"; continue ;;
+      .*) fail "$f: unknown dot file in $SECRETS_DIR (a leftover temp file? check it, then remove)"; continue ;;
+      *) is_secret_host_file "${f##*/}" || warn "$f: not a known secret file name (is_secret_host_file)" ;;
+    esac
     read -r mode fuid <<<"$(stat -c '%a %u' "$f")"
     if is_login_uid "$fuid"; then fail "$f owned by login account uid $fuid ($(getent passwd "$fuid" | cut -d: -f1))"
     elif ! uid_allowed_for_secret "$f" "$fuid"; then fail "$f owned by uid $fuid (expected $(secret_owner_hint "$f"))"
@@ -116,6 +124,13 @@ if [ -d "$SECRETS_DIR" ]; then
     else pass "$f 0400 uid $fuid"; fi
   done <<EOF
 $(find "$SECRETS_DIR" -type f 2>/dev/null)
+EOF
+  # CR minor: nothing but regular files below the secrets directory (a symlink, a directory, a fifo...).
+  while IFS= read -r f; do
+    [ -n "$f" ] || continue
+    fail "$f: not a regular file in $SECRETS_DIR ($(stat -c '%F' "$f" 2>/dev/null)): check it, then remove"
+  done <<EOF
+$(find "$SECRETS_DIR" -mindepth 1 ! -type f 2>/dev/null)
 EOF
   [ "$nfiles" -gt 0 ] || warn "$SECRETS_DIR has no files yet (S5)"
   # The compose secrets: compose refuses to start a service whose secret file is missing.

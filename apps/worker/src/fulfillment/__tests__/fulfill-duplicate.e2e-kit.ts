@@ -9,7 +9,7 @@ import type {
 import { SimulatedFragmentAdapter } from '../../adapters/simulator/simulated-fragment.adapter';
 import * as duplicates from '../../ton/ton-duplicate-payload';
 import { tonInstructionOf, type TonInstruction } from '../fulfill-steps';
-import { attemptsOf, orderRow, transfersOf } from './fulfill-e2e.fixtures';
+import { STARS, attemptsOf, orderRow, transfersOf } from './fulfill-e2e.fixtures';
 import type { FulfillE2e } from './fulfill-e2e.harness';
 
 // The shared parts of the "one payment link is paid once" suites (S8 round 2 + delta CR):
@@ -31,6 +31,26 @@ type JsonObject = { readonly [key: string]: AttemptJson };
 
 /** Rewrites the simulator's prepared request (TON instruction included). */
 type Rewrite = (request: JsonObject, ton: TonInstruction) => JsonObject;
+
+/**
+ * A payment payload in the recorded Stars comment form (owner 2026-12-08) for the e2e orders'
+ * quantity, naming `ref` (Fragment's own reference, never the request id).
+ */
+function starsPayload(ref: string, gap = '\n\n'): Cell {
+  return beginCell()
+    .storeUint(0, 32)
+    .storeStringTail(`${String(STARS)} Telegram Stars ${gap}Ref#${ref}`)
+    .endCell();
+}
+
+/** The attempt's `fragment` as the adapter writes it: product, request id, count, Ref and its key. */
+const fragmentOf = (reqId: string, ref: string) => ({
+  product: 'STARS',
+  reqId,
+  quantity: STARS,
+  ref,
+  refKey: duplicates.fragmentRefKey(ref),
+});
 
 function isJsonObject(value: AttemptJson): value is JsonObject {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -61,35 +81,29 @@ class RewritingFragment extends SimulatedFragmentAdapter {
 export function useDuplicateKit(t: FulfillE2e) {
   let link: Cell = beginCell().endCell();
   let reqId = '';
+  let ref = '';
   beforeEach(() => {
     reqId = `req-${randomUUID()}`;
-    // Stage 2: a link's payload names its request (Ref binding); one link = one request id.
-    link = beginCell()
-      .storeUint(0, 32)
-      .storeStringTail(`one link ${randomUUID()} Ref#${reqId}`)
-      .endCell();
+    // One link = one request id and one Ref (owner 2026-12-08: the Ref is not the request id).
+    ref = `ref-${randomUUID()}`;
+    link = starsPayload(ref);
   });
   afterEach(() => jest.restoreAllMocks());
 
   const linkHash = (): string => link.hash().toString('hex');
 
   /**
-   * Stage 2 fix (CR #9a): the payload does NOT name the attempt's request id (a bug or a changed
-   * row the adapter's own check would have refused): the signing transaction throws, nothing is
-   * stored or sent.
+   * Stage 2 fix (CR #9a), owner 2026-12-08: the payload does NOT name the Ref the attempt records
+   * (a bug or a changed row the adapter's own check would have refused): the signing transaction
+   * throws, nothing is stored or sent.
    */
   const bootRefMismatch = () =>
     bootWith((request, ton) => ({
       ...request,
-      fragment: { product: 'STARS', reqId },
+      fragment: fragmentOf(reqId, ref),
       ton: {
         ...ton,
-        payloadBoc: beginCell()
-          .storeUint(0, 32)
-          .storeStringTail(`other Ref#req-${randomUUID()}`)
-          .endCell()
-          .toBoc()
-          .toString('base64'),
+        payloadBoc: starsPayload(`ref-${randomUUID()}`).toBoc().toString('base64'),
       },
     }));
 
@@ -99,32 +113,52 @@ export function useDuplicateKit(t: FulfillE2e) {
     return t.boot({ adapters: new Map([['FRAGMENT', fragment]]) });
   }
 
-  /** Every order gets the SAME payload (and so the request id it names, stage 2). */
+  /** Every order gets the SAME payload (and so the same request id and Ref). */
   const bootOneLink = () =>
     bootWith((request, ton) => ({
       ...request,
-      fragment: { product: 'STARS', reqId },
+      fragment: fragmentOf(reqId, ref),
       ton: { ...ton, payloadBoc: link.toBoc().toString('base64') },
     }));
 
   /**
-   * Every order keeps its own payload but gets the SAME Fragment request id (delta CR #2). Stage 2:
-   * each payload is a comment naming that request (`Ref#<reqId>`), as the signing-time check needs.
+   * Every order keeps its own payload (its own Ref) but gets the SAME Fragment request id (delta
+   * CR #2). The payload is the recorded comment naming the attempt's Ref, as the signing-time
+   * check needs (owner 2026-12-08).
    */
   const bootOneReqId = () =>
-    bootWith((request, ton) => ({
-      ...request,
-      fragment: { product: 'STARS', reqId },
-      ton: {
-        ...ton,
-        payloadBoc: beginCell()
-          .storeUint(0, 32)
-          .storeStringTail(`own ${randomUUID()} Ref#${reqId}`)
-          .endCell()
-          .toBoc()
-          .toString('base64'),
-      },
-    }));
+    bootWith((request, ton) => {
+      const own = `ref-${randomUUID()}`;
+      return {
+        ...request,
+        fragment: fragmentOf(reqId, own),
+        ton: { ...ton, payloadBoc: starsPayload(own).toBoc().toString('base64') },
+      };
+    });
+
+  /**
+   * CR #2 / SA L-5: every order has its own request id and its own payload hash, but the SAME
+   * Fragment Ref (with `caseVariant`, every second order writes it in upper case: SA L-2, one
+   * normalized key). The hashes differ through the gap's length (the comment form allows 1-8
+   * blanks), so only the Ref ties the orders.
+   */
+  const bootOneRef = (caseVariant: boolean) => {
+    let n = 0;
+    return bootWith((request, ton) => {
+      n += 1;
+      const own = caseVariant && n % 2 === 0 ? ref.toUpperCase() : ref;
+      return {
+        ...request,
+        fragment: fragmentOf(`req-${randomUUID()}`, own),
+        ton: {
+          ...ton,
+          payloadBoc: starsPayload(own, '\n'.repeat(1 + n))
+            .toBoc()
+            .toString('base64'),
+        },
+      };
+    });
+  };
 
   async function holdNote(orderId: string): Promise<string | null> {
     const event = await t.db.orderEvent.findFirst({
@@ -204,6 +238,7 @@ export function useDuplicateKit(t: FulfillE2e) {
     linkHash,
     bootOneLink,
     bootOneReqId,
+    bootOneRef,
     bootRefMismatch,
     holdNote,
     expectHeldNoTransfer,

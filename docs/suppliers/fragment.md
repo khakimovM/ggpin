@@ -69,8 +69,9 @@ Redirect’lar avtomatik kuzatilmaydi (`redirect: manual`): API javobidagi redir
 - `account` qiymati: `{"address":"0:<hex>","chain":"-239","walletStateInit":"<base64>","publicKey":"<hex>"}`
   (TON Connect `account` shakli). Fragment uni `stel_ton_token` dagi hamyon bilan solishtirsa
   kerak. **taxmin**
-- `payload` — matnli izohli BOC; izohda Stars soni, qabul qiluvchi username va `Ref#...` bo‘lishi
-  mumkin. Shuning uchun fixture’da username bor `payload` butunlay `<REDACTED:payload>` bo‘ladi. **taxmin**
+- `payload` — matnli izohli BOC. **Yozib olingan (2026-12-07, 6-bo‘lim):** izoh `<N> Telegram Stars` + bo‘sh qator + `Ref#<Fragment ref>`;
+  username **yo‘q**, Ref — `req_id` emas. Eski taxmin («izohda qabul qiluvchi username bo‘lishi mumkin») yozuv bilan rad etildi;
+  baribir fixture’da `payload` butunlay `<REDACTED:payload>` bo‘ladi, izoh esa faqat shablon sifatida (`linkPayloads[].comment`).
 - `confirm_method`/`confirm_params` — Fragment sahifasi imzolangan BOC ni qaytarib yuboradigan
   usul. Yozib olish vositasi bu metodni **chaqirmaydi** (ruxsat ro‘yxatida yo‘q). Adapter (S8)
   uchun: yuborishni biz o‘zimiz TON tarmog‘iga qilamiz; Fragment’ga BOC qaytarish kerakmi — ochiq
@@ -78,40 +79,87 @@ Redirect’lar avtomatik kuzatilmaydi (`redirect: manual`): API javobidagi redir
 
 ## 6. Metodlar (Premium) — P6-S0a’dan boshlab yozib olinadi
 
-**Holat (P6-S7, 2026-11-23).** Repoda Premium **fixture’i yo‘q**: yozib olish vositasi (P6-S0a, `fragment:record`, 10-bo‘lim) tayyor
-va sinovdan o‘tgan (sintetik javoblarda), lekin haqiqiy Fragment sessiyasida hali ishga tushirilmagan (ega bilan bitta sessiya, E1/E2).
-Quyidagi jadvaldagi hamma narsa — metod nomlari, maydonlar, javob shakllari, «Premium bor» javobi, uzaytirish xatti-harakati, narx
-manbai, to‘lov manzili, `show_sender` ma’nosi, KYC — **taxmin**. Haqiqiy Premium adapteri (P6-S3) shu fixture’lardan keyin yoziladi;
-hozirgi kodda Premium faqat dry-run simulyatorida bor (`docs/06-FULFILLMENT.md`, «Premium (6-bosqich)»). Nima kodda **qat’iy**
-(taxmin emas): slug bo‘yicha mahsulot turi, 3/6/12 oy, `REFUSED`/`PREMIUM_EXTENDS` shakli va ularning API/worker’dagi natijasi —
-bular ggpin ichki kontrakti, Fragment javobi emas.
+**Holat (2026-12-08).** Premium ega yozuvi bilan tasdiqlandi: `fragment:record` 2026-12-07T19-56-07-551Z (format 6, pulsiz, TON
+yuborilmagan, sanitizatsiya qilingan staging). Repodagi fixture: `__fixtures__/fragment-premium-recorded.ts` (kalitlar va turlar
+yozuvdagidek; `req_id`, `confirm_params.id`, recipient, ism, rasm, init matnlari, `from` va payload — sintetik; summa, muddat va
+Fragment payee manzili — yozuvdagidek). Parser (`RECORDED_FRAGMENT_PARSER`) endi `verifiedFor('PREMIUM') = true`: search, init va
+link o‘z strict Zod sxemalari bilan o‘qiladi (`fragment-parser-schemas.ts`: `PremiumSearchFoundSchema`, `PremiumInitSchema`,
+`PremiumLinkSchema`), notanish kalit yoki shakl — SHAPE, `{"error": ...}` — DENIED (Stars bilan bir xil qoidalar, D-83). Nima kodda
+**qat’iy** (Fragment javobi emas): slug bo‘yicha mahsulot turi, 3/6/12 oy, `REFUSED`/`PREMIUM_EXTENDS` shakli va ularning
+API/worker’dagi natijasi — bular ggpin ichki kontrakti.
 
 Sahifa: `GET /premium/gift` (API chaqiruvlarining `Referer`’i ham shu sahifa). Sahifadagi API
-`hash` alohida o‘qiladi; u Stars sahifasidagi bilan bir xilmi — `summary.json` →
-`premiumApiHash.sameAsStars`. **taxmin**
+`hash` alohida o‘qiladi; yozuvda u Stars sahifasidagi bilan bir xil (`summary.json` →
+`premiumApiHash.sameAsStars = true`). **yozib olingan (2026-12-07)**
 
-| Metod                        | Yozib olish vositasi yuboradigan maydonlar                                                          | Pul bilan bog‘liqmi                               | Vositada                                                | Belgi  |
-| ---------------------------- | --------------------------------------------------------------------------------------------------- | ------------------------------------------------- | ------------------------------------------------------- | ------ |
-| `searchPremiumGiftRecipient` | `query` (username, `@`siz), `months=3`                                                              | yo‘q                                              | har doim (ega); `--premium-holder` bilan yana bir marta | taxmin |
-| `initGiftPremiumRequest`     | `recipient` (qidiruv javobidan), `months=3`, `payment_method=ton` (brauzerda kuzatildi, 2026-12-07) | so‘rov yaratadi, pul yo‘q                         | faqat `--confirm-no-payment` bilan                      | taxmin |
-| `getGiftPremiumLink`         | `id` (= `req_id`), `transaction=1`, `show_sender=0`, `account`/`device` (`--ton-connect` bo‘lsa)    | tranzaksiya **tavsifi**; imzolanmaguncha pul yo‘q | faqat `--confirm-no-payment` bilan                      | taxmin |
-| `updatePremiumState`         | —                                                                                                   | noma’lum                                          | **chaqirilmaydi** (pastga qarang)                       | taxmin |
+| Metod                        | So‘rov maydonlari                                                                                | Javob (yozuvdagi shakl)                                                                                                                                                                        | Pul bilan bog‘liqmi                               | Belgi                      |
+| ---------------------------- | ------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------- | -------------------------- |
+| `searchPremiumGiftRecipient` | `query` (username, `@`siz), `months=3`                                                           | `{"ok":true,"found":{"myself":bool,"recipient":"…","photo":"…","name":"…"}}` — Stars qidiruvi bilan bir xil; Premium’i bor akkauntda ham aynan shu                                             | yo‘q                                              | yozib olingan (2026-12-07) |
+| `initGiftPremiumRequest`     | `recipient` (qidiruv javobidan), `months`, `payment_method=ton`                                  | `{"req_id","myself","amount":"15.11","item_title","content","button"}` — Stars init’i, lekin **`to_bot` yo‘q**; `amount` — TON o‘nlik satr                                                     | so‘rov yaratadi, pul yo‘q                         | yozib olingan (2026-12-07) |
+| `getGiftPremiumLink`         | `id` (= `req_id`), `transaction=1`, `show_sender=0`, `account`/`device` (`--ton-connect` bo‘lsa) | `{"ok":true,"transaction":{"validUntil","from","messages":[{"address","amount":"15110000000","payload"}]},"confirm_method":"confirmReq","confirm_params":{"id"}}` — Stars link’i bilan bir xil | tranzaksiya **tavsifi**; imzolanmaguncha pul yo‘q | yozib olingan (2026-12-07) |
+| `updatePremiumState`         | —                                                                                                | noma’lum                                                                                                                                                                                       | **chaqirilmaydi** (pastga qarang)                 | taxmin                     |
 
-- Javob shakllari Stars’ga o‘xshash deb taxmin qilinadi (`found.recipient`, `req_id`,
-  `transaction.messages[]`); mos kelmasa keyingi qadam o‘tkazib yuboriladi, taxmin qilinmaydi.
+- **Summa:** init `amount` ("15.11", 3 oy) nanotonda link `amount` ("15110000000") ga teng; adapter ularni solishtiradi
+  (farq — REFUSED `AMOUNT_MISMATCH`). Link umri yozuvda ~120 s (Stars bilan bir xil).
+- **Payee:** Premium to‘lov manzili Stars’nikidan **boshqa** akkaunt: Premium — `UQBAjaOyi2wGWlk-EDkSabqqnF-MrrwMadnwqrurKpkla4QB`,
+  Stars — `UQCFJEP4WZ_mpdo0_kMEmsTgvrMHG7K_tWY16pQhKHwoOtFz` (`summary.json` → `payAddresses.premiumGift`, `starsGift`; ochiq
+  ma’lumot). **`FRAGMENT_PAY_ADDRESSES` ga IKKALASI ham qo‘shilishi shart** (SA I-3 b). Premium payee ro‘yxatda bo‘lmasa, birinchi
+  Premium buyurtma REFUSED `PAYEE` (HELD) oladi va latch butun adapterni yopadi — Stars ham to‘xtaydi, qayta ishga tushirishgacha
+  (`deploy/env/worker.env.example` izohi). Yangi env o‘zgaruvchi yo‘q.
+- **Payload izohi:** op = 0 matnli izoh, 65 bayt, shabloni `Telegram Premium for 3 months ??Ref#<OTHER_REF>`
+  (`summary.json` → `linkPayloads.premiumGift`; `??` — recorder ko‘rsatmaydigan ikki belgi, bo‘sh qator). Stars’da:
+  `50 Telegram Stars ??Ref#<OTHER_REF>` (50 bayt). Recorder `<OTHER_REF>` ni faqat Ref init `req_id` dan **boshqa** bo‘lganda
+  yozadi (`fragment-record-comment.ts`); bayt hisobi ham Ref 24 belgili `req_id` emasligini ko‘rsatadi (Stars’da 5–9, Premium’da
+  8–12 belgi). Ya’ni Ref — Fragment’ning o‘z to‘lov ma’lumotnomasi. Bog‘lash qoidasi pastda.
+
+### Link’ni buyurtmaga bog‘lash qoidasi (ega qarori, 2026-12-08; D-82 (4)(a) va D-83 (4) dagi «Ref = `req_id`» o‘rniga)
+
+Stars va Premium uchun bir xil. Hammasi imzolashdan **oldin** adapterda (`fragment-payout-link.ts`) tekshiriladi.
+
+1. **Link bizniki:** link aynan bizning init `req_id` imiz bilan so‘raladi va `confirm_params.id` = `req_id`; aks holda SHAPE
+   (latch).
+2. **To‘lov:** bitta xabar; payee `FRAGMENT_PAY_ADDRESSES` da (aks holda REFUSED `PAYEE` + latch); `from` = issiq hamyon
+   (aks holda REFUSED `WALLET`); link summasi = init narxi (aks holda REFUSED `AMOUNT_MISMATCH`).
+3. **Izoh buyurtmaning mahsulotini aytadi** (`ton/ton-comment.ts`, `fragmentComment`): izohning **to‘liq** shakli yozuvdagidek
+   bo‘lishi shart — Stars: `<N> Telegram Stars` + bo‘shliq + bitta `Ref#<ref>`; Premium: `Telegram Premium for <N> months` +
+   bo‘shliq + bitta `Ref#<ref>`; boshqa hech narsa. Shakl boshqacha yoki boshqa mahsulot — SHAPE (latch: so‘z o‘zgarishi hamma
+   buyurtmaga birdek tegadi). Tashqi shakl tanish, lekin `N` buyurtmadagi Stars soni yoki oylar sonidan farq qiladi — shu buyurtma
+   REFUSED `UNITS` (HELD + `held` alert, latch yo‘q).
+   **Son o‘qilmasa ham shu buyurtma HELD (CR #1 / SA M-1):** tashqi shakl `^.+ Telegram Stars<gap>Ref#<ref>$` yoki
+   `^Telegram Premium for .+<gap>Ref#<ref>$` ga mos, lekin son/muddat o‘qilmaydi (masalan NBSP yoki U+202F bilan `1 000`, `1.000`,
+   Unicode raqamlar, `for 1 year`) — REFUSED `UNITS` (note `PROVIDER_REFUSED_UNITS`), latch yo‘q. Sababi: izohdagi son buyurtmaga
+   bog‘liq, uning yozilishi hali yozib olinmagan; mijoz buyurtmasi adapterni hamma uchun o‘chira olmasligi kerak.
+   **Taxminlar (yozib olinmagan):** Premium 6 va 12 oy izohi 3 oydagidek (`Telegram Premium for 6 months`) deb taxmin qilinadi;
+   ≥1000 Stars izohi: oddiy raqamlar yoki vergul / oddiy bo‘shliq bilan guruhlangan (`1,000`, `1 000`) ko‘rinish o‘qiladi. Boshqa
+   ko‘rinishda kelsa, o‘sha buyurtma HELD bo‘ladi (yuqoridagi qoida), pul ketmaydi. Ega 1000+ Stars va 6/12 oy izohini pulsiz yozib
+   olgach (`--gift-stars`, `--gift-months`, 11-bo‘lim) bu taxminlar tekshiriladi.
+4. **Ref faqat shakli bo‘yicha:** `Ref#` + `[A-Za-z0-9_-]{4,64}`; `req_id` bilan **solishtirilmaydi**. Ref yo‘q, bo‘sh, xavfsiz
+   bo‘lmagan belgili yoki ikkita — SHAPE.
+5. **Ref urinishga yoziladi:** `FulfillmentAttempt.request.fragment.ref` (yozilgan ko‘rinishi, keyin zanjirda tranzaksiyani topish
+   uchun) va `fragment.refKey` (kichik harfga normallangan, SA L-2) — mavjud JSON maydon, schema o‘zgarmadi. **Bitta Ref = bitta
+   buyurtma:** payload hash va `reqId` ga qo‘shimcha uchinchi kalit `refKey` (`ton-duplicate-payload.ts`: advisory lock
+   `ggpin:fragment-ref:<refKey>`, boshqa buyurtma urinishida shu `refKey` bo‘lsa HELD `DUPLICATE_PAYLOAD`; katta-kichik harf
+   farqi ikki xil Ref hisoblanmaydi). Sababi: Ref endi `req_id` emas, shuning uchun D-82 (4)(a) dagi xavf (boshqa buyurtmaning Ref’i yangi
+   `req_id` va boshqa cell ko‘rinishida) faqat shu kalit bilan yopiladi.
+6. **Imzo paytida qayta** (`ton-order-sign-checks.ts`, `assertFragmentPayload`): saqlangan payload hash’i imzolanadigan
+   payload hash’iga teng (prepare’dagi payload bilan bir xil), izoh hali ham urinishdagi `product`, `quantity`/`months`, `ref`
+   (va `refKey`) ni aytadi, hamda **Order qatorining o‘zi** (buyurtma qulfi ostida, SA L-4): mahsulot slug’idan olingan tur va
+   `Order.quantity` izoh bilan teng. Mainnet’da Fragment mahsuloti bo‘lmagan slug — hech qachon imzolanmaydi; testnet’da (dry-run)
+   simulyator qoidasi bo‘yicha Stars deb o‘qiladi. Buzilsa `PayloadRefMismatchError` (nom saqlangan), rollback, hech narsa yuborilmaydi, oxirgi urinishda
+   NEEDS_REVIEW. Dry-run simulyatori ham shu shakldagi izoh, `quantity`/`months`, `ref` (`simref-<orderId>-<attemptNo>`) va
+   `refKey` beradi (paritet).
+
+- **«Premium allaqachon bor»:** Fragment bunday belgi bermaydi. Premium’i bor akkauntni qidirish (`search-premium-holder.json`)
+  oddiy `FOUND` qaytaradi, ortiqcha kalit yo‘q. Shu akkaunt uchun init ham muvaffaqiyatli o‘tdi: Fragment bloklamaydi, obuna
+  uzayadi deb hisoblanadi — **tasdiqlanmagan** (sovg‘a to‘lanmagan). Shuning uchun parser `HAS_PREMIUM` ham, `PREMIUM_EXTENDS` ham
+  qaytarmaydi (taxmin qilinmaydi): Premium tekshiruvi faqat `FOUND` yoki `UNAVAILABLE`. `REFUSED HAS_PREMIUM` →
+  `422 RECIPIENT_HAS_PREMIUM` va `FOUND` + `PREMIUM_EXTENDS` → `warnings[]` yo‘llari kodda qoladi, lekin bu parser bilan ishga
+  tushmaydi.
 - `updatePremiumState` faqat o‘qishi isbotlanmagan (nomi holatni o‘zgartirishni bildirishi
   mumkin), shuning uchun ruxsat ro‘yxatiga **qo‘shilmadi**. Narx manbai sifatida kerak bo‘lsa
   (P6-S4), uning xatti-harakati avval brauzer DevTools’da (pulsiz sahifa ochilganda) kuzatiladi.
-- «Premium allaqachon bor» javobi (Q1: bloklovchi xato yoki «muddat uzayadi»; ggpin tomonda ikkalasi tayyor: bloklovchi →
-  `REFUSED HAS_PREMIUM` → `422 RECIPIENT_HAS_PREMIUM`, uzaytirish → `FOUND` + `PREMIUM_EXTENDS` → `warnings[]`) —
-  `search-premium-holder.json` fixture’idan aniqlanadi (`--premium-holder`, 11-bo‘lim). Bu fayl
-  har doim qat’iy matnda yoziladi (10-bo‘lim): ismsiz umumiy xato matni va kalitlar saqlanadi,
-  lug‘atdan tashqari so‘zi bor satr `<REDACTED:secret>`, ≥5 xonali son `0`. Holder qiymatlari bu
-  faylda ham, boshqa fayllarda ham qolmasligini sanitizer, qat’iy matn va leak-tekshiruv birga
-  ta’minlaydi; javob matni ism bilan kelsa, Q1 xulosasi kalitlar, `ok`/`error` mavjudligi va qolgan
-  lug‘at so‘zlaridan chiqariladi.
-- Premium to‘lov manzili Stars’nikidan farq qilishi mumkin: `summary.json` →
-  `payAddresses.premium` (`FRAGMENT_PAY_ADDRESSES` ga qo‘shiladi, E5).
+- Holder fayli har doim qat’iy matnda yoziladi (10-bo‘lim): holder qiymatlari bu faylda ham, boshqa fayllarda ham qolmasligini
+  sanitizer, qat’iy matn va leak-tekshiruv birga ta’minlaydi.
 
 ## 7. «Login holatidaman» belgisi (keep-alive uchun, S7)
 
@@ -235,6 +283,17 @@ holder name N partly found`) → staging’ga hech narsa yozilmaydi, exit 1 (oda
   - `--recipient-age-check` bilan birga berilmaydi: exit 2
     (`--recipient-age-check cannot be used with --gift-recipient`), hech qanday so‘rov ketmaydi
     (2-yozuvga age check kerak emas; u egasining o‘z `init` ini qayta yurgizadi).
+  - **`--gift-stars <N>` va `--gift-months <3|6|12>`** (ixtiyoriy, 2026-12-08; faqat `--gift-recipient` bilan, aks holda
+    exit 2 `--gift-stars and --gift-months need --gift-recipient`): `init-buy-stars-gift` dagi `quantity` (standart 50,
+    50..1000000 butun son, aks holda exit 2) va Premium gift qidiruvi hamda init’idagi `months` (standart 3; 3, 6 yoki 12,
+    aks holda exit 2). Maqsad: 1000+ Stars va 6/12 oylik Premium link izohi shaklini (6-bo‘limdagi taxminlar) pulsiz
+    yozib olish. Egasining o‘z qadamlari (50 Stars, 3 oy) o‘zgarmaydi. Pul qoidalari o‘zgarmagan: `--confirm-no-payment`
+    majburiy, ruxsat ro‘yxati o‘sha 6 metod, hech narsa imzolanmaydi va yuborilmaydi.
+  - **Format 7** (2026-12-08): gift run’da `summary.gift = { stars, months }` (so‘ralgan son va oy); `linkPayloads[].comment`
+    da oraliq va guruh ajratgichlari `?` emas, code point ko‘rinishida: TAB, LF, CR, `,`, NBSP, FIGURE SPACE, THIN SPACE,
+    NARROW NBSP → `<U+0009>`, `<U+000A>`, `<U+000D>`, `<U+002C>`, `<U+00A0>`, `<U+2007>`, `<U+2009>`, `<U+202F>`
+    (masalan `50 Telegram Stars <U+000A><U+000A>Ref#<OTHER_REF>`, `1<U+202F>000 Telegram Stars …`). Oddiy bo‘shliq va
+    `.` avvalgidek o‘zi yoziladi; raqamlar (`<N>`) ochiq; boshqa belgi (harf, Unicode raqam, ko‘rinmas belgi) — `?`. Har payload yonida `ref`: `refLength`, `refCharset` va `commentParse` (`fragment-record-ref.ts`) — Ref’ning o‘zi ham, undan olingan hash ham hech qayerga yozilmaydi (SA L-7: Ref bir necha belgi, qisqa hash’dan ham tiklanadi). **`--ref-repeat-check`** (ixtiyoriy, faqat `--gift-recipient` bilan, aks holda exit 2): gift Stars uchun `init → link` ni ikkinchi marta bajaradi (`init-buy-stars-gift-repeat`, `get-buy-stars-gift-link-repeat`; yangi `req_id`, pulsiz, ikkalasi gift xarid qadami sifatida qat’iy matnda) va ikkala Ref’ni faqat xotirada solishtiradi; summary’da faqat `refRepeat: { sameRef, sameRefKey, sameReqId }` (boolean). Link’lardan birida aynan bitta Ref bo‘lmasa `refRepeat` yozilmaydi (stdout’da izoh). Allowlist va `--confirm-no-payment` o‘zgarmagan.
 - **Qat’iy matn (strict text; P6-S0a tuzatish raundi, CR F1/F3, SA F1/F2/F7).** Ism faqat qisman
   berilsa (masalan faqat ism), javobdagi familiya, otasining ismi, taxallus yoki boshqa yozuvdagi
   shakl hech qanday berilgan qiymatga mos kelmaydi va sanitizer uni bilmaydi. Shuning uchun javobdagi
@@ -418,6 +477,36 @@ kerak emas.
      `withheld: init-buy-stars-gift.json values (N not plain text; strict)` (va Premium init) va exit 1
      — kutilgan holat, qayta ishga tushirish shart emas. `--recipient-age-check` bilan birga bermang
      (exit 2).
+   - **Katta son va uzun muddat izohi (3-yozuv, 2026-12-08).** 1000 Stars va 12 oylik Premium link izohini pulsiz yozib olish
+     uchun yuqoridagi buyruqqa `--gift-stars 1000 --gift-months 12` qo‘shing (faqat `--gift-recipient` bilan). Misol:
+
+     ```powershell
+     node apps\worker\dist\cli\fragment-record.js --cookies $env:USERPROFILE\Desktop\ggpin-secrets\fragment-cookies.txt --username <username> --telegram-id <id> --confirm-no-payment --wallet <manzil> --phone <raqam> --name "<to‘liq ism>" --name "<ism>" --name "<familiya>" --gift-recipient <sherik username> --gift-recipient-name "<sherik to‘liq ismi>" --gift-recipient-name "<ism>" --gift-recipient-name "<familiya>" --gift-stars 1000 --gift-months 12
+     ```
+
+     Fragment’da sherik uchun 1000 Stars va 12 oylik Premium so‘rovi hamda to‘lov havolasi TAVSIFI yaratiladi —
+     **hech narsa to‘lanmaydi**. Natija: `summary.json` → `gift: { "stars": 1000, "months": 12 }` va
+     `linkPayloads.starsGift[].comment` / `premiumGift[].comment` (masalan `1<U+202F>000 Telegram Stars <U+000A><U+000A>Ref#<OTHER_REF>`).
+     Shu ikki izoh bosh sessiyaga yuboriladi — 6-bo‘limdagi «≥1000 Stars» va «6/12 oy» taxminlari shu bilan tekshiriladi.
+     6 oy uchun ham alohida ishga tushirish mumkin: `--gift-months 6`.
+
+   - **Ref har init’da yangimi (2026-12-08).** Yuqoridagi 3-yozuv buyrug‘ining (`--gift-stars 1000 --gift-months 12`)
+     oxiriga `--ref-repeat-check` qo‘shing, ya’ni `... --gift-stars 1000 --gift-months 12 --ref-repeat-check` (faqat
+     `--gift-recipient` bilan). Vosita gift Stars uchun so‘rov va to‘lov havolasi TAVSIFINI bitta run ichida ikki marta oladi
+     (ikkinchisi yangi `req_id` bilan, **hech narsa to‘lanmaydi**) va ikkala Ref’ni faqat xotirada solishtiradi. Ref’ning o‘zi
+     ham, uning hash’i ham hech qayerga yozilmaydi. Natija `summary.json` → `refRepeat`:
+     - `sameRef: false` — Ref har init’da yangi. Kutilgan natija: «bitta Ref = bitta buyurtma» kaliti (`refKey`) halol
+       buyurtmalarni to‘smaydi.
+     - `sameRef: true` — Ref recipient’ga yoki xaridga bog‘langan, init’ga emas. Bu holatda bitta recipient’ga ketma-ket ikki
+       buyurtma ikkinchisini HELD `DUPLICATE_PAYLOAD` qiladi; qoidani qayta ko‘rish uchun bosh sessiyaga xabar bering.
+     - `sameRefKey` — katta-kichik harfni hisobga olmay solishtirish (adapterdagi `refKey` kabi). `sameRef: false`, lekin
+       `sameRefKey: true` bo‘lsa, ikki Ref faqat harf registri bilan farq qiladi — adapter ularni bitta Ref deb hisoblaydi.
+     - `sameReqId` — ikkinchi init yangi `req_id` berdimi (kutilgani: `false`).
+     - `refRepeat` yo‘q — link’lardan birida aynan bitta Ref topilmadi (stdout’da `ref repeat check: not answered`).
+
+     Har link payload’i yonida `linkPayloads.*[].ref` faqat `refLength`, `refCharset` (`case`: `lower` / `upper` / `mixed` /
+     `digits`, `underscore`, `hyphen`) va `commentParse` (adapter qoidasi o‘qigani: `product`, `units`, `refShapeOk`) ni yozadi.
+
    - **Holder ismi — profil ismi, kontakt nomi emas.** U sizning kontaktlaringizda bo‘lsa, Telegram
      unga siz saqlagan nomni ko‘rsatadi — bu Fragment ko‘rsatadigan profil ismidan farq qiladi.
      Ismni holderning o‘zidan so‘rang (profilidagi aynan yozilishi) yoki kontakt nomini vaqtincha
