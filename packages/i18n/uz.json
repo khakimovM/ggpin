@@ -1456,7 +1456,9 @@
       "orderNoPurchase": "🚨 KRITIK: #{number} buyurtmaning to‘lov (PURCHASE) yozuvi topilmadi yoki summasi mos emas: {product}. Hech narsa yuborilmadi, buyurtma to‘xtatildi. Bu pul anomaliyasi — ledgerʼni tekshiring. Buyurtma: {ref}",
       "reconcileGuardRefused": "🚨 KRITIK: reconcile #{number} buyurtmani yozolmadi — baza qo‘riqchisi rad etdi (holat: {status}). Avtomatik qayta urinilmaydi, qo‘lda tekshiring. Buyurtma: {ref}",
       "tonLateConfirmed": "🚨 KRITIK: #{number} buyurtmaning «yuborilmagan» deb hisoblangan TON transferi (seqno {seqno}, {amount} → {to}) zanjirda keyin topildi. Buyurtma holati: {status}. Pul ikki marta chiqqan bo‘lishi mumkin. Transfer: {ref}",
-      "fragmentConfirmFailed": "⚠️ Fragment to‘lov tasdig‘ini (confirmReq) qabul qilmadi. Buyurtma {order} zanjirda to‘langan va DELIVERED; Fragmentʼda yetkazilganini qo‘lda tekshiring."
+      "fragmentConfirmFailed": "⚠️ Fragment to‘lov tasdig‘ini (confirmReq) qabul qilmadi. Buyurtma {order} zanjirda to‘langan va DELIVERED; Fragmentʼda yetkazilganini qo‘lda tekshiring.",
+      "fixedPriceBelowFloor": "🟡 Qatʼiy narx zararga tushdi: {product} · {sku}. Narx {price}, zarar chegarasi {floor}. Paket vaqtincha sotilmaydi (katalogda narxsiz turadi). Narxni yangilang yoki qatʼiy narxni olib tashlang.",
+      "fixedPriceRestored": "🟢 Qatʼiy narx yana zarar chegarasini qoplaydi: {product} · {sku}. Paket yana sotuvda."
     },
     "rewards": {
       "settingsInvalid": "⚠️ Mukofot sozlamalari noto‘g‘ri ({day}): referal bonusi va keshbek berilmadi, buyurtmalar yetkazilmoqda. Setting jadvalidagi REFERRAL_BPS, CASHBACK_BPS, COIN_UNIT_TIYIN va REFERRAL_DAILY_CAP_TIYIN qiymatlarini tekshiring."

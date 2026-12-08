@@ -189,3 +189,42 @@ biror yo‘li (default’lari ham) `/opt/ggpin`, `/etc/ggpin*` yoki `/var/lib/gg
 Telegram webhook faqat 443/80/88/8443 portlarga keladi; ACME sertifikati 80/443 ni talab qiladi. Launch’gacha prod stek ko‘tarilmagan
 paytda staging 80/443 da o‘z boti bilan ishlaydi (Q16), launch’dan oldin o‘chiriladi. Ikkalasi bir vaqtda kerak bo‘lsa — ikkinchi IPv4
 yoki DNS-01 (Caddy plagini = yangi bog‘liqlik) — ega qarori.
+
+## 8. Relizga xos qo‘lda qadamlar
+
+Har reliz uchun shu yerga yoziladi; bajarilgandan keyin ham o‘chirilmaydi (qaysi reliz nimani talab qilganini ko‘rish uchun).
+
+### 9-bosqich: SKU qatʼiy narxi (D-87)
+
+1. **Postgres huquqlari — `grants.sql`.** Migratsiya `20261208100000_p9_sku_fixed_price` va `ggpin_api` ga
+   `Sku."fixedPriceTiyin"` UPDATE huquqi. `deploy.sh` 6-qadami (`migrate deploy` + `grants.sql`) ularni o‘zi qo‘llaydi; qo‘lda
+   ishlatmang. 6-qadam yiqilsa — §3a jadvali (grants idempotent). Tekshiruv: `deploy/postgres/verify-roles/` (yangi qator
+   `Sku|fixedPriceTiyin|ggpin_api|UPDATE`). Huquq bo‘lmasa admin PATCH’da qatʼiy narxni o‘zgartira olmaydi (500), boshqa hech narsa buzilmaydi.
+2. **Redis ACL — `~fixed-price:below:*` (worker foydalanuvchisi).** Fulfillment worker’ning qatʼiy narx kuzatuvi shu kalitlarga
+   yozadi. ACL yangilanmasa worker har cost run’ida `NOPERM` oladi, xato log’ga yoziladi va `fixedPriceBelowFloor` /
+   `fixedPriceRestored` alertlari **egaga umuman bormaydi** (pul xavfi yo‘q: zararli paketni API baribir sotmaydi). Tartib —
+   COMPOSE.md «Redis users»: avval deploy (api → worker → bankfeed), keyin ACL va `restart redis` (sokin vaqtda). O‘rnatilgan
+   faylda parol xeshlari bor, shuning uchun shablondan qayta yasalmaydi — faqat worker qatoriga bitta token qo‘shiladi:
+
+   ```bash
+   f=/etc/ggpin/secrets/redis_users.acl
+   sudo grep -q '~fixed-price:below:\*' "$f" && echo "allaqachon bor" || {
+     sudo sed 's| ~adapter:health:\* | ~adapter:health:* ~fixed-price:below:* |' "$f" \
+       | sudo install -m 0400 -o 999 -g 999 /dev/stdin "$f.new" \
+       && [ "$(sudo grep -c '~fixed-price:below:\*' "$f.new")" = 1 ] && sudo mv "$f.new" "$f" \
+       || { echo "STOP: token qo‘shilmadi"; sudo rm -f "$f.new"; }
+   }
+   C="sudo docker compose -p ggpin --env-file /etc/ggpin/compose.env"   # COMPOSE.md bilan bir xil
+   $C restart redis
+   sudo cat /etc/ggpin/redis_ops_password | $C exec -T redis redis-cli --user ops --askpass \
+     ACL DRYRUN worker SET fixed-price:below:check 1      # OK bo‘lishi kerak
+   ```
+
+   Staging’da xuddi shunday, `-p ggpin-staging` va staging’ning o‘z `/etc/ggpin-staging/` fayllari bilan (§1.7). Shablon (`deploy/env/redis-users.acl.example`) va
+   `npm run test:roles -w worker` allaqachon yangi tokenni o‘z ichiga oladi.
+
+3. **TON tarmoq to‘lovi zaxirasi — eslatma.** Qatʼiy narxning zarar chegarasi bitta to‘lov uchun
+   `FIXED_PRICE_TON_FEE_NANO` (`packages/shared/src/money-fixed-floor.ts`, 0,05 TON) ni qo‘shadi; u worker’ning
+   `TON_FEE_RESERVE_NANO` standart qiymatiga teng (worker testi `fixed-price-fee.spec.ts` tekshiradi). Env’da
+   `TON_FEE_RESERVE_NANO` oshirilsa, konstanta ham shuncha oshirilishi kerak (alohida reliz), aks holda chegara haqiqiy
+   zaxiradan past qoladi.

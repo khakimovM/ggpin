@@ -5,7 +5,7 @@ import { NotifyConsumer } from '../notify.consumer';
 import type { OwnerAlertRenderer } from '../owner-alert.renderer';
 import type { ReferralBonusRenderer } from '../referral-bonus.renderer';
 import type { TgOutboxEnqueuer } from '../tg-outbox.enqueuer';
-import { fakeSources, orderRenderer, orderRow } from './order-notify.test-fixtures';
+import { NO_PRICE_BOOK, fakeSources, orderRenderer, orderRow } from './order-notify.test-fixtures';
 
 // Owner decision 2026-12-04 (review M3): an order the restore quarantine parked is announced to
 // nobody while it waits (no ORDER_REVIEW / ORDER_ACCEPTED to the customer, no needsReview alert),
@@ -31,7 +31,7 @@ function consumerWith(row: ReturnType<typeof orderRow> | null, failRead = false)
     outbox,
     buildTestEnv({ OWNER_ALERT_CHAT_ID: OWNER_CHAT }),
     orderRenderer({ order: () => Promise.resolve(row) }),
-    new FulfillmentAlertRenderer(sources, { now: () => new Date() }),
+    new FulfillmentAlertRenderer(sources, { now: () => new Date() }, NO_PRICE_BOOK),
     { now: () => new Date() },
     {} as ReferralBonusRenderer,
   );
@@ -98,6 +98,7 @@ describe('restore quarantine: no review notice, no needsReview alert (M3)', () =
     const renderer = new FulfillmentAlertRenderer(
       fakeSources({ order: () => Promise.reject(new Error('db down')) }),
       { now: () => new Date() },
+      NO_PRICE_BOOK,
     );
     await expect(renderer.silenced('needsReview', 'cmorder1')).rejects.toThrow('db down');
     const down = consumerWith(QUARANTINED, true);

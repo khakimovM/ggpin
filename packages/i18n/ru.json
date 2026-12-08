@@ -1456,7 +1456,9 @@
       "orderNoPurchase": "🚨 КРИТИЧНО: у заказа #{number} не найдена запись оплаты (PURCHASE) или её сумма не совпадает: {product}. Ничего не отправлено, заказ приостановлен. Это денежная аномалия — проверьте ledger. Заказ: {ref}",
       "reconcileGuardRefused": "🚨 КРИТИЧНО: reconcile не смог записать заказ #{number} — защита базы данных отклонила запись (статус: {status}). Автоматического повтора не будет, проверьте вручную. Заказ: {ref}",
       "tonLateConfirmed": "🚨 КРИТИЧНО: TON-перевод заказа #{number}, считавшийся «неотправленным» (seqno {seqno}, {amount} → {to}), позже найден в цепочке. Статус заказа: {status}. Деньги могли уйти дважды. Перевод: {ref}",
-      "fragmentConfirmFailed": "⚠️ Fragment не принял подтверждение оплаты (confirmReq). Заказ {order} оплачен в сети и DELIVERED; проверьте доставку на Fragment вручную."
+      "fragmentConfirmFailed": "⚠️ Fragment не принял подтверждение оплаты (confirmReq). Заказ {order} оплачен в сети и DELIVERED; проверьте доставку на Fragment вручную.",
+      "fixedPriceBelowFloor": "🟡 Фиксированная цена ниже порога: {product} · {sku}. Цена {price}, порог убытка {floor}. Пакет временно не продаётся (в каталоге без цены). Обновите цену или уберите фиксированную.",
+      "fixedPriceRestored": "🟢 Фиксированная цена снова выше порога убытка: {product} · {sku}. Пакет снова в продаже."
     },
     "rewards": {
       "settingsInvalid": "⚠️ Настройки вознаграждений некорректны ({day}): реферальный бонус и кешбэк не начислены, заказы доставляются. Проверьте значения REFERRAL_BPS, CASHBACK_BPS, COIN_UNIT_TIYIN и REFERRAL_DAILY_CAP_TIYIN в таблице Setting."

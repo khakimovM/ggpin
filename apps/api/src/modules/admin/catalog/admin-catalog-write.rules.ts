@@ -1,6 +1,7 @@
 import { validationError } from '../../../common/admin/admin-input';
 import {
   ADMIN_MAX_MIN_MARGIN_TIYIN,
+  isValidFixedPriceTiyin,
   packageQuantityInRange,
   premiumMonthsAllowed,
   type AdminCatalogFieldErrorCode,
@@ -21,12 +22,38 @@ export function catalogRuleError(path: string, code: AdminCatalogFieldErrorCode 
   return validationError(path, code);
 }
 
-/** Markup 0..10 000 bps (0–100 %) and minimum margin 0..10 000 000 000 tiyin (100 mln so‘m). */
+/**
+ * Audited fields whose change the owners hear about (owner decision 2026-11-22, D-87): the price
+ * (`markupBps`, `minMarginTiyin`, `fixedPriceTiyin`) and what the store sells (`isActive` of a
+ * product or a package, `isEnabled` of a route). Text, order and image edits raise nothing.
+ */
+const ALERT_FIELDS = [
+  'markupBps',
+  'minMarginTiyin',
+  'fixedPriceTiyin',
+  'isActive',
+  'isEnabled',
+] as const;
+export const raisesAlert = (diff: { readonly before: object; readonly after: object }): boolean =>
+  ALERT_FIELDS.some((field) => field in diff.before || field in diff.after);
+
+/** A tiyin string of a body as a bigint: `undefined` = not asked, `null` = clear (as asked). */
+export function optionalTiyin(value: string | null | undefined): bigint | null | undefined {
+  return value === undefined || value === null ? value : BigInt(value);
+}
+
+/**
+ * Markup 0..10 000 bps (0–100 %), minimum margin 0..10 000 000 000 tiyin (100 mln so‘m) and a
+ * fixed price (D-87) that is positive, whole so‘m and at most 100 mln so‘m (`null` clears it and
+ * is always allowed). A fixed price below its floor (`fixedPriceFloorTiyin`) is still saved: the
+ * store then refuses to sell the package until it covers the floor again (the panel warns).
+ */
 export function checkPricingFields(fields: {
   readonly markupBps?: number | undefined;
   readonly minMarginTiyin?: bigint | undefined;
+  readonly fixedPriceTiyin?: bigint | null | undefined;
 }): void {
-  const { markupBps, minMarginTiyin } = fields;
+  const { markupBps, minMarginTiyin, fixedPriceTiyin } = fields;
   if (
     markupBps !== undefined &&
     (!Number.isInteger(markupBps) || markupBps < 0 || markupBps > 10_000)
@@ -39,6 +66,30 @@ export function checkPricingFields(fields: {
   ) {
     throw catalogRuleError('minMarginTiyin', 'INVALID');
   }
+  if (
+    fixedPriceTiyin !== undefined &&
+    fixedPriceTiyin !== null &&
+    !isValidFixedPriceTiyin(fixedPriceTiyin)
+  ) {
+    throw catalogRuleError('fixedPriceTiyin', 'INVALID');
+  }
+}
+
+/**
+ * SA L-2 (D-87): a fixed price is the price of THIS quantity. An edit that changes the quantity of a
+ * package with a fixed price must say the fixed price again in the same body (a value, the same
+ * one too, or null to drop it); otherwise the old price would silently sell the new size.
+ * Returns what the audit row adds to `after` (SA I-8): the fixed price the owner confirmed for the
+ * new size, also when it did not change (then it is not in the diff); nothing otherwise.
+ */
+export function checkFixedPriceRestated(
+  savedFixedTiyin: bigint | null,
+  quantityChanged: boolean,
+  askedFixedTiyin: bigint | null | undefined,
+): { readonly fixedPriceConfirmedTiyin?: string | null } {
+  if (savedFixedTiyin === null || !quantityChanged) return {};
+  if (askedFixedTiyin === undefined) throw catalogRuleError('fixedPriceTiyin', 'REQUIRED');
+  return { fixedPriceConfirmedTiyin: askedFixedTiyin === null ? null : askedFixedTiyin.toString() };
 }
 
 /** A package as it will be after the write. */

@@ -16,6 +16,7 @@ import {
   AdminSkuResponseSchema,
   AdminSkuUpdateBodySchema,
   isFullProductSet,
+  isValidFixedPriceTiyin,
   packageQuantityInRange,
   premiumMonthsAllowed,
   type AdminProductDetailResponse,
@@ -58,6 +59,12 @@ function applied<T>(
   const reason = 'reason' in context.body ? context.body.reason : undefined;
   context.audit({ ...row, reason: typeof reason === 'string' ? reason : null });
   return ok({ ...answer(context.journal), auditId: context.auditId, applied: true });
+}
+
+/** D-87: the schema checks only the shape; the bounds are the API's (`INVALID` on the field). */
+function fixedPriceRule(value: string | null | undefined): MockReply | null {
+  if (value === undefined || value === null || isValidFixedPriceTiyin(BigInt(value))) return null;
+  return fieldError('fixedPriceTiyin');
 }
 
 /** The package rules of S8a on the package as it will be (`fieldError` with the API's codes). */
@@ -162,6 +169,8 @@ export const catalogWriteRoutes: readonly MockRoute[] = [
       const product = productDetailView(productId, context.journal);
       if (product === undefined) return fail('NOT_FOUND');
       const { reason: _reason, ...fields } = context.body;
+      const badPrice = fixedPriceRule(fields.fixedPriceTiyin);
+      if (badPrice !== null) return badPrice;
       const refused = packageRule(
         product,
         { id: null, quantity: fields.quantity, isActive: fields.isActive },
@@ -169,7 +178,13 @@ export const catalogWriteRoutes: readonly MockRoute[] = [
       );
       if (refused !== null) return refused;
       const made = Object.values(context.journal.catalog.newSkus).flat().length;
-      const sku = { id: mid('skunew', made + 1), tab: null, supplierSku: null, ...fields };
+      const sku = {
+        id: mid('skunew', made + 1),
+        tab: null,
+        supplierSku: null,
+        ...fields,
+        fixedPriceTiyin: fields.fixedPriceTiyin ?? null,
+      };
       context.journal.catalog.newSkus[productId] = [
         ...(context.journal.catalog.newSkus[productId] ?? []),
         sku,
@@ -193,7 +208,14 @@ export const catalogWriteRoutes: readonly MockRoute[] = [
         const id = context.params.id ?? '';
         const owner = skuOwner(id, context.journal);
         if (owner === undefined) return fail('NOT_FOUND');
+        const badPrice = fixedPriceRule(context.body.fixedPriceTiyin);
+        if (badPrice !== null) return badPrice;
         const changed = changes(owner.sku, context.body);
+        // SA L-2: a new quantity of a fixed-price package must say the fixed price again.
+        const restated = context.body.fixedPriceTiyin !== undefined;
+        if (owner.sku.fixedPriceTiyin !== null && 'quantity' in changed && !restated) {
+          return fieldError('fixedPriceTiyin', 'REQUIRED');
+        }
         const next = { ...owner.sku, ...changed };
         const refused = packageRule(owner.product, next, {
           quantity: 'quantity' in changed,

@@ -173,6 +173,14 @@ export const REDIS_KEY_OWNERS: readonly RedisKeyOwner[] = [
     access: { fulfillment: 'rw' },
     code: 'worker fulfillment/abandon-counter.ts abandonKey',
   },
+  {
+    // D-87 (5): the packs whose fixed price was last seen below its loss floor
+    // (`fixedPriceFloorTiyin`: cost + TON fee + minimum margin + the worst-case reward reserve).
+    pattern: 'fixed-price:below:*',
+    sample: 'fixed-price:below:aclsample',
+    access: { fulfillment: 'rw' },
+    code: 'worker pricing-sync/fixed-price-state.ts fixedPriceBelowKey',
+  },
 ];
 
 /** Pub/sub channels per process: none (no role publishes or subscribes; `resetchannels`, no `&`). */

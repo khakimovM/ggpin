@@ -7,16 +7,25 @@ import {
   isRestoreQuarantined,
   parseWorkerDownRef,
   refIdSubject,
+  roundUpToSom,
   shortTonAddress,
   type FulfillmentAlertKind,
+  type ResolvedSkuPrice,
 } from '@repo/shared';
 import { CLOCK, type Clock } from '../../common/clock/clock';
+import { AppError } from '../../common/exceptions/app-error';
 import { translate, type TranslateParams } from '../../common/i18n/translate';
+import { PriceBookService } from '../pricing/price-book.service';
 import { NotifySourcesRepository } from './notify-sources.repository';
 import { orderProductText } from './order-notify.renderer';
 import { moneyText } from './owner-alert.renderer';
 
 type Params = Record<string, string | number>;
+
+/** The one price-book call the renderer makes (unit tests pass a plain fake). */
+export type SkuPriceBook = Pick<PriceBookService, 'evaluateUnchecked'>;
+
+type AlertSku = NonNullable<Awaited<ReturnType<NotifySourcesRepository['sku']>>>;
 
 const OWNER_LOCALE = 'uz' as const;
 /** Printed for a value that cannot be read: an owner alert is never dropped for a missing row. */
@@ -39,13 +48,16 @@ const UNKNOWN = '?';
  * reconcileGuardRefused = `<orderId>_<step or transferId>` (phase 5 S9); tonLowBalance = the
  * WalletSnapshot; ton* transfer alerts (tonLateConfirmed too) = the TonTransfer; workerDown and bankfeedDown = the outage start; queueStuck =
  * `<jobId>_<first seen ms>` (the job id is the order id, alertRef.queueStuck). Composite refIds are
- * resolved to the order through refIdSubject.
+ * resolved to the order through refIdSubject. fixedPriceBelowFloor / fixedPriceRestored (D-87 (5))
+ * = `<skuId>_<UTC day>`: the pack's names now, and (below) its fixed price and loss floor (cost +
+ * network fee + minimum margin + the reward reserve, `resolveSkuPrice`) priced NOW by the price book, the quote's own path (`?` when it has no fresh inputs).
  */
 @Injectable()
 export class FulfillmentAlertRenderer {
   constructor(
     private readonly sources: NotifySourcesRepository,
     @Inject(CLOCK) private readonly clock: Clock,
+    @Inject(PriceBookService) private readonly prices: SkuPriceBook,
   ) {}
 
   async render(alert: FulfillmentAlertKind, refId: string): Promise<string> {
@@ -62,9 +74,30 @@ export class FulfillmentAlertRenderer {
    * the owner ran the quarantine and decides each order with the CLI. Its resolution is alerted.
    */
   async silenced(alert: FulfillmentAlertKind, refId: string): Promise<boolean> {
+    if (alert === 'fixedPriceBelowFloor' || alert === 'fixedPriceRestored') {
+      return this.fixedPriceStale(alert, refId);
+    }
     if (alert !== 'needsReview') return false;
     const row = await this.sources.order(refIdSubject(refId) ?? refId);
     return row !== null && isRestoreQuarantined(row);
+  }
+
+  /**
+   * D-87 review SA L-1: a fixed-price alert no longer true when it is rendered is dropped (the
+   * worker judged a moment ago; the owner may have changed the price since, or the cost moved).
+   * Judged on the price book's answer NOW: the pack or its fixed price is gone; `below` but the
+   * pack covers its floor; `restored` but it is below. No fresh inputs now: `below` is sent (the
+   * safe side: the pack is not sold either way), `restored` is dropped.
+   */
+  private async fixedPriceStale(
+    alert: 'fixedPriceBelowFloor' | 'fixedPriceRestored',
+    refId: string,
+  ): Promise<boolean> {
+    const sku = await this.sources.sku(refIdSubject(refId) ?? refId);
+    if (sku === null || sku.fixedPriceTiyin === null) return true;
+    const resolved = await this.resolvedNow(sku);
+    if (resolved === null) return alert === 'fixedPriceRestored';
+    return alert === 'fixedPriceBelowFloor' ? !resolved.belowFloor : resolved.belowFloor;
   }
 
   private async params(alert: FulfillmentAlertKind, refId: string): Promise<Params> {
@@ -112,6 +145,54 @@ export class FulfillmentAlertRenderer {
       case 'fragmentSessionRestored':
       case 'fragmentAdapterDown':
         return {};
+      case 'fixedPriceBelowFloor':
+      case 'fixedPriceRestored':
+        return this.skuParams(refIdSubject(refId) ?? refId, alert === 'fixedPriceBelowFloor');
+    }
+  }
+
+  /** The pack's product and label; with `withPrice` its fixed price and floor now (D-87 (5)). */
+  private async skuParams(skuId: string, withPrice: boolean): Promise<Params> {
+    const sku = await this.sources.sku(skuId);
+    if (sku === null) return {};
+    const params: Params = { product: sku.product.nameUz, sku: sku.labelUz };
+    if (!withPrice) return params;
+    if (sku.fixedPriceTiyin !== null) {
+      params['price'] = moneyText(sku.fixedPriceTiyin, OWNER_LOCALE);
+    }
+    const resolved = await this.resolvedNow(sku);
+    // The floor is exact to the tiyin; shown rounded UP to a whole so'm, so the figure the owner
+    // reads is never below the real floor (a fixed price is whole so'm: this is the least it may be).
+    if (resolved !== null) {
+      params['floor'] = moneyText(roundUpToSom(resolved.floorTiyin), OWNER_LOCALE);
+    }
+    return params;
+  }
+
+  /**
+   * The pack priced now through the quote's own path (its `floorTiyin` is the loss floor: cost +
+   * TON fee + minimum margin, kept after the worst-case rewards); null when the price book has no fresh cost or FX rate (PRICE_UNAVAILABLE). A
+   * database error is thrown: the consumer retries the job like any other read failure.
+   */
+  private async resolvedNow(sku: AlertSku): Promise<ResolvedSkuPrice | null> {
+    try {
+      const { resolved } = await this.prices.evaluateUnchecked({
+        product: { id: sku.product.id, allowCustomQty: sku.product.allowCustomQty },
+        pricingSku: {
+          id: sku.id,
+          quantity: sku.quantity,
+          markupBps: sku.markupBps,
+          minMarginTiyin: sku.minMarginTiyin,
+          fixedPriceTiyin: sku.fixedPriceTiyin,
+        },
+        sku: { id: sku.id },
+        quantity: sku.quantity,
+        now: this.clock.now(),
+      });
+      return resolved;
+    } catch (error) {
+      if (error instanceof AppError) return null;
+      throw error;
     }
   }
 

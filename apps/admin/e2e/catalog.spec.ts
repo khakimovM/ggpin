@@ -121,6 +121,69 @@ test('a duplicate package is named, not "unknown"', async ({ page }) => {
   await expect(dialog).toBeVisible();
 });
 
+// D-87 (S6): the owner's fixed price on the PUBG packages (60 UC has 15 000 so‘m in the fixtures).
+const PUBG = '/products/mkprod000003';
+
+test('fixed price: set one, it is sent in tiyin and marked in the table', async ({ page }) => {
+  await open(page, PUBG);
+  await page.getByRole('button', { name: '325 UC: tahrirlash' }).click();
+  const dialog = page.getByRole('dialog', { name: 'SKUʼni tahrirlash' });
+  await dialog.getByRole('textbox', { name: 'Qatʼiy narx' }).fill('80 000');
+  await expect(dialog.getByText('Formula narxi')).toBeVisible();
+  await expect(dialog.getByText('Minimal marjadan yuqori')).toBeVisible();
+  await expect(dialog.getByRole('checkbox', { name: /Bilaman/ })).toHaveCount(0);
+  await dialog.getByRole('textbox', { name: /Sabab/ }).fill(REASON);
+  await dialog.getByRole('button', { name: 'Saqlash' }).click();
+  await expect(dialog).toBeHidden();
+  expect((await journal(page)).catalog.skus.mksku000022).toEqual({ fixedPriceTiyin: '8000000' });
+  await expect(
+    page.getByRole('table', { name: 'SKUʼlar' }).getByText('qatʼiy', { exact: true }),
+  ).toHaveCount(2);
+});
+
+test('fixed price: clearing the field sends null and the formula prices it again', async ({
+  page,
+}) => {
+  await open(page, PUBG);
+  await page.getByRole('button', { name: '60 UC: tahrirlash', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'SKUʼni tahrirlash' });
+  const field = dialog.getByRole('textbox', { name: 'Qatʼiy narx' });
+  await expect(field).not.toHaveValue('');
+  await field.fill('');
+  await expect(dialog.getByText('formula', { exact: true })).toBeVisible();
+  await dialog.getByRole('textbox', { name: /Sabab/ }).fill(REASON);
+  await dialog.getByRole('button', { name: 'Saqlash' }).click();
+  await expect(dialog).toBeHidden();
+  expect((await journal(page)).catalog.skus.mksku000021).toEqual({ fixedPriceTiyin: null });
+  await expect(
+    page.getByRole('table', { name: 'SKUʼlar' }).getByText('qatʼiy', { exact: true }),
+  ).toHaveCount(0);
+});
+
+test('fixed price below the floor: red warning, saved only after the tick', async ({
+  page,
+}, testInfo) => {
+  await chooseTheme(page, 'light');
+  await open(page, PUBG);
+  await page.getByRole('button', { name: '325 UC: tahrirlash' }).click();
+  const dialog = page.getByRole('dialog', { name: 'SKUʼni tahrirlash' });
+  await dialog.getByRole('textbox', { name: 'Qatʼiy narx' }).fill('1 000');
+  await dialog.getByRole('textbox', { name: /Sabab/ }).fill(REASON);
+  await expect(dialog.getByRole('alert')).toContainText('Qatʼiy narx zarar chegarasidan past');
+  const save = dialog.getByRole('button', { name: 'Saqlash' });
+  const tick = dialog.getByRole('checkbox', { name: 'Bilaman, paket hozircha sotilmaydi' });
+  await expect(save).toBeDisabled();
+  await tick.check();
+  await expect(save).toBeEnabled();
+  await page.screenshot({
+    path: shotPath(`s6-fixprice-sku-dialog-${testInfo.project.name}-light`),
+  });
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+  await save.click();
+  await expect(dialog).toBeHidden();
+  expect((await journal(page)).catalog.skus.mksku000022).toEqual({ fixedPriceTiyin: '100000' });
+});
+
 test('OPERATOR reads the catalog only', async ({ page }) => {
   await open(page, '/products', 'OPERATOR');
   await expect(rowNames(page).first()).toHaveText('Telegram Stars');

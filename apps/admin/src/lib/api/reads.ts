@@ -96,6 +96,8 @@ export const getProduct = (id: string, signal?: AbortSignal) =>
 export interface PricePreviewDraft {
   markupBps?: number;
   minMarginTiyin?: string;
+  /** A proposed fixed price (D-87); absent: the saved one (the formula price is always answered). */
+  fixedPriceTiyin?: string;
 }
 
 export const getPricePreview = (
@@ -107,7 +109,12 @@ export const getPricePreview = (
   apiFetch(
     {
       path: `/admin/products/${encodeURIComponent(id)}/price-preview`,
-      query: { skuId, markupBps: draft.markupBps, minMarginTiyin: draft.minMarginTiyin },
+      query: {
+        skuId,
+        markupBps: draft.markupBps,
+        minMarginTiyin: draft.minMarginTiyin,
+        fixedPriceTiyin: draft.fixedPriceTiyin,
+      },
       group: 'catalog',
       signal,
     },

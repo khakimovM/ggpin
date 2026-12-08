@@ -30,8 +30,11 @@ import {
 } from './admin-catalog-write.repository';
 import {
   catalogRuleError,
+  checkFixedPriceRestated,
   checkPackageRules,
   checkPricingFields,
+  optionalTiyin,
+  raisesAlert,
 } from './admin-catalog-write.rules';
 import {
   categoryFields,
@@ -43,15 +46,6 @@ import {
 } from './admin-catalog-write.results';
 
 type Target = Pick<CatalogAudit, 'action' | 'targetType' | 'targetId'>;
-
-/**
- * Audited fields whose change the owners hear about (owner decision 2026-11-22): the price
- * (`markupBps`, `minMarginTiyin`) and what the store sells (`isActive` of a product or a
- * package, `isEnabled` of a route). Text, order and image edits raise nothing.
- */
-const ALERT_FIELDS = ['markupBps', 'minMarginTiyin', 'isActive', 'isEnabled'] as const;
-const raisesAlert = (diff: AuditDiff): boolean =>
-  ALERT_FIELDS.some((field) => field in diff.before || field in diff.after);
 
 /** The owners' alert after a commit (`ReviewEffects.adminAction` never throws). */
 export type CatalogAlerts = Pick<ReviewEffects, 'adminAction'>;
@@ -153,7 +147,8 @@ export class AdminCatalogWriteService {
   /** A new package; the audit row targets the product (the panel knows only the product id). */
   async createSku(actor: AdminActor, productId: string, body: AdminSkuCreateBody) {
     const minMarginTiyin = BigInt(body.minMarginTiyin);
-    checkPricingFields({ markupBps: body.markupBps, minMarginTiyin });
+    const fixedPriceTiyin = optionalTiyin(body.fixedPriceTiyin) ?? null;
+    checkPricingFields({ markupBps: body.markupBps, minMarginTiyin, fixedPriceTiyin });
     return this.write(actor, body.reason, async (tx, audit): Promise<CatalogResults['sku']> => {
       const product = await this.lockProduct(tx, productId);
       const next = { skuId: null, quantity: body.quantity, isActive: body.isActive };
@@ -164,6 +159,7 @@ export class AdminCatalogWriteService {
         tab: fields.tab ?? null,
         supplierSku: fields.supplierSku ?? null,
         minMarginTiyin,
+        fixedPriceTiyin,
       });
       const after = { skuId: sku.id, ...skuFields(sku) };
       await audit(
@@ -177,7 +173,8 @@ export class AdminCatalogWriteService {
   async updateSku(actor: AdminActor, skuId: string, body: AdminSkuUpdateBody) {
     const minMarginTiyin =
       body.minMarginTiyin === undefined ? undefined : BigInt(body.minMarginTiyin);
-    checkPricingFields({ markupBps: body.markupBps, minMarginTiyin });
+    const fixedPriceTiyin = optionalTiyin(body.fixedPriceTiyin);
+    checkPricingFields({ markupBps: body.markupBps, minMarginTiyin, fixedPriceTiyin });
     return this.write(actor, body.reason, async (tx, audit): Promise<CatalogResults['sku']> => {
       const productId = await this.repo.skuProductId(tx, skuId);
       if (productId === null) throw new AppError('NOT_FOUND');
@@ -185,7 +182,7 @@ export class AdminCatalogWriteService {
       const current = await this.repo.sku(tx, productId, skuId);
       if (current === null) throw new AppError('NOT_FOUND');
       const { reason: _reason, ...asked } = body;
-      const diff = catalogDiff(skuFields(current), { ...asked, minMarginTiyin });
+      const diff = catalogDiff(skuFields(current), { ...asked, minMarginTiyin, fixedPriceTiyin });
       if (diff.changed) {
         const next = {
           skuId,
@@ -193,9 +190,18 @@ export class AdminCatalogWriteService {
           isActive: diff.data.isActive ?? current.isActive,
         };
         const touched = { quantity: 'quantity' in diff.data, isActive: 'isActive' in diff.data };
+        const confirmed = checkFixedPriceRestated(
+          current.fixedPriceTiyin,
+          touched.quantity,
+          fixedPriceTiyin,
+        );
         await checkPackageRules(tx, this.repo, product, next, touched);
         await this.repo.updateSku(tx, skuId, diff.data);
-        await audit(diff, { action: 'SKU_UPDATE', targetType: 'Sku', targetId: skuId });
+        const after = { ...diff.after, ...confirmed };
+        await audit(
+          { ...diff, after },
+          { action: 'SKU_UPDATE', targetType: 'Sku', targetId: skuId },
+        );
       }
       const sku = await this.repo.sku(tx, productId, skuId);
       if (sku === null) throw new AppError('INTERNAL_ERROR');

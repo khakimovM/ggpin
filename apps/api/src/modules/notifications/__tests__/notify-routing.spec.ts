@@ -15,11 +15,13 @@ import { ReferralBonusRenderer } from '../referral-bonus.renderer';
 import type { OwnerAlertRenderer } from '../owner-alert.renderer';
 import type { TgOutboxEnqueuer } from '../tg-outbox.enqueuer';
 import {
+  NO_PRICE_BOOK,
   fakeSources,
   orderRenderer,
   orderRow,
   type FakeSources,
 } from './order-notify.test-fixtures';
+import { SKU_ROW } from './fulfillment-alert.sku-fixtures';
 
 // Phase 5 S6: ORDER_* and fulfillment alerts are routed (before S6 they failed as unrouted).
 // Synthetic chat ids; the outbox is an in-memory map that drops a repeated id like BullMQ does.
@@ -43,7 +45,11 @@ function setup(fake: FakeSources, outboxFails?: Error) {
     outbox,
     config,
     orderRenderer(fake),
-    new FulfillmentAlertRenderer(sources, { now: () => new Date('2030-01-01T09:00:00Z') }),
+    new FulfillmentAlertRenderer(
+      sources,
+      { now: () => new Date('2030-01-01T09:00:00Z') },
+      NO_PRICE_BOOK,
+    ),
     { now: () => new Date('2030-01-01T09:00:00Z') },
     new ReferralBonusRenderer(sources),
   );
@@ -144,7 +150,10 @@ describe('notify consumer: fulfillment owner alerts (D-53)', () => {
   beforeEach(() => jest.spyOn(Logger.prototype, 'log').mockImplementation(() => undefined));
   afterEach(() => jest.restoreAllMocks());
 
-  it.each(FULFILLMENT_ALERT_KINDS)('%s goes to every partner, one job each', async (alert) => {
+  // The fixed-price alerts name a pack, not an order; their routing is the test below.
+  const orderAlerts = FULFILLMENT_ALERT_KINDS.filter((kind) => !kind.startsWith('fixedPrice'));
+
+  it.each(orderAlerts)('%s goes to every partner, one job each', async (alert) => {
     const { consumer, sent } = setup(accepted);
     const data: NotifyJob = { kind: 'OWNER_ALERT', alert, refId: 'cmorder1' };
     await expect(consumer.handle({ id: 'n1', data }, 'api')).resolves.toBe('queued');
@@ -155,5 +164,38 @@ describe('notify consumer: fulfillment owner alerts (D-53)', () => {
     ]);
     const texts = [...sent.values()].map((job) => job.text);
     expect(texts[0]).toBe(texts[1]);
+  });
+});
+
+// D-87 review SA L-1: a fixed-price alert is routed like the others while it is still true when
+// rendered, and completed unsent (skipped-stale) when it is not. The setup's price book has no
+// fresh inputs: `below` is then sent (safe side), `restored` is dropped.
+describe('notify consumer: fixed-price alerts (D-87 (5))', () => {
+  beforeEach(() => jest.spyOn(Logger.prototype, 'log').mockImplementation(() => undefined));
+  afterEach(() => jest.restoreAllMocks());
+
+  const withPack = { sku: () => Promise.resolve(SKU_ROW) };
+  const job = (alert: 'fixedPriceBelowFloor' | 'fixedPriceRestored'): NotifyJob => ({
+    kind: 'OWNER_ALERT',
+    alert,
+    refId: 'cmsku1_21915',
+  });
+
+  it('below goes to every partner', async () => {
+    const { consumer, sent } = setup(withPack);
+    await expect(
+      consumer.handle({ id: 'n1', data: job('fixedPriceBelowFloor') }, 'api'),
+    ).resolves.toBe('queued');
+    expect(sent.size).toBe(2);
+  });
+
+  it('restored with no price to prove it, or about a pack that is gone: completed unsent', async () => {
+    for (const fake of [withPack, {}]) {
+      const { consumer, sent } = setup(fake);
+      await expect(
+        consumer.handle({ id: 'n1', data: job('fixedPriceRestored') }, 'api'),
+      ).resolves.toBe('skipped-stale');
+      expect(sent.size).toBe(0);
+    }
   });
 });
