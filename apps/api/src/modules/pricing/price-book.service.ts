@@ -6,6 +6,7 @@ import {
   costForQuantity,
   fixedPriceReserveTiyin,
   maxCostFor,
+  quoteCostWithinTonLimit,
   resolveSkuPrice,
   unitDisplayPrice,
   type CostCurrency,
@@ -29,12 +30,14 @@ import { PricingRepository, costSnapshotKey } from './pricing.repository';
 // never a guess. The price itself is `resolveSkuPrice` (money-pricing.ts): the owner's fixed
 // price when the pack has one (D-87), else the cost formula. A fixed price below its floor (cost +
 // worst-case rewards + network fee + minimum margin, SA M-1) is never sold: the quote refuses it
-// and the catalog shows no price, recomputed on every read (nothing is written).
+// and the catalog shows no price, recomputed on every read (nothing is written). The same holds
+// for a pack whose TON cost is above CHECKOUT_MAX_TON_NANO (K7): the worker would HOLD it.
 @Injectable()
 export class PriceBookService {
   private readonly logger = new Logger(PriceBookService.name);
   private readonly inputs: PriceInputs;
   private readonly toleranceBps: number;
+  private readonly checkoutMaxTonNano: bigint;
 
   constructor(
     private readonly repository: PricingRepository,
@@ -45,6 +48,7 @@ export class PriceBookService {
     const allowSimulated = config.PRICING_ALLOW_SIMULATED && config.NODE_ENV !== 'production';
     this.inputs = new PriceInputs(repository, allowSimulated);
     this.toleranceBps = config.PRICE_TOLERANCE_BPS;
+    this.checkoutMaxTonNano = config.CHECKOUT_MAX_TON_NANO;
   }
 
   /** The price and the cost ceiling of one order, or `PRICE_UNAVAILABLE`. */
@@ -55,6 +59,9 @@ export class PriceBookService {
         request,
         'fixed price is below its floor (cost + rewards + network fee + minimum margin)',
       );
+    }
+    if (!quoteCostWithinTonLimit(input, this.checkoutMaxTonNano)) {
+      throw this.unavailable(request, 'TON cost is above CHECKOUT_MAX_TON_NANO');
     }
     try {
       const maxCostMinor = maxCostFor({
@@ -191,8 +198,11 @@ export class PriceBookService {
     sku: PricingSku,
   ): bigint | null {
     try {
-      const resolved = resolveSkuPrice(this.priceInput(snapshot, currency, fx, sku, sku.quantity));
-      return resolved.belowFloor ? null : resolved.priceTiyin;
+      const input = this.priceInput(snapshot, currency, fx, sku, sku.quantity);
+      const resolved = resolveSkuPrice(input);
+      if (resolved.belowFloor) return null;
+      // The quote refuses it too (K7): the catalog never shows a price it cannot sell.
+      return quoteCostWithinTonLimit(input, this.checkoutMaxTonNano) ? resolved.priceTiyin : null;
     } catch (error) {
       if (error instanceof MoneyError) return null;
       throw error;

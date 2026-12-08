@@ -38,11 +38,15 @@ export const TEST_ENV_SOURCE: Readonly<Record<string, string>> = {
 // and the cap suites set their own (S6).
 // 15 digits: an admin settings read must not hold a 16-digit run (the card-number scan, S4).
 export const TEST_MANUAL_CREDIT_CAP_TIYIN = '900000000000000';
+// The checkout TON limit (K7) of suites that are not about it: one million TON, far above any
+// simulator or fixture pack, so they price as before; the K7 suites set their own small limit.
+export const TEST_CHECKOUT_MAX_TON_NANO = '1000000000000000';
 export function buildTestEnv(overrides: Readonly<Record<string, string>> = {}): Env {
   return loadEnv({
     ...TEST_ENV_SOURCE,
     PRICING_ALLOW_SIMULATED: 'true',
     ADMIN_MANUAL_CREDIT_DAILY_CAP_TIYIN: TEST_MANUAL_CREDIT_CAP_TIYIN,
+    CHECKOUT_MAX_TON_NANO: TEST_CHECKOUT_MAX_TON_NANO,
     ...overrides,
   });
 }

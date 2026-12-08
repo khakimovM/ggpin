@@ -2,6 +2,7 @@ import { TOPUP_DEFAULTS, parseOwnerAlertChatIds, testModeOutsideJestProblem } fr
 import { z } from 'zod';
 import { adminOriginProblems } from './admin-origin-env';
 import { adminWriteEnvShape } from './admin-write-env';
+import { checkoutLimitProblems, checkoutLimitShape } from './checkout-limit-env';
 import { databaseUrlProblems } from './db-url-env';
 import {
   duplicateSecretProblems,
@@ -146,6 +147,7 @@ const EnvSchema = z
     // and refused in production (checked below): a worker left in dry-run must never be able to
     // make the API sell at invented prices just because NODE_ENV is not "production".
     PRICING_ALLOW_SIMULATED: bool('false'),
+    ...checkoutLimitShape,
     // Phase 4 (payments): provider credentials and top-up bounds.
     // Defaults come from TOPUP_DEFAULTS (packages/shared), the one place the owner's limits live.
     TOPUP_MIN_TIYIN: bigintString(String(TOPUP_DEFAULTS.MIN_TIYIN)),
@@ -267,7 +269,7 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
         problems.push(`${name}: must use https in production`);
       }
     }
-    problems.push(...adminOriginProblems(clean));
+    problems.push(...adminOriginProblems(clean), ...checkoutLimitProblems(clean));
     // The Mini App button and bot links cannot work without it; dev may leave it empty.
     if (clean.MINI_APP_URL === undefined) problems.push('MINI_APP_URL: is required in production');
     // Bank-feed alerts (reviews, DEBITs, chain breaks) are the owner's only signal that money
