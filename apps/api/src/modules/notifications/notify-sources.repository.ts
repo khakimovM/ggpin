@@ -219,6 +219,25 @@ export class NotifySourcesRepository {
   }
 
   /**
+   * The pack of a fixed-price alert (D-87 (5)): its names, and what the price book needs to price
+   * it now (`FulfillmentAlertRenderer` prints its fixed price and its loss floor (cost + TON fee + minimum margin + the worst-case reward reserve, `fixedPriceFloorTiyin`)).
+   */
+  sku(id: string) {
+    return this.prisma.client.sku.findUnique({
+      where: { id },
+      select: {
+        id: true,
+        labelUz: true,
+        quantity: true,
+        markupBps: true,
+        minMarginTiyin: true,
+        fixedPriceTiyin: true,
+        product: { select: { id: true, nameUz: true, allowCustomQty: true } },
+      },
+    });
+  }
+
+  /**
    * The listener heartbeat (epoch ms) or null. Read bounded (P11-S6 SA L-7): the bankfeed role
    * writes it, and 64 bytes or more is never an epoch ms, so it reads as none.
    */

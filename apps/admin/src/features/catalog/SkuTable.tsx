@@ -70,6 +70,22 @@ export function SkuTable({ product, selectedId, onSelect, canCreate, canEdit }: 
       cell: (sku) => <MoneyCell tiyin={sku.minMarginTiyin} />,
     },
     {
+      // The list carries no computed price (docs/04): only the owner's fixed price, marked as such;
+      // "—" is the formula (the side panel shows its number).
+      id: 'fixedPrice',
+      header: t('admin.catalog.sku.fixedPrice'),
+      align: 'end',
+      cell: (sku) =>
+        sku.fixedPriceTiyin === null ? (
+          '—'
+        ) : (
+          <span className="inline-flex items-center gap-1.5">
+            <Tag tone="info">{t('admin.catalog.sku.fixedBadge')}</Tag>
+            <MoneyCell tiyin={sku.fixedPriceTiyin} className="font-extrabold" />
+          </span>
+        ),
+    },
+    {
       id: 'state',
       header: t('admin.catalog.col.state'),
       cell: (sku) => (
@@ -132,7 +148,7 @@ export function SkuTable({ product, selectedId, onSelect, canCreate, canEdit }: 
         rowKey={(sku) => sku.id}
         state={product.skus.length === 0 ? 'empty' : 'data'}
         framed={false}
-        minWidth={760}
+        minWidth={880}
         onRowClick={(sku) => onSelect(sku.id)}
         rowClassName={(sku) => (sku.id === selectedId ? 'bg-primary-soft' : undefined)}
         loadingLabel={t('admin.states.loading')}

@@ -1,0 +1,14 @@
+// Jest Snapshot v1, https://jestjs.io/docs/snapshot-testing
+
+exports[`fixed-price alerts (alerts.fulfillment.fixedPrice*) snapshot of both texts in both catalogs (the owner reads uz; ru is kept in step) 1`] = `
+{
+  "ru": {
+    "fixedPriceBelowFloor": "🟡 Фиксированная цена ниже порога: Telegram Premium · 3 oylik. Цена 40 000, порог убытка 45 264. Пакет временно не продаётся (в каталоге без цены). Обновите цену или уберите фиксированную.",
+    "fixedPriceRestored": "🟢 Фиксированная цена снова выше порога убытка: Telegram Premium · 3 oylik. Пакет снова в продаже.",
+  },
+  "uz": {
+    "fixedPriceBelowFloor": "🟡 Qatʼiy narx zararga tushdi: Telegram Premium · 3 oylik. Narx 40 000, zarar chegarasi 45 264. Paket vaqtincha sotilmaydi (katalogda narxsiz turadi). Narxni yangilang yoki qatʼiy narxni olib tashlang.",
+    "fixedPriceRestored": "🟢 Qatʼiy narx yana zarar chegarasini qoplaydi: Telegram Premium · 3 oylik. Paket yana sotuvda.",
+  },
+}
+`;

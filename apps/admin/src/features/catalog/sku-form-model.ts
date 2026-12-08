@@ -1,7 +1,9 @@
 import {
+  ADMIN_MAX_FIXED_PRICE_TIYIN,
   ADMIN_MAX_MIN_MARGIN_TIYIN,
   AdminSkuCreateBodySchema,
   AdminSkuUpdateBodySchema,
+  isValidFixedPriceTiyin,
   type AdminProductDetailResponse,
   type AdminSkuCreateBody,
   type AdminSkuUpdateBody,
@@ -23,6 +25,8 @@ export interface SkuDraft {
   supplierSku: string;
   markup: string;
   minMargin: string;
+  /** The owner's fixed price in so‘m (D-87); blank: the cost formula prices the package. */
+  fixedPrice: string;
   isActive: boolean;
   sort: string;
 }
@@ -60,6 +64,19 @@ export function minMarginToTiyin(raw: string): string | null {
   return parsed.issue === 'zero' ? '0' : null;
 }
 
+/**
+ * The fixed price field (D-87): blank is no fixed price (`null`, the formula); otherwise a whole
+ * so‘m above 0 and at most 100 mln so‘m (`isValidFixedPriceTiyin`, the API's own bound).
+ */
+export type FixedPriceParse = { ok: true; tiyin: string | null } | { ok: false };
+
+export function fixedPriceToTiyin(raw: string): FixedPriceParse {
+  if (raw.trim() === '') return { ok: true, tiyin: null };
+  const parsed = parseAmountInput(raw, { maxTiyin: ADMIN_MAX_FIXED_PRICE_TIYIN });
+  if (!parsed.ok || !isValidFixedPriceTiyin(BigInt(parsed.tiyin))) return { ok: false };
+  return { ok: true, tiyin: parsed.tiyin };
+}
+
 function wholeNumber(raw: string, min: number, max: number): number | null {
   const text = raw.trim();
   if (!/^\d{1,10}$/.test(text)) return null;
@@ -79,6 +96,7 @@ export function skuDraftOf(sku: Sku): SkuDraft {
     supplierSku: sku.supplierSku ?? '',
     markup: bpsToPercentText(sku.markupBps),
     minMargin: formatTiyin(sku.minMarginTiyin),
+    fixedPrice: sku.fixedPriceTiyin === null ? '' : formatTiyin(sku.fixedPriceTiyin),
     isActive: sku.isActive,
     sort: String(sku.sort),
   };
@@ -93,6 +111,7 @@ export function emptySkuDraft(sort: number): SkuDraft {
     supplierSku: '',
     markup: '',
     minMargin: '0',
+    fixedPrice: '',
     isActive: true,
     sort: String(sort),
   };
@@ -100,8 +119,13 @@ export function emptySkuDraft(sort: number): SkuDraft {
 
 const optional = (text: string) => (text.trim() === '' ? null : text.trim());
 
-/** Every field of the draft as the API takes it (a create body without the reason). */
+/**
+ * Every field of the draft as the API takes it (a create body without the reason). The shared
+ * schema checks only the fixed price's shape: its bounds are `fixedPriceToTiyin`'s, checked by
+ * `skuIssues` and `skuCreateBody` before this wire is used.
+ */
 function wireOf(draft: SkuDraft) {
+  const fixed = fixedPriceToTiyin(draft.fixedPrice);
   return {
     tab: optional(draft.tab),
     labelUz: draft.labelUz.trim(),
@@ -110,6 +134,7 @@ function wireOf(draft: SkuDraft) {
     supplierSku: optional(draft.supplierSku),
     markupBps: percentToBps(draft.markup),
     minMarginTiyin: minMarginToTiyin(draft.minMargin),
+    fixedPriceTiyin: fixed.ok ? fixed.tiyin : null,
     isActive: draft.isActive,
     sort: sortOf(draft.sort),
   };
@@ -123,12 +148,15 @@ const FIELD_OF: Record<string, SkuField> = {
   supplierSku: 'supplierSku',
   markupBps: 'markup',
   minMarginTiyin: 'minMargin',
+  fixedPriceTiyin: 'fixedPrice',
   sort: 'sort',
 };
 
 /** What is wrong with the draft, field by field (the shared schema has the last word). */
 export function skuIssues(draft: SkuDraft): SkuIssues {
   const issues: SkuIssues = {};
+  // Blank is a valid fixed price (none); anything typed must be a whole so‘m within the bounds.
+  if (!fixedPriceToTiyin(draft.fixedPrice).ok) issues.fixedPrice = 'invalid';
   const parsed = AdminSkuCreateBodySchema.safeParse(wireOf(draft));
   if (parsed.success) return issues;
   for (const issue of parsed.error.issues) {
@@ -141,6 +169,7 @@ export function skuIssues(draft: SkuDraft): SkuIssues {
 }
 
 export function skuCreateBody(draft: SkuDraft): AdminSkuCreateBody | null {
+  if (!fixedPriceToTiyin(draft.fixedPrice).ok) return null;
   const parsed = AdminSkuCreateBodySchema.safeParse(wireOf(draft));
   return parsed.success ? parsed.data : null;
 }
@@ -152,18 +181,36 @@ export interface SkuChange {
   empty: boolean;
   /** The package size changes: no price until the next cost sync (docs/04, PRICE_UNAVAILABLE). */
   quantityChanged: boolean;
+  /**
+   * SA L-2 (D-87): the size of a package WITH a fixed price changes. The body then always carries
+   * the fixed price (the API refuses the edit otherwise, `REQUIRED`), and the dialog asks the
+   * owner to confirm it is right for the new size.
+   */
+  fixedPriceToConfirm: boolean;
 }
 
 export function skuUpdateChange(sku: Sku, draft: SkuDraft): SkuChange {
   const wire = skuCreateBody(draft);
-  if (wire === null) return { body: null, empty: false, quantityChanged: false };
+  if (wire === null) {
+    return { body: null, empty: false, quantityChanged: false, fixedPriceToConfirm: false };
+  }
   const changed: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(wire)) {
     const before = sku[key as keyof Sku];
     if (value !== before) changed[key] = value;
   }
   const quantityChanged = 'quantity' in changed;
-  if (Object.keys(changed).length === 0) return { body: null, empty: true, quantityChanged };
+  const fixedPriceToConfirm = quantityChanged && sku.fixedPriceTiyin !== null;
+  // Restated even when unchanged: the price is the price of THIS quantity.
+  if (fixedPriceToConfirm) changed.fixedPriceTiyin = wire.fixedPriceTiyin ?? null;
+  if (Object.keys(changed).length === 0) {
+    return { body: null, empty: true, quantityChanged, fixedPriceToConfirm };
+  }
   const parsed = AdminSkuUpdateBodySchema.safeParse(changed);
-  return { body: parsed.success ? parsed.data : null, empty: false, quantityChanged };
+  return {
+    body: parsed.success ? parsed.data : null,
+    empty: false,
+    quantityChanged,
+    fixedPriceToConfirm,
+  };
 }

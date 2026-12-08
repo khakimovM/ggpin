@@ -1,6 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import {
-  pricePreview,
+  isValidFixedPriceTiyin,
+  skuPricePreview,
   type AdminCategoryListResponse,
   type AdminPricePreviewQuery,
   type AdminPricePreviewResponse,
@@ -29,6 +30,7 @@ const toPricingSku = (sku: AdminProductDetailSource['skus'][number]): PricingSku
   quantity: sku.quantity,
   markupBps: sku.markupBps,
   minMarginTiyin: sku.minMarginTiyin,
+  fixedPriceTiyin: sku.fixedPriceTiyin,
 });
 
 /**
@@ -64,14 +66,24 @@ export class AdminCatalogReadService {
 
   /**
    * The quote's own pricing path (PriceBookService: fresh cost snapshot and FX rate, simulated
-   * data refused in production), with the proposed markup / minimum margin in place of the
-   * stored ones. The margin comes from money-pricing.ts `pricePreview` on the same inputs; the
-   * two prices must agree or nothing is shown.
+   * data refused in production), with the proposed markup / minimum margin / fixed price in place
+   * of the stored ones. The numbers are money-pricing.ts `skuPricePreview` on the exact input the
+   * quote prices with (`evaluateUnchecked().input`), so they are the quote's own. A fixed price below its floor (cost +
+   * worst-case rewards + network fee + minimum margin) is NOT refused here (D-87 (6)): the numbers
+   * come back with `available: false`, the answer a quote would give is 503 PRICE_UNAVAILABLE.
    */
   async pricePreview(
     productId: string,
     query: AdminPricePreviewQuery,
   ): Promise<AdminPricePreviewResponse> {
+    const proposedFixed =
+      query.fixedPriceTiyin === undefined ? undefined : BigInt(query.fixedPriceTiyin);
+    // The write's bounds (D-87): a fixed price the owner could not save is not previewed either.
+    if (proposedFixed !== undefined && !isValidFixedPriceTiyin(proposedFixed)) {
+      throw new AppError('VALIDATION_ERROR', {
+        fields: [{ path: 'fixedPriceTiyin', code: 'INVALID' }],
+      });
+    }
     const product = await this.mustFind(productId);
     const chosen = this.select(product, query);
     const pricingSku: PricingSku = {
@@ -81,33 +93,31 @@ export class AdminCatalogReadService {
         query.minMarginTiyin === undefined
           ? chosen.pricingSku.minMarginTiyin
           : BigInt(query.minMarginTiyin),
+      fixedPriceTiyin: proposedFixed ?? chosen.pricingSku.fixedPriceTiyin,
     };
-    const priced = await this.priceBook.price({
+    const { input, fx } = await this.priceBook.evaluateUnchecked({
       product: { id: product.id, allowCustomQty: product.allowCustomQty },
       pricingSku,
       sku: chosen.sku,
       quantity: chosen.quantity,
       now: this.clock.now(),
     });
-    const fx = await this.repo.fxRate(priced.fxRateId);
-    if (fx === null) throw new AppError('PRICE_UNAVAILABLE');
-    const preview = pricePreview({
-      costMinor: priced.costMinor,
-      costCurrency: priced.costCurrency,
-      rate: fx.rate,
-      markupBps: pricingSku.markupBps,
-      minMarginTiyin: pricingSku.minMarginTiyin,
-    });
-    if (preview.priceTiyin !== priced.priceTiyin) throw new AppError('PRICE_UNAVAILABLE');
+    // The same pure function on the same input as evaluateUnchecked's `resolved`, plus the margin.
+    const preview = skuPricePreview(input);
     return {
-      costCurrency: priced.costCurrency,
-      costMinor: priced.costMinor.toString(),
-      fxRate: fx,
+      costCurrency: input.costCurrency,
+      costMinor: input.costMinor.toString(),
+      fxRate: { id: fx.id, pair: fx.pair, rate: fx.rate },
       markupBps: pricingSku.markupBps,
       minMarginTiyin: pricingSku.minMarginTiyin.toString(),
       priceTiyin: preview.priceTiyin.toString(),
       marginTiyin: preview.marginTiyin.toString(),
       belowMinMargin: preview.belowMinMargin,
+      fixedPriceTiyin: input.fixedPriceTiyin === null ? null : input.fixedPriceTiyin.toString(),
+      formulaPriceTiyin: preview.formulaPriceTiyin.toString(),
+      floorTiyin: preview.floorTiyin.toString(),
+      priceSource: preview.source,
+      available: !preview.belowFloor,
     };
   }
 

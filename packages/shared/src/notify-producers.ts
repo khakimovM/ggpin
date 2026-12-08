@@ -51,6 +51,9 @@ export const FULFILLMENT_NOTIFY_ALERTS = [
   'fragmentConfirmFailed',
   'adminAction',
   'rewardsSettingsInvalid',
+  // D-87 (5): the fixed-price watch after each cost sync (pricing-sync/fixed-price-watch.ts).
+  'fixedPriceBelowFloor',
+  'fixedPriceRestored',
 ] as const satisfies readonly OwnerAlertKind[];
 export type FulfillmentNotifyAlert = (typeof FULFILLMENT_NOTIFY_ALERTS)[number];
 

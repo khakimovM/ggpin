@@ -1452,6 +1452,8 @@ tanasida:
 | 400    | `VALIDATION_ERROR`, `fields[{ path: "quantity", code: "PREMIUM_MONTHS" }]`             | Telegram Premium paketida oy 3, 6 yoki 12 emas                                                                                     |
 | 400    | `VALIDATION_ERROR`, `fields[{ path: "quantity", code: "QUANTITY_RANGE" }]`             | erkin miqdorli mahsulot paketi mahsulotning `minQty..maxQty` oralig‘idan tashqarida                                                |
 | 400    | `VALIDATION_ERROR`, `fields[{ path: "productIds", code: "PRODUCT_SET_MISMATCH" }]`     | reorder ro‘yxati barcha mahsulotlarning to‘liq to‘plami emas (yetishmaydi, ortiqcha yoki takror)                                   |
+| 400    | `VALIDATION_ERROR`, `fields[{ path: "fixedPriceTiyin", code: "INVALID" }]`             | qatʼiy narx (yozuv yoki preview so‘rovi) musbat butun so‘m emas yoki 100 mln so‘mdan katta (D-87)                                  |
+| 400    | `VALIDATION_ERROR`, `fields[{ path: "fixedPriceTiyin", code: "REQUIRED" }]`            | qatʼiy narxi bor paketning `quantity` si o‘zgaryapti, lekin o‘sha PATCH’da `fixedPriceTiyin` yo‘q (D-87, SA L-2)                   |
 | 400    | `VALIDATION_ERROR`, `fields[{ path: "telegramId", code: "ADMIN_EXISTS" }]`             | shu Telegram id bilan admin allaqachon bor                                                                                         |
 | 400    | `VALIDATION_ERROR`, `fields[{ path: "id", code: "OWNER_ROW" }]`                        | panel OWNER qatorining ismi, roli yoki faolligini o‘zgartirmoqchi (faqat CLI)                                                      |
 | 404    | `NOT_FOUND`                                                                            | ruxsatsiz (yuqoridagi barcha holatlar) yoki resurs yo‘q                                                                            |
@@ -1804,20 +1806,20 @@ auditId|null, applied }`. Servislar ega CLI’siniki (D-46), amal nomlari bir xi
 
 ### Katalog
 
-| Metod | Yo‘l                                | Rol       | So‘rov → javob                                                                                                                                                                      |
-| ----- | ----------------------------------- | --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| GET   | `/admin/categories`                 | OPERATOR+ | → `[{ id, slug, nameUz, nameRu, sort, productsCount }]`                                                                                                                             |
-| GET   | `/admin/products`                   | OPERATOR+ | → `[{ id, slug, categoryId, nameUz, nameRu, imageUrl, deliveryType, isActive, isFeatured, sort, activeSkusCount, routesEnabledCount }]`                                             |
-| GET   | `/admin/products/:id`               | OPERATOR+ | → qator + uz/ru tavsif va yordam, `regionBadge`, `isAuto`, `allowCustomQty`, `minQty`, `maxQty`, `skus[]`, `routes[]`, `updatedAt`                                                  |
-| GET   | `/admin/products/:id/price-preview` | OPERATOR+ | `?skuId` yoki `?quantity` (+ `markupBps?`, `minMarginTiyin?`) → `{ costCurrency, costMinor, fxRate, markupBps, minMarginTiyin, priceTiyin, marginTiyin, belowMinMargin }`           |
-| PATCH | `/admin/categories/:id`             | OWNER     | `{ nameUz?, nameRu?, sort?, reason? }` → `{ category, auditId \| null, applied }`                                                                                                   |
-| PATCH | `/admin/products/:id`               | OWNER     | `{ nameUz?, nameRu?, descriptionUz?, descriptionRu?, helpUz?, helpRu?, regionBadge?, imageUrl?, isActive?, isFeatured?, sort?, reason? }` → `{ product, auditId \| null, applied }` |
-| POST  | `/admin/products/reorder`           | OWNER     | `{ productIds: [...] }` (har biri bir marta, tartib = indeks) → `{ products: [{ id, sort }], auditId \| null, applied }`                                                            |
-| POST  | `/admin/products/:id/skus`          | OWNER     | `{ tab?, labelUz, labelRu, quantity, supplierSku?, markupBps, minMarginTiyin, isActive, sort, reason? }` → `{ sku, auditId \| null, applied }`                                      |
-| PATCH | `/admin/skus/:id`                   | OWNER     | yuqoridagilarning ixtiyoriy qismi → `{ sku, auditId \| null, applied }`                                                                                                             |
-| PATCH | `/admin/routes/:id`                 | OWNER     | `{ priority?, isEnabled?, reason? }` → `{ route, auditId \| null, applied }`                                                                                                        |
+| Metod | Yo‘l                                | Rol       | So‘rov → javob                                                                                                                                                                                                                                                        |
+| ----- | ----------------------------------- | --------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| GET   | `/admin/categories`                 | OPERATOR+ | → `[{ id, slug, nameUz, nameRu, sort, productsCount }]`                                                                                                                                                                                                               |
+| GET   | `/admin/products`                   | OPERATOR+ | → `[{ id, slug, categoryId, nameUz, nameRu, imageUrl, deliveryType, isActive, isFeatured, sort, activeSkusCount, routesEnabledCount }]`                                                                                                                               |
+| GET   | `/admin/products/:id`               | OPERATOR+ | → qator + uz/ru tavsif va yordam, `regionBadge`, `isAuto`, `allowCustomQty`, `minQty`, `maxQty`, `skus[]`, `routes[]`, `updatedAt`                                                                                                                                    |
+| GET   | `/admin/products/:id/price-preview` | OPERATOR+ | `?skuId` yoki `?quantity` (+ `markupBps?`, `minMarginTiyin?`, `fixedPriceTiyin?`) → `{ costCurrency, costMinor, fxRate, markupBps, minMarginTiyin, priceTiyin, marginTiyin, belowMinMargin, fixedPriceTiyin, formulaPriceTiyin, floorTiyin, priceSource, available }` |
+| PATCH | `/admin/categories/:id`             | OWNER     | `{ nameUz?, nameRu?, sort?, reason? }` → `{ category, auditId \| null, applied }`                                                                                                                                                                                     |
+| PATCH | `/admin/products/:id`               | OWNER     | `{ nameUz?, nameRu?, descriptionUz?, descriptionRu?, helpUz?, helpRu?, regionBadge?, imageUrl?, isActive?, isFeatured?, sort?, reason? }` → `{ product, auditId \| null, applied }`                                                                                   |
+| POST  | `/admin/products/reorder`           | OWNER     | `{ productIds: [...] }` (har biri bir marta, tartib = indeks) → `{ products: [{ id, sort }], auditId \| null, applied }`                                                                                                                                              |
+| POST  | `/admin/products/:id/skus`          | OWNER     | `{ tab?, labelUz, labelRu, quantity, supplierSku?, markupBps, minMarginTiyin, fixedPriceTiyin?, isActive, sort, reason? }` → `{ sku, auditId \| null, applied }`                                                                                                      |
+| PATCH | `/admin/skus/:id`                   | OWNER     | yuqoridagilarning ixtiyoriy qismi → `{ sku, auditId \| null, applied }`                                                                                                                                                                                               |
+| PATCH | `/admin/routes/:id`                 | OWNER     | `{ priority?, isEnabled?, reason? }` → `{ route, auditId \| null, applied }`                                                                                                                                                                                          |
 
-- SKU: `{ id, tab, labelUz, labelRu, quantity, supplierSku, markupBps, minMarginTiyin, isActive, sort }`; route: `{ id, adapter,
+- SKU: `{ id, tab, labelUz, labelRu, quantity, supplierSku, markupBps, minMarginTiyin, fixedPriceTiyin, isActive, sort }`; route: `{ id, adapter,
 priority, isEnabled, health: "OK" | "DEGRADED" | "DOWN" | "UNKNOWN", healthCheckedAt }`.
 - GET’lar OWNER va OPERATOR uchun (D-65 D4). Yozuv hech narsani o‘zgartirmasa (har maydon allaqachon so‘ralgan qiymatda) —
   audit qatori yozilmaydi: `auditId: null`, `applied: false` (CR-M2). Nom, label, tab, `supplierSku`, `regionBadge` — bir
@@ -1830,10 +1832,31 @@ priority, isEnabled, health: "OK" | "DEGRADED" | "DOWN" | "UNKNOWN", healthCheck
   (`DUPLICATE_PACKAGE`; tekshiruv `Product` qatori qulfi ostida). Telegram Premium paketida `quantity` (oy) faqat 3, 6 yoki 12
   (`PREMIUM_MONTHS`). Erkin miqdorli mahsulotda paket `quantity` si mahsulotning `minQty..maxQty` oralig‘ida (`QUANTITY_RANGE`).
   `reorder` — barcha mahsulotlarning to‘liq to‘plami, har biri bir marta, takror ham shu kod (`PRODUCT_SET_MISMATCH`).
-  Narx (`markupBps`, `minMarginTiyin`) yoki mavjudlik (`isActive`, `isEnabled`) o‘zgarsa yoki yangi paket qo‘shilsa,
+  Narx (`markupBps`, `minMarginTiyin`, `fixedPriceTiyin`) yoki mavjudlik (`isActive`, `isEnabled`) o‘zgarsa yoki yangi paket qo‘shilsa,
   commit’dan keyin egalarga `adminAction` alerti ketadi; matn tahrirlarida alert yo‘q. `supplierSku` o‘zgarsa, yangi tannarx kelguncha narx yo‘q
   (`503 PRICE_UNAVAILABLE`, `quantity` dagi kabi) — 9-B da (narx kodi 5-bosqich bilan birlashgach).
   O‘zgarish mavjud kotirovkalarga ta’sir qilmaydi (narx kotirovkada qulflangan). Preview hisobi faqat `money-pricing.ts`.
+- **Qat’iy narx (D-87).** `fixedPriceTiyin` — paketning egasi qo‘ygan narxi (tiyin qatori, butun so‘m, `100`..`10000000000`,
+  ya’ni 1 so‘m..100 mln so‘m) yoki `null` (formula). POST’da ixtiyoriy (yo‘q = `null`); PATCH’da `null` qat’iy narxni olib
+  tashlaydi. Noto‘g‘ri qiymat — `400 VALIDATION_ERROR` (`fields[{ path: "fixedPriceTiyin", code: "INVALID" }]`). Faqat OWNER,
+  kod (OTP) so‘ralmaydi. Qat’iy narxning pastki chegarasi (`floorTiyin`): narx eng yomon holatdagi mukofotlarni
+  (`PROMO_TOTAL_MAX_BPS` = 5 %, narxdan) berib bo‘lgandan keyin ham tannarx + TON tarmoq to‘lovi (0,05 TON, USDT’da 0) +
+  `minMarginTiyin` ni qoplashi kerak (SA M-1; `docs/03` «Qat’iy paket narxi»). Chegaradan past narx ham saqlanadi
+  (ogohlantirishni panel ko‘rsatadi), lekin bunday paket sotilmaydi: kotirovka `503 PRICE_UNAVAILABLE`, katalogda paket
+  ko‘rinadi, faqat shu paketning `skus[].fromPriceTiyin` i `null` (mahsulotning «dan boshlab» narxi narxi bor boshqa
+  paketlardan olinadi; ommaviy javob shakli o‘zgarmaydi). Qat’iy narxi bor paketning `quantity` si o‘zgarsa, o‘sha
+  PATCH’da `fixedPriceTiyin` ham bo‘lishi shart (yangi, o‘sha yoki `null`), aks holda `400 VALIDATION_ERROR`
+  `fields[{ path: "fixedPriceTiyin", code: "REQUIRED" }]` (SA L-2). Bu har o‘qishda qayta hisoblanadi, `isActive` ga yozilmaydi. Erkin miqdorli mahsulotda
+  yozilgan miqdor narxi — uni narxlaydigan paket qat’iy narxidan proporsional, butun so‘mga yuqoriga. Mahsulotning «dan
+  boshlab» narxi — narxi bor paketlar ichida eng arzoni (qat’iy narxlar ham); `unitPriceTiyin` va Premium «/oy» narxi ham
+  qat’iy narxdan. Audit before/after; `Idempotency-Key` so‘rov xeshi bu maydonni ham qamraydi.
+- **Preview’da qat’iy narx.** `fixedPriceTiyin?` — saqlashdan oldin taklif qilingan qat’iy narx (yuqoridagi chegaralar bilan);
+  berilmasa paketning saqlangan qiymati. Formula narxi javobda doim bor, shuning uchun «qat’iy narxsiz» so‘rov kerak emas.
+  Javob qo‘shimchalari: `fixedPriceTiyin` — amaldagi paket qat’iy narxi yoki `null` (erkin miqdorda ham paket narxi,
+  masshtablanmagan); `formulaPriceTiyin` — formula narxi; `floorTiyin` — qat’iy narxning pastki chegarasi (tannarx + mukofotlar + tarmoq to‘lovi + minimal marja; formula narxi
+  unga tortilmaydi); `priceSource`:
+  `"FIXED"` | `"FORMULA"`; `available: false` — qat’iy narx `floorTiyin` dan past, kotirovka hozir 503 beradi. Zararli narxda preview
+  503 emas: raqamlar `available: false` bilan `200` da qaytadi (tannarx yoki kurs yo‘q/eski bo‘lsa — avvalgidek 503).
 - Yo‘q: yangi mahsulot, `inputSchema`, `deliveryType`, voucherlar (G-bosqichlar).
 
 ### Sozlamalar va kurs

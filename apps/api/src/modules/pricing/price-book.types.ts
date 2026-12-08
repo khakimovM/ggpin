@@ -1,11 +1,14 @@
-import type { CostCurrency } from '@repo/shared';
+import type { FxRate } from '@repo/db';
+import type { CostCurrency, ResolveSkuPriceInput, ResolvedSkuPrice } from '@repo/shared';
 
-/** The SKU row whose markup and minimum margin price an order. */
+/** The SKU row whose markup, minimum margin and fixed price price an order. */
 export interface PricingSku {
   readonly id: string;
   readonly quantity: number;
   readonly markupBps: number;
   readonly minMarginTiyin: bigint;
+  /** `Sku.fixedPriceTiyin` (D-87): the owner's price of this pack, or null (cost formula). */
+  readonly fixedPriceTiyin: bigint | null;
 }
 
 export interface PriceRequest {
@@ -33,6 +36,19 @@ export interface PriceResult {
   readonly priceTiyin: bigint;
   /** Most fulfillment may pay (cost currency minor units). Never sent to a client. */
   readonly maxCostMinor: bigint;
+}
+
+/**
+ * A priced selection BEFORE the loss check (`PriceBookService.evaluateUnchecked`): the stored inputs and
+ * what `resolveSkuPrice` made of them. `resolved.belowFloor` may be true here; `price()`
+ * refuses it, the admin preview shows it.
+ */
+export interface PriceEvaluation {
+  readonly costSnapshotId: string;
+  readonly fx: FxRate;
+  /** The exact input of `resolveSkuPrice` (the preview reuses it). */
+  readonly input: ResolveSkuPriceInput;
+  readonly resolved: ResolvedSkuPrice;
 }
 
 export interface DisplayProduct {

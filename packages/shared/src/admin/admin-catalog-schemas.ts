@@ -4,6 +4,7 @@
 import { z } from 'zod';
 import { ResourceIdSchema } from '../common-schemas';
 import { DeliveryTypeSchema } from '../catalog/catalog-schemas';
+import { SKU_PRICE_SOURCES } from '../money-pricing';
 import { SignedTiyinStringSchema, TiyinStringSchema } from '../money-schemas';
 import { ADMIN_MAX_MIN_MARGIN_TIYIN } from './admin-catalog-rules';
 import {
@@ -69,6 +70,8 @@ export const AdminSkuSchema = z.strictObject({
   supplierSku: z.string().nullable(),
   markupBps: MarkupBpsSchema,
   minMarginTiyin: TiyinStringSchema,
+  /** The owner's fixed price of this package (D-87); null: the cost formula prices it. */
+  fixedPriceTiyin: TiyinStringSchema.nullable(),
   isActive: z.boolean(),
   sort: SortSchema,
 });
@@ -109,7 +112,8 @@ export type AdminProductDetailResponse = z.infer<typeof AdminProductDetailRespon
 /**
  * `GET /admin/products/:id/price-preview` — the price a quote would lock now, computed by
  * money-pricing.ts only. `skuId` for a package, `quantity` for a free-quantity product; a proposed
- * `markupBps` / `minMarginTiyin` previews an edit before it is saved.
+ * `markupBps` / `minMarginTiyin` / `fixedPriceTiyin` previews an edit before it is saved (the
+ * formula price is always in the answer, so "no fixed price" needs no query value).
  */
 export const AdminPricePreviewQuerySchema = z
   .strictObject({
@@ -119,6 +123,8 @@ export const AdminPricePreviewQuerySchema = z
       .optional(),
     markupBps: queryInt(10_000).optional(),
     minMarginTiyin: TiyinStringSchema.optional(),
+    // Shape only, like the body: the API checks the D-87 bounds (`isValidFixedPriceTiyin`).
+    fixedPriceTiyin: TiyinStringSchema.optional(),
   })
   .refine((q) => (q.skuId === undefined) !== (q.quantity === undefined), {
     message: 'give exactly one of skuId or quantity',
@@ -136,6 +142,18 @@ export const AdminPricePreviewResponseSchema = z.strictObject({
   /** price − cost in so'm; negative means the price would sell at a loss. */
   marginTiyin: SignedTiyinStringSchema,
   belowMinMargin: z.boolean(),
+  /** The fixed price in effect (the proposed one, else the saved one); null: formula. */
+  fixedPriceTiyin: TiyinStringSchema.nullable(),
+  /** What the formula alone would charge for this selection. */
+  formulaPriceTiyin: TiyinStringSchema,
+  /**
+   * The least a fixed price may be: cost + worst-case rewards + TON network fee + minimum margin
+   * (`fixedPriceFloorTiyin`). A formula price is never held to it.
+   */
+  floorTiyin: TiyinStringSchema,
+  priceSource: z.enum(SKU_PRICE_SOURCES),
+  /** false: `priceTiyin` is below `floorTiyin`, so a quote now answers 503 PRICE_UNAVAILABLE. */
+  available: z.boolean(),
 });
 export type AdminPricePreviewResponse = z.infer<typeof AdminPricePreviewResponseSchema>;
 
@@ -193,6 +211,9 @@ const skuFields = {
   supplierSku: adminSingleLine(128).nullable().optional(),
   markupBps: MarkupBpsSchema,
   minMarginTiyin: AdminMinMarginTiyinSchema,
+  // D-87: the tiyin string shape only; the bounds (positive, whole so‘m, at most 100 mln so‘m:
+  // `isValidFixedPriceTiyin`) are the API's, answered as fields[{ path, code: 'INVALID' }].
+  fixedPriceTiyin: TiyinStringSchema.nullable().optional(),
   isActive: z.boolean(),
   sort: SortSchema,
 };
@@ -213,6 +234,8 @@ export const AdminSkuUpdateBodySchema = z
     supplierSku: skuFields.supplierSku,
     markupBps: MarkupBpsSchema.optional(),
     minMarginTiyin: AdminMinMarginTiyinSchema.optional(),
+    /** null removes the fixed price (the formula prices the package again). */
+    fixedPriceTiyin: skuFields.fixedPriceTiyin,
     isActive: z.boolean().optional(),
     sort: SortSchema.optional(),
     reason: AdminReasonSchema.optional(),
