@@ -1,7 +1,8 @@
 import { z } from 'zod';
 
-// Fragment's own JSON, exactly as the owner's first recording shows it (fragment:record run
-// 2026-11-30T05-53-39-853Z, staged and sanitized; docs/suppliers/fragment.md §5). Phase 5 S8 stage 2.
+// Fragment's own JSON, exactly as the owner's recordings show it (fragment:record runs
+// 2026-11-30T05-53-39-853Z for Stars and 2026-12-07T19-56-07-551Z for Premium, staged and sanitized;
+// docs/suppliers/fragment.md §5, §6). Phase 5 S8 stage 2 (Stars) and its Premium counterpart.
 //
 // Owner decision 1 (2026-11-30): every answer is a STRICT object of exactly the recorded keys. A key
 // we have not seen is SHAPE: on the payment path (search again, init, link) the adapter latches
@@ -10,8 +11,9 @@ import { z } from 'zod';
 // never decides anything); every key a decision reads has a tight one.
 //
 // Not recorded, so NOT recognised (they are SHAPE or DENIED until a recording shows them): a search
-// that finds nobody, Premium's "already has Premium", a logged-out or stale-hash answer, a KYC or
-// wallet demand, a Premium init/link answer, the answer of confirmReq.
+// that finds nobody, a logged-out or stale-hash answer, a KYC or wallet demand, the answer of
+// confirmReq. Premium's "already has Premium" does not exist as an answer: the 2026-12-07 search of
+// an account that has Premium is the plain FOUND below, and its init succeeded.
 
 /** Fragment's handle / request id / display text: bounded, never empty. */
 const token = z.string().min(1).max(512);
@@ -42,6 +44,20 @@ export const StarsInitSchema = z.strictObject({
   button: shown,
 });
 
+/**
+ * `{"req_id", "amount", ...}` of initGiftPremiumRequest (months, payment_method=ton): the Stars
+ * init WITHOUT `to_bot` (recorded 2026-12-07). A `to_bot` here is a key we have not seen: SHAPE.
+ */
+export const PremiumInitSchema = z.strictObject({
+  req_id: token,
+  myself: z.boolean(),
+  /** The price in TON, a decimal string ("15.11"); parsed with the shared money module only. */
+  amount: z.string().min(1).max(40),
+  item_title: shown,
+  content: shown,
+  button: shown,
+});
+
 /** A nanoton amount as Fragment writes it in a link: decimal digits only ("770000000"). */
 const nanoDigits = z.string().regex(/^[0-9]{1,20}$/);
 
@@ -65,6 +81,13 @@ export const LinkSchema = z.strictObject({
   confirm_method: z.literal('confirmReq'),
   confirm_params: z.strictObject({ id: token }),
 });
+
+/**
+ * Premium's search and link answers (recorded 2026-12-07) have exactly the Stars keys and types:
+ * the same strict schemas, named so that a future divergence is one edit here.
+ */
+export const PremiumSearchFoundSchema = SearchFoundSchema;
+export const PremiumLinkSchema = LinkSchema;
 
 /** `{"error": "<text>"}`: a refusal whose text we do not know (DENIED, owner decision 2). */
 export const ErrorAnswerSchema = z.strictObject({ error: z.string().min(1).max(1_000) });

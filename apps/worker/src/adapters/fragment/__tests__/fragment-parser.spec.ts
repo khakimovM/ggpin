@@ -10,7 +10,8 @@ import {
 import { HOT_WALLET, PAYEE, commentBoc } from './fragment-adapter.fakes';
 
 // The Stars parse layer (stage 2) against the recorded answers (keys and types as recorded, values
-// synthetic) and the owner's decision 1: a key we have not seen is SHAPE.
+// synthetic) and the owner's decision 1: a key we have not seen is SHAPE. Premium's recorded
+// answers: fragment-premium-parser.spec.ts.
 
 const ok = (body: unknown): RawAnswer => ({ status: 200, body: JSON.stringify(body) });
 const PAYLOAD = commentBoc(`Ref#${RECORDED_REQ_ID}`);
@@ -19,10 +20,10 @@ const SHAPE = { kind: 'FAILED', failure: 'SHAPE' };
 const DENIED = { kind: 'FAILED', failure: 'DENIED' };
 
 describe('RECORDED_FRAGMENT_PARSER: the recorded Stars answers', () => {
-  it('is verified for Stars only (Premium stays UNAVAILABLE, owner)', () => {
+  it('is verified for Stars and, since the 2026-12-07 recording, for Premium', () => {
     expect(parser.verified).toBe(true);
     expect(parser.verifiedFor('STARS')).toBe(true);
-    expect(parser.verifiedFor('PREMIUM')).toBe(false);
+    expect(parser.verifiedFor('PREMIUM')).toBe(true);
   });
 
   it('search: FOUND with the handle and the name (myself is never the recipient)', () => {
@@ -147,10 +148,9 @@ describe('RECORDED_FRAGMENT_PARSER: fail-closed (owner decisions 1 and 2)', () =
     expect(parser.init('STARS', ok({ error: '' }))).toEqual(SHAPE);
   });
 
-  it('Premium is never parsed (unverified): SHAPE', () => {
-    expect(parser.search('PREMIUM', ok(searchStarsFound))).toEqual(SHAPE);
+  it('the Stars init (with to_bot) is not a Premium init: SHAPE on Premium', () => {
+    // Premium's own answers: fragment-premium-parser.spec.ts.
     expect(parser.init('PREMIUM', ok(initBuyStars))).toEqual(SHAPE);
-    expect(parser.link('PREMIUM', ok(link()))).toEqual(SHAPE);
   });
 });
 

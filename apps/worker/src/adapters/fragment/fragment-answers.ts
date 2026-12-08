@@ -99,8 +99,8 @@ export interface FragmentParser {
    */
   readonly verified: boolean;
   /**
-   * Whether this product's answers were verified against recordings (stage 2: Stars only; Premium
-   * stays UNAVAILABLE until its init and link are recorded for a consenting recipient, owner).
+   * Whether this product's answers were verified against recordings (stage 2: Stars, recorded
+   * 2026-11-30, and Premium, recorded 2026-12-07). A product that is not stays UNAVAILABLE (owner).
    */
   verifiedFor(kind: FragmentProductKind): boolean;
   search(kind: FragmentProductKind, raw: RawAnswer): SearchAnswer;

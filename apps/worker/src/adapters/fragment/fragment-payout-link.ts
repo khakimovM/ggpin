@@ -1,6 +1,7 @@
 import type { PrepareRefusalCode } from '../fulfillment-adapter';
 import { FRAGMENT_ADAPTER } from '../../pricing-sync/cost-sources/cost-source';
-import { payloadNamesRequest } from '../../ton/ton-comment';
+import { fragmentComment } from '../../ton/ton-comment';
+import { fragmentRefKey } from '../../ton/ton-duplicate-payload';
 import { TonAddressError, parseTonAddress, rawAddress } from '../../ton/ton-address';
 import type { LinkAnswer } from './fragment-answers';
 import { FragmentUnavailableError } from './fragment-api-client';
@@ -9,22 +10,31 @@ import type { PayoutArgs, PayoutDeps, PayoutOutcome } from './fragment-payout';
 
 // The TON instruction of a Fragment payment link, or why it is not paid (phase 5 S8; split from
 // fragment-payout.ts in stage 2). Every rule runs BEFORE anything is signed; the TON module checks
-// the payee, the deadline, the payload and its Ref again under its row locks.
+// the payee, the deadline, the payload and its comment again under its row locks.
 //
 // | link                                               | outcome                               |
 // | not exactly one message, a bad message             | SHAPE (latch)                         |
 // | no / absurd validUntil (SA L-2)                    | SHAPE (latch)                         |
-// | confirm id ≠ init req_id                           | SHAPE (latch)                         |
-// | payload not an op-0 comment naming Ref#<req_id>    | SHAPE (latch) — D-82 (4)(a), SA I-1   |
+// | confirm id ≠ init req_id (binds the link to us)    | SHAPE (latch)                         |
+// | payload not an op-0 comment of the recorded form   | SHAPE (latch) — owner 2026-12-08      |
+// | of THIS product with one well-shaped Ref           |                                       |
 // | payee not in FRAGMENT_PAY_ADDRESSES                | REFUSED PAYEE (HELD, latch)           |
 // | no / unreadable `from`                             | SHAPE (latch)                         |
 // | `from` is not our hot wallet (owner decision 4)    | REFUSED WALLET (HELD + held alert)    |
+// | the comment names another count (Stars / months),  | REFUSED UNITS (HELD + held alert)     |
+// | or a count we cannot read (CR #1 / SA M-1)         | no latch: an order's own wording      |
 // | link amount ≠ init price                           | REFUSED AMOUNT_MISMATCH (HELD)        |
 // | link valid for less than the minimum               | throw transient LINK_EXPIRED          |
 //
-// A Ref naming another request means the payload is not the one for the purchase we initiated (its
-// recipient, quantity and price): never paid. It is SHAPE, not a per-order refusal, because a
-// Fragment change of the comment's form would hit every order alike (owner: refused before signing).
+// Binding (owner 2026-12-08, replaces "Ref = init req_id" of D-82 (4)(a)): the link is the one of
+// OUR init (confirm id = req_id), made out for our hot wallet, to an allowed payee, for the init's
+// price, and its comment names the order's product and count. The Ref is Fragment's own reference
+// (the recording shows it is not the req_id): only its shape is checked, and it is kept on the
+// attempt (`fragment.ref`: one Ref = one order, ton-duplicate-payload.ts; the chain lookup).
+// A comment of another form is SHAPE, not a per-order refusal: a Fragment change of the wording
+// would hit every order alike. A comment of the recorded form that names ANOTHER count is a
+// purchase of something else for this one order (our init asked for the order's count), so only
+// this order is held, before anything is signed.
 
 /**
  * The longest link lifetime we accept. The recorded link lived ~120 s (validUntil − the recording's
@@ -75,7 +85,8 @@ export function payoutOf(
   if (!plausibleDeadline(validUntilSec, nowMs)) return shape;
   if (link.confirmId !== reqId) return shape;
   const payload = checkedPayload(message.payloadBoc);
-  if (payload === null || !payloadNamesRequest(payload, reqId)) return shape;
+  const comment = payload === null ? null : fragmentComment(payload);
+  if (comment === null || comment.product !== args.spec.kind) return shape;
   if (!deps.payAddresses.has(checked.toAddress)) {
     return refused('PAYEE', 'the payee is not in FRAGMENT_PAY_ADDRESSES');
   }
@@ -83,6 +94,12 @@ export function payoutOf(
   if (from === null) return shape;
   if (from !== deps.hotWalletRaw) {
     return refused('WALLET', 'the link is made out for another wallet than our hot wallet');
+  }
+  if (comment.units === null) {
+    return refused('UNITS', 'the payment comment names a count we cannot read');
+  }
+  if (comment.units !== args.units) {
+    return refused('UNITS', 'the payment comment names another count than the order');
   }
   if (initAmountNano !== message.amountNano) {
     return refused('AMOUNT_MISMATCH', 'the link amount differs from the init price');
@@ -102,7 +119,14 @@ export function payoutOf(
         costCurrency: 'TON',
         costMinor: message.amountNano,
         request: {
-          fragment: { product: args.spec.kind, reqId, ...units, payloadHash: checked.payloadHash },
+          fragment: {
+            product: args.spec.kind,
+            reqId,
+            ...units,
+            ref: comment.ref,
+            refKey: fragmentRefKey(comment.ref),
+            payloadHash: checked.payloadHash,
+          },
           ton: {
             toAddress: checked.toAddress,
             amountNano: message.amountNano.toString(),

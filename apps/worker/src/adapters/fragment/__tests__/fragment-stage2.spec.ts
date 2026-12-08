@@ -5,6 +5,7 @@ import { FRAGMENT_LINK_LIFETIME_SEC, linkLifetimeFits } from '../fragment-payout
 import { FragmentAdapter } from '../fragment.adapter';
 import { linkMinValiditySec } from '../../../ton/ton-tokens';
 import {
+  FRAGMENT_REF,
   HOT_WALLET,
   LINK_VALID_UNTIL,
   PAYEE,
@@ -12,13 +13,14 @@ import {
   REQ_ID,
   buildAdapter,
   commentBoc,
-  premiumContext,
+  starsComment,
   prepareContext,
   type Built,
 } from './fragment-adapter.fakes';
 
-// Stage 2 owner decisions (2026-11-30 22:55) and the D-82 (4)(a) Ref binding, on the adapter's
-// decisions (the parse layer is scripted; fragment-parser.spec.ts covers Fragment's JSON).
+// Stage 2 owner decisions (2026-11-30 22:55) and the payment comment binding of 2026-12-08 (it
+// replaces the D-82 (4)(a) "Ref = req_id" rule), on the adapter's decisions (the parse layer is
+// scripted; fragment-parser.spec.ts covers Fragment's JSON).
 
 const DENIED = { kind: 'FAILED', failure: 'DENIED' } as const;
 /** Order n of customer `user` (by default its own customer: n). */
@@ -80,12 +82,41 @@ describe('decision 4: the link is made out for our hot wallet', () => {
   });
 });
 
-describe('D-82 (4)(a): the payload names the request we initiated', () => {
+describe('owner 2026-12-08: the comment names the order, the Ref is read by its shape', () => {
+  it('recorded form, a Fragment Ref that is not the req_id: READY, Ref kept', async () => {
+    const built = buildAdapter();
+    setLink(built, {}, commentBoc(starsComment(50, 'OtherRef9')));
+    const result = await built.adapter.prepare(prepareContext());
+    if (result.status !== 'READY') throw new Error(result.status);
+    expect(result.prepared.request).toMatchObject({
+      fragment: { product: 'STARS', reqId: REQ_ID, quantity: 50, ref: 'OtherRef9' },
+    });
+    expect(built.latches).toEqual([]);
+  });
+
+  it('another Stars count than the order: REFUSED UNITS (held), no latch', async () => {
+    const built = buildAdapter();
+    setLink(built, {}, commentBoc(starsComment(51)));
+    await expect(built.adapter.prepare(prepareContext())).resolves.toEqual({
+      status: 'REFUSED',
+      reason: 'the payment comment names another count than the order',
+      code: 'UNITS',
+    });
+    expect(built.latches).toEqual([]);
+    await expect(built.adapter.health()).resolves.toBe('OK');
+  });
+
   it.each([
-    ['another request id', commentBoc('Ref#req_other_2')],
-    ['no Ref at all', commentBoc('a comment without a reference')],
-    ['two Refs', commentBoc(`Ref#${REQ_ID} Ref#${REQ_ID}`)],
-    ['a prefix of ours', commentBoc(`Ref#${REQ_ID.slice(0, -1)}`)],
+    ['no Ref at all', commentBoc('50 Telegram Stars')],
+    ['an empty Ref', commentBoc('50 Telegram Stars \n\nRef#')],
+    ['a Ref of unsafe characters', commentBoc(starsComment(50, 'ab.cd'))],
+    ['a Ref longer than 64', commentBoc(starsComment(50, 'a'.repeat(65)))],
+    ['two Refs', commentBoc(`${starsComment(50)} Ref#${FRAGMENT_REF}`)],
+    [
+      'the Premium wording on a Stars order',
+      commentBoc(`Telegram Premium for 3 months Ref#${FRAGMENT_REF}`),
+    ],
+    ['a wording we never recorded', commentBoc(`synthetic payload Ref#${FRAGMENT_REF}`)],
     ['not a text comment (op 1)', ''],
   ])('%s: SHAPE before anything is signed (latched)', async (_, boc) => {
     const built = buildAdapter();
@@ -93,17 +124,19 @@ describe('D-82 (4)(a): the payload names the request we initiated', () => {
     await expectLatchedShape(built);
   });
 
-  it('a confirm id other than the init req_id: SHAPE (latched)', async () => {
+  it('a confirm id other than the init req_id: SHAPE (latched, the link is not ours)', async () => {
     const built = buildAdapter();
     setLink(built, { confirmId: 'req_other_2' });
     await expectLatchedShape(built);
   });
 
-  it('the READY request carries the bound req_id and the payload hash', async () => {
+  it('the READY request carries the req_id, the count, the Ref and the payload hash', async () => {
     const built = buildAdapter();
     const result = await built.adapter.prepare(prepareContext());
     if (result.status !== 'READY') throw new Error(result.status);
-    expect(result.prepared.request).toMatchObject({ fragment: { reqId: REQ_ID } });
+    expect(result.prepared.request).toMatchObject({
+      fragment: { reqId: REQ_ID, quantity: 50, ref: FRAGMENT_REF },
+    });
   });
 });
 
@@ -194,25 +227,6 @@ describe('decision 2 + SA M-3: an unknown {"error"} holds that order; 3 CUSTOMER
   });
 });
 
-describe('Premium stays UNAVAILABLE while its answers are unverified (owner)', () => {
-  it('no check, prepare REFUSED PRODUCT, nothing asked', async () => {
-    const built = buildAdapter();
-    built.parser.verifiedKinds.delete('PREMIUM');
-    await expect(
-      built.adapter.validateRecipient(
-        premiumContext(3).product,
-        { username: 'synthetic_user' },
-        new AbortController().signal,
-      ),
-    ).resolves.toEqual({ status: 'UNAVAILABLE' });
-    await expect(built.adapter.prepare(premiumContext(3))).resolves.toMatchObject({
-      status: 'REFUSED',
-      code: 'PRODUCT',
-    });
-    expect(built.api.calls).toHaveLength(0);
-  });
-});
-
 describe('SA I-3: the link lifetime against our minimum validity', () => {
   it('TON_SEND_VALID_SEC 30 fits the ~120 s link, 60 (the default) does not', () => {
     expect(FRAGMENT_LINK_LIFETIME_SEC).toBe(120);
@@ -259,11 +273,11 @@ describe('SA I-3: the link lifetime against our minimum validity', () => {
   });
 });
 
-/** A non-comment body (op ≠ 0) that still carries our Ref in its bytes. */
+/** A non-comment body (op ≠ 0) that still carries the recorded comment in its bytes. */
 function commentBocWithOp(op: number): string {
   return beginCell()
     .storeUint(op, 32)
-    .storeStringTail(`Ref#${REQ_ID}`)
+    .storeStringTail(starsComment(50))
     .endCell()
     .toBoc()
     .toString('base64');

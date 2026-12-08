@@ -1,7 +1,11 @@
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { parseTonAddress } from '../adapters/fragment/ton-address-forms';
+import { giftArgs } from './fragment-record-gift-args';
 import { assertLocalForm } from './fragment-record-paths';
+import { RecordUsageError, USERNAME_RE } from './fragment-record-usage';
+
+export { FRAGMENT_RECORD_USAGE, RecordUsageError } from './fragment-record-usage';
 
 // Arguments of `fragment:record` (plan S0b + fix rounds). Error messages name options, never
 // values: the inputs are a live session and personal data. The tool never writes into a repo:
@@ -37,22 +41,12 @@ export interface FragmentRecordArgs {
   readonly giftRecipient?: string;
   /** That account's display name(s), for redaction only; required with --gift-recipient. */
   readonly giftRecipientNames?: string[];
-}
-
-export const FRAGMENT_RECORD_USAGE =
-  'usage: fragment-record --cookies <file> --username <your @username> --telegram-id <digits> ' +
-  '[--confirm-no-payment --wallet <address> --name <your name>] [--name ...] [--phone ...] ' +
-  '[--premium-holder <username> --premium-holder-name <their name>] ' +
-  '[--premium-holder-name ...] ' +
-  '[--gift-recipient <username> --gift-recipient-name <their name>] ' +
-  '[--gift-recipient-name ...] [--recipient-age-check] [--not-found-check] [--out <dir>] [--fixtures <dir>] ' +
-  '[--ton-connect <file>] [--redact <file>]';
-
-export class RecordUsageError extends Error {
-  constructor(reason: string) {
-    super(`${reason}\n${FRAGMENT_RECORD_USAGE}`);
-    this.name = 'RecordUsageError';
-  }
+  /** Gift runs only: the Stars quantity of the gift init (--gift-stars, default 50). */
+  readonly giftStars?: number;
+  /** Gift runs only: the Premium months of the gift search and init (--gift-months, default 3). */
+  readonly giftMonths?: number;
+  /** Gift runs only: the gift Stars init + link once more and the two Refs compared (SA L-7). */
+  readonly refRepeatCheck?: boolean;
 }
 
 export interface ArgsContext {
@@ -60,8 +54,6 @@ export interface ArgsContext {
   readonly cwd: string;
   readonly now: Date;
 }
-
-const USERNAME_RE = /^@?([A-Za-z][A-Za-z0-9_]{3,31})$/;
 
 const stamp = (ctx: ArgsContext): string => ctx.now.toISOString().replace(/[:.]/g, '-');
 
@@ -84,9 +76,12 @@ function readValues(argv: readonly string[]) {
         'premium-holder-name': { type: 'string', multiple: true },
         'gift-recipient': { type: 'string' },
         'gift-recipient-name': { type: 'string', multiple: true },
+        'gift-stars': { type: 'string' },
+        'gift-months': { type: 'string' },
         'confirm-no-payment': { type: 'boolean', default: false },
         'recipient-age-check': { type: 'boolean', default: false },
         'not-found-check': { type: 'boolean', default: false },
+        'ref-repeat-check': { type: 'boolean', default: false },
       },
       strict: true,
       allowPositionals: false,
@@ -128,46 +123,6 @@ function premiumHolderArgs(
     throw new RecordUsageError('--premium-holder-name is too short');
   }
   return { premiumHolder, premiumHolderNames };
-}
-
-/**
- * --gift-recipient and its --gift-recipient-name values: another account that agreed to have the
- * purchase steps prepared for it (production sends to others, myself=false). Like the holder,
- * its names must be known to be redacted and are checked against the answers. It may be the
- * same account as --premium-holder.
- */
-function giftRecipientArgs(
-  rawGift: string | undefined,
-  rawNames: string[] | undefined,
-  owner: string,
-  confirmNoPayment: boolean,
-): Pick<FragmentRecordArgs, 'giftRecipient' | 'giftRecipientNames'> {
-  const giftRecipientNames = (rawNames ?? []).map((n) => n.trim());
-  if (rawGift === undefined) {
-    if (giftRecipientNames.length > 0) {
-      throw new RecordUsageError('--gift-recipient-name needs --gift-recipient');
-    }
-    return {};
-  }
-  const giftRecipient = USERNAME_RE.exec(rawGift)?.[1];
-  if (giftRecipient === undefined) {
-    throw new RecordUsageError('--gift-recipient must be a Telegram username');
-  }
-  if (!confirmNoPayment) {
-    throw new RecordUsageError('--gift-recipient needs --confirm-no-payment');
-  }
-  if (giftRecipient.toLowerCase() === owner.toLowerCase()) {
-    throw new RecordUsageError('--gift-recipient must be another account than --username');
-  }
-  if (giftRecipientNames.length === 0) {
-    throw new RecordUsageError(
-      '--gift-recipient needs --gift-recipient-name (their display name, to redact it)',
-    );
-  }
-  if (giftRecipientNames.some((n) => [...n].length < 3)) {
-    throw new RecordUsageError('--gift-recipient-name is too short');
-  }
-  return { giftRecipient, giftRecipientNames };
 }
 
 export function parseFragmentRecordArgs(
@@ -223,12 +178,7 @@ export function parseFragmentRecordArgs(
     values['premium-holder-name'],
     username,
   );
-  const gift = giftRecipientArgs(
-    values['gift-recipient'],
-    values['gift-recipient-name'],
-    username,
-    confirmNoPayment,
-  );
+  const gift = giftArgs(values, username, confirmNoPayment);
   // The age check re-runs the OWNER's init; a gift run has no use for it (CR medium #1).
   if (recipientAgeCheck && gift.giftRecipient !== undefined) {
     throw new RecordUsageError('--recipient-age-check cannot be used with --gift-recipient');

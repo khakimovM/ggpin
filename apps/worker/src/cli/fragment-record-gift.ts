@@ -1,7 +1,7 @@
 import type { Exchange, RecorderApiMethod } from './fragment-record-client';
 import type { FlowDeps, FlowResult, RecordFn, RunInput, StepName } from './fragment-record-flow';
 import { linkFields, takeLink } from './fragment-record-link';
-import { foundSecrets, readFound, readReqId } from './fragment-record-read';
+import { foundSecrets, readFound, readReqId, readSingleRef } from './fragment-record-read';
 
 // The gift steps of `fragment:record` (--gift-recipient): the production shape, where Stars and
 // Premium go to ANOTHER account (myself=false); the purchase request and its payment link
@@ -19,6 +19,8 @@ export const GIFT_SEARCH_STEPS: readonly StepName[] = [
 export const GIFT_PURCHASE_STEPS: readonly StepName[] = [
   'init-buy-stars-gift',
   'get-buy-stars-gift-link',
+  'init-buy-stars-gift-repeat',
+  'get-buy-stars-gift-link-repeat',
   'init-gift-premium-gift',
   'get-gift-premium-gift-link',
 ];
@@ -26,6 +28,7 @@ export const GIFT_PURCHASE_STEPS: readonly StepName[] = [
 /** The gift init answers: free text about a third person (SA L-1), always strict with digits. */
 export const GIFT_INIT_STEPS: readonly StepName[] = [
   'init-buy-stars-gift',
+  'init-buy-stars-gift-repeat',
   'init-gift-premium-gift',
 ];
 
@@ -142,5 +145,54 @@ export async function runGiftSteps(ctx: GiftContext, spec: GiftSpec): Promise<st
     return `the ${spec.label} link response does not hold exactly one message`;
   result.keepAddresses.push(...facts.payTo);
   result.payAddresses[spec.key].push(...facts.payTo);
+  if (spec.key === 'starsGift' && input.refRepeatCheck) {
+    return runRefRepeat(ctx, spec, {
+      recipient: found.recipient,
+      reqId,
+      linkBody: link.response.body,
+    });
+  }
+  return null;
+}
+
+/**
+ * --ref-repeat-check (SA L-7): the gift Stars init and link once more for the same recipient (a
+ * new purchase request, money-free like the first), then the two payment Refs are compared IN
+ * MEMORY. Only `sameRef` / `sameReqId` reach the summary; neither Ref nor any hash of it is kept.
+ * The repeated answers are recorded and staged like the first ones (gift purchase steps, strict).
+ */
+async function runRefRepeat(
+  ctx: GiftContext,
+  spec: GiftSpec,
+  first: { readonly recipient: string; readonly reqId: string; readonly linkBody: string },
+): Promise<string | null> {
+  const { input, deps, result, record } = ctx;
+  const init = await record(
+    'init-buy-stars-gift-repeat',
+    await spec.call(spec.initMethod, spec.initFields(first.recipient)),
+  );
+  const reqId = readReqId(init.response.body);
+  if (reqId === null) {
+    result.skipped.push('get-buy-stars-gift-link-repeat');
+    deps.note('get-buy-stars-gift-link-repeat skipped: no req_id in the repeated gift init');
+    return null;
+  }
+  const link = await record(
+    'get-buy-stars-gift-link-repeat',
+    await spec.call(spec.linkMethod, linkFields(reqId, input.tonConnect)),
+  );
+  // The sending wallet of this link is the owner's too (KEEP1); its payload is not summarized.
+  takeLink(link.response.body, result.secrets, reqId);
+  const firstRef = readSingleRef(first.linkBody);
+  const secondRef = readSingleRef(link.response.body);
+  if (firstRef === null || secondRef === null) {
+    deps.note('ref repeat check: not answered (a link without exactly one Ref)');
+    return null;
+  }
+  result.refRepeat = {
+    sameRef: firstRef === secondRef,
+    sameRefKey: firstRef.toLowerCase() === secondRef.toLowerCase(),
+    sameReqId: first.reqId === reqId,
+  };
   return null;
 }
