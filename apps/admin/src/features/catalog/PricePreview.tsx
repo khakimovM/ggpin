@@ -1,45 +1,43 @@
 import { Skeleton } from '@repo/ui';
-import { useQuery } from '@tanstack/react-query';
 import { TriangleAlert } from 'lucide-react';
 import { useTranslations } from 'use-intl';
 import { isApiError } from '../../lib/api/errors';
-import { getPricePreview, type PricePreviewDraft } from '../../lib/api/reads';
+import type { PricePreviewDraft } from '../../lib/api/reads';
 import { formatBps, formatCost } from '../../lib/format';
-import { qk } from '../../lib/query-keys';
 import { KeyValues } from '../common/KeyValues';
 import { LoadError } from '../common/ListStates';
 import { MoneyCell } from '../common/MoneyCell';
 import { Panel } from '../common/Panel';
+import { Tag } from '../common/Tag';
+import { shownPrice } from './price-preview-shown';
+import { usePricePreview } from './use-price-preview';
 
 interface Props {
   productId: string;
   skuId: string | null;
   /**
-   * The live preview of an edit (SKU dialog): the proposed markup / minimum margin, already
-   * debounced by the caller; null while the typed values are not valid. Absent: the saved price.
+   * The live preview of an edit (SKU dialog): the proposed markup / minimum margin / fixed price,
+   * already debounced by the caller; null while the typed values are not valid. Absent: the saved
+   * price.
    */
   draft?: PricePreviewDraft | null;
+  /** The edit removes the saved fixed price: show the formula side (`shownPrice`). */
+  clearsFixed?: boolean;
 }
 
 const NOTE = 'm-0 text-xs leading-4 font-semibold text-foreground-muted';
+const ALERT =
+  'm-0 flex items-center gap-2 rounded-[10px] bg-danger-soft px-3 py-2 text-xs leading-4 font-bold text-danger-text';
 
 /**
- * The price of one SKU as the server computes it right now (cost, rate, markup, margin), or with
- * a proposed markup / minimum margin before it is saved. The panel only shows the answer: no price
- * is ever calculated in the browser.
+ * The price of one SKU as the server computes it right now (cost, rate, formula price, fixed
+ * price, the floor, the price in effect and its source), or with a proposed edit before it is
+ * saved. The panel only shows the answer: no price is ever calculated in the browser.
  */
-export function PricePreview({ productId, skuId, draft }: Props) {
+export function PricePreview({ productId, skuId, draft, clearsFixed = false }: Props) {
   const t = useTranslations();
   const live = draft !== undefined;
-  const query = useQuery({
-    queryKey: [
-      ...qk.catalog.pricePreview(productId, skuId ?? ''),
-      draft?.markupBps ?? null,
-      draft?.minMarginTiyin ?? null,
-    ],
-    queryFn: ({ signal }) => getPricePreview(productId, skuId ?? '', signal, draft ?? {}),
-    enabled: skuId !== null && draft !== null,
-  });
+  const query = usePricePreview(productId, skuId, draft);
   const preview = query.data;
   // 503 PRICE_UNAVAILABLE: no fresh cost or rate (or a package size waiting for its cost sync).
   const unavailable = isApiError(query.error) && query.error.code === 'PRICE_UNAVAILABLE';
@@ -47,6 +45,8 @@ export function PricePreview({ productId, skuId, draft }: Props) {
   if (skuId === null) body = <p className={NOTE}>{t('admin.catalog.preview.pick')}</p>;
   else if (draft === null) body = <p className={NOTE}>{t('admin.catalog.preview.waiting')}</p>;
   else if (preview) {
+    const shown = shownPrice(preview, clearsFixed);
+    const fixed = shown.source === 'FIXED';
     body = (
       <>
         <KeyValues
@@ -74,23 +74,56 @@ export function PricePreview({ productId, skuId, draft }: Props) {
               value: <MoneyCell tiyin={preview.minMarginTiyin} />,
             },
             {
-              key: 'price',
-              label: t('admin.catalog.preview.price'),
-              value: <MoneyCell tiyin={preview.priceTiyin} className="text-sm font-extrabold" />,
+              key: 'formula',
+              label: t('admin.catalog.preview.formulaPrice'),
+              value: <MoneyCell tiyin={preview.formulaPriceTiyin} />,
             },
             {
-              key: 'margin',
-              label: t('admin.catalog.preview.margin'),
-              value: <MoneyCell tiyin={preview.marginTiyin} />,
+              key: 'fixed',
+              label: t('admin.catalog.preview.fixedPrice'),
+              value:
+                shown.fixedPriceTiyin === null ? '—' : <MoneyCell tiyin={shown.fixedPriceTiyin} />,
             },
+            {
+              key: 'floor',
+              label: t('admin.catalog.preview.floor'),
+              value: <MoneyCell tiyin={preview.floorTiyin} />,
+            },
+            {
+              key: 'price',
+              label: t('admin.catalog.preview.price'),
+              value: (
+                <span className="inline-flex items-center gap-1.5">
+                  <Tag tone={fixed ? 'info' : 'mute'}>
+                    {t(
+                      fixed
+                        ? 'admin.catalog.preview.source.fixed'
+                        : 'admin.catalog.preview.source.formula',
+                    )}
+                  </Tag>
+                  <MoneyCell tiyin={shown.priceTiyin} className="text-sm font-extrabold" />
+                </span>
+              ),
+            },
+            ...(shown.marginTiyin === null
+              ? []
+              : [
+                  {
+                    key: 'margin',
+                    label: t('admin.catalog.preview.margin'),
+                    value: <MoneyCell tiyin={shown.marginTiyin} />,
+                  },
+                ]),
           ]}
         />
-        {preview.belowMinMargin ? (
-          <p
-            role="alert"
-            className="m-0 flex items-center gap-2 rounded-[10px] bg-danger-soft px-3 py-2 text-xs leading-4 font-bold text-danger-text"
-          >
-            <TriangleAlert size={14} aria-hidden="true" />
+        {!shown.available && fixed ? (
+          <p role="alert" className={ALERT}>
+            <TriangleAlert size={14} aria-hidden="true" className="flex-none" />
+            {t('admin.catalog.preview.fixedBelowFloor')}
+          </p>
+        ) : shown.belowMinMargin ? (
+          <p role="alert" className={ALERT}>
+            <TriangleAlert size={14} aria-hidden="true" className="flex-none" />
             {t('admin.catalog.preview.belowMin')}
           </p>
         ) : (

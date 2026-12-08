@@ -11,6 +11,13 @@ import {
   MoneyError,
   roundUpToSom,
 } from './money';
+import { fixedPriceFloorTiyin } from './money-fixed-floor';
+import { totalAfterDiscount } from './money-purchase';
+
+// Split out to keep this file within the size limit; still the money module (rules/40).
+export * from './money-fixed-floor';
+export * from './money-purchase';
+export * from './money-ton-limits';
 
 /** Currencies a supplier cost can be denominated in (Fragment pays TON, suppliers USDT). */
 export const COST_CURRENCIES = ['TON', 'USDT'] as const;
@@ -94,6 +101,69 @@ export function priceFromCost(input: PriceFromCostInput): PriceFromCost {
   return { costTiyin, priceTiyin: roundUpToSom(marked > floor ? marked : floor) };
 }
 
+/** Where a package price comes from: the owner's fixed price (D-87) or the cost formula. */
+export const SKU_PRICE_SOURCES = ['FIXED', 'FORMULA'] as const;
+export type SkuPriceSource = (typeof SKU_PRICE_SOURCES)[number];
+
+export interface ResolveSkuPriceInput extends PriceFromCostInput {
+  /** `Sku.fixedPriceTiyin` of the pricing package: whole so'm for `packQuantity` units, or null. */
+  readonly fixedPriceTiyin: bigint | null;
+  /** Quantity of the pricing package (the one whose markup, margin and fixed price apply). */
+  readonly packQuantity: number;
+  /** Units being priced: the package's own quantity, or a typed quantity (Stars). */
+  readonly quantity: number;
+}
+
+export interface ResolvedSkuPrice extends PriceFromCost {
+  /** What the formula alone would charge (steps 2-4), shown next to a fixed price. */
+  readonly formulaPriceTiyin: bigint;
+  readonly source: SkuPriceSource;
+  /**
+   * The least a FIXED price may be (`fixedPriceFloorTiyin`): after the worst-case rewards it still
+   * covers cost (tiyin, rounded UP) + the TON network fee + the minimum margin (D-87, SA M-1).
+   */
+  readonly floorTiyin: bigint;
+  /**
+   * A FIXED price below the floor: never sold (quote 503, catalog `null`), recomputed on every
+   * read (D-87 (3)). Always false for a FORMULA price (its markup carries rewards and fees).
+   */
+  readonly belowFloor: boolean;
+}
+
+/**
+ * The price of a package or a typed quantity (D-87). No fixed price: the formula (`priceFromCost`).
+ * A fixed price sells its own package as is; a typed quantity priced from that package scales it
+ * by `quantity / packQuantity`, rounded UP to a whole so'm. Only a FIXED price is held to the
+ * floor; below it `belowFloor` says it must not be sold. When `belowFloor` is false,
+ * `maxCostFor` (no discount) never throws and never goes below the cost.
+ */
+export function resolveSkuPrice(input: ResolveSkuPriceInput): ResolvedSkuPrice {
+  const { costTiyin, priceTiyin: formulaPriceTiyin } = priceFromCost(input);
+  const floorTiyin = fixedPriceFloorTiyin({ ...input, costTiyin });
+  const fixed = input.fixedPriceTiyin;
+  const priceTiyin =
+    fixed === null
+      ? formulaPriceTiyin
+      : scaledFixedPrice(fixed, input.packQuantity, input.quantity);
+  return {
+    costTiyin,
+    formulaPriceTiyin,
+    priceTiyin,
+    source: fixed === null ? 'FORMULA' : 'FIXED',
+    floorTiyin,
+    belowFloor: fixed !== null && priceTiyin < floorTiyin,
+  };
+}
+
+function scaledFixedPrice(fixedTiyin: bigint, packQuantity: number, quantity: number): bigint {
+  requireBigInt(fixedTiyin, 'fixed price', 1n);
+  if (fixedTiyin % 100n !== 0n) throw new MoneyError('fixed price must be a whole so‘m');
+  const pack = positiveInt(packQuantity, 'pack quantity');
+  const wanted = positiveInt(quantity, 'quantity');
+  if (wanted === pack) return fixedTiyin;
+  return roundUpToSom(mulDiv(fixedTiyin, wanted, pack, 'up'));
+}
+
 export interface MaxCostInput {
   readonly costMinor: bigint;
   readonly costCurrency: CostCurrency;
@@ -103,6 +173,12 @@ export interface MaxCostInput {
   readonly minMarginTiyin: bigint;
   /** PRICE_TOLERANCE_BPS: how far the real cost may drift above the quoted cost. */
   readonly toleranceBps: number;
+  /**
+   * What the price must still leave on top of cost + minimum margin (SA L-4): for a FIXED price
+   * the worst-case rewards and the TON fee (`fixedPriceReserveTiyin`); absent (0) for a FORMULA
+   * price, whose markup carries them (D-72 (10)).
+   */
+  readonly reserveTiyin?: bigint;
 }
 
 /**
@@ -122,9 +198,11 @@ export function maxCostFor(input: MaxCostInput): bigint {
   requireBigInt(priceTiyin, 'price', 0n);
   requireBigInt(discountTiyin, 'discount', 0n);
   requireBigInt(minMarginTiyin, 'minimum margin', 0n);
+  const reserveTiyin = input.reserveTiyin ?? 0n;
+  requireBigInt(reserveTiyin, 'reserve', 0n);
   const byTolerance = applyMarkup(costMinor, input.toleranceBps, 'down');
   const byMargin = convertPair({
-    amount: priceTiyin - discountTiyin - minMarginTiyin,
+    amount: priceTiyin - discountTiyin - minMarginTiyin - reserveTiyin,
     pair: COST_FX_PAIR[costCurrency],
     from: 'UZS',
     rate,
@@ -160,59 +238,34 @@ export function perUnitDisplayTiyin(priceTiyin: bigint, units: number, stepTiyin
 }
 
 /**
- * Step 5: what the customer pays for a quote. A discount can never exceed the price (the
- * total is never negative) and is never negative itself (it cannot raise the price).
- */
-export function totalAfterDiscount(priceTiyin: bigint, discountTiyin: bigint): bigint {
-  requireBigInt(priceTiyin, 'price', 0n);
-  requireBigInt(discountTiyin, 'discount', 0n);
-  if (discountTiyin > priceTiyin) {
-    throw new MoneyError('discount is larger than the price');
-  }
-  return priceTiyin - discountTiyin;
-}
-
-/**
- * What the wallet still lacks to pay `totalTiyin` (the `shortfall` of 422 INSUFFICIENT_BALANCE):
- * 0 when the balance covers it. The balance may be NEGATIVE (a reversed top-up, D-41), and then
- * the shortfall includes the debt: topping up exactly this much makes the purchase possible.
- */
-export function purchaseShortfall(balanceTiyin: bigint, totalTiyin: bigint): bigint {
-  if (typeof balanceTiyin !== 'bigint') throw new MoneyError('balance must be a bigint');
-  requireBigInt(totalTiyin, 'total', 0n);
-  return balanceTiyin >= totalTiyin ? 0n : totalTiyin - balanceTiyin;
-}
-
-const TIYIN_STRING = /^(0|[1-9]\d{0,18})$/;
-
-/**
- * What is left in the wallet after paying `totalTiyin` out of `balanceTiyin`, for DISPLAY next to
- * the buy button ("85 400 -> 74 350"). `null` when either is not a tiyin string or the balance
- * does not cover the total: a screen then shows no "left" figure at all instead of a negative
- * or invented one. It never decides whether a purchase may happen: the server locks the wallet
- * and answers 422 INSUFFICIENT_BALANCE with its own numbers.
- */
-export function balanceAfterPurchase(balanceTiyin: string, totalTiyin: string): string | null {
-  if (!TIYIN_STRING.test(balanceTiyin) || !TIYIN_STRING.test(totalTiyin)) return null;
-  const left = BigInt(balanceTiyin) - BigInt(totalTiyin);
-  return left < 0n ? null : left.toString();
-}
-
-/**
- * Admin price preview (`GET /admin/products/:id/price-preview`): the price `priceFromCost` gives
+ * Admin price preview (`GET /admin/products/:id/price-preview`): the price `resolveSkuPrice` gives
  * for these inputs, and the margin it leaves (price − cost in so'm). `belowMinMargin` is true when
- * that margin is under `minMarginTiyin`: never for a price made here, but the flag keeps the
- * screen honest if the rule changes.
+ * that margin is under `minMarginTiyin`: never for a formula price, but a fixed price may be.
+ * `belowFloor` is the stricter FIXED test (rewards and fee too); the preview shows those numbers
+ * with `available: false` (D-87).
  */
 export interface PricePreview extends PriceFromCost {
   readonly marginTiyin: bigint;
   readonly belowMinMargin: boolean;
 }
 
+export interface SkuPricePreview extends ResolvedSkuPrice, PricePreview {}
+
+export function skuPricePreview(input: ResolveSkuPriceInput): SkuPricePreview {
+  const resolved = resolveSkuPrice(input);
+  const marginTiyin = resolved.priceTiyin - resolved.costTiyin;
+  return { ...resolved, marginTiyin, belowMinMargin: marginTiyin < input.minMarginTiyin };
+}
+
+/** The formula-only preview (no fixed price), kept for callers that price one formula pack. */
 export function pricePreview(input: PriceFromCostInput): PricePreview {
-  const { costTiyin, priceTiyin } = priceFromCost(input);
-  const marginTiyin = priceTiyin - costTiyin;
-  return { costTiyin, priceTiyin, marginTiyin, belowMinMargin: marginTiyin < input.minMarginTiyin };
+  const { costTiyin, priceTiyin, marginTiyin, belowMinMargin } = skuPricePreview({
+    ...input,
+    fixedPriceTiyin: null,
+    packQuantity: 1,
+    quantity: 1,
+  });
+  return { costTiyin, priceTiyin, marginTiyin, belowMinMargin };
 }
 
 export interface OrderProfitInput {
@@ -243,53 +296,4 @@ export function orderGrossProfitTiyin(input: OrderProfitInput): bigint {
   return (
     paid - convertPairForCost({ amount: input.costMinor, pair, from: currency, rate: input.rate })
   );
-}
-
-// ---- Hot-wallet payout limits (rules/45, docs/06 "Limitlar"; moved here from the worker's TON
-// module so the money math lives in one module). Pure bigint comparisons in nanotons: the rolling
-// 24 h sum is read by the worker inside its signing transaction. "Exactly at the limit" is
-// allowed; one nanoton more is refused (the order is HELD).
-
-export interface TonLimits {
-  readonly perOrderMaxNano: bigint;
-  readonly dailyMaxNano: bigint;
-}
-
-export type TonLimitRefusal = 'LIMIT_PER_ORDER' | 'LIMIT_DAILY';
-
-export type TonLimitVerdict =
-  { readonly ok: true } | { readonly ok: false; readonly reason: TonLimitRefusal };
-
-/**
- * `spentLast24hNano` counts EVERY transfer of the wallet of the last 24 hours, whatever its status:
- * the EXPIRED ones (provably never sent) too, and the bounced and failed ones. Conservative (audit
- * I-4, D-60 (2)): a payout re-signed after EXPIRED counts twice towards the daily limit, so the
- * limit can only refuse earlier, never let more out. The per-order limit is checked first.
- */
-export function checkTonLimits(
-  amountNano: bigint,
-  spentLast24hNano: bigint,
-  limits: TonLimits,
-): TonLimitVerdict {
-  requireBigInt(amountNano, 'a TON payout', 1n);
-  requireBigInt(spentLast24hNano, 'the spent sum', 0n);
-  if (amountNano > limits.perOrderMaxNano) return { ok: false, reason: 'LIMIT_PER_ORDER' };
-  if (spentLast24hNano + amountNano > limits.dailyMaxNano) {
-    return { ok: false, reason: 'LIMIT_DAILY' };
-  }
-  return { ok: true };
-}
-
-/** The balance pays the amount and keeps the fee reserve (D-56 (12): fees are not in maxCost). */
-export function coversPayout(
-  balanceNano: bigint,
-  amountNano: bigint,
-  feeReserveNano: bigint,
-): boolean {
-  return balanceNano >= amountNano + feeReserveNano;
-}
-
-/** Under the alert threshold (TON_MIN_BALANCE_ALERT_NANO): the owner is told. */
-export function isLowBalance(balanceNano: bigint, alertBelowNano: bigint): boolean {
-  return balanceNano < alertBelowNano;
 }

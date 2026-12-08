@@ -52,8 +52,13 @@ Interfeys tili — o‘zbekcha.
 
 - Kategoriyalar, mahsulotlar (uz/ru nomlar, tavsif, yordam matni, rasm, region, yetkazish turi,
   input sxema konstruktori, faol/nofaol, tartib), SKU'lar (label uz/ru, miqdor, ta'minotchi SKU,
-  ustama %, min marja), mahsulot → adapter marshrutlari (ustuvorlik, yoqish/o‘chirish).
-- Narx oldindan ko‘rish: joriy tannarx, kurs, ustama → yakuniy narx.
+  ustama %, min marja, qat’iy narx), mahsulot → adapter marshrutlari (ustuvorlik, yoqish/o‘chirish).
+- Narx oldindan ko‘rish: joriy tannarx, kurs, ustama → yakuniy narx; formula narxi, pastki chegara (tannarx + mukofotlar + tarmoq to‘lovi + min marja)
+  va narx manbai (qat’iy / formula) ham ko‘rinadi.
+- Qat’iy narx (D-87, faqat OWNER, kodsiz): paketga butun so‘mdagi narx (1 so‘m..100 mln so‘m); bo‘sh — formula ishlaydi.
+  Pastki chegaradan past narx ham saqlanadi, lekin panel ogohlantiradi va do‘kon bu paketni sotmaydi (katalogda narx yo‘q,
+  kotirovka 503). O‘zgarish egalarga `adminAction` alerti bilan boradi. Qat’iy narxi bor paketning miqdori o‘zgarsa,
+  dialog narxni yangi miqdor uchun qayta tasdiqlashni so‘raydi (yoki maydon bo‘shatiladi).
 - Voucher ombori: import (CSV, shifrlanadi), qoldiq, holatlar.
 
 ### 5. Narx va sozlamalar

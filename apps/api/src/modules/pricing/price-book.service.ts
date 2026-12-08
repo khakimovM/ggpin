@@ -1,17 +1,12 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { freshCostSnapshotWindow, type CostSnapshot, type FxRate } from '@repo/db';
 import {
-  COST_CURRENCIES,
   COST_FX_PAIR,
-  COST_MAX_AGE_MS,
-  FX_MAX_AGE_MS,
   MoneyError,
-  SIMULATOR_SOURCE,
   costForQuantity,
+  fixedPriceReserveTiyin,
   maxCostFor,
-  priceFromCost,
-  isDerivedFxSource,
-  parseDerivedFxSource,
+  resolveSkuPrice,
   unitDisplayPrice,
   type CostCurrency,
 } from '@repo/shared';
@@ -19,33 +14,26 @@ import { AppError } from '../../common/exceptions/app-error';
 import { APP_CONFIG, type AppConfig } from '../../config/config.module';
 import type {
   DisplayProduct,
+  PriceEvaluation,
   PriceRequest,
   PriceResult,
   PricingSku,
   ProductDisplayPrices,
 } from './price-book.types';
-import { isFresh, latestAcceptedAt } from './price-sources';
+import { PriceInputs, scopeOf } from './price-inputs';
 import { PricingRepository, costSnapshotKey } from './pricing.repository';
-
-type Checked<T> =
-  { readonly ok: true; readonly value: T } | { readonly ok: false; readonly reason: string };
-
-function costCurrencyOf(snapshot: CostSnapshot): CostCurrency | null {
-  return COST_CURRENCIES.find((currency) => currency === snapshot.currency) ?? null;
-}
-
-function scopeOf(snapshot: CostSnapshot): 'sku' | 'product' {
-  return snapshot.skuId === null ? 'product' : 'sku';
-}
 
 // The single place that turns stored FX rates and supplier costs into a customer price. It is
 // read-only (the worker writes the inputs) and fails closed: anything missing, stale or
 // simulated (unless PRICING_ALLOW_SIMULATED in a non-production env) is PRICE_UNAVAILABLE,
-// never a guess.
+// never a guess. The price itself is `resolveSkuPrice` (money-pricing.ts): the owner's fixed
+// price when the pack has one (D-87), else the cost formula. A fixed price below its floor (cost +
+// worst-case rewards + network fee + minimum margin, SA M-1) is never sold: the quote refuses it
+// and the catalog shows no price, recomputed on every read (nothing is written).
 @Injectable()
 export class PriceBookService {
   private readonly logger = new Logger(PriceBookService.name);
-  private readonly allowSimulated: boolean;
+  private readonly inputs: PriceInputs;
   private readonly toleranceBps: number;
 
   constructor(
@@ -54,68 +42,80 @@ export class PriceBookService {
   ) {
     // Belt and braces: loadEnv already refuses the flag in production, but a config object built
     // another way must not be able to switch simulated prices on there either.
-    this.allowSimulated = config.PRICING_ALLOW_SIMULATED && config.NODE_ENV !== 'production';
+    const allowSimulated = config.PRICING_ALLOW_SIMULATED && config.NODE_ENV !== 'production';
+    this.inputs = new PriceInputs(repository, allowSimulated);
     this.toleranceBps = config.PRICE_TOLERANCE_BPS;
   }
 
   /** The price and the cost ceiling of one order, or `PRICE_UNAVAILABLE`. */
   async price(request: PriceRequest): Promise<PriceResult> {
-    const { product, pricingSku, sku, quantity, now } = request;
-    const unavailable = (reason: string): AppError => {
-      this.logger.warn(`price unavailable for product ${product.id}: ${reason}`);
-      return new AppError('PRICE_UNAVAILABLE');
-    };
-
-    const snapshot = await this.snapshotFor(product, sku?.id ?? null, now);
-    if (snapshot === null) throw unavailable('no cost snapshot');
-    const checkedSnapshot = this.checkSnapshot(snapshot, now);
-    if (!checkedSnapshot.ok) throw unavailable(checkedSnapshot.reason);
-    const currency = checkedSnapshot.value;
-    const fx = await this.usableFx(COST_FX_PAIR[currency], now);
-    if (!fx.ok) throw unavailable(fx.reason);
-
+    const { input, resolved, fx, costSnapshotId } = await this.evaluateUnchecked(request);
+    if (resolved.belowFloor) {
+      throw this.unavailable(
+        request,
+        'fixed price is below its floor (cost + rewards + network fee + minimum margin)',
+      );
+    }
     try {
-      const costMinor = costForQuantity({
-        snapshotCostMinor: snapshot.costMinor,
-        basisQuantity: snapshot.basisQuantity,
-        quantity,
-        scope: scopeOf(snapshot),
-      });
-      const { priceTiyin } = priceFromCost({
-        costMinor,
-        costCurrency: currency,
-        rate: fx.value.rate,
-        markupBps: pricingSku.markupBps,
-        minMarginTiyin: pricingSku.minMarginTiyin,
-      });
       const maxCostMinor = maxCostFor({
-        costMinor,
-        costCurrency: currency,
-        rate: fx.value.rate,
-        priceTiyin,
+        costMinor: input.costMinor,
+        costCurrency: input.costCurrency,
+        rate: fx.rate,
+        priceTiyin: resolved.priceTiyin,
         discountTiyin: request.discountTiyin ?? 0n,
-        minMarginTiyin: pricingSku.minMarginTiyin,
+        minMarginTiyin: input.minMarginTiyin,
         toleranceBps: this.toleranceBps,
+        // SA L-4: a fixed price keeps its rewards and TON fee covered up to the ceiling too.
+        reserveTiyin:
+          resolved.source === 'FIXED'
+            ? fixedPriceReserveTiyin(resolved.priceTiyin, input.costCurrency, fx.rate)
+            : 0n,
       });
       return {
-        costCurrency: currency,
-        costMinor,
-        costSnapshotId: snapshot.id,
-        fxRateId: fx.value.id,
-        priceTiyin,
+        costCurrency: input.costCurrency,
+        costMinor: input.costMinor,
+        costSnapshotId,
+        fxRateId: fx.id,
+        priceTiyin: resolved.priceTiyin,
         maxCostMinor,
       };
     } catch (error) {
-      // Inconsistent data (a pack snapshot for another quantity, a price that cannot cover its
-      // own cost) must never become a quote.
-      if (error instanceof MoneyError) throw unavailable(error.message);
+      // A price that cannot cover its own cost must never become a quote.
+      if (error instanceof MoneyError) throw this.unavailable(request, error.message);
+      throw error;
+    }
+  }
+
+  /**
+   * The stored inputs and the resolved price of one selection, WITHOUT the loss refusal (the
+   * admin preview shows a fixed price below the floor as `available: false`). Missing, stale or
+   * inconsistent inputs are still PRICE_UNAVAILABLE.
+   */
+  async evaluateUnchecked(request: PriceRequest): Promise<PriceEvaluation> {
+    const { product, pricingSku, sku, quantity, now } = request;
+    const snapshot = await this.inputs.snapshotFor(product, sku?.id ?? null, now);
+    if (snapshot === null) throw this.unavailable(request, 'no cost snapshot');
+    const checkedSnapshot = this.inputs.checkSnapshot(snapshot, now);
+    if (!checkedSnapshot.ok) throw this.unavailable(request, checkedSnapshot.reason);
+    const currency = checkedSnapshot.value;
+    const fx = await this.inputs.usableFx(COST_FX_PAIR[currency], now);
+    if (!fx.ok) throw this.unavailable(request, fx.reason);
+
+    try {
+      // Inconsistent data (a pack snapshot for another quantity, a malformed fixed price) must
+      // never become a price.
+      const input = this.priceInput(snapshot, currency, fx.value, pricingSku, quantity);
+      return { costSnapshotId: snapshot.id, fx: fx.value, input, resolved: resolveSkuPrice(input) };
+    } catch (error) {
+      if (error instanceof MoneyError) throw this.unavailable(request, error.message);
       throw error;
     }
   }
 
   /**
    * Display prices for the catalog, in as few queries as possible. A pack without a fresh,
-   * allowed cost or FX rate is simply absent (the client shows no price), never an error.
+   * allowed cost or FX rate, or whose fixed price is below its floor, is simply absent (the
+   * client shows no price), never an error: the same answer the quote gives.
    */
   async displayPrices(
     products: readonly DisplayProduct[],
@@ -133,7 +133,7 @@ export class PriceBookService {
     const fxByCurrency = new Map<CostCurrency, FxRate | null>();
     const fxFor = async (currency: CostCurrency): Promise<FxRate | null> => {
       if (!fxByCurrency.has(currency)) {
-        const checked = await this.usableFx(COST_FX_PAIR[currency], now);
+        const checked = await this.inputs.usableFx(COST_FX_PAIR[currency], now);
         fxByCurrency.set(currency, checked.ok ? checked.value : null);
       }
       return fxByCurrency.get(currency) ?? null;
@@ -147,7 +147,7 @@ export class PriceBookService {
           snapshots.get(costSnapshotKey(product.id, sku.id)) ??
           (product.allowCustomQty ? snapshots.get(costSnapshotKey(product.id, null)) : undefined);
         if (snapshot === undefined) continue;
-        const checked = this.checkSnapshot(snapshot, now);
+        const checked = this.inputs.checkSnapshot(snapshot, now);
         if (!checked.ok) continue;
         const fx = await fxFor(checked.value);
         if (fx === null) continue;
@@ -159,6 +159,31 @@ export class PriceBookService {
     return result;
   }
 
+  private priceInput(
+    snapshot: CostSnapshot,
+    currency: CostCurrency,
+    fx: FxRate,
+    pricingSku: PricingSku,
+    quantity: number,
+  ): PriceEvaluation['input'] {
+    const costMinor = costForQuantity({
+      snapshotCostMinor: snapshot.costMinor,
+      basisQuantity: snapshot.basisQuantity,
+      quantity,
+      scope: scopeOf(snapshot),
+    });
+    return {
+      costMinor,
+      costCurrency: currency,
+      rate: fx.rate,
+      markupBps: pricingSku.markupBps,
+      minMarginTiyin: pricingSku.minMarginTiyin,
+      fixedPriceTiyin: pricingSku.fixedPriceTiyin,
+      packQuantity: pricingSku.quantity,
+      quantity,
+    };
+  }
+
   private displayPrice(
     snapshot: CostSnapshot,
     currency: CostCurrency,
@@ -166,25 +191,16 @@ export class PriceBookService {
     sku: PricingSku,
   ): bigint | null {
     try {
-      const costMinor = costForQuantity({
-        snapshotCostMinor: snapshot.costMinor,
-        basisQuantity: snapshot.basisQuantity,
-        quantity: sku.quantity,
-        scope: scopeOf(snapshot),
-      });
-      return priceFromCost({
-        costMinor,
-        costCurrency: currency,
-        rate: fx.rate,
-        markupBps: sku.markupBps,
-        minMarginTiyin: sku.minMarginTiyin,
-      }).priceTiyin;
+      const resolved = resolveSkuPrice(this.priceInput(snapshot, currency, fx, sku, sku.quantity));
+      return resolved.belowFloor ? null : resolved.priceTiyin;
     } catch (error) {
       if (error instanceof MoneyError) return null;
       throw error;
     }
   }
 
+  // "From" price: the cheapest pack that has a price (fixed prices included). The unit hint is
+  // the smallest pack's price (fixed or formula) per unit; none when that pack has no price.
   private summarise(
     skus: readonly PricingSku[],
     prices: ReadonlyMap<string, bigint>,
@@ -208,84 +224,8 @@ export class PriceBookService {
     };
   }
 
-  // Fixed-pack product (allowCustomQty=false, Premium): ONLY its pack-level row prices it. The
-  // worker never writes a product-level row for such a product, so asking for one would scan the
-  // whole history to find nothing, and a stray one must not stand in for a stale pack row. A
-  // stale pack row is returned as is, so the refusal says "stale", not "missing".
-  //
-  // Custom-quantity product (Stars): a FRESH pack-level snapshot wins; otherwise the
-  // product-level one is scaled. A stale pack-level row falls back exactly as displayPrices does
-  // (it only loads rows inside the freshness window), so the catalog never shows a price the
-  // quote then refuses. Falling back cannot sell at a loss: fulfillment re-checks the real cost
-  // against maxCost.
-  private async snapshotFor(
-    product: { readonly id: string; readonly allowCustomQty: boolean },
-    skuId: string | null,
-    now: Date,
-  ): Promise<CostSnapshot | null> {
-    const notAfter = latestAcceptedAt(now);
-    if (!product.allowCustomQty) {
-      return skuId === null
-        ? null
-        : this.repository.latestCostSnapshot(product.id, skuId, notAfter);
-    }
-    if (skuId !== null) {
-      const own = await this.repository.latestCostSnapshot(product.id, skuId, notAfter);
-      if (own !== null && isFresh(own.createdAt, now, COST_MAX_AGE_MS)) return own;
-    }
-    return this.repository.latestCostSnapshot(product.id, null, notAfter);
-  }
-
-  private checkSnapshot(snapshot: CostSnapshot, now: Date): Checked<CostCurrency> {
-    const currency = costCurrencyOf(snapshot);
-    if (currency === null) return { ok: false, reason: 'cost snapshot has an unknown currency' };
-    if (!isFresh(snapshot.createdAt, now, COST_MAX_AGE_MS)) {
-      return { ok: false, reason: 'cost snapshot is stale' };
-    }
-    if (!this.allowSimulated && snapshot.source === SIMULATOR_SOURCE) {
-      return {
-        ok: false,
-        reason: 'simulated cost snapshot refused (simulated prices not allowed)',
-      };
-    }
-    return { ok: true, value: currency };
-  }
-
-  private async usableFx(pair: string, now: Date): Promise<Checked<FxRate>> {
-    const fx = await this.repository.latestFxRate(pair, latestAcceptedAt(now));
-    if (fx === null) return { ok: false, reason: `no ${pair} rate` };
-    if (!isFresh(fx.createdAt, now, FX_MAX_AGE_MS)) {
-      return { ok: false, reason: `${pair} rate is stale` };
-    }
-    if (!this.allowSimulated && (await this.isSimulated(fx))) {
-      return { ok: false, reason: `simulated ${pair} rate refused (simulated prices not allowed)` };
-    }
-    return { ok: true, value: fx };
-  }
-
-  /**
-   * True when a rate is, or may have been built from, simulator data. A derived rate (TON_UZS)
-   * carries its parents' ids in `source`, so we look the parents up and judge THEM: matching the
-   * derived row's own source alone would let a simulated TON_USDT through. Fails closed: a
-   * derived source we cannot prove well-formed counts as simulated. Well-formed means: it is the
-   * TON_UZS row, it names two DISTINCT parents, the first is a TON_USDT row and the second a
-   * USDT_UZS row, and neither parent is simulator or itself derived.
-   */
-  private async isSimulated(fx: FxRate): Promise<boolean> {
-    if (fx.source === SIMULATOR_SOURCE) return true;
-    if (!isDerivedFxSource(fx.source)) return false;
-    if (fx.pair !== 'TON_UZS') return true;
-    const parentIds = parseDerivedFxSource(fx.source);
-    if (parentIds === null) return true;
-    const [tonUsdtId, usdtUzsId] = parentIds;
-    if (tonUsdtId === usdtUzsId) return true;
-    const parents = await this.repository.fxRatesByIds(parentIds);
-    const tonUsdt = parents.find((parent) => parent.id === tonUsdtId);
-    const usdtUzs = parents.find((parent) => parent.id === usdtUzsId);
-    if (tonUsdt === undefined || usdtUzs === undefined) return true;
-    if (tonUsdt.pair !== 'TON_USDT' || usdtUzs.pair !== 'USDT_UZS') return true;
-    return [tonUsdt, usdtUzs].some(
-      (parent) => parent.source === SIMULATOR_SOURCE || isDerivedFxSource(parent.source),
-    );
+  private unavailable(request: PriceRequest, reason: string): AppError {
+    this.logger.warn(`price unavailable for product ${request.product.id}: ${reason}`);
+    return new AppError('PRICE_UNAVAILABLE');
   }
 }

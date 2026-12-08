@@ -55,6 +55,7 @@ export const toAdminSku = (sku: AdminProductDetailSource['skus'][number]): Sku =
   supplierSku: sku.supplierSku,
   markupBps: sku.markupBps,
   minMarginTiyin: sku.minMarginTiyin.toString(),
+  fixedPriceTiyin: sku.fixedPriceTiyin === null ? null : sku.fixedPriceTiyin.toString(),
   isActive: sku.isActive,
   sort: sku.sort,
 });

@@ -172,6 +172,8 @@ const REAL_KEYS = [
   'supplierSku',
   'markupBps',
   'minMarginTiyin',
+  'fixedPriceTiyin', // D-87, the fixed package price
+  'fixedPriceConfirmedTiyin', // D-87 SA I-8, the fixed price restated for a new quantity
   'priority',
   'isEnabled',
   'sorts',

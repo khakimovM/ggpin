@@ -42,7 +42,14 @@ export function snapshot(overrides: Partial<CostSnapshot> = {}): CostSnapshot {
 }
 
 export function pack(overrides: Partial<PricingSku> = {}): PricingSku {
-  return { id: 'sku_50', quantity: 50, markupBps: 1000, minMarginTiyin: 0n, ...overrides };
+  return {
+    id: 'sku_50',
+    quantity: 50,
+    markupBps: 1000,
+    minMarginTiyin: 0n,
+    fixedPriceTiyin: null,
+    ...overrides,
+  };
 }
 
 export interface FakeBook {

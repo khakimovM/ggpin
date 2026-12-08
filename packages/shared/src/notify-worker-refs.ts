@@ -18,7 +18,8 @@ export type WorkerRefTable =
   | 'paymentReview'
   | 'bankMessage'
   | 'topupCard'
-  | 'payment';
+  | 'payment'
+  | 'sku';
 
 export interface WorkerRefRule {
   readonly pattern: RegExp;
@@ -97,6 +98,9 @@ const FULFILLMENT_REFS: Readonly<Record<FulfillmentNotifyAlert, WorkerRefRule>> 
   // delivery-reward-effects (phase 10 S3): the Tashkent day (yyyymmdd) of the delivery, one alert
   // per day; the text prints only that day.
   rewardsSettingsInvalid: of(TASHKENT_DAY, null),
+  // fixed-price-watch fixedPriceAlertRef (D-87 (5)): `<skuId>_<UTC day>`, one per pack and day.
+  fixedPriceBelowFloor: of(`${ID}_${PD}`, 'sku'),
+  fixedPriceRestored: of(`${ID}_${PD}`, 'sku'),
 };
 
 const review = row('paymentReview');

@@ -46,6 +46,8 @@ import { OrderReviewService } from '../modules/orders/admin/order-review.service
 import { TonHintRepository } from '../modules/orders/admin/tx-hint.repository';
 import { TonHintService } from '../modules/orders/admin/tx-hint.service';
 import { WorkerLiveness } from '../modules/orders/admin/worker-liveness';
+import { BetaStatsRepository } from '../modules/ops-stats/beta-stats.repository';
+import { BetaStatsService } from '../modules/ops-stats/beta-stats.service';
 import { CardListing } from './card-listing';
 import { CLI_CHANNEL_PROVIDER } from './cli-channel';
 
@@ -77,6 +79,8 @@ export class OpsCliModule {
         AdminLoginRequestRepository,
         AdminSessionRepository,
         AdminUsersRepository,
+        BetaStatsRepository,
+        BetaStatsService,
         CardAdminRepository,
         CardAdminService,
         CardListing,

@@ -4,6 +4,7 @@
 // the transfer...) in Uzbek and sends it to every partner (D-53); the worker only says WHAT
 // happened. The text never contains a cookie, a mnemonic or a full wallet address.
 import { z } from 'zod';
+import { EPISODE_PERIOD_MS } from '../episode-periods';
 
 export const FULFILLMENT_ALERT_KINDS = [
   // An order left PROCESSING with an unknown outcome: money may or may not have gone out.
@@ -70,7 +71,23 @@ export const FULFILLMENT_ALERT_KINDS = [
   // order was DELIVERED on chain. Nothing is resent or refunded; the owner checks Fragment by hand.
   // refId = the order.
   'fragmentConfirmFailed',
+  // D-87 (5): a pack's fixed price fell below its loss floor (cost + TON fee + minimum margin +
+  // the worst-case reward reserve, `fixedPriceFloorTiyin`; the pack is not sold until
+  // the cost falls back or the owner changes the price), and the recovery. Raised by the worker's
+  // fixed-price watch after each cost sync; refId = `<skuId>_<UTC day>` (one per pack and day).
+  'fixedPriceBelowFloor',
+  'fixedPriceRestored',
 ] as const;
 
 export const FulfillmentAlertKindSchema = z.enum(FULFILLMENT_ALERT_KINDS);
 export type FulfillmentAlertKind = z.infer<typeof FulfillmentAlertKindSchema>;
+
+/**
+ * The refId of a fixed-price alert (D-87 (5)): `<skuId>_<UTC day>` (the day of
+ * EPISODE_PERIOD_MS.abandoned, the `_<day>` period the api checks in notify-worker-refs.ts). The
+ * notify job id is built from it, so BullMQ lets at most one alert of each kind through per pack
+ * and UTC day.
+ */
+export function fixedPriceAlertRef(skuId: string, nowMs: number): string {
+  return `${skuId}_${String(Math.floor(nowMs / EPISODE_PERIOD_MS.abandoned))}`;
+}

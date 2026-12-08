@@ -231,6 +231,9 @@ describe('R10 locks belong to their role', () => {
     ['api', 'lock:ton-wallet'],
     ['api', 'lock:bank-feed'],
     ['api', 'fulfill:abandoned:1'],
+    // D-87 (5): the fixed-price watch's below marks are the fulfillment role's alone.
+    ['api', 'fixed-price:below:1'],
+    ['bankfeed', 'fixed-price:below:1'],
     ['worker', 'lock:bank-feed'],
     ['bankfeed', 'lock:order:1'],
     ['bankfeed', 'lock:ton-wallet'],
