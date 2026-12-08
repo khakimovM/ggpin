@@ -186,6 +186,21 @@ describe('every answer has its screen', () => {
     expect(within(sheet).queryByRole('button', { name: /^To‘lash/ })).toBeNull();
   });
 
+  it.each([
+    ['uz', /yopiq beta rejimida/],
+    ['ru', /закрытой беты/],
+  ] as const)(
+    '403 BETA_CLOSED (%s): the closed-beta message in the alert',
+    async (locale, text) => {
+      api.createOrder.mockRejectedValue(serverError({ status: 403, code: 'BETA_CLOSED' }));
+      const user = userEvent.setup();
+      renderCheckout(flow(controls(ready('q1', '550000'))), locale);
+      await screen.findByRole('dialog');
+      await user.click(screen.getByRole('button', { name: /^(To‘lash|Оплатить) · / }));
+      expect(await screen.findByRole('alert')).toHaveTextContent(text);
+    },
+  );
+
   it('any other error: its message from the catalog of errors, and the sheet stays', async () => {
     api.createOrder.mockRejectedValue(serverError({ status: 429, code: 'RATE_LIMITED' }));
     const user = userEvent.setup();
