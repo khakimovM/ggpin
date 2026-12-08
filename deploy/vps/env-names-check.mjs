@@ -66,6 +66,8 @@ const IGNORED = {
   [`${W}ton-cli-env.ts`]: 'one-off CLI in the keytool container (worker.env names)',
   [`${W}ton-witness-cli-env.ts`]:
     'one-off ton:witness-check in the keytool container (names of ton-witness-env.ts)',
+  [`${W}ton-selftest-env.ts`]:
+    'local ton:selftest --record; OneDrive* roots only, refused in production',
 };
 // UPPER_CASE keys of parsed config objects and JS constants: not environment names.
 const NOT_ENV = new Set(

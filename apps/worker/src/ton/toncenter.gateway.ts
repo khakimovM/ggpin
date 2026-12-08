@@ -10,6 +10,7 @@ import {
   type TxPage,
 } from './ton-gateway';
 import { boundedHttpsAdapter, type BoundedHttpOptions } from './toncenter-http';
+import { recordingAdapter, type ToncenterRecorder } from './toncenter-record';
 
 // The real chain through toncenter's HTTP API (`@ton/ton` TonClient). Built ONLY when
 // FULFILLMENT_DRY_RUN=false (the constructor refuses otherwise, and the module factory never asks
@@ -32,6 +33,11 @@ export interface ToncenterOptions {
   readonly httpAdapter?: TonClientParameters['httpAdapter'];
   /** Tests only: the bounded transport's request function and size cap (no network). */
   readonly transport?: Pick<BoundedHttpOptions, 'request' | 'maxBytes'>;
+  /**
+   * `ton:selftest --record` only (S12): every exchange of both clients is handed to it as well
+   * (method, params, status, raw body; never a header). The live worker never sets it.
+   */
+  readonly recorder?: ToncenterRecorder;
 }
 
 const DEFAULT_TIMEOUT_MS = 15_000;
@@ -48,6 +54,8 @@ function field(value: unknown, name: string): unknown {
  * recorded in S9/S12 (S9 fixture bilan aniqlanadi). Until then anything else is an error, so a
  * 429, a 5xx, a timeout or a body we cannot read waits (fail-closed) instead of reading as
  * "not visible", which the grace period would turn into a delivery (review M1, audit M2).
+ * TODO(S12, Q-15): pin it against `ton:selftest --record`'s http.json: the REAL not-found answers
+ * the chain reader got while confirming B and C (CR #1), which the probe's answer must match.
  */
 export function isToncenterNotFound(error: unknown): boolean {
   const response = field(error, 'response');
@@ -122,14 +130,18 @@ export class ToncenterGateway implements TonGateway {
     if (options.dryRun) {
       throw new Error('ToncenterGateway is never built with FULFILLMENT_DRY_RUN=true');
     }
-    const clientOf = (fresh: boolean) =>
-      new TonClient({
+    const recorder = options.recorder;
+    const clientOf = (fresh: boolean) => {
+      const transport =
+        options.httpAdapter ??
+        boundedHttpsAdapter({ ...options.transport, apiKey: options.apiKey, fresh });
+      return new TonClient({
         endpoint: options.endpoint,
         timeout: options.timeoutMs ?? DEFAULT_TIMEOUT_MS,
         httpAdapter:
-          options.httpAdapter ??
-          boundedHttpsAdapter({ ...options.transport, apiKey: options.apiKey, fresh }),
+          recorder === undefined ? transport : recordingAdapter(transport, recorder, fresh),
       });
+    };
     this.#client = clientOf(false);
     this.#freshClient = clientOf(true);
   }

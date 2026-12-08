@@ -51,6 +51,8 @@ export const TON_NOT_SENT_MARGIN_MS = 60_000;
  * conservative guess (typical bounce losses are a few thousandths of a TON): it is replaced by the
  * figure observed in the S9 fixture of a real bounce. A bigger value only widens the accepted
  * range; the shortfall of a bounce is the company's loss, never the customer's.
+ * TODO(S12, Q-15): settle it from the owner's `ton:selftest --record` run (the BOUNCE step in
+ * chain.json: sent minus returned, plus a margin the owner approves); docs/06 "--record".
  */
 export const TON_BOUNCE_FEE_MAX_NANO = 50_000_000n;
 
