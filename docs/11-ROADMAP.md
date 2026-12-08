@@ -212,6 +212,7 @@ rassilka, to‘lov provayderlari Click/Payme/Uzum/Rahmat (D-04 qayta ko‘rilgan
 
 - [ ] Xavfsizlik ro‘yxati to‘liq bajarilgan
 - [ ] 50 ta beta foydalanuvchi bilan 1 hafta: yetkazish ≥ 99%, NEEDS_REVIEW < 0,5%
+  - O‘lchash: `npm --logs-max=0 run -s ops -- stats:beta [--days 7 | --from YYYY-MM-DD --to YYYY-MM-DD]` (faqat o‘qiydi, faqat agregatlar; `gate.verdict` = PASS / FAIL / PENDING / NOT_ENOUGH_ORDERS, D-73 (13)). Eslatma: restore quarantine (`RESTORE_QUARANTINE`) ham NEEDS_REVIEW’ga kirgan deb sanaladi; egasining test buyurtmalari ham maxrajga kiradi (alohida ajratilmaydi).
 - [ ] Ega "ishga tushiramiz" dedi
 
 ---
