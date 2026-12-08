@@ -1,17 +1,22 @@
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor, type RenderResult } from '@testing-library/react';
 import { hydrateRoot } from 'react-dom/client';
+import type { ReactElement } from 'react';
 import { renderToString } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { mockMatchMedia } from '../../../test/match-media';
+import { MotionFeatures } from '../../../test/motion-features';
 import { BottomActionBar } from '../BottomActionBar';
 import { FadeIn } from '../FadeIn';
 import { PageTransition, resetPageTransitionForTests } from '../PageTransition';
+
+// Inside the features MotionProvider gives the animated screens.
+const show = (ui: ReactElement): RenderResult => render(ui, { wrapper: MotionFeatures });
 
 const moving = () => screen.getByTestId('page').parentElement as HTMLElement;
 
 /** Mounts the landing page and unmounts it, so the next mount is a navigation. */
 function land() {
-  const first = render(
+  const first = show(
     <PageTransition>
       <p data-testid="page">landing</p>
     </PageTransition>,
@@ -20,7 +25,7 @@ function land() {
 }
 
 function navigate() {
-  render(
+  show(
     <PageTransition>
       <p data-testid="page">next</p>
     </PageTransition>,
@@ -31,7 +36,7 @@ afterEach(() => resetPageTransitionForTests());
 
 describe('PageTransition', () => {
   it('does not animate the first page: it starts fully shown, untransformed', () => {
-    render(
+    show(
       <PageTransition>
         <p data-testid="page">landing</p>
       </PageTransition>,
@@ -79,7 +84,7 @@ describe('PageTransition', () => {
 
   it('a re-render of the same page does not replay the enter', async () => {
     land();
-    const view = render(
+    const view = show(
       <PageTransition>
         <p data-testid="page">a</p>
       </PageTransition>,
@@ -94,7 +99,7 @@ describe('PageTransition', () => {
   });
 
   it('clips the sideways shift without becoming a scroll container', () => {
-    render(
+    show(
       <PageTransition className="flex">
         <p data-testid="page">page</p>
       </PageTransition>,
@@ -105,7 +110,7 @@ describe('PageTransition', () => {
 
 describe('FadeIn', () => {
   it('fades content in with opacity alone: no transform, size or position (no layout shift)', async () => {
-    render(
+    show(
       <FadeIn className="grid">
         <p data-testid="content">rows</p>
       </FadeIn>,
@@ -120,7 +125,7 @@ describe('FadeIn', () => {
   });
 
   it('animate={false} (data from the cache, no skeleton before): shown at once', () => {
-    render(
+    show(
       <FadeIn animate={false}>
         <p data-testid="content">rows</p>
       </FadeIn>,
@@ -153,7 +158,7 @@ describe('FadeIn', () => {
 
 describe('FixedLayer and the pinned bar', () => {
   it('inside a PageTransition: the bar sits in the slot right after the moving page', () => {
-    render(
+    show(
       <PageTransition>
         <main>
           <p>page</p>
@@ -204,14 +209,14 @@ describe('FixedLayer and the pinned bar', () => {
   });
 
   it('without a PageTransition: the bar goes to the end of <body>', () => {
-    const { container } = render(<BottomActionBar label="To‘lash" fixed />);
+    const { container } = show(<BottomActionBar label="To‘lash" fixed />);
     const bar = screen.getByRole('button', { name: 'To‘lash' }).parentElement as HTMLElement;
     expect(container.contains(bar)).toBe(false);
     expect(bar.parentElement).toBe(document.body);
   });
 
   it('an unpinned bar stays in place with no marker', () => {
-    const { container } = render(<BottomActionBar label="To‘lash" />);
+    const { container } = show(<BottomActionBar label="To‘lash" />);
     expect(container.contains(screen.getByRole('button', { name: 'To‘lash' }))).toBe(true);
     expect(container.querySelector('[data-fixed-bar]')).toBeNull();
   });

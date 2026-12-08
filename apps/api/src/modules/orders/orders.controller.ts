@@ -1,6 +1,7 @@
-import { Body, Controller, Get, Param, Post, Query } from '@nestjs/common';
+import { Body, Controller, Get, Param, Post, Query, UseGuards } from '@nestjs/common';
 import type { CreateOrderResponse, OrderDetail, OrderDto } from '@repo/shared';
 import { CurrentUser } from '../../common/auth/current-user.decorator';
+import { BetaGateGuard } from '../../common/beta/beta-gate.guard';
 import type { WithMeta } from '../../common/http/with-meta';
 import { IdempotencyKey } from '../payments/idempotency-key.decorator';
 import {
@@ -19,7 +20,9 @@ import { OrdersService } from './orders.service';
 export class OrdersController {
   constructor(private readonly orders: OrdersService) {}
 
+  // Closed beta (D-73 (12)): 403 BETA_CLOSED before validation and idempotency, nothing written.
   @Post()
+  @UseGuards(BetaGateGuard)
   create(
     @CurrentUser('id') userId: string,
     @IdempotencyKey() idempotencyKey: string,

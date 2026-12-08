@@ -1,6 +1,6 @@
 'use client';
 
-import { motion } from 'motion/react';
+import * as m from 'motion/react-m';
 import { Tabs as TabsPrimitive } from 'radix-ui';
 import { useId, type ReactNode } from 'react';
 import { cn } from '../lib/cn';
@@ -49,7 +49,7 @@ export function Tabs({ items, value, onValueChange, ariaLabel, className }: Tabs
             >
               {item.label}
               {selected ? (
-                <motion.span
+                <m.span
                   layoutId={barId}
                   aria-hidden="true"
                   transition={{ duration: DURATION.base, ease: EASE.standard }}

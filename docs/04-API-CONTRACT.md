@@ -23,6 +23,7 @@ implementatsiya bilan birga shu yerga yoziladi. Shakl o‘zgarishi — egadan so
 | 400  | `VALIDATION_ERROR`                                                             | Zod xatosi (`details.fields`)                                                                                                                                                                        |
 | 401  | `UNAUTHORIZED`, `INITDATA_INVALID`, `INITDATA_EXPIRED`, `TOKEN_REUSE_DETECTED` | auth                                                                                                                                                                                                 |
 | 403  | `USER_BLOCKED`, `PURCHASE_FROZEN`                                              | bloklangan / to‘lov qaytarilgan foydalanuvchi                                                                                                                                                        |
+| 403  | `BETA_CLOSED`                                                                  | yopiq beta (D-73 (12)): Telegram id `BETA_ALLOWLIST_TELEGRAM_IDS` da yo‘q; `/orders`, `/payments/intents`, `…/pay-link`; hech narsa yozilmaydi                                                       |
 | 404  | `NOT_FOUND`                                                                    | resurs yo‘q yoki boshqa foydalanuvchiniki                                                                                                                                                            |
 | 409  | `IDEMPOTENCY_CONFLICT` (to‘lov so‘rovida `details: {intentId}`)                | bir xil kalit, boshqa body; to‘lov so‘rovida yana: bir xil body, lekin so‘rov endi `PENDING`/muddatli emas                                                                                           |
 | 409  | `TOPUP_ALREADY_PENDING` (`details: {intentId}`)                                | foydalanuvchida kutilayotgan to‘ldirish so‘rovi bor                                                                                                                                                  |
@@ -54,7 +55,7 @@ o‘zgarishda qo‘shiladi (10-bosqich S5); shu paytgacha API ularni qaytarmaydi
   «Xatolar (admin)»).
 - Kodsiz framework xatolari holat bo‘yicha xaritalanadi: `415` (qo‘llab-quvvatlanmaydigan `Content-Type`) — `400 VALIDATION_ERROR`;
   umumiy `403` (guard, rol yoki CSRF/Origin rad etgani) — `404 NOT_FOUND` (D-26); jadvalda kodi yo‘q boshqa holat — `500 INTERNAL_ERROR`.
-  Biznes `403` lari (`USER_BLOCKED`, `PURCHASE_FROZEN`) o‘z kodini saqlaydi.
+  Biznes `403` lari (`USER_BLOCKED`, `PURCHASE_FROZEN`, `BETA_CLOSED`) o‘z kodini saqlaydi.
 - `429 RATE_LIMITED` javobida `Retry-After` (soniya) sarlavhasi bor: throttler limitlarida ham, servis limitlarida ham (servisda ko‘pi
   bilan 86 400).
 
@@ -575,6 +576,7 @@ konvert shaklida (`success:false`) bo‘lmasin (devops). Javob shakli o‘zgarma
 | 400    | `VALIDATION_ERROR`                                        | body shakli; `Idempotency-Key` yo‘q yoki shakli noto‘g‘ri                                               |
 | 401    | `UNAUTHORIZED`                                            | sessiya yo‘q                                                                                            |
 | 403    | `USER_BLOCKED`, `PURCHASE_FROZEN`                         | bloklangan; to‘lovi qaytarilgan (xarid cheklangan)                                                      |
+| 403    | `BETA_CLOSED`                                             | yopiq beta, foydalanuvchi ruxsat ro‘yxatida yo‘q (pastda «Yopiq beta darvozasi»)                        |
 | 404    | `NOT_FOUND`                                               | kotirovka yo‘q yoki boshqa foydalanuvchiniki                                                            |
 | 409    | `IDEMPOTENCY_CONFLICT`                                    | bir xil kalit, boshqa body                                                                              |
 | 409    | `QUOTE_ALREADY_USED` + `{ orderId }` (tavsiya)            | kotirovka boshqa kalit bilan allaqachon ishlatilgan                                                     |
@@ -592,6 +594,15 @@ koddan oldin; `422 CODE_ALREADY_USED` emas). Kodni boshqa buyurtma band qilgan b
 bo‘yicha kod sarflanmagan. Bu hal qiluvchi javob (yuqoridagi ro‘yxat). D-49 replay qoidasi bilan mos: o‘sha kalit bilan takror so‘rov
 replay yozuvini topmaydi (`Order` yozilmagan); kod band ekan, natija o‘zgarmaydi — yana o‘sha `422 CODE_ALREADY_USED`.
 Buyurtma avtomatik `FAILED`/`CANCELLED` bo‘lib pul qaytsa, kod yana faol bo‘ladi; yetkazilgan buyurtmaning admin refund’ida kod qaytmaydi (D-72 (8)).
+
+**Yopiq beta darvozasi** (D-73 (12)). `BETA_MODE=closed` bo‘lsa `POST /orders` va `POST /payments/intents` faqat Telegram id’si
+`BETA_ALLOWLIST_TELEGRAM_IDS` da bo‘lgan foydalanuvchiga ochiq; boshqasi `403 BETA_CLOSED` oladi. Tekshiruv sessiya (va bloklanganlik,
+CSRF) dan keyin, body/`Idempotency-Key` validatsiyasidan, idempotent replay’dan va har qanday limit hisoblagichidan oldin: hech narsa
+yozilmaydi, rad etilgan so‘rov foydalanuvchi bo‘yicha limitlarga (buyurtma 10/daqiqa, to‘ldirish 5 / 10 daqiqa va 10 / 24 soat) sanalmaydi;
+umumiy IP throttler (global, hamma yo‘lda) esa avvalgidek ishlaydi va uni ham sanaydi. `POST /payments/intents/:id/pay-link` ham darvoza ostida
+(fail-closed: eski so‘rovga yangi to‘lov havolasi berilmaydi); `…/cancel` ochiq qoladi (band summani bo‘shatish uchun). Katalog, kotirovka, qabul qiluvchi tekshiruvi, login, o‘qish yo‘llari va admin yo‘llari
+darvozaga kirmaydi. `BETA_MODE=open` — darvoza yo‘q (dev va test’da standart; production’da qiymat majburiy, `closed` + bo‘sh ro‘yxat bilan
+API ishga tushmaydi). Klient matni — `errors.BETA_CLOSED`; bot `/shop` va bosh menyuda `bot.beta.closed` ni ko‘rsatadi (katalog tugmasi qoladi).
 
 «10 buyurtma/daqiqa» — o‘ylab topilmagan: manba `.claude/rules/10-backend-nestjs.md` («order create 10/min/user»).
 
@@ -772,7 +783,7 @@ So‘rov (`.strict()`; noma’lum kalit, jumladan `quoteId` — `400`):
   bilan qaytadi (eski havola o‘ladi). Aks holda (so‘rov `PAID`, `EXPIRED`, `CANCELLED`) yangi havola berilmaydi: `409 IDEMPOTENCY_CONFLICT` +
   `details: { intentId }`. Boshqa body — ham `409 IDEMPOTENCY_CONFLICT` (+ `details.intentId`).
 
-Tekshiruv tartibi: tezlik limiti (5 so‘rov / 10 daqiqa va 10 so‘rov / 24 soat / foydalanuvchi; oshsa `429 RATE_LIMITED` + `Retry-After`; «10 / 24 soat» — **yaratilgan `PaymentIntent` lar soni**: rad etilgan urinishlar (`409`, `422`, `429`, `503`) intent yaratmaydi va sanalmaydi, ularni 5 / 10 daqiqa limiti qoplaydi) →
+Tekshiruv tartibi: beta darvozasi (`403 BETA_CLOSED`, quyida «Yopiq beta darvozasi»; rad etilgan so‘rov foydalanuvchi bo‘yicha limitlarga sanalmaydi, umumiy IP throttler esa avvalgidek ishlaydi) → tezlik limiti (5 so‘rov / 10 daqiqa va 10 so‘rov / 24 soat / foydalanuvchi; oshsa `429 RATE_LIMITED` + `Retry-After`; «10 / 24 soat» — **yaratilgan `PaymentIntent` lar soni**: rad etilgan urinishlar (`409`, `422`, `429`, `503`) intent yaratmaydi va sanalmaydi, ularni 5 / 10 daqiqa limiti qoplaydi) →
 validatsiya (`400`) → idempotentlik → kutilayotgan so‘rov (`409 TOPUP_ALREADY_PENDING`) → band so‘rovlar soni (quyida; `429 RATE_LIMITED`) → summa
 chegaralari va kunlik cheklar (`422`) → tinglovchi holati va karta sig‘imi (`503 PAYMENT_METHOD_UNAVAILABLE`). Foydalanuvchida bir vaqtda faqat
 **bitta** `PENDING` so‘rov bo‘ladi (DB’da `UNIQUE (userId) WHERE status = 'PENDING'`; poygada buzilsa ham `409 TOPUP_ALREADY_PENDING`,
@@ -842,7 +853,8 @@ egaga ko‘rib chiqishga tushadi (`CANCELLED_LATE`), shuning uchun foydalanuvchi
 
 Body `{}` (`.strict()`). `200`: `{ "redirectUrl": "https://ggpin.uz/pay/<intentId>?locale=<uz|ru>#t=<yangi token>", "expiresAt": "…" }`. Faqat o‘ziniki,
 `PENDING` va `now < expiresAt` bo‘lsa; aks holda `404` (muddati o‘tgan yoki bekor qilingan so‘rovga havola berilmaydi). Yangi token berilganda
-eskisi darhol o‘ladi.
+eskisi darhol o‘ladi. Yopiq betada ruxsat ro‘yxatida bo‘lmagan foydalanuvchi — `403 BETA_CLOSED` (sessiyadan keyin, `:id` va body
+validatsiyasidan oldin; token o‘zgarmaydi, «Buyurtmalar» → «Yopiq beta darvozasi»).
 
 ### Havola tokeni va `GET /payments/pay/:intentId` (D-39)
 
@@ -937,6 +949,7 @@ X-Pay-Token: <43 belgili token>
 | ---- | ---------------------------- | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | 400  | `VALIDATION_ERROR`           | `fields`                      | shakl noto‘g‘ri; `purpose: "TOPUP_AND_BUY"`; `Idempotency-Key` yo‘q yoki noto‘g‘ri; sessiyali yo‘lda noto‘g‘ri `:id`                                   |
 | 403  | `USER_BLOCKED`               | —                             | bloklangan foydalanuvchi (sessiyali yo‘llar; `purchaseFrozen` to‘ldirishga to‘sqinlik qilmaydi)                                                        |
+| 403  | `BETA_CLOSED`                | —                             | `POST /payments/intents`, `…/:id/pay-link`: yopiq beta, ruxsat ro‘yxatida yo‘q («Yopiq beta darvozasi»); foydalanuvchi limitlariga kirmaydi            |
 | 404  | `NOT_FOUND`                  | —                             | boshqa foydalanuvchining yoki noma’lum so‘rov; `cancel`/`pay-link` da `PENDING` va muddatli emas; `GET /payments/pay/:intentId` ning har qanday xatosi |
 | 409  | `TOPUP_ALREADY_PENDING`      | `{ intentId }`                | foydalanuvchida kutilayotgan so‘rov bor                                                                                                                |
 | 409  | `IDEMPOTENCY_CONFLICT`       | `{ intentId }`                | bir xil kalit, boshqa body; yoki bir xil body, lekin so‘rov endi `PENDING`/muddatli emas                                                               |

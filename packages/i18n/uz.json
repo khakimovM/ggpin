@@ -1190,6 +1190,9 @@
     "referral": {
       "bonus": "🎁 Do‘stingiz xarid qildi — sizga {amount} bonus!"
     },
+    "beta": {
+      "closed": "🔒 ggpin hozir yopiq beta rejimida: xarid va hisobni to‘ldirish faqat taklif qilinganlar uchun. Do‘konni hozir ham ko‘rishingiz mumkin, tez orada u hamma uchun ochiladi."
+    },
     "shop": {
       "open": "🛍 Do‘konni ochish uchun quyidagi tugmani bosing.",
       "unavailable": "🛍 Do‘kon hozircha mavjud emas. Keyinroq qayta urinib ko‘ring."
@@ -1263,6 +1266,7 @@
     "TOKEN_REUSE_DETECTED": "Xavfsizlik uchun sessiya yopildi. Iltimos, qayta kiring.",
     "USER_BLOCKED": "Hisobingiz bloklangan. Yordam xizmatiga murojaat qiling.",
     "PURCHASE_FROZEN": "Xaridlar vaqtincha cheklangan. Yordam xizmatiga murojaat qiling.",
+    "BETA_CLOSED": "ggpin hozir yopiq beta rejimida: xarid va hisobni to‘ldirish faqat taklif qilingan foydalanuvchilar uchun. Tez orada hamma uchun ochiladi.",
     "NOT_FOUND": "Topilmadi.",
     "IDEMPOTENCY_CONFLICT": "Bu so‘rov kaliti boshqa maʼlumot bilan allaqachon ishlatilgan.",
     "ORDER_STATE_CONFLICT": "Buyurtma holati o‘zgardi. Sahifani yangilang.",

@@ -39,6 +39,10 @@ describe('classifyOrderError: every answer of POST /orders becomes one state of 
     }
   });
 
+  it('403 BETA_CLOSED is a plain failure with its own code, never "frozen"', () => {
+    expect(classify(envelope('BETA_CLOSED', 403))).toEqual({ kind: 'failed', code: 'BETA_CLOSED' });
+  });
+
   it("QUOTE_EXPIRED (410) and the API's own 404 both need a new quote", () => {
     expect(classify(envelope('QUOTE_EXPIRED', 410))).toEqual({ kind: 'expired' });
     expect(classify(envelope('NOT_FOUND', 404))).toEqual({ kind: 'expired' });

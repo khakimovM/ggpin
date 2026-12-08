@@ -46,6 +46,8 @@ export class BotHandlersService implements OnModuleInit {
         NODE_ENV: this.config.NODE_ENV,
         MINI_APP_URL: this.config.MINI_APP_URL,
         TELEGRAM_NEWS_CHANNEL_URL: this.config.TELEGRAM_NEWS_CHANNEL_URL,
+        BETA_MODE: this.config.BETA_MODE,
+        BETA_ALLOWLIST_TELEGRAM_IDS: this.config.BETA_ALLOWLIST_TELEGRAM_IDS,
       },
       menu: this.setup,
       log: { warn: (m) => this.logger.warn(m), error: (m) => this.logger.error(m) },
