@@ -15,6 +15,7 @@ import {
   type TonTiming,
 } from './ton-tokens';
 import { ToncenterGateway } from './toncenter.gateway';
+import type { ToncenterRecorder } from './toncenter-record';
 import { TonapiWitness } from './tonapi-witness';
 import { TonWalletError, dryRunTonWallet, openTonWallet, type TonWallet } from './ton-wallet';
 
@@ -48,13 +49,30 @@ export async function buildTonWallet(config: WorkerConfig): Promise<TonWallet> {
   });
 }
 
-export function buildTonGateway(config: WorkerConfig, wallet: TonWallet): TonGateway {
+/**
+ * `recorder`: `ton:selftest --record` only (S12, Q-15); a live gateway then also hands every
+ * toncenter exchange to it. The worker module never passes one (a static test holds it), and a
+ * recorder is refused outright in production or off testnet (SA I-3).
+ */
+export function buildTonGateway(
+  config: WorkerConfig,
+  wallet: TonWallet,
+  recorder?: ToncenterRecorder,
+): TonGateway {
   const production = config.NODE_ENV === 'production';
+  if (recorder !== undefined && (production || config.TON_NETWORK !== 'testnet')) {
+    throw new Error('a TON recorder exists only for a testnet tool, never in production');
+  }
   if (!config.FULFILLMENT_DRY_RUN) {
     const endpoint = config.TON_API_ENDPOINT;
     // The env check already refuses a live config without it; this keeps the type honest.
     if (endpoint === undefined) throw new Error('TON_API_ENDPOINT is required with DRY_RUN=false');
-    return new ToncenterGateway({ endpoint, apiKey: config.TON_API_KEY, dryRun: false });
+    return new ToncenterGateway({
+      endpoint,
+      apiKey: config.TON_API_KEY,
+      dryRun: false,
+      ...(recorder === undefined ? {} : { recorder }),
+    });
   }
   if (production) return new DisabledTonGateway();
   const fake = new FakeTonGateway({ production, dryRun: true });
