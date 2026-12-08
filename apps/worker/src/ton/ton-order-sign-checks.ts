@@ -1,6 +1,7 @@
 import type { Tx } from '@repo/db';
 import { fragmentProductKind, type FragmentProductKind } from '@repo/shared';
 import { Cell } from '@ton/core';
+import { payeeOfAnotherProduct, recordedPayeeProduct } from '../adapters/fragment/fragment-payees';
 import { fragmentComment } from './ton-comment';
 import {
   duplicatePayload,
@@ -46,12 +47,13 @@ export async function orderSignRefusal(
   // Owner 2026-12-08 (replaces D-82 (4)(a)): a Fragment payout's payload must still be the checked
   // one and name the attempt's own product, count and Ref, and (SA L-4, defense in depth) the
   // product and count of the ORDER row itself, read here under the order lock.
+  let ordered: Ordered | null = null;
   if (reqId !== null) {
     const bought = await tx.order.findUnique({
       where: { id: order.orderId },
       select: { quantity: true, product: { select: { slug: true } } },
     });
-    const ordered: Ordered | null =
+    ordered =
       bought === null
         ? null
         : {
@@ -59,6 +61,14 @@ export async function orderSignRefusal(
             units: bought.quantity,
           };
     assertFragmentPayload(own?.request, order.payloadHash, ordered);
+  }
+  // D-89 SA L-3 (+ SA L-1 of its review): both products' payees are in the allowlist, so it alone
+  // would let a payout go to the wrong recorded Fragment account. A Fragment payout (reqId) goes
+  // only to its order product's own payee; a payout without a Fragment reqId (not a Fragment
+  // purchase, or a broken attempt) never goes to a recorded payee. Held like a payee outside it.
+  if (payeeOfAnotherOrdered(request.toAddress, ordered)) {
+    await hold(tx, order.orderId, order.attemptId, 'PAY_ADDRESS_NOT_ALLOWED');
+    return { kind: 'HELD', reason: holdReasonOf('PAY_ADDRESS_NOT_ALLOWED') };
   }
   const refKey = reqId === null ? null : fragmentRefKeyOf(own?.request);
   if (await duplicatePayload(tx, order.orderId, order.payloadHash, reqId, refKey)) {
@@ -90,6 +100,19 @@ function payloadBocOf(request: unknown): string | null {
  */
 export function orderedKind(slug: string, network: TonNetwork): FragmentProductKind | null {
   return fragmentProductKind(slug) ?? (network === 'mainnet' ? null : 'STARS');
+}
+
+/**
+ * D-89 SA L-3: whether the payee (raw) must not be paid for this order: the recorded Fragment payee
+ * of another product than the order row's. `ordered` null (no Fragment reqId on the attempt, or no
+ * order row) or without a Fragment product: any recorded payee is refused (fail-closed; a Fragment
+ * attempt without reqId or a non-Fragment slug never reaches a Fragment account). An address that
+ * is no recorded payee is never refused here: the allowlist alone judges it.
+ */
+export function payeeOfAnotherOrdered(toAddress: string, ordered: Ordered | null): boolean {
+  const product = ordered?.product ?? null;
+  if (product === null) return recordedPayeeProduct(toAddress) !== null;
+  return payeeOfAnotherProduct(toAddress, product);
 }
 
 /** What the ORDER row says was bought (SA L-4): its Fragment product (null: not one) and count. */

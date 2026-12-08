@@ -104,8 +104,31 @@ Sahifa: `GET /premium/gift` (API chaqiruvlarining `Referer`’i ham shu sahifa).
 - **Payee:** Premium to‘lov manzili Stars’nikidan **boshqa** akkaunt: Premium — `UQBAjaOyi2wGWlk-EDkSabqqnF-MrrwMadnwqrurKpkla4QB`,
   Stars — `UQCFJEP4WZ_mpdo0_kMEmsTgvrMHG7K_tWY16pQhKHwoOtFz` (`summary.json` → `payAddresses.premiumGift`, `starsGift`; ochiq
   ma’lumot). **`FRAGMENT_PAY_ADDRESSES` ga IKKALASI ham qo‘shilishi shart** (SA I-3 b). Premium payee ro‘yxatda bo‘lmasa, birinchi
-  Premium buyurtma REFUSED `PAYEE` (HELD) oladi va latch butun adapterni yopadi — Stars ham to‘xtaydi, qayta ishga tushirishgacha
-  (`deploy/env/worker.env.example` izohi). Yangi env o‘zgaruvchi yo‘q.
+  Premium buyurtma REFUSED `PAYEE` (HELD) oladi va latch butun adapterni yopadi — Stars ham to‘xtaydi, qayta ishga tushirishgacha.
+  2026-12-08 dan live mainnet worker bunday ro‘yxat bilan boot qilmaydi (pastda, D-89 SA L-6). Yangi env o‘zgaruvchi yo‘q.
+- **Payee mahsulotga bog‘langan (D-89 SA L-3, 2026-12-08).** Ikkala manzil kodda yozib olingan jadvalda turadi
+  (`apps/worker/src/adapters/fragment/fragment-payees.ts`, `FRAGMENT_RECORDED_PAYEES`; fixture bilan bir xilligini test tekshiradi).
+  `FRAGMENT_PAY_ADDRESSES` tekshiruvi o‘zgarmagan va birinchi ishlaydi; undan keyin: link payee’si **boshqa** mahsulotning yozib
+  olingan manzili bo‘lsa (Stars link → Premium payee yoki aksincha) — REFUSED `PAYEE` (shu buyurtma HELD) **va latch**, xuddi ro‘yxatdan
+  tashqari payee kabi. Latch tanlandi, chunki payee’ni mijoz o‘zgartira olmaydi (u faqat username kiritadi): bunday link Fragment
+  o‘zgargani yoki o‘rtadagi odam belgisi, ya’ni hamma buyurtmaga birdek tegadi; ega `fragmentAdapterDown` (PAYEE) alertini oladi.
+  Ro‘yxatdagi, lekin jadvalda yo‘q manzil bu qoida bilan baholanmaydi (faqat allowlist, avvalgidek). Imzo paytida ham
+  (`ton-order-sign-checks.ts`, buyurtma qulfi ostida, Order qatorining mahsuloti bo‘yicha): boshqa mahsulot payee’si → HELD
+  `PAY_ADDRESS_NOT_ALLOWED` (`ADAPTER_ERROR`), hech narsa imzolanmaydi. Fragment `reqId` i yo‘q urinish (Fragment xaridi emas
+  yoki buzilgan urinish) yozib olingan payee’ning **hech biriga** imzolanmaydi — xuddi shu HELD (review SA L-1). Yangi env o‘zgaruvchi
+  yo‘q. Manbalar: Stars — 2026-11-30 yozuvi `payAddresses.stars` = 2026-12-07 yozuvi `payAddresses.starsGift` (bir akkaunt, SA I-5);
+  Premium — 2026-12-07 `payAddresses.premiumGift`.
+- **Fragment payee’ni almashtirsa (review SA L-2) — faqat env yetmaydi, kod o‘zgarishi kerak.** Yangi akkaunt ro‘yxatda bo‘lmasa
+  REFUSED `PAYEE` + latch (pul ketmaydi). Faqat `FRAGMENT_PAY_ADDRESSES` ga qo‘shilsa, u mahsulotga bog‘lanmagan holda allowlist
+  bilangina o‘tadi — shuning uchun live worker build paytida jadvalda yo‘q ro‘yxat manzillari **sonini** WARN qiladi (manzilsiz,
+  `fragment-live.ts`, `warnUnrecordedPayees`). To‘g‘ri yo‘l: yangi manzilni `fragment:record` bilan pulsiz yozib olish →
+  `fragment-payees.ts` jadvalini yangilash (review bilan) → `FRAGMENT_PAY_ADDRESSES` ni yangilash → deploy → latch’ni qayta ochish
+  (`docs/06-FULFILLMENT.md` runbook).
+- **Boot tekshiruvi (D-89 SA L-6, 2026-12-08).** Live mainnet worker (`FULFILLMENT_DRY_RUN=false`) `FRAGMENT_PAY_ADDRESSES` da
+  ikkala yozib olingan payee bo‘lmasa boot qilmaydi (`ton-env-live.ts`; xabar mahsulot nomini aytadi, masalan
+  `the recorded Fragment Telegram Premium payee is required`, manzilni emas). Katalog (DB) o‘qilmaydi: mahsulot boot’dan keyin admin tomonidan sotuvga
+  qo‘yilishi mumkin, payee esa mahsulotga bog‘langani uchun ikkalasini ro‘yxatda saqlash boshqa mahsulotga yo‘l ochmaydi. Testnet va
+  dry-run bu qoidaga bog‘lanmagan. `deploy/env/worker.env.example` da ikkala manzil tayyor yozilgan.
 - **Payload izohi:** op = 0 matnli izoh, 65 bayt, shabloni `Telegram Premium for 3 months ??Ref#<OTHER_REF>`
   (`summary.json` → `linkPayloads.premiumGift`; `??` — recorder ko‘rsatmaydigan ikki belgi, bo‘sh qator). Stars’da:
   `50 Telegram Stars ??Ref#<OTHER_REF>` (50 bayt). Recorder `<OTHER_REF>` ni faqat Ref init `req_id` dan **boshqa** bo‘lganda
@@ -118,7 +141,8 @@ Stars va Premium uchun bir xil. Hammasi imzolashdan **oldin** adapterda (`fragme
 
 1. **Link bizniki:** link aynan bizning init `req_id` imiz bilan so‘raladi va `confirm_params.id` = `req_id`; aks holda SHAPE
    (latch).
-2. **To‘lov:** bitta xabar; payee `FRAGMENT_PAY_ADDRESSES` da (aks holda REFUSED `PAYEE` + latch); `from` = issiq hamyon
+2. **To‘lov:** bitta xabar; payee `FRAGMENT_PAY_ADDRESSES` da va boshqa mahsulotning yozib olingan payee’si emas (D-89 SA L-3;
+   aks holda REFUSED `PAYEE` + latch); `from` = issiq hamyon
    (aks holda REFUSED `WALLET`); link summasi = init narxi (aks holda REFUSED `AMOUNT_MISMATCH`).
 3. **Izoh buyurtmaning mahsulotini aytadi** (`ton/ton-comment.ts`, `fragmentComment`): izohning **to‘liq** shakli yozuvdagidek
    bo‘lishi shart — Stars: `<N> Telegram Stars` + bo‘shliq + bitta `Ref#<ref>`; Premium: `Telegram Premium for <N> months` +
@@ -147,7 +171,8 @@ Stars va Premium uchun bir xil. Hammasi imzolashdan **oldin** adapterda (`fragme
    `Order.quantity` izoh bilan teng. Mainnet’da Fragment mahsuloti bo‘lmagan slug — hech qachon imzolanmaydi; testnet’da (dry-run)
    simulyator qoidasi bo‘yicha Stars deb o‘qiladi. Buzilsa `PayloadRefMismatchError` (nom saqlangan), rollback, hech narsa yuborilmaydi, oxirgi urinishda
    NEEDS_REVIEW. Dry-run simulyatori ham shu shakldagi izoh, `quantity`/`months`, `ref` (`simref-<orderId>-<attemptNo>`) va
-   `refKey` beradi (paritet).
+   `refKey` beradi (paritet). Shu tranzaksiyada payee Order mahsulotining o‘ziniki bo‘lishi ham tekshiriladi (D-89 SA L-3):
+   boshqa mahsulotning yozib olingan payee’si → HELD `PAY_ADDRESS_NOT_ALLOWED`, hech narsa imzolanmaydi.
 
 - **«Premium allaqachon bor»:** Fragment bunday belgi bermaydi. Premium’i bor akkauntni qidirish (`search-premium-holder.json`)
   oddiy `FOUND` qaytaradi, ortiqcha kalit yo‘q. Shu akkaunt uchun init ham muvaffaqiyatli o‘tdi: Fragment bloklamaydi, obuna

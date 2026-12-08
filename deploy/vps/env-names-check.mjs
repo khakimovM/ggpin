@@ -25,6 +25,7 @@ const ROLES = {
     `${A}watchdog-env.ts`,
     `${A}admin-origin-env.ts`,
     `${A}admin-write-env.ts`,
+    `${A}beta-env.ts`,
     `${A}db-url-env.ts`,
     `${A}checkout-limit-env.ts`,
   ],
@@ -53,6 +54,7 @@ const ROLES = {
 const IGNORED = {
   [`${A}config.module.ts`]: 'Nest wiring, no names',
   [`${A}trust-proxy.ts`]: 'parses TRUST_PROXY handed in by env.ts',
+  [`${A}telegram-id-list.ts`]: 'parses the id lists env.ts and beta-env.ts name',
   [`${A}cli-session-env.ts`]:
     'SSH_CONNECTION/SUDO_USER come from `exec -e` (README-2), never from the env file',
   [`${W}config.module.ts`]: 'Nest wiring, no names',
@@ -67,6 +69,8 @@ const IGNORED = {
   [`${W}ton-cli-env.ts`]: 'one-off CLI in the keytool container (worker.env names)',
   [`${W}ton-witness-cli-env.ts`]:
     'one-off ton:witness-check in the keytool container (names of ton-witness-env.ts)',
+  [`${W}ton-selftest-env.ts`]:
+    'local ton:selftest --record; OneDrive* roots only, refused in production',
 };
 // UPPER_CASE keys of parsed config objects and JS constants: not environment names.
 const NOT_ENV = new Set(

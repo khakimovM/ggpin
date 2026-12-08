@@ -222,6 +222,8 @@ describe('auth and bot settings (phase 2)', () => {
       TELEGRAM_WEBHOOK_URL: 'https://api.ggpin.uz/api/v1/telegram/webhook',
       TELEGRAM_WEBHOOK_SECRET: TEST_WEBHOOK_SECRET,
       OWNER_ALERT_CHAT_ID: '555000',
+      // A production boot needs the beta mode (D-73 (12), env-beta.spec.ts).
+      BETA_MODE: 'open',
     };
 
     it('accepts the complete configuration', () => {

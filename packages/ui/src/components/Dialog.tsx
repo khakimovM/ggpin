@@ -1,11 +1,13 @@
 'use client';
 
 import { X } from 'lucide-react';
-import { AnimatePresence, motion } from 'motion/react';
+import { AnimatePresence } from 'motion/react';
+import * as m from 'motion/react-m';
 import { Dialog as RadixDialog } from 'radix-ui';
 import { useRef, type ReactNode } from 'react';
 import { cn } from '../lib/cn';
 import { DURATION, EASE, REDUCED_FADE, useReducedMotion } from '../lib/motion';
+import { useMotionReady } from '../lib/motion-ready';
 import { FOCUS_RING } from '../lib/styles';
 import { Icon } from './Icon';
 
@@ -55,6 +57,7 @@ export function Dialog({
   className,
 }: DialogProps) {
   const reduced = useReducedMotion();
+  const ready = useMotionReady();
   const opener = useRef<HTMLElement | null>(null);
   const hidden = reduced ? { opacity: 0 } : { opacity: 0, scale: 0.96 };
   const shown = reduced ? { opacity: 1 } : { opacity: 1, scale: 1 };
@@ -68,9 +71,9 @@ export function Dialog({
         {open ? (
           <RadixDialog.Portal forceMount>
             <RadixDialog.Overlay forceMount asChild>
-              <motion.div
+              <m.div
                 className="fixed inset-0 z-40 bg-overlay"
-                initial={{ opacity: 0 }}
+                initial={ready ? { opacity: 0 } : false}
                 animate={{ opacity: 1 }}
                 exit={{ opacity: 0 }}
                 transition={{ duration: reduced ? REDUCED_FADE.duration : DURATION.base }}
@@ -95,8 +98,8 @@ export function Dialog({
                 }}
                 {...(description ? {} : { 'aria-describedby': undefined })}
               >
-                <motion.div
-                  initial={hidden}
+                <m.div
+                  initial={ready ? hidden : false}
                   animate={{
                     ...shown,
                     transition: reduced
@@ -149,7 +152,7 @@ export function Dialog({
                   </div>
                   {children}
                   {footer ? <div className="flex flex-wrap justify-end gap-2">{footer}</div> : null}
-                </motion.div>
+                </m.div>
               </RadixDialog.Content>
             </div>
           </RadixDialog.Portal>
