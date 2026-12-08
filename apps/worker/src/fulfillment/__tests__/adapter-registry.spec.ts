@@ -90,16 +90,18 @@ describe('buildAdapterRegistry', () => {
     expect(deps.fetch).not.toHaveBeenCalled();
   });
 
-  it('stage 2: TON_SEND_VALID_SEC 30 and our wallet: the recorded Stars parser, health = session', async () => {
+  it('stage 2: TON_SEND_VALID_SEC 30 and our wallet: the recorded parser, health = session', async () => {
     const deps = liveDeps();
     const adapter = buildLiveFragmentAdapter(FITS, deps);
     await expect(adapter.health()).resolves.toBe('OK');
     expect(deps.alerts.adapterDown).not.toHaveBeenCalled();
-    // Premium stays UNAVAILABLE without asking anything.
+    // Premium is verified too (recorded 2026-12-07): its check asks for the session; with no
+    // ACTIVE session it is UNAVAILABLE and nothing reaches the network.
     const premium = { id: 'cmprodprem000000000000001', slug: 'telegram-premium' };
     await expect(
       adapter.validateRecipient(premium, { username: 'u_name' }, new AbortController().signal),
     ).resolves.toEqual({ status: 'UNAVAILABLE' });
+    expect(deps.active).toHaveBeenCalled();
     expect(deps.fetch).not.toHaveBeenCalled();
   });
 

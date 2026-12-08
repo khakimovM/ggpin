@@ -111,16 +111,40 @@ export function payloadCommentText(base64: string): string | null {
 }
 
 /**
- * The comment with every `Ref#<id>` replaced (`<REQ_ID>` for the init's id, else `<OTHER_REF>`)
- * and every character outside [A-Za-z0-9 #<>_.-] shown as `?` (SA L-4): what reaches the staging
- * is the comment's form, never a name or a symbol the leak check might miss.
+ * Separators shown by their code point instead of `?` (format 7, owner 2026-12-08): the gap
+ * between the product and the Ref, and the group separators a large count may carry. Each is one
+ * fixed character, never part of a name, so naming it cannot leak anything; the adapter's comment
+ * rule (ton/ton-comment.ts) is checked against exactly these.
+ */
+const NAMED_SEPARATORS: ReadonlySet<string> = new Set([
+  '\u0009', // TAB
+  '\u000a', // LINE FEED
+  '\u000d', // CARRIAGE RETURN
+  '\u002c', // COMMA
+  '\u00a0', // NO-BREAK SPACE
+  '\u2007', // FIGURE SPACE
+  '\u2009', // THIN SPACE
+  '\u202f', // NARROW NO-BREAK SPACE
+]);
+
+/** `<U+XXXX>`: a code point in the recorder's own notation. */
+function codePointName(ch: string): string {
+  const hex = (ch.codePointAt(0) ?? 0).toString(16).toUpperCase().padStart(4, '0');
+  return `<U+${hex}>`;
+}
+
+/**
+ * The comment with every `Ref#<id>` replaced (`<REQ_ID>` for the init's id, else `<OTHER_REF>`),
+ * the separators above written as `<U+XXXX>`, and every other character outside
+ * [A-Za-z0-9 #<>_.-] shown as `?` (SA L-4): what reaches the staging is the comment's form, never a
+ * name or a symbol the leak check might miss. Digits stay: the count (`<N>`) is no secret.
  */
 export function commentTemplate(text: string, reqId: string): string {
   return text
     .replace(/Ref#([A-Za-z0-9_-]+)/g, (_, id: string) =>
       id === reqId ? `Ref#${REQ_ID_MARK}` : `Ref#${OTHER_MARK}`,
     )
-    .replace(/[^A-Za-z0-9 #<>_.-]/g, '?');
+    .replace(/[^A-Za-z0-9 #<>_.-]/gu, (ch) => (NAMED_SEPARATORS.has(ch) ? codePointName(ch) : '?'));
 }
 
 /** The template of a payload's comment, or null when it is not a plain op-0 comment. */

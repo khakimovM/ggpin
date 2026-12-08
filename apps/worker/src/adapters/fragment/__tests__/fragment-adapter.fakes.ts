@@ -21,13 +21,20 @@ import { linkMinValiditySec } from '../../../ton/ton-tokens';
 // here is a recorded or guessed Fragment shape. The payee is the simulator's keyless placeholder.
 
 export const PAYEE = SIMULATED_FRAGMENT_PAY_ADDRESS;
-/** The scripted init's request id; the payload comment names it (stage 2 Ref binding). */
+/** The scripted init's request id (the link's confirm id). */
 export const REQ_ID = 'req_synthetic_1';
-/** An op-0 comment naming `reqId` (a synthetic text, not Fragment's wording). */
+/** Fragment's own payment reference in the scripted comment: NOT the req_id, as recorded. */
+export const FRAGMENT_REF = 'SynthRef01';
+/** An op-0 comment of `text`. */
 export function commentBoc(text: string): string {
   return beginCell().storeUint(0, 32).storeStringTail(text).endCell().toBoc().toString('base64');
 }
-export const PAYLOAD_BOC = commentBoc(`synthetic payload Ref#${REQ_ID}`);
+/** The recorded Stars comment form (2026-12-07) for `quantity` with Fragment's Ref. */
+export function starsComment(quantity: number, ref = FRAGMENT_REF): string {
+  return `${String(quantity)} Telegram Stars \n\nRef#${ref}`;
+}
+/** The default scripted payload: the comment of the default order (50 Stars). */
+export const PAYLOAD_BOC = commentBoc(starsComment(50));
 /** Our synthetic hot wallet (raw), the one every scripted link is made out for. */
 export const HOT_WALLET = `0:${'ab'.repeat(32)}`;
 export const STORED_REF = 'synthetic-recipient-1';

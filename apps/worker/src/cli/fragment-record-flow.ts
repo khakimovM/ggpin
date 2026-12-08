@@ -3,21 +3,26 @@ import {
   detectPageMarkers,
   extractAccountNames,
   extractApiHash,
-  type PageMarkers,
 } from '../adapters/fragment/fragment-page';
 import type { SecretValue } from '../adapters/fragment/fixture-sanitizer';
-import type { TonConnectInfo } from './fragment-record-inputs';
-import {
-  FragmentRecorderClient,
-  RecorderCookieJar,
-  type Exchange,
-  type FetchLike,
-} from './fragment-record-client';
+import { FragmentRecorderClient, RecorderCookieJar, type Exchange } from './fragment-record-client';
 import { runGiftSteps, starsGiftSpec } from './fragment-record-gift';
 import { linkFields, takeLink } from './fragment-record-link';
 import { runAgeCheck, runNotFoundCheck } from './fragment-record-checks';
 import { runPremiumSteps } from './fragment-record-premium';
-import { foundSecrets, readFound, readReqId, type PayloadInfo } from './fragment-record-read';
+import { foundSecrets, readFound, readReqId } from './fragment-record-read';
+import type { FlowDeps, FlowInput, FlowResult, RunInput, StepName } from './fragment-record-types';
+
+export type {
+  FlowDeps,
+  FlowInput,
+  FlowResult,
+  GiftUnits,
+  PerProduct,
+  RecordedStep,
+  RunInput,
+  StepName,
+} from './fragment-record-types';
 
 // The recording steps (plan S0b, P6-S0a). Every step is money-free: a page, a recipient search, a
 // purchase request, the payment link description. Nothing is signed or sent; the tool has no
@@ -25,91 +30,6 @@ import { foundSecrets, readFound, readReqId, type PayloadInfo } from './fragment
 
 export const STARS_QUANTITY = '50';
 const TIMEOUT_MS = 20_000;
-
-export type StepName =
-  | 'page-logged-in'
-  | 'search-stars-recipient'
-  | 'init-buy-stars'
-  | 'get-buy-stars-link'
-  | 'page-premium-gift'
-  | 'search-premium-recipient'
-  | 'search-premium-holder'
-  | 'init-gift-premium'
-  | 'get-gift-premium-link'
-  | 'page-logged-out'
-  | 'init-buy-stars-after-10min'
-  | 'search-stars-recipient-after-10min'
-  | 'search-stars-not-found'
-  | 'search-stars-gift-recipient'
-  | 'init-buy-stars-gift'
-  | 'get-buy-stars-gift-link'
-  | 'search-premium-gift-recipient'
-  | 'init-gift-premium-gift'
-  | 'get-gift-premium-gift-link';
-
-export interface RecordedStep {
-  readonly step: StepName;
-  readonly exchange: Exchange;
-}
-
-export interface FlowInput {
-  readonly cookies: ReadonlyMap<string, string>;
-  readonly username: string;
-  readonly confirmNoPayment: boolean;
-  readonly recipientAgeCheck: boolean;
-  /** One search for a random username nobody has (Q-5): what "not found" looks like. */
-  readonly notFoundCheck?: boolean;
-  readonly tonConnect: TonConnectInfo | null;
-  /** An account that already has Premium (Q10), searched only when given. */
-  readonly premiumHolder: string | null;
-  /** Another account that agreed to the gift steps (needs --confirm-no-payment); else absent. */
-  readonly giftRecipient?: string | null;
-}
-
-/** The input once read: no gift recipient is `null`. */
-export type RunInput = FlowInput & { readonly giftRecipient: string | null };
-
-export interface FlowDeps {
-  readonly fetch: FetchLike;
-  readonly sleep: (ms: number) => Promise<void>;
-  readonly onExchange: (recorded: RecordedStep) => Promise<void>;
-  readonly note: (line: string) => void;
-}
-
-export interface PerProduct<T> {
-  readonly stars: T[];
-  readonly premium: T[];
-  /** The --gift-recipient steps (myself=false); empty without the option. */
-  readonly starsGift: T[];
-  readonly premiumGift: T[];
-}
-
-export interface FlowResult {
-  readonly steps: RecordedStep[];
-  readonly secrets: SecretValue[];
-  /** What only the premium holder's search can show (its username, name, photo, recipient). */
-  readonly holderSecrets: SecretValue[];
-  /** What only the gift recipient's steps can show (its username, name, photo, recipient). */
-  readonly giftSecrets: SecretValue[];
-  /** Every pay address kept by the sanitizer (Stars and Premium, own and gift). */
-  readonly keepAddresses: string[];
-  readonly payAddresses: PerProduct<string>;
-  readonly markers: {
-    loggedIn: PageMarkers | null;
-    premiumGift: PageMarkers | null;
-    loggedOut: PageMarkers | null;
-  };
-  apiHashLength: number | null;
-  /** Null when the Premium page was not reached. */
-  premiumApiHash: { found: boolean; sameAsStars: boolean | null } | null;
-  readonly skipped: StepName[];
-  stoppedBy: string | null;
-  readonly cookieNames: string[];
-  readonly setCookieNames: string[];
-  readonly linkPayloads: PerProduct<PayloadInfo>;
-  /** --recipient-age-check: whether a search 10 min later gave the same `recipient` (Q-4). */
-  recipientStable: boolean | null;
-}
 
 function cookieValue(line: string): string {
   const pair = line.split(';')[0] ?? '';
@@ -125,7 +45,13 @@ function stopReason(error: unknown): string {
 export type RecordFn = (step: StepName, exchange: Exchange) => Promise<Exchange>;
 
 export async function runRecordingFlow(given: FlowInput, deps: FlowDeps): Promise<FlowResult> {
-  const input: RunInput = { ...given, giftRecipient: given.giftRecipient ?? null };
+  const input: RunInput = {
+    ...given,
+    giftRecipient: given.giftRecipient ?? null,
+    giftStars: given.giftStars ?? 50,
+    giftMonths: given.giftMonths ?? 3,
+    refRepeatCheck: given.refRepeatCheck === true,
+  };
   const secrets: SecretValue[] = [
     ...[...input.cookies.values()].map((value) => ({ kind: 'cookie' as const, value })),
     { kind: 'username', value: input.username },
@@ -161,6 +87,9 @@ export async function runRecordingFlow(given: FlowInput, deps: FlowDeps): Promis
     setCookieNames: [],
     linkPayloads: { stars: [], premium: [], starsGift: [], premiumGift: [] },
     recipientStable: null,
+    gift:
+      input.giftRecipient === null ? null : { stars: input.giftStars, months: input.giftMonths },
+    refRepeat: null,
   };
   const record: RecordFn = async (step, exchange) => {
     for (const line of exchange.response.setCookies) {
@@ -226,7 +155,14 @@ async function runSteps(
     deps.note('init-buy-stars, get-buy-stars-link skipped: --gift-recipient given');
     const giftStop = await runGiftSteps(
       { input, deps, result, record },
-      starsGiftSpec((method, fields) => client.api(hash, method, fields), initFields),
+      starsGiftSpec(
+        (method, fields) => client.api(hash, method, fields),
+        (recipient) => ({
+          recipient,
+          quantity: String(input.giftStars),
+          payment_method: 'ton',
+        }),
+      ),
     );
     if (giftStop !== null) return giftStop;
   } else if (found === null) {

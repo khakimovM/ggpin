@@ -23,8 +23,10 @@ import { FragmentAdapter } from './fragment.adapter';
 // The session counts as usable while the keep-alive's last OK is at most HEALTH_TTL_PERIODS
 // periods old: the same window after which the API stops trusting the published health.
 //
-// `parser`: RECORDED_FRAGMENT_PARSER (stage 2, owner 2026-12-02): Telegram Stars verified from the
-// owner's recording, Premium UNAVAILABLE. The live registry exists only on mainnet, and a live
+// `parser`: RECORDED_FRAGMENT_PARSER (stage 2, owner 2026-12-02): Telegram Stars and Premium
+// verified from the owner's recordings (2026-11-30, 2026-12-07); FRAGMENT_PAY_ADDRESSES must list
+// BOTH payees (a Premium payee outside it closes the latch for Stars too, SA I-3 b). The live
+// registry exists only on mainnet, and a live
 // mainnet worker still refuses to boot until the D-60 (2) second chain source is configured.
 
 export interface LiveFragmentDeps {

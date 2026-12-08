@@ -24,7 +24,12 @@ function fakeRepository(order: string[]) {
     },
     $executeRaw: (strings: TemplateStringsArray, ...values: unknown[]) => {
       const text = sql(strings, ...values);
-      order.push(text.includes('ggpin:payload:') ? 'lock:hash' : 'lock:req');
+      const key = text.includes('ggpin:payload:')
+        ? 'lock:hash'
+        : text.includes('ggpin:fragment-ref:')
+          ? 'lock:ref'
+          : 'lock:req';
+      order.push(key);
       return Promise.resolve(1);
     },
     ledgerEntry: {
@@ -80,6 +85,19 @@ describe('AttemptsRepository.createSending: lock, then check (CR M-5)', () => {
       'check:transfer',
       'create',
     ]);
+  });
+
+  it('with a comment Ref (owner 2026-12-08): hash, request id, then Ref, before any read', async () => {
+    const order: string[] = [];
+    await fakeRepository(order).createSending(
+      input({ fragment: { reqId: REQ, ref: 'FragRef01', refKey: 'fragref01' } }),
+    );
+    expect(order.filter((step) => step.startsWith('lock:'))).toEqual([
+      'lock:hash',
+      'lock:req',
+      'lock:ref',
+    ]);
+    expect(order.indexOf('lock:ref')).toBeLessThan(order.indexOf('check:attempt'));
   });
 
   it('without a request id only the hash is locked', async () => {

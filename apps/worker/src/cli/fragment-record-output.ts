@@ -145,7 +145,11 @@ export function summaryOf(result: FlowResult, at: Date, names: NameSummary): Sta
     tool: 'fragment-record',
     // 5: gift runs add payAddresses/linkPayloads starsGift + premiumGift, names.giftRecipient*.
     // 6: linkPayloads[].comment, the payload's comment with the request id replaced (Q-2).
-    format: 6,
+    // 7: gift runs add `gift` (--gift-stars / --gift-months asked for); the comment shows its
+    //    separators as code points (<U+000A>, <U+202F>, <U+002C>) instead of `?`;
+    //    linkPayloads[].ref: refLength, refCharset, commentParse (never the Ref or a hash of it);
+    //    --ref-repeat-check adds refRepeat { sameRef, sameRefKey, sameReqId }.
+    format: 7,
     recordedAt: at.toISOString(),
     steps: result.steps.map((s) => ({
       step: s.step,
@@ -165,6 +169,10 @@ export function summaryOf(result: FlowResult, at: Date, names: NameSummary): Sta
     // 6: --recipient-age-check's answer to "is `recipient` the same 10 minutes later" (Q-4).
     recipientStable: result.recipientStable,
     names,
+    // 7: what the gift steps asked for (the comment's <N> is read against it).
+    ...(result.gift === null ? {} : { gift: result.gift }),
+    // 7: --ref-repeat-check's answer (booleans only; the Refs are never written, SA L-7).
+    ...(result.refRepeat === null ? {} : { refRepeat: result.refRepeat }),
     tonSent: false,
   };
   return { value, fullBodies: [] };

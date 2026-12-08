@@ -114,7 +114,9 @@ export class FragmentAdapter implements FulfillmentAdapter {
     signal: AbortSignal,
   ): Promise<RecipientCheckResult> {
     const kind = fragmentProductKind(product.slug);
-    // Stage 2: a product whose answers were never recorded (Premium) is not checked (owner).
+    // Stage 2: a product whose answers were never recorded is not checked (owner). Stars and
+    // Premium are both recorded now; a Premium check is FOUND or NOT_FOUND only — Fragment gives no
+    // "has Premium" sign (fragment-parser.ts), so HAS_PREMIUM / PREMIUM_EXTENDS are never answered.
     if (kind === null || !this.usable() || !this.deps.parser.verifiedFor(kind)) return UNAVAILABLE;
     // The lookup normalized the input against the product's form; a value that is not a username
     // here is NOT_FOUND (no Telegram account can have it), a missing field UNAVAILABLE. Neither
@@ -183,7 +185,7 @@ export class FragmentAdapter implements FulfillmentAdapter {
     // Health already said DOWN (the router does not pick it); a second line before any call.
     const hotWalletRaw = this.deps.hotWalletRaw;
     if (!this.usable() || hotWalletRaw === null) throw new FragmentUnavailableError('ADAPTER_DOWN');
-    // Stage 2: Premium is not verified (no recorded init/link): held, never asked (owner).
+    // Stage 2: a product whose answers are not verified is held, never asked (owner).
     if (!this.deps.parser.verifiedFor(kind)) {
       return {
         status: 'REFUSED',

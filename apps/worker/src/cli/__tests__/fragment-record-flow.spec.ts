@@ -74,7 +74,7 @@ describe('fragment-record: the full money-free flow', () => {
     expect(h.staged('get-buy-stars-link.json')).toContain(FRAGMENT_PAY_ADDRESS);
     const summary = JSON.parse(h.staged('summary.json')) as Record<string, unknown>;
     expect(summary).toMatchObject({
-      format: 6,
+      format: 7,
       tonSent: false,
       stoppedBy: null,
       skipped: ['search-premium-holder'],

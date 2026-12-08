@@ -95,7 +95,10 @@ export async function runPremiumSteps(ctx: PremiumContext): Promise<string | nul
     // The production shape: Premium to another account replaces the owner's own gift.
     result.skipped.push('init-gift-premium', 'get-gift-premium-link');
     deps.note(`${purchaseSteps}: --gift-recipient given`);
-    return runGiftSteps({ input, deps, result, record }, premiumGiftSpec(api, PREMIUM_MONTHS));
+    return runGiftSteps(
+      { input, deps, result, record },
+      premiumGiftSpec(api, String(input.giftMonths)),
+    );
   }
   if (found === null) {
     result.skipped.push('init-gift-premium', 'get-gift-premium-link');

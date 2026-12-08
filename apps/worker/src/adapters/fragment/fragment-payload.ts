@@ -6,8 +6,8 @@ import type { PayMessage } from './fragment-answers';
 // 5 S8, SA M-1 in part): the payee parses as a workchain-0 address, the amount is positive, and
 // the payload is a small ordinary BOC — its length is bounded BEFORE it is decoded, it has one
 // root, no exotic cell (a library or pruned cell is not a comment), a bounded depth and number
-// of cells. What the payload SAYS (op = 0, the request id, the quantity or months) is read in
-// phase 2 from the recorded links (TODO(fixtures)); here only its form.
+// of cells. What the payload SAYS (the product, its count, the Ref) is read by the payout
+// (fragment-payout-link.ts) with ton/ton-comment.ts, the TON module's own reader.
 
 /** The largest payload BOC (base64 characters) we decode: the TON instruction's own bound. */
 export const PAYLOAD_BOC_MAX_CHARS = 8_192;
