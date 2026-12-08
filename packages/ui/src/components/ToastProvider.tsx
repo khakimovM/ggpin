@@ -1,9 +1,11 @@
 'use client';
 
-import { AnimatePresence, motion } from 'motion/react';
+import { AnimatePresence } from 'motion/react';
+import * as m from 'motion/react-m';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { cn } from '../lib/cn';
 import { DURATION, EASE, REDUCED_FADE, useReducedMotion } from '../lib/motion';
+import { useMotionReady } from '../lib/motion-ready';
 import { ToastContext, type ToastApi, type ToastOptions } from '../lib/toast-context';
 import { Toast } from './Toast';
 
@@ -42,6 +44,7 @@ export function ToastProvider({
   const countdowns = useRef(new Map<string, Countdown>());
   const counter = useRef(0);
   const reduced = useReducedMotion();
+  const ready = useMotionReady();
 
   const dismiss = useCallback((id: string) => {
     const countdown = countdowns.current.get(id);
@@ -117,10 +120,10 @@ export function ToastProvider({
   const fromTop = placement === 'top';
 
   const renderEntry = (entry: Entry) => (
-    <motion.div
+    <m.div
       key={entry.id}
       layout={!reduced}
-      initial={{ opacity: 0, y: reduced ? 0 : fromTop ? -12 : 12 }}
+      initial={ready ? { opacity: 0, y: reduced ? 0 : fromTop ? -12 : 12 } : false}
       animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0 }}
       transition={reduced ? REDUCED_FADE : { duration: DURATION.base, ease: EASE.out }}
@@ -143,7 +146,7 @@ export function ToastProvider({
         closeLabel={closeLabel}
         onClose={() => dismiss(entry.id)}
       />
-    </motion.div>
+    </m.div>
   );
 
   return (

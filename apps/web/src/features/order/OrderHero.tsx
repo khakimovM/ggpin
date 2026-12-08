@@ -1,8 +1,8 @@
 'use client';
 
-import { Icon, Spinner, SPRING, cn, useReducedMotion } from '@repo/ui';
+import { Icon, Spinner, SPRING, cn, useMotionReady, useReducedMotion } from '@repo/ui';
 import { Ban, Check, CircleX, Info, ScanSearch, Undo2, type LucideIcon } from 'lucide-react';
-import { motion } from 'motion/react';
+import * as m from 'motion/react-m';
 import type { ReactNode } from 'react';
 import type { HeroKind } from './order-status';
 
@@ -55,6 +55,7 @@ export function OrderHero({
   layout = 'center',
 }: OrderHeroProps) {
   const reduced = useReducedMotion();
+  const ready = useMotionReady();
   const row = layout === 'row';
   const look = LOOKS[kind];
   return (
@@ -81,15 +82,15 @@ export function OrderHero({
           </span>
         </span>
       ) : look.badge === 'pop' ? (
-        <motion.span
+        <m.span
           aria-hidden="true"
-          initial={reduced ? false : { scale: 0.4, opacity: 0 }}
+          initial={reduced || !ready ? false : { scale: 0.4, opacity: 0 }}
           animate={{ scale: 1, opacity: 1 }}
           transition={SPRING.success}
           className="grid size-[72px] place-items-center rounded-full bg-success text-card"
         >
           <Icon icon={Check} size={34} />
-        </motion.span>
+        </m.span>
       ) : (
         <span
           aria-hidden="true"

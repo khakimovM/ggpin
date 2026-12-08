@@ -1,10 +1,11 @@
 'use client';
 
 import { Ban, Check, ScanSearch, Undo2, X, type LucideIcon } from 'lucide-react';
-import { motion } from 'motion/react';
+import * as m from 'motion/react-m';
 import { useState, type ReactNode } from 'react';
 import { cn } from '../lib/cn';
 import { DURATION, EASE, useReducedMotion } from '../lib/motion';
+import { useMotionReady } from '../lib/motion-ready';
 import { Icon } from './Icon';
 import { Spinner } from './Spinner';
 
@@ -54,14 +55,15 @@ const TONE_LOOK: Record<TimelineTone, { icon: LucideIcon; dot: string; title: st
 
 function Connector({ kind, grow }: { kind: 'done' | 'toActive' | 'pending'; grow: boolean }) {
   const reduced = useReducedMotion();
+  const ready = useMotionReady();
   if (kind === 'pending') {
     return <span className="min-h-[18px] w-0 flex-1 border-l-2 border-dashed border-border" />;
   }
   return (
     // Remounted when the step becomes done, so the line grows once (dur-slow, after the dot fill).
-    <motion.span
+    <m.span
       aria-hidden="true"
-      initial={grow && !reduced ? { scaleY: 0 } : false}
+      initial={ready && grow && !reduced ? { scaleY: 0 } : false}
       animate={{ scaleY: 1 }}
       transition={{ duration: DURATION.slow, delay: DURATION.fast, ease: EASE.standard }}
       className={cn(
@@ -94,6 +96,7 @@ export function Timeline({
   // Steps whose time label appeared in this update: it fades in (dur-fast); at first paint it does not.
   const [labelled, setLabelled] = useState<ReadonlySet<string>>(() => new Set());
   const reduced = useReducedMotion();
+  const ready = useMotionReady();
   if (previous !== items) {
     setPrevious(items);
     setLabelled(
@@ -216,14 +219,14 @@ export function Timeline({
                   {item.title}
                 </span>
                 {item.description && !roomy ? (
-                  <motion.span
-                    initial={labelled.has(item.id) && !reduced ? { opacity: 0 } : false}
+                  <m.span
+                    initial={ready && labelled.has(item.id) && !reduced ? { opacity: 0 } : false}
                     animate={{ opacity: 1 }}
                     transition={{ duration: DURATION.fast }}
                     className="text-xs leading-4 font-semibold text-foreground-muted"
                   >
                     {item.description}
-                  </motion.span>
+                  </m.span>
                 ) : null}
               </span>
               {roomy ? (
@@ -231,19 +234,19 @@ export function Timeline({
                 // arrives, so its fade runs (only when it first appears: `labelled` holds the steps that had no
                 // time before; a time that merely changes is swapped in without a fade).
                 item.description ? (
-                  <motion.span
+                  <m.span
                     key={
                       typeof item.description === 'string' || typeof item.description === 'number'
                         ? item.description
                         : item.id
                     }
-                    initial={labelled.has(item.id) && !reduced ? { opacity: 0 } : false}
+                    initial={ready && labelled.has(item.id) && !reduced ? { opacity: 0 } : false}
                     animate={{ opacity: 1 }}
                     transition={{ duration: DURATION.fast }}
                     className="pt-1.5 text-sm leading-5 font-bold text-foreground-muted tabular-nums"
                   >
                     {item.description}
-                  </motion.span>
+                  </m.span>
                 ) : (
                   <span aria-hidden="true" />
                 )

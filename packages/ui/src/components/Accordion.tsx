@@ -1,11 +1,13 @@
 'use client';
 
 import { ChevronDown } from 'lucide-react';
-import { AnimatePresence, motion } from 'motion/react';
+import { AnimatePresence } from 'motion/react';
+import * as m from 'motion/react-m';
 import { Accordion as AccordionPrimitive } from 'radix-ui';
 import { useState, type ReactNode } from 'react';
 import { cn } from '../lib/cn';
 import { DURATION, EASE, REDUCED_FADE, useReducedMotion } from '../lib/motion';
+import { useMotionReady } from '../lib/motion-ready';
 import { FOCUS_RING } from '../lib/styles';
 import { Icon } from './Icon';
 
@@ -39,6 +41,7 @@ export function Accordion({
   const [inner, setInner] = useState(defaultValue);
   const open = value ?? inner;
   const reduced = useReducedMotion();
+  const ready = useMotionReady();
 
   return (
     <AccordionPrimitive.Root
@@ -84,8 +87,8 @@ export function Accordion({
             <AnimatePresence initial={false}>
               {expanded ? (
                 <AccordionPrimitive.Content forceMount asChild>
-                  <motion.div
-                    initial={reduced ? { opacity: 0 } : { height: 0, opacity: 0 }}
+                  <m.div
+                    initial={ready ? (reduced ? { opacity: 0 } : { height: 0, opacity: 0 }) : false}
                     animate={reduced ? { opacity: 1 } : { height: 'auto', opacity: 1 }}
                     exit={reduced ? { opacity: 0 } : { height: 0, opacity: 0 }}
                     transition={
@@ -96,7 +99,7 @@ export function Accordion({
                     <div className="px-4 pb-4 text-sm leading-[21px] font-medium text-foreground-secondary">
                       {item.answer}
                     </div>
-                  </motion.div>
+                  </m.div>
                 </AccordionPrimitive.Content>
               ) : null}
             </AnimatePresence>
