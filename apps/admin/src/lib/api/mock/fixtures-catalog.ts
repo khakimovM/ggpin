@@ -130,6 +130,8 @@ const details: AdminProductDetailResponse[] = PRODUCT_ROWS.map(
         supplierSku: pack.sup === null ? null : `${pack.sup}${quantity}`,
         markupBps: stars && n === 5 ? 800 : 1200,
         minMarginTiyin: '200000',
+        // D-87: PUBG 60 UC has the owner's fixed price (15 000 so‘m, above its floor).
+        fixedPriceTiyin: slug === 'pubg-mobile' && n === 0 ? '1500000' : null,
         isActive: !(stars && n === 4),
         sort: n,
       })),
@@ -183,6 +185,11 @@ export function pricePreviewFixture(skuId: string): AdminPricePreviewResponse {
     priceTiyin: low ? '3514000' : '3644000',
     marginTiyin: low ? '160000' : '290000',
     belowMinMargin: low,
+    fixedPriceTiyin: null,
+    formulaPriceTiyin: low ? '3514000' : '3644000',
+    floorTiyin: '3554000',
+    priceSource: 'FORMULA',
+    available: !low,
   });
 }
 export const SETTINGS = AdminSettingsResponseSchema.parse({

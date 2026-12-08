@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   bpsToPercentText,
   emptySkuDraft,
+  fixedPriceToTiyin,
   minMarginToTiyin,
   percentToBps,
   skuCreateBody,
@@ -19,6 +20,7 @@ const SKU = {
   supplierSku: null,
   markupBps: 1200,
   minMarginTiyin: '200000',
+  fixedPriceTiyin: null,
   isActive: true,
   sort: 0,
 };
@@ -80,6 +82,7 @@ describe('SKU bodies', () => {
       supplierSku: null,
       markupBps: 1250,
       minMarginTiyin: '200000',
+      fixedPriceTiyin: null,
       isActive: true,
       sort: 6,
     });
@@ -96,12 +99,77 @@ describe('SKU bodies', () => {
       body: { markupBps: 1500 },
       empty: false,
       quantityChanged: false,
+      fixedPriceToConfirm: false,
     });
   });
 
   it('an untouched draft is empty; a new quantity is flagged', () => {
     expect(skuUpdateChange(SKU, skuDraftOf(SKU))).toMatchObject({ body: null, empty: true });
     const bigger = skuUpdateChange(SKU, { ...skuDraftOf(SKU), quantity: '75' });
-    expect(bigger).toEqual({ body: { quantity: 75 }, empty: false, quantityChanged: true });
+    // No fixed price on this package: nothing to restate (SA L-2).
+    expect(bigger).toEqual({
+      body: { quantity: 75 },
+      empty: false,
+      quantityChanged: true,
+      fixedPriceToConfirm: false,
+    });
+  });
+});
+
+describe('fixed price so‘m → tiyin (D-87)', () => {
+  it('blank is no fixed price (null); whole so‘m, grouped or with ",00", is taken', () => {
+    expect(fixedPriceToTiyin('')).toEqual({ ok: true, tiyin: null });
+    expect(fixedPriceToTiyin('   ')).toEqual({ ok: true, tiyin: null });
+    expect(fixedPriceToTiyin('15 000')).toEqual({ ok: true, tiyin: '1500000' });
+    expect(fixedPriceToTiyin('15000,00')).toEqual({ ok: true, tiyin: '1500000' });
+    expect(fixedPriceToTiyin('1')).toEqual({ ok: true, tiyin: '100' });
+    expect(fixedPriceToTiyin('100000000')).toEqual({ ok: true, tiyin: '10000000000' });
+  });
+
+  it('refuses 0, tiyin, more than 100 mln so‘m, signs and garbage', () => {
+    for (const raw of ['0', '15000,50', '0,5', '100000001', '-15000', '1e4', 'abc', '15.000']) {
+      expect(fixedPriceToTiyin(raw), raw).toEqual({ ok: false });
+    }
+  });
+});
+
+describe('fixed price in the SKU bodies', () => {
+  const FIXED = { ...SKU, fixedPriceTiyin: '1500000' };
+
+  it('a new package carries the typed fixed price', () => {
+    const draft = {
+      ...emptySkuDraft(0),
+      labelUz: '60 UC',
+      labelRu: '60 UC',
+      quantity: '60',
+      markup: '12',
+      fixedPrice: '15 000',
+    };
+    expect(skuCreateBody(draft)).toMatchObject({ fixedPriceTiyin: '1500000' });
+  });
+
+  it('setting a fixed price sends it alone', () => {
+    const draft = { ...skuDraftOf(SKU), fixedPrice: '16 000' };
+    expect(skuUpdateChange(SKU, draft).body).toEqual({ fixedPriceTiyin: '1600000' });
+  });
+
+  it('the saved fixed price refills the field and is not sent again', () => {
+    const draft = skuDraftOf(FIXED);
+    expect(fixedPriceToTiyin(draft.fixedPrice)).toEqual({ ok: true, tiyin: '1500000' });
+    expect(skuUpdateChange(FIXED, draft)).toMatchObject({ body: null, empty: true });
+  });
+
+  it('clearing the field removes the fixed price: null', () => {
+    const draft = { ...skuDraftOf(FIXED), fixedPrice: '' };
+    expect(skuUpdateChange(FIXED, draft).body).toEqual({ fixedPriceTiyin: null });
+  });
+
+  it('a wrong fixed price names the field and blocks both bodies', () => {
+    for (const fixedPrice of ['0', '15000,50', '100000001']) {
+      const draft = { ...skuDraftOf(SKU), fixedPrice };
+      expect(skuIssues(draft), fixedPrice).toEqual({ fixedPrice: 'invalid' });
+      expect(skuCreateBody(draft), fixedPrice).toBeNull();
+      expect(skuUpdateChange(SKU, draft).body, fixedPrice).toBeNull();
+    }
   });
 });

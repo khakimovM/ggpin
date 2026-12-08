@@ -35,6 +35,7 @@ export function sku(id: string, quantity: number): Sku {
     supplierSku: null,
     markupBps: 1000 + quantity,
     minMarginTiyin: BigInt(quantity),
+    fixedPriceTiyin: null,
     isActive: true,
     sort: 0,
     createdAt: NOW,
@@ -120,6 +121,11 @@ export function setup(found: QuoteProduct | null = product()) {
     price: jest.fn(() => {
       calls.push('price');
       return Promise.resolve(PRICE);
+    }),
+    // SA I-7: present so a test can prove the quote never takes the unchecked path.
+    evaluateUnchecked: jest.fn(() => {
+      calls.push('evaluateUnchecked');
+      return Promise.reject(new Error('a quote must price through price()'));
     }),
   };
   const service = new QuotesService(

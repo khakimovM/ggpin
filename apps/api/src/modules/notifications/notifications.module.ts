@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { NOTIFY_QUEUE_OF, QUEUES } from '@repo/shared';
 import { BankFeedHealth } from '../payments/bank-feed-health';
+import { PricingModule } from '../pricing/pricing.module';
 import { UsersModule } from '../users/users.module';
 import { BankfeedDownWatchdog } from './bankfeed-down.watchdog';
 import { GrammyTgOutboxSender } from './grammy-tg-outbox.sender';
@@ -28,8 +29,10 @@ import { WorkerDownWatchdog } from './worker-down.watchdog';
 // Prisma, Redis, Clock, config and the queues come from global modules (PrismaModule,
 // RedisModule, ClockModule, AppConfigModule, QueueModule). `notify`, `notify-fulfillment` and
 // `notify-bankfeed` (api and worker roles -> API) are rendered here and handed to `tg-outbox`.
+// PricingModule: the fixed-price alerts print the pack's floor priced now (D-87 (5)); it imports
+// nothing, so there is no module cycle.
 @Module({
-  imports: [UsersModule],
+  imports: [UsersModule, PricingModule],
   providers: [
     { provide: TG_OUTBOX_SENDER, useClass: GrammyTgOutboxSender },
     { provide: TG_OUTBOX_QUEUE_NAME, useValue: QUEUES.TG_OUTBOX },

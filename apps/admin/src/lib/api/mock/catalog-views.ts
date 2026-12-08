@@ -1,7 +1,7 @@
 // The catalog fixtures with the mock journal's edits applied (S8b): what a read returns after a
 // mock catalog write. Every merged record is parsed with its shared schema again, so a patch can
 // never teach the UI a shape the real API does not send. Prices come from the shared money module
-// only (`pricePreview`), the same function the API's preview uses.
+// only (`skuPricePreview`, the fixed price included: D-87), the same function the API's preview uses.
 import {
   AdminCategorySchema,
   AdminPricePreviewQuerySchema,
@@ -9,7 +9,8 @@ import {
   AdminProductDetailResponseSchema,
   AdminProductRowSchema,
   COST_FX_PAIR,
-  pricePreview,
+  isValidFixedPriceTiyin,
+  skuPricePreview,
   type AdminCategoryListResponse,
   type AdminProductDetailResponse,
   type AdminProductListResponse,
@@ -90,17 +91,27 @@ export function routeOwner(routeId: string, journal?: Journal) {
   return undefined;
 }
 
-function computed(product: AdminProductDetailResponse, sku: Sku, markupBps: number, min: string) {
+interface PriceInputs {
+  markupBps: number;
+  minMarginTiyin: string;
+  fixedPriceTiyin: string | null;
+}
+
+function computed(product: AdminProductDetailResponse, sku: Sku, inputs: PriceInputs) {
   const unit = UNIT_COST[product.slug] ?? { currency: 'USDT' as const, minor: 1_000_000n };
   const costMinor = unit.minor * BigInt(sku.quantity);
   const rate = MOCK_RATES[unit.currency];
-  const minMargin = BigInt(min);
-  const priced = pricePreview({
+  const minMargin = BigInt(inputs.minMarginTiyin);
+  const { markupBps, fixedPriceTiyin } = inputs;
+  const priced = skuPricePreview({
     costMinor,
     costCurrency: unit.currency,
     rate,
     markupBps,
     minMarginTiyin: minMargin,
+    fixedPriceTiyin: fixedPriceTiyin === null ? null : BigInt(fixedPriceTiyin),
+    packQuantity: sku.quantity,
+    quantity: sku.quantity,
   });
   return AdminPricePreviewResponseSchema.parse({
     costCurrency: unit.currency,
@@ -111,6 +122,11 @@ function computed(product: AdminProductDetailResponse, sku: Sku, markupBps: numb
     priceTiyin: priced.priceTiyin.toString(),
     marginTiyin: priced.marginTiyin.toString(),
     belowMinMargin: priced.belowMinMargin,
+    fixedPriceTiyin,
+    formulaPriceTiyin: priced.formulaPriceTiyin.toString(),
+    floorTiyin: priced.floorTiyin.toString(),
+    priceSource: priced.source,
+    available: !priced.belowFloor,
   });
 }
 
@@ -129,12 +145,21 @@ export function pricePreviewView(productId: string, query: URLSearchParams): Moc
   if (product === undefined || sku === undefined) return fail('NOT_FOUND');
   const patch = catalogOf().skus[sku.id];
   if (patch !== undefined && 'quantity' in patch) return fail('PRICE_UNAVAILABLE');
-  const { markupBps, minMarginTiyin } = parsed.data;
-  const proposed = markupBps !== undefined || minMarginTiyin !== undefined;
+  const { markupBps, minMarginTiyin, fixedPriceTiyin } = parsed.data;
+  // Like the API: a proposed fixed price outside the D-87 bounds is a 400.
+  if (fixedPriceTiyin !== undefined && !isValidFixedPriceTiyin(BigInt(fixedPriceTiyin))) {
+    return fail('VALIDATION_ERROR', { fields: [{ path: 'fixedPriceTiyin', code: 'INVALID' }] });
+  }
+  const proposed =
+    markupBps !== undefined || minMarginTiyin !== undefined || fixedPriceTiyin !== undefined;
   if (product.id === mid('prod', 1) && patch === undefined && !proposed) {
     return ok(pricePreviewFixture(sku.id));
   }
   return ok(
-    computed(product, sku, markupBps ?? sku.markupBps, minMarginTiyin ?? sku.minMarginTiyin),
+    computed(product, sku, {
+      markupBps: markupBps ?? sku.markupBps,
+      minMarginTiyin: minMarginTiyin ?? sku.minMarginTiyin,
+      fixedPriceTiyin: fixedPriceTiyin ?? sku.fixedPriceTiyin,
+    }),
   );
 }

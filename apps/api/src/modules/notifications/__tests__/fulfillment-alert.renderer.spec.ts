@@ -6,8 +6,9 @@ import {
   type FulfillmentAlertKind,
 } from '@repo/shared';
 import { translate } from '../../../common/i18n/translate';
-import { FulfillmentAlertRenderer } from '../fulfillment-alert.renderer';
+import { FulfillmentAlertRenderer, type SkuPriceBook } from '../fulfillment-alert.renderer';
 import { fakeSources, orderRow, type FakeSources } from './order-notify.test-fixtures';
+import { FLOOR_BOOK, SKU_ROW } from './fulfillment-alert.sku-fixtures';
 
 // Synthetic rows only: a made-up wallet address and transfer, the order fixture of the order spec.
 const NOW = new Date('2030-01-01T09:00:00.000Z');
@@ -45,10 +46,12 @@ const REF: Readonly<Record<FulfillmentAlertKind, string>> = {
   reconcileGuardRefused: 'cmorder1_review',
   tonLateConfirmed: 'cmtransfer1',
   fragmentConfirmFailed: 'cmorder1',
+  fixedPriceBelowFloor: 'cmsku1_21915',
+  fixedPriceRestored: 'cmsku1_21915',
 };
 
-function renderer(fake: FakeSources): FulfillmentAlertRenderer {
-  return new FulfillmentAlertRenderer(fakeSources(fake), { now: () => NOW });
+function renderer(fake: FakeSources, prices: SkuPriceBook = FLOOR_BOOK): FulfillmentAlertRenderer {
+  return new FulfillmentAlertRenderer(fakeSources(fake), { now: () => NOW }, prices);
 }
 
 const full = renderer({
@@ -56,6 +59,7 @@ const full = renderer({
   orderRefund: () => Promise.resolve({ amountTiyin: 5_000_000n }),
   tonTransfer: () => Promise.resolve(TRANSFER),
   walletSnapshot: () => Promise.resolve(SNAPSHOT),
+  sku: () => Promise.resolve(SKU_ROW),
 });
 
 function placeholders(text: string): string[] {

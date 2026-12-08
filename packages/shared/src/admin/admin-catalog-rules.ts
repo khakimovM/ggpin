@@ -16,6 +16,11 @@ export const ADMIN_CATALOG_FIELD_ERROR_CODES = Object.freeze([
   'PRODUCT_SET_MISMATCH',
   /** path `quantity`: a free-quantity product's package is outside its `minQty..maxQty`. */
   'QUANTITY_RANGE',
+  /**
+   * path `fixedPriceTiyin`: the edit changes the quantity of a package that has a fixed price, but
+   * does not say the fixed price again (a value, or null to drop it) (D-87, SA L-2).
+   */
+  'REQUIRED',
 ] as const);
 export type AdminCatalogFieldErrorCode = (typeof ADMIN_CATALOG_FIELD_ERROR_CODES)[number];
 
@@ -24,6 +29,17 @@ export type AdminCatalogFieldErrorCode = (typeof ADMIN_CATALOG_FIELD_ERROR_CODES
  * 2026-11-22). A typo of a few zeros would otherwise price the package out of the store.
  */
 export const ADMIN_MAX_MIN_MARGIN_TIYIN = 10_000_000_000n;
+
+/**
+ * Upper bound of a package's fixed price (`Sku.fixedPriceTiyin`, D-87): 10 000 000 000 tiyin =
+ * 100 mln so‘m, the same bound as the database CHECK `Sku_fixed_price_check`.
+ */
+export const ADMIN_MAX_FIXED_PRICE_TIYIN = 10_000_000_000n;
+
+/** A fixed price the owner may save: positive, whole so‘m, at most 100 mln so‘m (D-87 (5)). */
+export function isValidFixedPriceTiyin(value: bigint): boolean {
+  return value > 0n && value % 100n === 0n && value <= ADMIN_MAX_FIXED_PRICE_TIYIN;
+}
 
 /** The free-quantity range of a product (`Product.minQty` / `maxQty`). */
 export interface ProductQuantityRange {

@@ -2,7 +2,8 @@ import type { AdminProductDetailResponse } from '@repo/shared';
 import { PackagePlus, Pencil, TriangleAlert } from 'lucide-react';
 import { useState, type ComponentProps } from 'react';
 import { useTranslations } from 'use-intl';
-import { NotSentError } from '../../lib/api/errors';
+import { isApiError, NotSentError } from '../../lib/api/errors';
+import { formatTiyin } from '../../lib/format';
 import { createSku, updateSku } from '../../lib/api/writes-catalog';
 import { pendingFields, type ActionFields } from '../../lib/idempotency';
 import { useDebounced } from '../../lib/use-debounced';
@@ -11,8 +12,10 @@ import { ReasonDialog } from '../common/ReasonDialog';
 import { useAdminAction } from '../common/use-admin-action';
 import { FormField } from './FormField';
 import { PricePreview } from './PricePreview';
+import { shownPrice } from './price-preview-shown';
 import {
   emptySkuDraft,
+  fixedPriceToTiyin,
   minMarginToTiyin,
   percentToBps,
   skuCreateBody,
@@ -22,6 +25,7 @@ import {
   type SkuDraft,
   type SkuField,
 } from './sku-form-model';
+import { usePricePreview } from './use-price-preview';
 
 type Sku = AdminProductDetailResponse['skus'][number];
 type FieldExtra = Pick<ComponentProps<typeof FormField>, 'hint' | 'code' | 'inputMode' | 'suffix'>;
@@ -53,6 +57,7 @@ function refill(sent: ActionFields | null, draft: SkuDraft): SkuDraft {
     supplierSku: text('supplierSku'),
     markup: text('markup'),
     minMargin: text('minMargin'),
+    fixedPrice: text('fixedPrice'),
     isActive: typeof sent.isActive === 'boolean' ? sent.isActive : draft.isActive,
     sort: text('sort'),
   };
@@ -62,7 +67,10 @@ function refill(sent: ActionFields | null, draft: SkuDraft): SkuDraft {
  * A new package or an edit of one (plan S8b; no frame in the handoff: built in the style of the
  * other action dialogs). The markup is typed in percent and sent as whole basis points, the
  * minimum margin in so'm and sent as tiyin; an edit sends only the changed fields. While editing,
- * the price is previewed live with the typed markup and margin (300 ms after the last key).
+ * the price is previewed live with the typed markup, margin and fixed price (300 ms after the last
+ * key). A fixed price below the floor (cost + worst-case rewards + network fee + minimum margin) may
+ * be saved (D-87), but only after the owner ticks that the package will not sell until the cost
+ * drops. A new size of a fixed-price package asks the owner to confirm that price again (SA L-2).
  */
 function SkuEditOpen({ product, sku, onOpenChange }: Props) {
   const t = useTranslations();
@@ -80,8 +88,48 @@ function SkuEditOpen({ product, sku, onOpenChange }: Props) {
   const change = sku === null ? null : skuUpdateChange(sku, draft);
   const createBody = sku === null ? skuCreateBody(draft) : null;
   const valid = sku === null ? createBody !== null : change?.body != null;
-  const markupBps = useDebounced(percentToBps(draft.markup), 300);
-  const minMarginTiyin = useDebounced(minMarginToTiyin(draft.minMargin), 300);
+  const typedMarkup = percentToBps(draft.markup);
+  const typedMargin = minMarginToTiyin(draft.minMargin);
+  const fixedParse = fixedPriceToTiyin(draft.fixedPrice);
+  // undefined: not a valid fixed price yet; null: none (the formula prices the package).
+  const typedFixed = fixedParse.ok ? fixedParse.tiyin : undefined;
+  const markupBps = useDebounced(typedMarkup, 300);
+  const minMarginTiyin = useDebounced(typedMargin, 300);
+  const fixedPriceTiyin = useDebounced(typedFixed, 300);
+  // A new quantity has no cost yet: the old price would mislead (CR A4), so no preview then.
+  const previewSkuId = sku === null || change?.quantityChanged ? null : sku.id;
+  const previewDraft =
+    markupBps === null || minMarginTiyin === null || fixedPriceTiyin === undefined
+      ? null
+      : {
+          markupBps,
+          minMarginTiyin,
+          ...(fixedPriceTiyin === null ? {} : { fixedPriceTiyin }),
+        };
+  const clearsFixed = sku?.fixedPriceTiyin != null && fixedPriceTiyin === null;
+  const preview = usePricePreview(product.id, previewSkuId, previewDraft);
+  // The floor gate (D-87): only a fixed price can sell below its floor. While the
+  // preview of the values as typed is not in, saving waits; a 503 (no cost) does not block.
+  const settled =
+    markupBps === typedMarkup && minMarginTiyin === typedMargin && fixedPriceTiyin === typedFixed;
+  const checksFloor = previewSkuId !== null && typeof typedFixed === 'string';
+  const belowFloor = preview.data !== undefined && !shownPrice(preview.data, clearsFixed).available;
+  // The tick holds for the fixed price and margin it was given for: a new one asks again.
+  const ackKey = `${typedFixed ?? ''}|${typedMargin ?? ''}`;
+  const [ackedFor, setAckedFor] = useState<string | null>(null);
+  const acked = ackedFor === ackKey;
+  // Any other failed preview (not the 503 "no cost yet") cannot tell whether the typed fixed price
+  // sells: saving waits for an answer; the preview panel shows the error and a retry.
+  const previewFailed =
+    preview.isError && !(isApiError(preview.error) && preview.error.code === 'PRICE_UNAVAILABLE');
+  const floorBlocked =
+    checksFloor && (!settled || preview.isLoading || previewFailed || (belowFloor && !acked));
+  // SA L-2: the fixed price was set for the old size. Kept for the new one, it is confirmed for
+  // exactly the size and price typed now; clearing the field (the formula) needs no tick.
+  const confirmsFixed = change?.fixedPriceToConfirm === true && typeof typedFixed === 'string';
+  const sizeAckKey = `${draft.quantity}|${typedFixed ?? ''}`;
+  const [sizeAckedFor, setSizeAckedFor] = useState<string | null>(null);
+  const sizeBlocked = confirmsFixed && sizeAckedFor !== sizeAckKey;
   // A field says what is wrong only after the admin has left it (CR A5): a new package opens
   // with empty fields, not with a dialog full of errors.
   const [touched, setTouched] = useState<ReadonlySet<SkuField>>(() => new Set());
@@ -113,7 +161,7 @@ function SkuEditOpen({ product, sku, onOpenChange }: Props) {
       icon={sku === null ? PackagePlus : Pencil}
       submitLabel={t(`admin.catalog.sku.dialog.${look}.cta`)}
       actor={act.actor}
-      extraValid={valid}
+      extraValid={valid && !floorBlocked && !sizeBlocked}
       fields={{ ...draft }}
       onOutcomeFound={(applied) => act.found(kind, applied)}
       onSubmit={async ({ reason, idempotencyKey }) => {
@@ -148,6 +196,14 @@ function SkuEditOpen({ product, sku, onOpenChange }: Props) {
           suffix: t('admin.dialogs.amount.som'),
           code: true,
         })}
+        <div className="sm:col-span-2">
+          {field('fixedPrice', t('admin.catalog.sku.fixedPrice'), {
+            hint: t('admin.catalog.sku.fixedPriceHint'),
+            inputMode: 'decimal',
+            suffix: t('admin.dialogs.amount.som'),
+            code: true,
+          })}
+        </div>
       </div>
       <CheckField
         label={t('admin.catalog.sku.active')}
@@ -163,21 +219,37 @@ function SkuEditOpen({ product, sku, onOpenChange }: Props) {
           {t('admin.catalog.sku.quantityWarn')}
         </p>
       ) : null}
+      {confirmsFixed ? (
+        <CheckField
+          tone="warning"
+          label={t('admin.catalog.sku.fixedQuantityConfirm', {
+            price: `${formatTiyin(typedFixed)} ${t('admin.dialogs.amount.som')}`,
+          })}
+          checked={!sizeBlocked}
+          onChange={(value) => setSizeAckedFor(value ? sizeAckKey : null)}
+        />
+      ) : null}
       {change?.empty ? (
         <p className="m-0 text-[11px] leading-[15px] font-semibold text-foreground-muted">
           {t('admin.catalog.form.noChanges')}
         </p>
       ) : null}
-      {/* A new quantity has no cost yet (the warning above): the old price would mislead (CR A4). */}
-      {sku === null || change?.quantityChanged ? null : (
+      {previewSkuId === null ? null : (
         <PricePreview
           productId={product.id}
-          skuId={sku.id}
-          draft={
-            markupBps === null || minMarginTiyin === null ? null : { markupBps, minMarginTiyin }
-          }
+          skuId={previewSkuId}
+          draft={previewDraft}
+          clearsFixed={clearsFixed}
         />
       )}
+      {checksFloor && settled && belowFloor ? (
+        <CheckField
+          tone="warning"
+          label={t('admin.catalog.sku.fixedBelowFloorConfirm')}
+          checked={acked}
+          onChange={(value) => setAckedFor(value ? ackKey : null)}
+        />
+      ) : null}
     </ReasonDialog>
   );
 }

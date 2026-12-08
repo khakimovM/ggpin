@@ -214,7 +214,8 @@ export class NotifyConsumer {
       this.logger.error('owner alert not sent: OWNER_ALERT_CHAT_ID is not configured');
       throw new OwnerChatMissingError();
     }
-    // Review M3: a fulfillment alert the restore quarantine silences is completed unsent.
+    // Review M3: a fulfillment alert the restore quarantine silences is completed unsent; so is a
+    // fixed-price alert no longer true when rendered (D-87 review SA L-1, the renderer decides).
     if (await this.silencedByQuarantine(job)) return 'skipped-stale';
     const text = await this.ownerAlertText(job, raw, source);
     const priority = ownerAlertPriority(job.alert, source);

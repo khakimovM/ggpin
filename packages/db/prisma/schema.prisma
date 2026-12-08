@@ -208,24 +208,26 @@ model Product {
 }
 
 model Sku {
-  id             String         @id @default(cuid(2))
-  productId      String
-  product        Product        @relation(fields: [productId], references: [id], onDelete: Restrict)
-  tab            String? // "UC tezkor" / "To‘plamlar" kabi guruh (i18n kaliti)
-  labelUz        String // "60 UC", "3 oylik"
-  labelRu        String
-  quantity       Int // 60 (UC), 3 (oy), 1 (voucher)
-  supplierSku    String? // ta'minotchidagi kod
-  markupBps      Int // ustama, bazis punktda (1500 = 15%)
-  minMarginTiyin BigInt         @default(0)
-  isActive       Boolean        @default(true)
-  sort           Int            @default(0)
-  vouchers       Voucher[]
-  quotes         Quote[]
-  costSnapshots  CostSnapshot[]
-  orders         Order[]
-  createdAt      DateTime       @default(now())
-  updatedAt      DateTime       @updatedAt
+  id              String         @id @default(cuid(2))
+  productId       String
+  product         Product        @relation(fields: [productId], references: [id], onDelete: Restrict)
+  tab             String? // "UC tezkor" / "To‘plamlar" kabi guruh (i18n kaliti)
+  labelUz         String // "60 UC", "3 oylik"
+  labelRu         String
+  quantity        Int // 60 (UC), 3 (oy), 1 (voucher)
+  supplierSku     String? // ta'minotchidagi kod
+  markupBps       Int // ustama, bazis punktda (1500 = 15%)
+  minMarginTiyin  BigInt         @default(0)
+  // Owner's fixed price (D-87): whole so'm, 1..100 mln so'm; NULL = cost formula (Sku_fixed_price_check)
+  fixedPriceTiyin BigInt?
+  isActive        Boolean        @default(true)
+  sort            Int            @default(0)
+  vouchers        Voucher[]
+  quotes          Quote[]
+  costSnapshots   CostSnapshot[]
+  orders          Order[]
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
 
   @@index([productId])
 }

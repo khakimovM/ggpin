@@ -30,6 +30,8 @@ export class NotifyWorkerFactsRepository {
         return (await db.topupCard.findUnique(where)) !== null;
       case 'payment':
         return (await db.payment.findUnique(where)) !== null;
+      case 'sku':
+        return (await db.sku.findUnique(where)) !== null;
     }
   }
 

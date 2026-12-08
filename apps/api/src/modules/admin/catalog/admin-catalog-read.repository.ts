@@ -24,6 +24,7 @@ export const ADMIN_SKU_SELECT = {
   supplierSku: true,
   markupBps: true,
   minMarginTiyin: true,
+  fixedPriceTiyin: true,
   isActive: true,
   sort: true,
 } as const satisfies Prisma.SkuSelect;
@@ -100,13 +101,6 @@ export class AdminCatalogReadRepository {
     return this.prisma.client.product.findUnique({
       where: { id },
       select: ADMIN_PRODUCT_DETAIL_SELECT,
-    });
-  }
-
-  fxRate(id: string) {
-    return this.prisma.client.fxRate.findUnique({
-      where: { id },
-      select: { id: true, pair: true, rate: true },
     });
   }
 }

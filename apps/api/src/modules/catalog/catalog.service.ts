@@ -25,6 +25,7 @@ function toDisplayProduct(row: CatalogProductRow): DisplayProduct {
       quantity: sku.quantity,
       markupBps: sku.markupBps,
       minMarginTiyin: sku.minMarginTiyin,
+      fixedPriceTiyin: sku.fixedPriceTiyin,
     })),
   };
 }
