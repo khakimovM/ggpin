@@ -3,6 +3,8 @@
 exports[`fulfillment alert texts (alerts.fulfillment.*) renders every kind (uz, synthetic rows) 1`] = `
 {
   "bankfeedDown": "🔴 Bank xabarlari konteyneri 3 daqiqadan beri javob bermayapti (heartbeat yo‘q). P2P to‘ldirishlar avtomatik tasdiqlanmaydi, yangi so‘rovlar to‘xtatildi.",
+  "fixedPriceBelowFloor": "🟡 Qatʼiy narx zararga tushdi: Telegram Premium · 3 oylik. Narx 40 000 so‘m, zarar chegarasi 45 264 so‘m. Paket vaqtincha sotilmaydi (katalogda narxsiz turadi). Narxni yangilang yoki qatʼiy narxni olib tashlang.",
+  "fixedPriceRestored": "🟢 Qatʼiy narx yana zarar chegarasini qoplaydi: Telegram Premium · 3 oylik. Paket yana sotuvda.",
   "fragmentAdapterDown": "🔴 Fragment adapteri o‘chirildi (nomaʼlum javob yoki sozlama xatosi). Yangi Stars buyurtmalari to‘xtatildi, tuzatish kerak.",
   "fragmentConfirmFailed": "⚠️ Fragment to‘lov tasdig‘ini (confirmReq) qabul qilmadi. Buyurtma #1042 zanjirda to‘langan va DELIVERED; Fragmentʼda yetkazilganini qo‘lda tekshiring.",
   "fragmentSessionDead": "🔴 Fragment sessiyasi ishlamay qoldi. Stars va Premium buyurtmalari to‘xtatiladi. Sessiyani yangilang (runbook).",

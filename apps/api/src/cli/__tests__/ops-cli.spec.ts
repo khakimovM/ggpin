@@ -38,6 +38,7 @@ describe('owner CLI (no database)', () => {
       'order:deliver-after-restore',
       'ton:hint',
       'fx:set',
+      'stats:beta',
     ]);
     const help = helpText().join('\n');
     for (const name of names) expect(help).toContain(name);

@@ -45,6 +45,7 @@ function row(overrides: Partial<CatalogProductRow> = {}): CatalogProductRow {
         supplierSku: 'SECRET-SUPPLIER-CODE',
         markupBps: 1000,
         minMarginTiyin: 12_345n,
+        fixedPriceTiyin: 987_600n,
         isActive: true,
         sort: 1,
         createdAt: AT,
@@ -154,6 +155,8 @@ describe('toDetail', () => {
       'markupBps',
       'minMarginTiyin',
       '12345',
+      'fixedPriceTiyin',
+      '987600',
       'supplierSku',
     ]) {
       expect(wire).not.toContain(secret);

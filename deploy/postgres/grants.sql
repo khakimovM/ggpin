@@ -128,7 +128,7 @@ GRANT UPDATE ("nameUz", "nameRu", "descriptionUz", "descriptionRu", "helpUz", "h
   "regionBadge", "imageUrl", "isActive", "isFeatured", "sort", "updatedAt") ON "Product" TO ggpin_api;
 GRANT INSERT ON "Sku" TO ggpin_api;
 GRANT UPDATE ("tab", "labelUz", "labelRu", "quantity", "supplierSku", "markupBps",
-  "minMarginTiyin", "isActive", "sort", "updatedAt") ON "Sku" TO ggpin_api;
+  "minMarginTiyin", "fixedPriceTiyin", "isActive", "sort", "updatedAt") ON "Sku" TO ggpin_api;
 GRANT UPDATE ("priority", "isEnabled", "updatedAt") ON "ProductRoute" TO ggpin_api;
 -- AdminUser (p9 S1/S9a, admin-users.repository.ts; the ops CLI runs as this role too): the panel's
 -- and the CLI's new admin (create), deactivate / reactivate / role (CLI), name / role / isActive of

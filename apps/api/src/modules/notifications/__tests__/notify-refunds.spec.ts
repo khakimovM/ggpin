@@ -7,6 +7,7 @@ import { NotifyConsumer } from '../notify.consumer';
 import type { OwnerAlertRenderer } from '../owner-alert.renderer';
 import type { TgOutboxEnqueuer } from '../tg-outbox.enqueuer';
 import {
+  NO_PRICE_BOOK,
   fakeSources,
   orderRenderer,
   orderRow,
@@ -31,7 +32,7 @@ function setup(fake: FakeSources) {
     outbox,
     buildTestEnv({ OWNER_ALERT_CHAT_ID: '111111111' }),
     orderRenderer(fake),
-    new FulfillmentAlertRenderer(sources, now),
+    new FulfillmentAlertRenderer(sources, now, NO_PRICE_BOOK),
     now,
     {} as ReferralBonusRenderer,
   );

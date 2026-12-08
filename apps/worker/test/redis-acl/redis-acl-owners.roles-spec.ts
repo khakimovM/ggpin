@@ -78,6 +78,8 @@ describe('the map keeps the denials the review asked for', () => {
     ['bankfeed', 'fragment:health'],
     ['bankfeed', 'fulfill:abandoned:*'],
     ['bankfeed', 'adapter:health:*'],
+    ['bankfeed', 'fixed-price:below:*'],
+    ['api', 'fixed-price:below:*'],
     ...(['worker', 'bankfeed'] as const).flatMap((user) =>
       [
         'owner-otp:*',

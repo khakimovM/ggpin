@@ -12,7 +12,7 @@ import type { ReferralBonusRenderer } from '../referral-bonus.renderer';
 import type { OrderNotifyRenderer } from '../order-notify.renderer';
 import { AlertSourceMissingError, type OwnerAlertRenderer } from '../owner-alert.renderer';
 import type { TgOutboxEnqueuer } from '../tg-outbox.enqueuer';
-import { fakeSources, type FakeSources } from './order-notify.test-fixtures';
+import { NO_PRICE_BOOK, fakeSources, type FakeSources } from './order-notify.test-fixtures';
 
 // Critical alerts jump the outbox queue (audit M-1 (b)); a database failure on the last attempt
 // still sends the alert with `?` (audit L-3); OwnerChatMissingError is logged once (review m5).
@@ -52,7 +52,7 @@ function setup(
     outbox,
     buildTestEnv(options.chatIds === null ? {} : { OWNER_ALERT_CHAT_ID: options.chatIds ?? OWNER }),
     {} as OrderNotifyRenderer,
-    new FulfillmentAlertRenderer(sources, { now: () => NOW }),
+    new FulfillmentAlertRenderer(sources, { now: () => NOW }, NO_PRICE_BOOK),
     { now: () => NOW },
     {} as ReferralBonusRenderer,
   );

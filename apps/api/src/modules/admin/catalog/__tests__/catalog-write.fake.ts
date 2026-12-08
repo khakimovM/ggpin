@@ -75,6 +75,7 @@ const sku = (id: string, quantity: number, isActive = true): AdminSkuSource => (
   supplierSku: null,
   markupBps: 1500,
   minMarginTiyin: 0n,
+  fixedPriceTiyin: null,
   isActive,
   sort: 0,
 });

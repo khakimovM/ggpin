@@ -24,7 +24,13 @@ describe('QuotesService.create', () => {
     const out = await service.create('u1', bySku({ skuId: 's100' }));
     expect(priceBook.price).toHaveBeenCalledWith({
       product: { id: 'p1', allowCustomQty: true },
-      pricingSku: { id: 's100', quantity: 100, markupBps: 1100, minMarginTiyin: 100n },
+      pricingSku: {
+        id: 's100',
+        quantity: 100,
+        markupBps: 1100,
+        minMarginTiyin: 100n,
+        fixedPriceTiyin: null,
+      },
       sku: { id: 's100' },
       quantity: 100,
       now: NOW,
@@ -52,7 +58,13 @@ describe('QuotesService.create', () => {
     await service.create('u1', byQty(250));
     expect(priceBook.price).toHaveBeenCalledWith({
       product: { id: 'p1', allowCustomQty: true },
-      pricingSku: { id: 's100', quantity: 100, markupBps: 1100, minMarginTiyin: 100n },
+      pricingSku: {
+        id: 's100',
+        quantity: 100,
+        markupBps: 1100,
+        minMarginTiyin: 100n,
+        fixedPriceTiyin: null,
+      },
       sku: null,
       quantity: 250,
       now: NOW,
@@ -176,7 +188,13 @@ describe('QuotesService.create', () => {
     const out = await typed.service.create('u1', byQty(100));
     expect(typed.priceBook.price).toHaveBeenCalledWith({
       product: { id: 'p1', allowCustomQty: true },
-      pricingSku: { id: 's100', quantity: 100, markupBps: 1100, minMarginTiyin: 100n },
+      pricingSku: {
+        id: 's100',
+        quantity: 100,
+        markupBps: 1100,
+        minMarginTiyin: 100n,
+        fixedPriceTiyin: null,
+      },
       sku: { id: 's100' },
       quantity: 100,
       now: NOW,

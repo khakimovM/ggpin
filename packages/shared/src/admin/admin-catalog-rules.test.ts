@@ -9,12 +9,14 @@ import {
 } from './admin-catalog-rules';
 
 describe('admin catalog rules (S8a)', () => {
-  it('names the four domain codes of docs/04', () => {
+  it('names the five domain codes of docs/04', () => {
     expect([...ADMIN_CATALOG_FIELD_ERROR_CODES]).toEqual([
       'DUPLICATE_PACKAGE',
       'PREMIUM_MONTHS',
       'PRODUCT_SET_MISMATCH',
       'QUANTITY_RANGE',
+      // D-87, SA L-2: a new quantity of a fixed-price package without the price restated.
+      'REQUIRED',
     ]);
   });
 

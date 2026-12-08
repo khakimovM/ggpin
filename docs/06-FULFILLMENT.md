@@ -235,6 +235,32 @@ ikkinchisi `USDT_UZS`, ikkalasi ham `simulator` ham, `derived:` ham emas; aks ho
 yo‘q ota qator) simulyator sifatida rad etiladi. Paket tannarxidan mahsulot tannarxiga o‘tish zarar keltirmaydi:
 yetkazishda haqiqiy tannarx `maxCost` dan oshsa buyurtma `HELD` bo‘ladi.
 
+**Qatʼiy narx kuzatuvi (D-87 (5)).** Har `cost` run’idan keyin (`price-sync.processor.ts`) worker
+(`pricing-sync/fixed-price-watch.ts`) `fixedPriceTiyin` bor har aktiv paketni (aktiv mahsulotda) API
+bilan bir xil yo‘l bilan narxlaydi: o‘sha yangi tannarx qatori va FX kursi, shared `resolveSkuPrice`.
+`belowFloor` — `fixedPriceBelowFloor` alerti va Redis belgisi `fixed-price:below:<skuId>` (TTL 7 kun,
+har run’da yangilanadi); belgi bor paket yana chegarani qoplasa — `fixedPriceRestored`, keyin belgi
+o‘chiriladi (alert navbatga qo‘yilgandan keyin; qo‘yilmasa keyingi run qayta urinadi). Kirishlar
+yangi bo‘lmasa (tannarx yoki kurs yo‘q/eskirgan) yoki simulyator ma’lumoti bo‘lsa (`simulator`
+tannarx qatori, `simulator` kurs yoki ota qatorlari simulyator/yo‘q/noto‘g‘ri bo‘lgan `derived:`
+TON_UZS — shared `costSnapshotSimulated` / `fxRateSimulated`, API narx kitobi bilan bir qoida) hech
+narsa qilinmaydi, belgi saqlanadi. refId `<skuId>_<UTC kun>`: BullMQ job id’i tufayli har paket va
+tur uchun kuniga ko‘pi bilan bitta alert (zarar davom etsa ertasi kuni yana bir marta). Job’da faqat
+id; nom, qatʼiy narx va «zarar chegarasi» ni (`resolveSkuPrice` ning `floorTiyin` i: tannarx + TON
+to‘lov komissiyasi + min marja + mukofot zaxirasi, `money-fixed-floor.ts`) API render paytida o‘qiydi
+(`PriceBookService.evaluateUnchecked`; kirish yo‘q bo‘lsa `?`). Chegara matnda butun so‘mga **yuqoriga**
+yaxlitlanadi (`roundUpToSom`): ko‘rsatilgan son haqiqiy chegaradan hech qachon kichik emas.
+
+Qabul qilingan cheklovlar (D-87 review CR M5): (1) watch faqat **paket miqdorini** baholaydi — Stars
+kabi ixtiyoriy miqdorli mahsulotda paketdan proporsional narxlangan boshqa miqdor zararga tushsa,
+alohida alert yo‘q (quote baribir 503 beradi); (2) **kunlik dedup**: bir UTC kunida paket zararga
+tushib, tiklanib, yana tushsa ikkinchi `fixedPriceBelowFloor` (va ikkinchi `fixedPriceRestored`)
+yuborilmaydi — ertasi kuni, zarar davom etsa, yana bittasi keladi. Render paytida alert endi to‘g‘ri
+bo‘lmasa tashlab yuboriladi (SA L-1): paket yoki qatʼiy narx yo‘q; `below`, lekin paket hozir
+chegarani qoplaydi; `restored`, lekin hozir zararda. Kirish ma’lumoti bo‘lmasa `below` yuboriladi
+(xavfsiz tomon), `restored` tashlanadi. Tashlab yuborilgan alert ham o‘sha kunlik slotni band qiladi (job id
+allaqachon ishlatilgan): o‘sha UTC kunida shu tur bo‘yicha boshqa alert kelmaydi.
+
 ## Limitlar va ogohlantirishlar
 
 | Sozlama                             | Ma'nosi                                                        |

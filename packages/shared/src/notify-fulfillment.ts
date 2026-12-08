@@ -32,6 +32,10 @@ export const FULFILLMENT_ALERT_PARAMS = {
   tonLateConfirmed: ['number', 'seqno', 'amount', 'to', 'status', 'ref'],
   // Owner text 2026-12-02: `{order}` is the order's `#<number>`.
   fragmentConfirmFailed: ['order'],
+  // D-87 (5): the pack's names, its fixed price and its loss floor (cost + TON fee + minimum
+  // margin + the worst-case reward reserve, `fixedPriceFloorTiyin`), read at render time.
+  fixedPriceBelowFloor: ['product', 'sku', 'price', 'floor'],
+  fixedPriceRestored: ['product', 'sku'],
 } as const satisfies Readonly<Record<FulfillmentAlertKind, readonly string[]>>;
 
 /**
