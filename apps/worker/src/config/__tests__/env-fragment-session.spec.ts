@@ -9,6 +9,7 @@ import {
   fragmentKeySource,
   liveFragmentProblems,
 } from '../fragment-session-env';
+import { NETWORK_FLAGS_REFUSED } from '../network-env';
 import { SecretFileError, type SecretFileReader } from '../secret-file';
 import { TEST_ENV_SOURCE } from './test-env';
 import { tonLiveSource } from './ton-live-env';
@@ -160,7 +161,8 @@ describe('worker env: the Fragment session key and keep-alive period (S7)', () =
     });
     expect(problemsOf(heap)).toBe('');
     const key = fragmentKeySource({ FRAGMENT_SESSION_ENC_KEY: newKey() }, false, true);
-    for (const flag of ['--use-system-ca', '--use-openssl-ca', '--use-env-proxy']) {
+    // p11 SA I-7: the whole list, so a flag added to it is covered for a live worker too.
+    for (const flag of NETWORK_FLAGS_REFUSED) {
       expect(liveFragmentProblems({}, key, undefined, ['--inspect=0', flag])).toEqual([
         `node option ${flag} is set: refused with FULFILLMENT_DRY_RUN=false`,
       ]);

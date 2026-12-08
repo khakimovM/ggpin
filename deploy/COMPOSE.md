@@ -96,7 +96,7 @@ One worker image (`WORKER_IMAGE`), two containers. `WORKER_ROLE` is set in each 
    that is not on the host is a FAIL; `--before-pull` turns it into a WARN, only on a fresh host before
    its first pull, and refused once a ggpin container or a `ggpin_pgdata` volume exists), uids, secret files.
    Preflight is not a security boundary: it catches operator mistakes, and anyone with access to Docker is
-   effectively root on the host. From `/etc/ggpin` only the five secret files are mounted; any other mount
+   effectively root on the host. From `/etc/ggpin` only the six secret files are mounted; any other mount
    of it (the directory, an env file, a parent such as `/etc` or `/`, a symlink to it) is a FAIL in preflight.
 3. `$C --profile migrate run --rm migrate` (the new code may need the new schema), then `$C up -d`: (stop if `/etc/<project>/restore-quarantine` exists)
    worker and bankfeed are recreated from the same `WORKER_IMAGE`.
@@ -154,9 +154,9 @@ inside its 512m limit leaves room for the AOF-rewrite/BGSAVE fork (copy-on-write
   | `ton_witness_api_key`      | worker         | 10003 |
   | `bank_feed_enc_key`        | bankfeed       | 10004 |
 
-- Install (root, `deploy/vps/README-2.md` step 12): `install -m 0400 -o 10003 -g 10003 <src>
-/etc/ggpin/secrets/wallet_enc_key` (and `fragment_session_enc_key`, `ton_witness_api_key`), `install -m 0400 -o 10004 -g 10004
-<src> /etc/ggpin/secrets/bank_feed_enc_key`. An existing file: `chown 10003:10003` / `chown 10004:10004`
+- Create (root, `deploy/vps/SECRETS.md` command 1, `mk`): a key file is written ONLY when it is missing (an existing,
+  empty or symlinked file is never overwritten); a deliberate replacement is `SECRETS.md` 4.0 only, the tonapi key
+  `deploy/vps/SECRETS-TONAPI.md` 3 (staged, proved by `ton:witness-check`, then moved in). An existing file: `chown 10003:10003` / `chown 10004:10004`
   and `chmod 0400`. `preflight.sh` fails on any other owner or mode.
 - The worker image runs as 10003 and bankfeed as 10004 (H-1, "Container uids" above), so the real keys
   may go onto the VPS (S5). Host login accounts use uids 2001+ (README step 3), never 10001–10006.

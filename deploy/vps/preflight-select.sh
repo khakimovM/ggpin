@@ -128,7 +128,7 @@ env_name_bad() {
 }
 
 # Mount sources that reach the secrets or env directory (SA N-1, P-1): the source is that directory,
-# lies under it, or is an ancestor of it (/etc, /). Only the secret files (five core + six S8/S9)
+# lies under it, or is an ancestor of it (/etc, /). Only the secret files (six core + six S8/S9)
 # may be mounted from there; anything else is an operator error. Paths are compared after readlink
 # -f (P-2), so a symlink to the secrets directory counts; a path that does not resolve is compared
 # as given.
@@ -158,7 +158,7 @@ ggpin_repos() {
 # ---------------------------------------------------------------------------------------------
 section "Running ggpin containers (any project name or compose file: CR #1, SA B-1)"
 # A container is ggpin's when ANY of: one of its compose files is compose.prod.yml; its image carries
-# uz.ggpin.worker-roles; it mounts one of the five secrets (by target or by host file); its image is
+# uz.ggpin.worker-roles; it mounts a secret of SECRET_NAMES (six core + six S8/S9, by target or host file); its image is
 # a ggpin repository of compose.env. A dev stack (ggpin-platform, docker-compose.yml) is none of them.
 GGPIN_CONTAINERS=""
 if have docker; then
