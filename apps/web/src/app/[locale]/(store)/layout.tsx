@@ -1,3 +1,4 @@
+import { MotionProvider } from '@repo/ui';
 import type { Metadata } from 'next';
 import { hasLocale } from 'next-intl';
 import { setRequestLocale } from 'next-intl/server';
@@ -24,8 +25,12 @@ export default async function StoreLayout({
   setRequestLocale(locale);
 
   return (
-    <AppClientShell locale={locale} namespaces={STORE_NAMESPACES}>
-      <AuthGuard>{children}</AuthGuard>
-    </AppClientShell>
+    // Motion's features load here, not in the root layout: the marketing pages never animate and
+    // never download them (D-88 M3).
+    <MotionProvider>
+      <AppClientShell locale={locale} namespaces={STORE_NAMESPACES}>
+        <AuthGuard>{children}</AuthGuard>
+      </AppClientShell>
+    </MotionProvider>
   );
 }

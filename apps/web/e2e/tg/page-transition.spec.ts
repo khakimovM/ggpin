@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { tgPressBack, tgPressMain } from '../fixtures/telegram';
+import { motionReady } from '../support/motion-ready';
 import { settle } from '../support/settle';
 import { installTransitionProbe, takeSamples, translateXOf } from '../support/transition-probe';
 import { openAccount } from './account-support';
@@ -19,6 +20,7 @@ test.describe('page enter in the Mini App', () => {
     await install(page, {});
     await page.goto('/tg');
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    await motionReady(page);
     await settle(page);
     expect(await takeSamples(page), 'the landing screen does not animate').toEqual([]);
 
@@ -44,6 +46,7 @@ test.describe('page enter in the Mini App', () => {
   test('a tap in the middle of the enter goes through', async ({ page }) => {
     await install(page, {});
     await page.goto('/tg');
+    await motionReady(page);
     await card(page, 'Telegram Stars').first().click();
     await expect(page).toHaveURL(STARS);
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
@@ -82,6 +85,7 @@ test.describe('page enter in the Mini App', () => {
   test('the tab bar stays pinned to the bottom while the page enters', async ({ page }) => {
     await openAccount(page, '/tg/history');
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    await motionReady(page);
     const nav = page.getByRole('navigation', { name: 'Asosiy' });
     await nav.getByRole('link', { name: 'Bosh sahifa' }).click();
     // Measured in the page on the first frame in which the new page is still moving.
@@ -115,6 +119,7 @@ test.describe('page enter in the Mini App', () => {
       await install(page, {});
       await page.goto('/tg');
       await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+      await motionReady(page);
       await card(page, 'Telegram Stars').first().click();
       await expect(page).toHaveURL(STARS);
       await reachConfirm(page);

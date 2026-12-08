@@ -1,6 +1,6 @@
 'use client';
 
-import { motion } from 'motion/react';
+import * as m from 'motion/react-m';
 import { ToggleGroup } from 'radix-ui';
 import { useId, type ReactNode } from 'react';
 import { cn } from '../lib/cn';
@@ -83,7 +83,7 @@ export function SegmentedControl<V extends string>({
             )}
           >
             {selected ? (
-              <motion.span
+              <m.span
                 layoutId={thumbId}
                 aria-hidden="true"
                 transition={{ duration: DURATION.base, ease: EASE.standard }}

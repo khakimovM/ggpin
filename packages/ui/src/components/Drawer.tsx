@@ -1,11 +1,13 @@
 'use client';
 
 import { X } from 'lucide-react';
-import { AnimatePresence, motion } from 'motion/react';
+import { AnimatePresence } from 'motion/react';
+import * as m from 'motion/react-m';
 import { Dialog as RadixDialog } from 'radix-ui';
 import type { ReactNode } from 'react';
 import { cn } from '../lib/cn';
 import { DURATION, EASE, REDUCED_FADE, useReducedMotion } from '../lib/motion';
+import { useMotionReady } from '../lib/motion-ready';
 import { FOCUS_RING } from '../lib/styles';
 import { Icon } from './Icon';
 
@@ -36,6 +38,7 @@ export function Drawer({
   className,
 }: DrawerProps) {
   const reduced = useReducedMotion();
+  const ready = useMotionReady();
   const hidden = reduced ? { opacity: 0 } : { x: '100%' };
   const shown = reduced ? { opacity: 1 } : { x: 0 };
   return (
@@ -44,17 +47,17 @@ export function Drawer({
         {open ? (
           <RadixDialog.Portal forceMount>
             <RadixDialog.Overlay forceMount asChild>
-              <motion.div
+              <m.div
                 className="fixed inset-0 z-40 bg-overlay"
-                initial={{ opacity: 0 }}
+                initial={ready ? { opacity: 0 } : false}
                 animate={{ opacity: 1 }}
                 exit={{ opacity: 0 }}
                 transition={{ duration: reduced ? REDUCED_FADE.duration : DURATION.base }}
               />
             </RadixDialog.Overlay>
             <RadixDialog.Content forceMount asChild aria-describedby={undefined}>
-              <motion.aside
-                initial={hidden}
+              <m.aside
+                initial={ready ? hidden : false}
                 animate={{
                   ...shown,
                   transition: reduced ? REDUCED_FADE : { duration: DURATION.slow, ease: EASE.out },
@@ -87,7 +90,7 @@ export function Drawer({
                 <div className="flex flex-1 flex-col gap-3 overflow-auto p-4 tabular-nums">
                   {children}
                 </div>
-              </motion.aside>
+              </m.aside>
             </RadixDialog.Content>
           </RadixDialog.Portal>
         ) : null}
