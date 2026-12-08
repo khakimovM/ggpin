@@ -19,7 +19,13 @@ import { workerOrderReconcileShape } from './order-reconcile-env';
 import { simulatedPayeeProblems } from './simulated-payee';
 import { forgetWalletSecrets, walletKeySource, workerTonProblems, workerTonShape } from './ton-env';
 import { TonApiKey } from './ton-api-key';
-import { tonWitnessShape, tonWitnessSource, type TonWitnessConfig } from './ton-witness-env';
+import {
+  tonWitnessShape,
+  tonWitnessSource,
+  witnessReuseProblems,
+  comparedEnvSecrets,
+  type TonWitnessConfig,
+} from './ton-witness-env';
 import { workerTopupProblems, workerTopupShape } from './topup-env';
 import { WalletSecretHandle } from './wallet-secret';
 import { parseWorkerRole, roleFlagProblems, roleRuns } from './worker-role';
@@ -207,6 +213,16 @@ export function loadEnv(
       ? tonWitnessSource(clean, parsed.data.TON_NETWORK, production, !dryRun, readSecret)
       : { witness: undefined, problems: [] };
   problems.push(...witness.problems);
+  // SA S-3 / I-2: the tonapi key is no other worker secret (ton-witness-env.ts).
+  if (witness.witness !== undefined) {
+    problems.push(
+      ...witnessReuseProblems(
+        witness.witness.key,
+        [['WALLET_ENC_KEY', walletKey.key], ...comparedEnvSecrets(clean)],
+        fragmentKey.key,
+      ),
+    );
+  }
   const data = parsed.success
     ? {
         ...parsed.data,

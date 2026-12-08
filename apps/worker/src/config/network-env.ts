@@ -27,7 +27,19 @@ export const NETWORK_REFUSED_WHEN_SET = [
  * controls the process environment can already run their own code in it. This list guards
  * against a misconfigured trust store or proxy, not against that attacker.
  */
-export const NETWORK_FLAGS_REFUSED = ['--use-system-ca', '--use-openssl-ca', '--use-env-proxy'];
+export const NETWORK_FLAGS_REFUSED = [
+  '--use-system-ca',
+  '--use-openssl-ca',
+  '--use-env-proxy',
+  // The flag form of OPENSSL_CONF (p11 SA I-7): an OpenSSL config can change the trust store.
+  '--openssl-config',
+  '--openssl-shared-config',
+  // p11 SA I-5: TLS session keys written to a file, or a weaker protocol / cipher list.
+  '--tls-keylog',
+  '--tls-min-v1.0',
+  '--tls-min-v1.1',
+  '--tls-cipher-list',
+];
 
 /** `--use_system_ca=1` -> `--use-system-ca`: Node reads `_` as `-` in option names. */
 function flagName(token: string): string {

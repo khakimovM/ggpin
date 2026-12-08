@@ -1,11 +1,20 @@
 import { randomBytes } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { inspect } from 'node:util';
 import { Address } from '@ton/core';
 import { tonExpiryWitnessesOf } from '../../ton/ton-factories';
 import { TonapiWitness } from '../../ton/tonapi-witness';
 import { EnvValidationError, loadEnv } from '../env';
 import { SecretFileError } from '../secret-file';
-import { TonWitnessKey, tonWitnessSource } from '../ton-witness-env';
+import {
+  MIN_WITNESS_KEY_LENGTH,
+  TonWitnessKey,
+  WITNESS_KEY_CHARS,
+  tonWitnessSource,
+  witnessKeyProblem,
+} from '../ton-witness-env';
+import { PRODUCTION_KEY_PATH, STAGED_KEY_DIR } from '../ton-witness-cli-env';
 import { TEST_ENV_SOURCE } from './test-env';
 import { tonLiveSource } from './ton-live-env';
 
@@ -13,7 +22,8 @@ import { tonLiveSource } from './ton-live-env';
 // A live mainnet worker boots only with both; the key is read from its file by a live worker only
 // and never printed. No file is touched: an injected reader stands in for the Docker secret.
 
-const KEY = ['witness', 'marker', 'not', 'a', 'key'].join('-');
+// 32+ characters of the runbook's allowlist: the shape witnessKeyProblem accepts.
+const KEY = ['witness', 'marker', 'not', 'a', 'real', 'tonapi', 'key'].join('-');
 const read = () => KEY;
 const MAINNET_WITNESS = {
   TON_WITNESS_ENDPOINT: 'https://tonapi.io',
@@ -128,5 +138,130 @@ describe('worker env: the witness and the live mainnet boot (D-60 (2))', () => {
     expect(tonExpiryWitnessesOf({ FULFILLMENT_DRY_RUN: false, TON_WITNESS: undefined })).toEqual(
       [],
     );
+  });
+});
+
+describe('the tonapi key a live worker reads (SA L-1/L-2)', () => {
+  // The runbook's placeholder shape (SECRETS.md 1-buyruq): change-me-<32 hex>.
+  const PLACEHOLDER = `change-me-${randomBytes(16).toString('hex')}`;
+
+  it('witnessKeyProblem: placeholders, foreign characters and short keys; never the key', () => {
+    const cases: ReadonlyArray<readonly [string, string]> = [
+      [PLACEHOLDER, 'placeholder (starts with "change-me")'],
+      [`<${'k'.repeat(40)}>`, 'placeholder (wrapped in <...>)'],
+      [`${'k'.repeat(40)} tail`, 'outside [A-Za-z0-9_.=+/-]'],
+      [`${'k'.repeat(40)}é`, 'outside [A-Za-z0-9_.=+/-]'],
+      ['k'.repeat(31), 'too short (minimum 32 characters)'],
+    ];
+    for (const [key, reason] of cases) {
+      const problem = witnessKeyProblem(key);
+      expect(problem).toContain(reason);
+      expect(problem).not.toContain(key);
+    }
+    expect(witnessKeyProblem(KEY)).toBeNull();
+    expect(witnessKeyProblem(randomBytes(48).toString('base64'))).toBeNull();
+    expect(witnessKeyProblem('AZaz09_.=+/-'.repeat(3))).toBeNull();
+  });
+
+  it('a live mainnet worker refuses to boot with the placeholder; the message has no value', () => {
+    const message = problemsOf(mainnet(MAINNET_WITNESS));
+    expect(message).not.toContain('TON_WITNESS_API_KEY_FILE');
+    let refused = '';
+    try {
+      loadEnv(mainnet(MAINNET_WITNESS), () => PLACEHOLDER);
+    } catch (error) {
+      if (!(error instanceof EnvValidationError)) throw error;
+      refused = error.message;
+    }
+    expect(refused).toContain('TON_WITNESS_API_KEY_FILE: the key is a placeholder');
+    expect(refused).not.toContain(PLACEHOLDER);
+    expect(refused).not.toContain('/run/secrets');
+  });
+
+  it('a dry run boots with the placeholder file: it never reads it', () => {
+    const reader = jest.fn(() => PLACEHOLDER);
+    const source = { ...TEST_ENV_SOURCE, ...MAINNET_WITNESS, TON_NETWORK: 'mainnet' };
+    expect(() => loadEnv(source, reader)).not.toThrow();
+    expect(reader).not.toHaveBeenCalled();
+  });
+});
+
+describe('the tonapi key is not another worker key (SA S-3)', () => {
+  const refusal = (pick: (source: Record<string, string>) => string): string => {
+    const source = mainnet(MAINNET_WITNESS);
+    try {
+      loadEnv(source, () => pick(source));
+      return '';
+    } catch (error) {
+      if (!(error instanceof EnvValidationError)) throw error;
+      return error.message;
+    }
+  };
+
+  it('the wallet key copied into the tonapi file stops a live boot; no value printed', () => {
+    let wallet = '';
+    const message = refusal((s) => (wallet = s['WALLET_ENC_KEY'] ?? ''));
+    expect(message).toContain('TON_WITNESS_API_KEY_FILE and WALLET_ENC_KEY: must be two');
+    expect(message).not.toContain(wallet);
+  });
+
+  it('the Fragment session key copied into the tonapi file stops a live boot', () => {
+    const message = refusal((s) => s['FRAGMENT_SESSION_ENC_KEY'] ?? '');
+    expect(message).toContain('TON_WITNESS_API_KEY_FILE and FRAGMENT_SESSION_ENC_KEY: must be two');
+  });
+
+  it('SA I-2: TON_API_KEY or RESELLER_STARS_API_KEY equal to the tonapi key stops a live boot', () => {
+    for (const name of ['TON_API_KEY', 'RESELLER_STARS_API_KEY']) {
+      let message = '';
+      try {
+        loadEnv(mainnet({ ...MAINNET_WITNESS, [name]: KEY }), read);
+      } catch (error) {
+        if (!(error instanceof EnvValidationError)) throw error;
+        message = error.message;
+      }
+      expect(message).toContain(`TON_WITNESS_API_KEY_FILE and ${name}: must be two different keys`);
+      expect(message).not.toContain(KEY);
+    }
+  });
+
+  it('a distinct key passes; sameText is exact on the trimmed text', () => {
+    expect(refusal(() => KEY)).not.toContain('must be two different keys');
+    const key = new TonWitnessKey(KEY);
+    expect(key.sameText(` ${KEY}\n`)).toBe(true);
+    expect(key.sameText(`${KEY}x`)).toBe(false);
+  });
+});
+
+describe('the runbook input check equals the boot check (CR m4)', () => {
+  const runbook = readFileSync(
+    join(__dirname, '..', '..', '..', '..', '..', 'deploy', 'vps', 'SECRETS-TONAPI.md'),
+    'utf8',
+  );
+
+  it('the same character class and minimum length in SECRETS-TONAPI.md 3a', () => {
+    const cls = /^\^\[([^\]]+)\]\+\$$/.exec(WITNESS_KEY_CHARS.source)?.[1];
+    expect(cls).toBe('A-Za-z0-9_.=+/-');
+    expect(runbook).toContain(`*[!${cls ?? ''}]*`);
+    expect(runbook).toContain(`[ "\${#k}" -ge ${MIN_WITNESS_KEY_LENGTH} ]`);
+    expect(runbook).toContain('export LC_ALL=C');
+    expect(runbook).toContain('[Cc][Hh][Aa][Nn][Gg][Ee]-[Mm][Ee]*');
+  });
+
+  it('3a stages, 3b mounts the staged key where the CLI accepts it and moves it only on PASSED', () => {
+    expect(runbook).toContain('-v "$1:/run/ggpin-witness/key:ro"');
+    expect(runbook).toContain('-e TON_WITNESS_API_KEY_FILE=/run/ggpin-witness/key');
+    expect(PRODUCTION_KEY_PATH.test('/run/ggpin-witness/key')).toBe(true);
+    expect('/run/ggpin-witness/key'.startsWith(STAGED_KEY_DIR)).toBe(true);
+    expect(runbook).toContain('n=/etc/ggpin/secrets/.ton_witness_api_key.next');
+    expect(runbook).toContain(`[ "$ok" = 1 ]' && echo "staged: OK"`);
+    expect(runbook).toContain('out=$(wcheck "$N" 2>&1); rc=$?');
+    expect(runbook).toContain(
+      `if [ "$rc" -eq 0 ] && printf '%s' "$out" | grep -q 'source=staged RESULT=PASSED'; then sudo mv -f "$N"`,
+    );
+    expect(runbook).toContain('else sudo rm -f "$N"');
+    expect(runbook).toContain('STOP: staged fayl yo‘q — 3a dan boshlang');
+    expect(runbook).toContain('grep -rEin "^[^#]*(log_input|log_output)"');
+    expect(runbook).toContain('pam_tty_audit');
+    expect(runbook).toContain('DAVOM ETMANG" >&2; exit 1;');
   });
 });

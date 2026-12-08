@@ -15,7 +15,7 @@
 #   '#' starts a comment. path = a plain path ([A-Za-z0-9._/-], starting with /).
 #   Example:  fragment https fragment.com 443 /
 # Environment overrides: TON_API_HOST (default toncenter.com), TON_WITNESS_ENDPOINT (the worker's
-# second TON source, D-60 (2): an https origin, default https://tonapi.io), REGISTRY_HOST (default ghcr.io,
+# second TON source, D-60 (2): https://tonapi.io (default) or https://testnet.tonapi.io), REGISTRY_HOST (default ghcr.io,
 # the private registry chosen in S14), EXTRA_TARGETS_FILE (appended, e.g. the off-site backup and
 # dead-man hosts once the owner has picked them; an unreadable file is an error).
 # Exit: 0 = every target reachable, 1 = at least one FAIL, 2 = bad usage, bad target or missing tool.
@@ -55,11 +55,14 @@ fi
 TON_API_HOST="${TON_API_HOST:-toncenter.com}"
 # The host of TON_WITNESS_ENDPOINT, the same value as the worker's env (an https origin, no path).
 TON_WITNESS_ENDPOINT="${TON_WITNESS_ENDPOINT:-https://tonapi.io}"
+# The worker's URL parser lowercases scheme and host (SA I-5): HTTPS://TonAPI.io is tonapi.io there too.
+TON_WITNESS_ENDPOINT=$(printf '%s' "$TON_WITNESS_ENDPOINT" | tr 'A-Z' 'a-z')
 TON_WITNESS_HOST="${TON_WITNESS_ENDPOINT#https://}"
 TON_WITNESS_HOST="${TON_WITNESS_HOST%/}"
 case "$TON_WITNESS_ENDPOINT" in "https://$TON_WITNESS_HOST"|"https://$TON_WITNESS_HOST/") ;; *) TON_WITNESS_HOST="" ;; esac
-case "$TON_WITNESS_HOST" in ''|*[!A-Za-z0-9.-]*)
-  echo "TON_WITNESS_ENDPOINT must be https://<host> (no port, path or credentials)" >&2; exit 2 ;;
+# The worker's allowlist (TON_WITNESS_HOSTS, apps/worker/src/config/ton-witness-env.ts): nothing else.
+case "$TON_WITNESS_HOST" in tonapi.io|testnet.tonapi.io) ;; *)
+  echo "TON_WITNESS_ENDPOINT must be https://tonapi.io or https://testnet.tonapi.io (no port, path or credentials)" >&2; exit 2 ;;
 esac
 REGISTRY_HOST="${REGISTRY_HOST:-ghcr.io}"
 
@@ -132,7 +135,7 @@ while read -r name kind host port path; do
   if is_ip "$host"; then
     ip="$host"
   else
-    ip=$(timeout "$TIMEOUT" getent ahostsv4 "$host" 2>/dev/null | awk 'NR == 1 {print $1}')
+    ip=$(timeout "$TIMEOUT" getent ahostsv4 -- "$host" 2>/dev/null | awk 'NR == 1 {print $1}')
     if [ -z "$ip" ]; then
       printf '%-6s %-22s %-34s %s\n' FAIL "$name" "$target" "DNS: no IPv4 address"
       FAILS=$((FAILS + 1)); continue
@@ -154,7 +157,7 @@ while read -r name kind host port path; do
 
   # Anonymous HEAD request to the address resolved above: any HTTP status proves TLS + HTTP work.
   # 403/451 may mean a geo or IP block (e.g. Fragment refusing a hosting range): WARN, not PASS.
-  out=$(curl -sS -o /dev/null -I --max-time "$TIMEOUT" --proto '=https' \
+  out=$(curl -q -sS -o /dev/null -I --max-time "$TIMEOUT" --proto '=https' \
           -A 'reachability-check/1' --resolve "$host:$port:$ip" -w '%{http_code} %{time_total}' \
           "https://$host:$port$path" 2>&1)
   rc=$?
