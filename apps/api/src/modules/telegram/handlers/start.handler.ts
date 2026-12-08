@@ -1,5 +1,6 @@
 import { parseStartPayload } from '@repo/shared';
 import type { BotContext } from '../bot-context';
+import { betaClosedFor } from '../beta-note';
 import type { BotDeps } from '../bot-deps';
 import type { TelegramBot } from '../bot.provider';
 import { handleAdminLoginStart } from './admin-login.handler';
@@ -42,4 +43,8 @@ export async function sendWelcome(ctx: BotContext, deps: BotDeps): Promise<void>
     parse_mode: 'HTML',
     reply_markup: startKeyboard(ctx, deps.config),
   });
+  // Closed beta: the shop button above still opens the catalog; buying waits for the invite.
+  if (betaClosedFor(deps.config, ctx.user.telegramId)) {
+    await ctx.reply(ctx.t('bot.beta.closed'), { parse_mode: 'HTML' });
+  }
 }

@@ -25,6 +25,7 @@ const ROLES = {
     `${A}watchdog-env.ts`,
     `${A}admin-origin-env.ts`,
     `${A}admin-write-env.ts`,
+    `${A}beta-env.ts`,
     `${A}db-url-env.ts`,
   ],
   worker: [
@@ -52,6 +53,7 @@ const ROLES = {
 const IGNORED = {
   [`${A}config.module.ts`]: 'Nest wiring, no names',
   [`${A}trust-proxy.ts`]: 'parses TRUST_PROXY handed in by env.ts',
+  [`${A}telegram-id-list.ts`]: 'parses the id lists env.ts and beta-env.ts name',
   [`${A}cli-session-env.ts`]:
     'SSH_CONNECTION/SUDO_USER come from `exec -e` (README-2), never from the env file',
   [`${W}config.module.ts`]: 'Nest wiring, no names',

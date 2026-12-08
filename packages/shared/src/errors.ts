@@ -10,6 +10,8 @@ export const ERROR_CODES = [
   'TOKEN_REUSE_DETECTED',
   'USER_BLOCKED',
   'PURCHASE_FROZEN',
+  // Closed beta (D-73 (12)): the caller is not on the allowlist of a money entry point.
+  'BETA_CLOSED',
   'NOT_FOUND',
   'IDEMPOTENCY_CONFLICT',
   // Admin action on an order whose state changed meanwhile (phase 9, D-63 (2)).
@@ -52,6 +54,7 @@ export const ERROR_HTTP_STATUS: Record<ErrorCode, number> = {
   TOKEN_REUSE_DETECTED: 401,
   USER_BLOCKED: 403,
   PURCHASE_FROZEN: 403,
+  BETA_CLOSED: 403,
   NOT_FOUND: 404,
   IDEMPOTENCY_CONFLICT: 409,
   ORDER_STATE_CONFLICT: 409,
