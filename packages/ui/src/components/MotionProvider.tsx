@@ -1,7 +1,7 @@
 'use client';
 
 import { LazyMotion } from 'motion/react';
-import { useEffect, useState, type ComponentProps, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react';
 import { loadMotionFeatures } from '../lib/load-motion-features';
 import { MotionReadyContext } from '../lib/motion-ready';
 
@@ -27,6 +27,15 @@ export interface MotionProviderProps {
  */
 export function MotionProvider({ children, features }: MotionProviderProps) {
   const [ready, setReady] = useState(features !== undefined && typeof features !== 'function');
+  // The chunk can arrive after the provider unmounted (a closed screen, or a torn-down test
+  // environment): then nothing may be set, or React touches a window that is gone.
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
   // LazyMotion calls this once, after mount, and installs the bundle in its own `then`, which
   // runs after this one; the timeout lets that happen before the components learn about it.
   const [load] = useState<Features>(() => {
@@ -34,7 +43,9 @@ export function MotionProvider({ children, features }: MotionProviderProps) {
     const source = features ?? loadMotionFeatures;
     return () =>
       source().then((bundle) => {
-        setTimeout(() => setReady(true), 0);
+        setTimeout(() => {
+          if (mounted.current) setReady(true);
+        }, 0);
         return bundle;
       });
   });
