@@ -2,6 +2,7 @@ import { Inject, Injectable, Logger } from '@nestjs/common';
 import {
   DEFAULT_LOCALE,
   purchaseShortfall,
+  quoteCostWithinTonLimit,
   storedRecipientView,
   totalAfterDiscount,
   type CreateOrderBody,
@@ -14,6 +15,7 @@ import {
 import { CLOCK, type Clock } from '../../common/clock/clock';
 import { AppError } from '../../common/exceptions/app-error';
 import { paginated, type WithMeta } from '../../common/http/with-meta';
+import { APP_CONFIG, type AppConfig } from '../../config/config.module';
 import { FixedWindowCounter } from '../../infra/redis/fixed-window-counter';
 import { isUniqueViolation } from '../payments/db-errors';
 import { toOrderDetail, toOrderDto } from './entities/order.mapper';
@@ -71,6 +73,7 @@ export class OrdersService {
     private readonly effects: OrderEffects,
     private readonly counter: FixedWindowCounter,
     @Inject(CLOCK) private readonly clock: Clock,
+    @Inject(APP_CONFIG) private readonly config: AppConfig,
   ) {}
 
   async create(
@@ -149,6 +152,7 @@ export class OrdersService {
       this.assertUnused(userId, quote);
       if (quote.expiresAt.getTime() <= now.getTime()) throw new AppError('QUOTE_EXPIRED');
       this.assertRecipientCheckable(quote);
+      this.assertWithinTonLimit(quote);
       this.assertNoDiscountCode(quote);
 
       const total = totalAfterDiscount(quote.priceTiyin, NO_DISCOUNT_TIYIN);
@@ -211,6 +215,18 @@ export class OrdersService {
     const missing = hasRef ? 'username' : 'providerRef';
     this.logger.warn(
       `quote ${quote.id} of a Telegram product has no ${missing}: refused as expired`,
+    );
+    throw new AppError('QUOTE_EXPIRED');
+  }
+
+  // K7: the quote was priced under a higher CHECKOUT_MAX_TON_NANO than the one now in force (the
+  // owner lowered it). The worker would HOLD the order, so it is not sold: refused like an expired
+  // quote (no contract code fits better, and 410 settles the client's doubt), nothing written. A
+  // new quote then answers 503 PRICE_UNAVAILABLE. The log names the quote only.
+  private assertWithinTonLimit(quote: QuoteForOrder): void {
+    if (quoteCostWithinTonLimit(quote, this.config.CHECKOUT_MAX_TON_NANO)) return;
+    this.logger.warn(
+      `quote ${quote.id} costs more TON than CHECKOUT_MAX_TON_NANO: refused as expired`,
     );
     throw new AppError('QUOTE_EXPIRED');
   }

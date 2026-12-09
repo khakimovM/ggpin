@@ -94,6 +94,7 @@ describe('production extras', () => {
   const prod = {
     ...TEST_ENV_SOURCE,
     NODE_ENV: 'production',
+    CHECKOUT_MAX_TON_NANO: '50000000000', // K7: required in production
     TRUST_PROXY: '127.0.0.1',
     WEB_URL: 'https://ggpin.uz',
     ADMIN_URL: 'https://admin.ggpin.uz',
@@ -192,6 +193,7 @@ describe('PRICING_ALLOW_SIMULATED', () => {
   const prod = {
     ...TEST_ENV_SOURCE,
     NODE_ENV: 'production',
+    CHECKOUT_MAX_TON_NANO: '50000000000', // K7: required in production
     TRUST_PROXY: '127.0.0.1',
     WEB_URL: 'https://ggpin.uz',
     ADMIN_URL: 'https://admin.ggpin.uz',

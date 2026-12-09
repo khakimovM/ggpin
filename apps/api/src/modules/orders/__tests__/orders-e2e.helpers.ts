@@ -83,8 +83,10 @@ export function keysOf(value: unknown): string[] {
 // events, quotes and users cannot be deleted (append-only triggers, Restrict FKs): the suite uses
 // its own random users and ids and cleans what can be cleaned: Redis keys, the jobs it queued
 // (fulfill-order and notify, nothing consumes them here), web sessions.
-export function useOrdersE2e(options: { readonly logs?: DestinationStream } = {}) {
-  const base = buildE2eEnv();
+export function useOrdersE2e(
+  options: { readonly logs?: DestinationStream; readonly config?: Partial<Env> } = {},
+) {
+  const base: Env = { ...buildE2eEnv(), ...options.config };
   const env: Env = options.logs === undefined ? base : { ...base, LOG_LEVEL: 'info' };
   const sfx = randomBytes(4).toString('hex');
   let fixedNow: Date | null = null;

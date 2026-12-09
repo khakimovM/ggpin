@@ -27,6 +27,7 @@ const ROLES = {
     `${A}admin-write-env.ts`,
     `${A}beta-env.ts`,
     `${A}db-url-env.ts`,
+    `${A}checkout-limit-env.ts`,
   ],
   worker: [
     `${W}env.ts`,

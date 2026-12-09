@@ -487,6 +487,11 @@ Xatolar:
 Tekshiruv tartibi: limit → mahsulot → paket/miqdor → token → chegirma kodi (normallashtirish → egasi → ishlatilgan → muddati) → narx →
 chegirmaning marja chegarasi (`CODE_NOT_APPLICABLE`).
 
+**TON limiti (K7).** Paketning TON tannarxi (`costCurrency = TON`, nanoton; FX bosqichi yo‘q) `CHECKOUT_MAX_TON_NANO` dan
+(worker’dagi `TON_MAX_PER_ORDER_NANO` nusxasi) katta bo‘lsa — `503 PRICE_UNAVAILABLE`, hech narsa yozilmaydi; katalogda shu paketning
+narxi `null`. Qat’iy narxli (D-87) paketga ham, erkin miqdorga ham tegishli. Limitga teng — sotiladi, bir nanoton ortiq — yo‘q.
+USDT tannarxli (yetkazib beruvchi) paketlarga bu limit tegishli emas. Javob shakli o‘zgarmaydi.
+
 **Telegram Premium.** Mahsulot turi slug bo‘yicha aniqlanadi (`telegram-premium`); paket miqdori — **oylar**, faqat 3, 6 yoki 12
 (`quantity` shu oylarni bildiradi; buyurtmada ham `order.quantity` = oylar). Kotirovka va buyurtma qabul qiluvchini qayta tekshirmaydi:
 token faqat `/recipients/validate` topgan qabul qiluvchiga beriladi (`RECIPIENT_HAS_PREMIUM` bo‘lsa token yo‘q, demak kotirovka ham
@@ -584,6 +589,9 @@ konvert shaklida (`success:false`) bo‘lmasin (devops). Javob shakli o‘zgarma
 | 422    | `INSUFFICIENT_BALANCE` + `{balance, required, shortfall}` | balans yetmaydi; hech narsa yozilmaydi                                                                  |
 | 422    | `CODE_ALREADY_USED`                                       | kotirovkadagi chegirma kodini shu orada boshqa buyurtma ishlatdi; hech narsa yozilmaydi (10-bosqich S6) |
 | 429    | `RATE_LIMITED` + `Retry-After`                            | foydalanuvchiga 10 buyurtma/daqiqa                                                                      |
+
+Kotirovka `CHECKOUT_MAX_TON_NANO` kamaytirilishidan oldin olingan bo‘lsa va uning TON tannarxi yangi limitdan katta bo‘lsa (K7), `POST /orders`
+hamyon qulfi ostida uni muddati o‘tgan kotirovka kabi rad etadi: `410 QUOTE_EXPIRED`, hech narsa yozilmaydi; yangi kotirovka `503 PRICE_UNAVAILABLE` oladi.
 
 `422 INSUFFICIENT_BALANCE` `details`: uchalasi tiyin string; `balance` manfiy bo‘lishi mumkin (masalan `TOPUP_REVERSAL` dan keyin, D-60), `required` va `shortfall` doim musbat.
 
