@@ -172,13 +172,24 @@ describe('FragmentCostSource (K2, D-35 (f), D-68 (9))', () => {
     expect(alerts.raised).toEqual(['COST_BOUNDS', 'COST_BOUNDS']);
   });
 
-  it('more than 10% from the previous snapshot of the same label is refused (JUMP)', async () => {
+  it('more than COST_MAX_JUMP_BPS from the previous snapshot of the same label is refused (JUMP)', async () => {
     const label = 'live:fragment-usd:15000';
     reads.previous.set(`pstars/-/${label}`, { id: 'c1', costMinor: 4_200_000n, createdAt: NOW });
     expect(await source.costs(stars)).toEqual([]); // 4 781 250 is +13.8%
     expect(alerts.raised).toEqual(['COST_JUMP']);
     reads.previous.set(`pstars/-/${label}`, { id: 'c2', costMinor: 4_400_000n, createdAt: NOW });
     expect(await source.costs(stars)).toHaveLength(1); // +8.7%
+  });
+
+  it('CR item 3: a legal 10% TON_USDT drop (+11.1% cost) is no JUMP; a 10.3% drop is', async () => {
+    const label = 'live:fragment-usd:15000';
+    // 4 781 250 nanoTON at TON_USDT 3.2.
+    reads.previous.set(`pstars/-/${label}`, { id: 'c1', costMinor: 4_781_250n, createdAt: NOW });
+    reads.fx = ton('2.88'); // −10%: 5 312 500, +11.11%
+    expect((await source.costs(stars))[0]?.costMinor).toBe(5_312_500n);
+    reads.fx = ton('2.87'); // −10.3%: +11.5%
+    expect(await source.costs(stars)).toEqual([]);
+    expect(alerts.raised).toEqual(['COST_JUMP']);
   });
 
   it('a changed USD price is a new class: the old snapshot is no reference', async () => {

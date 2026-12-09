@@ -95,7 +95,7 @@ export class FxAdminRepository {
     return distinct(rows);
   }
 
-  /** True when an owner's row of `pair` was created after `after` (the caller's clock, CLOCK). */
+  /** True when an owner's row of `pair` was created after `after` (the database clock). */
   async manualSetAfter(db: Db, pair: FxPair, after: Date): Promise<boolean> {
     const row = await db.fxRate.findFirst({
       where: { pair, source: MANUAL_FX_SOURCE, createdAt: { gt: after } },
@@ -129,8 +129,28 @@ export class FxAdminRepository {
     });
   }
 
-  /** `createdAt` is the database's (column default), never the CLI's clock (D-35 (g)). */
-  insert(tx: Db, data: { pair: FxPair; rate: string; source: string }): Promise<FxRow> {
+  /**
+   * The database clock (D-35 (g)), the real time of this statement (`clock_timestamp()`, not the
+   * transaction's start). `fx:set` reads it once and stamps every row it writes with it. Read as
+   * epoch milliseconds, independent of the session's TimeZone (audit L1, `readDatabaseNow`).
+   */
+  async dbNow(db: Db): Promise<Date> {
+    const [row] = await db.$queryRaw<{ ms: bigint }[]>`
+      SELECT floor(extract(epoch FROM clock_timestamp()) * 1000)::bigint AS "ms"`;
+    if (row === undefined) throw new Error('the database returned no clock');
+    return new Date(Number(row.ms));
+  }
+
+  /**
+   * `createdAt` is passed explicitly: the caller's `dbNow` read. Prisma 7 computes
+   * `@default(now())` in the Node process (the CLI host's clock), and the live rows are stamped by
+   * the database (migration k1_live_price_db_clock), so the column default would put the owner's
+   * rows on another clock than the live ones (delta CR 1).
+   */
+  insert(
+    tx: Db,
+    data: { pair: FxPair; rate: string; source: string; createdAt: Date },
+  ): Promise<FxRow> {
     return tx.fxRate.create({ data, select: ROW });
   }
 

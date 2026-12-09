@@ -72,23 +72,19 @@ function ownerAlerts(): OwnerAlertRenderer {
 /**
  * S9i F-1: `previous` (and a derivation's other pair) is the newest row of the pair from ANY source
  * (fx-admin.plan.ts `latest`), and other suites leave rows (worker fulfill-e2e: USDT_UZS 30000.5).
- * A test whose seed must be the newest runs the CLI on the app CLOCK moved `agoMs` past them.
+ * A test whose seed must be the newest runs the CLI with BOTH clocks (the host's CLOCK and the
+ * database's, fx:set's `now` and createdAt since delta CR 1) moved `agoMs` past them, in step.
  */
-async function clockAfterOthers(
-  pair: string,
-  agoMs: number,
-): Promise<{
-  readonly nowMs: number;
-  readonly restore: () => void;
-}> {
+async function clockAfterOthers(pair: string, agoMs: number) {
   const newest = await t.db().fxRate.findFirst({
     where: { pair },
     orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
     select: { createdAt: true },
   });
   const nowMs = Math.max(Date.now(), (newest?.createdAt.getTime() ?? 0) + 1 + agoMs);
-  const spy = jest.spyOn(t.app().get<Clock>(CLOCK), 'now').mockReturnValue(new Date(nowMs));
-  return { nowMs, restore: () => spy.mockRestore() };
+  const host = jest.spyOn(t.app().get<Clock>(CLOCK), 'now').mockReturnValue(new Date(nowMs));
+  const db = jest.spyOn(t.app().get(FxAdminRepository), 'dbNow').mockResolvedValue(new Date(nowMs));
+  return { nowMs, restore: () => [host, db].forEach((spy) => spy.mockRestore()) };
 }
 
 const manualCount = () => t.db().fxRate.count({ where: { source: MANUAL_FX_SOURCE } });

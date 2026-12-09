@@ -1,13 +1,13 @@
 import { Logger } from '@nestjs/common';
 import {
+  COST_MAX_JUMP_BPS,
   FX_MAX_AGE_MS,
-  FX_MAX_JUMP_BPS,
+  amountMovesMoreThan,
   applyMarkup,
   convertPairForCost,
   fragmentProductKind,
   isPremiumMonths,
   liveFragmentCostSource,
-  percentOf,
   type PremiumMonths,
 } from '@repo/shared';
 import {
@@ -53,7 +53,7 @@ interface Priced {
  * Star, `telegram-premium` one row per active 3 / 6 / 12-month pack; any other slug gets nothing.
  *
  * D-35 (f) guards, each refusal logged and raised as `priceSourceRefused` COST: a row outside its
- * product's absolute bounds (BOUNDS), or more than FX_MAX_JUMP_BPS from the previous snapshot of
+ * product's absolute bounds (BOUNDS), or more than COST_MAX_JUMP_BPS from the previous snapshot of
  * the same product, pack and label within 24 h (JUMP), is not written; with no fresh live or owner
  * TON_USDT nothing is (NOFX). The configured price is part of the label, so the owner's own price change
  * starts a new class instead of tripping JUMP. Fulfillment still re-checks the real Fragment
@@ -159,10 +159,10 @@ export class FragmentCostSource implements CostSource {
       latestAnchorCreatedAt(now),
     );
     if (previous === null) return null;
-    const move =
-      line.costMinor > previous.costMinor
-        ? line.costMinor - previous.costMinor
-        : previous.costMinor - line.costMinor;
-    return move > percentOf(previous.costMinor, FX_MAX_JUMP_BPS, 'down') ? 'JUMP' : null;
+    // The cost is the USD price over TON_USDT: a legal 10% TON_USDT drop is +11.1% here, so the
+    // limit is the one derived from FX_MAX_JUMP_BPS (1112 bps), not the same 10% (CR item 3).
+    return amountMovesMoreThan(previous.costMinor, line.costMinor, COST_MAX_JUMP_BPS)
+      ? 'JUMP'
+      : null;
   }
 }

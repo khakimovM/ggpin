@@ -295,7 +295,14 @@ redirect yo‘q, javob ≤ 256 KiB, har javob Zod bilan tekshiriladi, tanish bo�
    `live:` yorliqli qatorlarning, hamda ikkala ota-kursi `live:` bo‘lgan hosila `TON_UZS` ning
    `createdAt` ini DB trigger’i qo‘yadi (migratsiya `20261208120000_k1_live_price_db_clock`; hosila
    uchun ota-kurslarning juftligi ham tekshiriladi: birinchisi `TON_USDT`, ikkinchisi `USDT_UZS`,
-   SA I-2), yozuvchi yuborgan qiymat e’tiborsiz.
+   SA I-2), yozuvchi yuborgan qiymat e’tiborsiz. Ega `fx:set` qatorlari (`manual` va uning hosila
+   `TON_UZS` i) ham DB soati bilan yoziladi (delta CR 1): Prisma 7 `@default(now())` ni Node
+   jarayonida hisoblaydi, shuning uchun `fx:set` tranzaksiya ichida `SELECT clock_timestamp()` ni
+   bir marta o‘qiydi, uni yozgan har qatorning `createdAt` iga qo‘yadi va rejadagi `now` sifatida
+   ishlatadi (`TOO_SOON`, 24 soatlik oyna, 30 daqiqalik yangilik). CLI xosti soati DB soatidan
+   30 s (`MAX_CLOCK_SKEW_MS / 2`, worker bilan bir xil) dan ko‘p farq qilsa — `CLOCK_SKEW`, hech
+   narsa yozilmaydi. Shunday qilib «eng yangi hosila `TON_UZS`» (API narx kitobi, K2
+   `latestCostTonUsdt`, jonli sync oynasi boshi) har doim bitta soat bo‘yicha tanlanadi.
 2. (h) Har kotirovka o‘z juftligining jonli yorlig‘ini olib kelishi shart; `live:` bilan boshlanuvchi
    manba NOMI esa rad etiladi (`storedSourceLabel`, SA L2) — jonli yorliq faqat qatorga qo‘yiladi.
 3. (a) Konfigdagi mutlaq chegaralar `FX_USDT_UZS_MIN/MAX`, `FX_TON_USDT_MIN/MAX`; ular koddagi
@@ -339,14 +346,19 @@ redirect yo‘q, javob ≤ 256 KiB, har javob Zod bilan tekshiriladi, tanish bo�
   mumkin; marja bilan tannarx arzonroq manba bo‘yicha hisoblangan tannarxdan hech qachon kichik emas
   (test bilan isbotlangan). Kurs yozuvi o‘zgarmaydi (kattasi).
 - `TON_USDT` — **eng yangi ishonchli hosila `TON_UZS` ning ota-qatori** (SA L-a): API so‘mdagi
-  narxni aynan shu hosila bilan hisoblaydi, shuning uchun tannarx va narx bir xil `TON_USDT` dan
-  chiqadi. Ota-qator 30 daqiqadan eski bo‘lsa yoki hosila yo‘q bo‘lsa — NOFX. Ega yo‘li (CR3) shu
+  narxni ham shu sinfdagi hosila bilan hisoblaydi, shuning uchun tannarx va narx **bir xil manba
+  sinfidagi** `TON_USDT` dan chiqadi; lekin tannarx snapshot’i kotirovka kursidan 30 daqiqagacha
+  eskiroq bo‘lishi mumkin (har biri o‘z sync’ida yoziladi). Zararga qarshi himoya — yetkazishdagi
+  `maxCost` → HELD. Ota-qator 30 daqiqadan eski bo‘lsa yoki hosila yo‘q bo‘lsa — NOFX. Ega yo‘li (CR3) shu
   orqali ishlaydi: `fx:set TON_USDT` hosila yozadi (qaror 1c), keyingi cost sync undan oladi.
   Ishonchsiz ota-qatorli hosila hech qachon o‘qilmaydi.
 - Tannarx JUMP faqat shu mahsulot/paket/yorliqning **oxirgi** snapshot’i bilan solishtiriladi (CR
   minor): har snapshot o‘zi ham shu qoidadan o‘tgan, tannarx esa `TON_USDT` ga teskari proporsional
   va `TON_USDT` 24 soatlik oyna bilan allaqachon himoyalangan; USD narx o‘zgarsa yangi sinf
-  boshlanadi.
+  boshlanadi. Chegara `COST_MAX_JUMP_BPS` = `ceil(10000² / (10000 − FX_MAX_JUMP_BPS)) − 10000` =
+  **1112 bps** (shared `money-fx.ts`, delta CR 3): tannarx `TON_USDT` ga teskari proporsional, shuning
+  uchun ruxsat etilgan 10% `TON_USDT` tushishi tannarxni +11,1% ga oshiradi va 10% chegara uni
+  noto‘g‘ri JUMP qilib, Stars/Premium’ni 24 soatgacha to‘xtatardi.
 - `FX_SOURCE_MAX_DIVERGENCE_BPS` **kamaytirilsa**, eski (kengroq farq bilan yozilgan) `TON_USDT`
   qatorlari 30 daqiqa ichida eskirguncha marja kichik bo‘lib qolishi mumkin: kamaytirgandan keyin
   30 daqiqa kuting (yoki shu vaqt Stars/Premium’ni o‘chirib qo‘ying). Oshirish xavfsiz.
@@ -357,7 +369,8 @@ redirect yo‘q, javob ≤ 256 KiB, har javob Zod bilan tekshiriladi, tanish bo�
 - Yorliq `live:fragment-usd:<micro-USD>`: narx yorliqda, shuning uchun ega narxni o‘zgartirsa yangi
   sinf boshlanadi. D-35 (f): mahsulot bo‘yicha mutlaq chegaralar (`FRAGMENT_COST_BOUNDS_NANO`: 1 Star
   0,0001–0,05 TON; 3 oy 0,3–60; 6 oy 0,5–100; 12 oy 1–200 TON) — BOUNDS; shu mahsulot/paket/yorliqning
-  24 soat ichidagi oldingi snapshot’idan 10% dan ko‘p — JUMP; kurs yo‘q — NOFX.
+  24 soat ichidagi oldingi snapshot’idan `COST_MAX_JUMP_BPS` (1112 bps) dan ko‘p — JUMP; kurs yo‘q —
+  NOFX.
 - Yetkazishdagi `maxCost` → HELD himoyasi o‘zgarmagan (haqiqiy Fragment summasi baribir tekshiriladi).
 
 **Env** (`apps/worker/src/config/pricing-env.ts`): 4 kurs chegarasi, `FX_USDT_UZS_SPREAD_BPS`
