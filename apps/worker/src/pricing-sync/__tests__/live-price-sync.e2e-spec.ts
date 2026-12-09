@@ -75,6 +75,31 @@ describe('live price sync on the real database (K1)', () => {
     await prisma.costSnapshot.delete({ where: { id: cost.id } });
   });
 
+  it('(SA L-3) a derived row is trusted only in the exact shape and when it recomputes', async () => {
+    const prisma = h.prisma();
+    await h.removeLiveRows();
+    const ton = await prisma.fxRate.create({
+      data: { pair: 'TON_USDT', rate: '1.3', source: LIVE_FX_SOURCES.TON_USDT },
+    });
+    const usdt = await prisma.fxRate.create({
+      data: { pair: 'USDT_UZS', rate: '12000', source: LIVE_FX_SOURCES.USDT_UZS },
+    });
+    const derivedRow = (rate: string, source: string) =>
+      prisma.fxRate.create({ data: { pair: 'TON_UZS', rate, source } });
+    const exact = multiplyRates('1.3', '12000', 'up');
+    const good = await derivedRow(exact, derivedFxSource(ton.id, usdt.id));
+    // Two live parents, so the database stamps all three; only the exact, recomputing one counts.
+    await derivedRow('1', derivedFxSource(ton.id, usdt.id));
+    await derivedRow(exact, `${derivedFxSource(ton.id, usdt.id)}*x`);
+    const repo = h.moduleRef().get(LivePriceRepository);
+    const now = await h.dbNow();
+    const since = new Date(now.getTime() - 3_600_000);
+    const until = new Date(now.getTime() + MINUTE);
+    expect((await repo.derived('live', since, until)).map((r) => r.id)).toEqual([good.id]);
+    expect((await repo.latestCostTonUsdt(since, until))?.id).toBe(ton.id);
+    await h.removeLiveRows();
+  });
+
   it("a whole live run: NOREF without an anchor, then the owner's fx:set anchors it", async () => {
     const prisma = h.prisma();
     await h.removeLiveRows();
