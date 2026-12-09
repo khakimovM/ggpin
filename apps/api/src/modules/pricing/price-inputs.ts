@@ -4,8 +4,11 @@ import {
   COST_MAX_AGE_MS,
   FX_MAX_AGE_MS,
   costSnapshotSimulated,
+  costSnapshotTrusted,
   derivedFxParentIds,
+  derivedFxProblem,
   fxRateSimulated,
+  fxRateTrusted,
   type CostCurrency,
 } from '@repo/shared';
 import { isFresh, latestAcceptedAt } from './price-sources';
@@ -73,6 +76,10 @@ export class PriceInputs {
         reason: 'simulated cost snapshot refused (simulated prices not allowed)',
       };
     }
+    // SA L1 (K2): a Fragment cost must be a live row (shared costSnapshotTrusted).
+    if (!this.allowSimulated && !costSnapshotTrusted(snapshot)) {
+      return { ok: false, reason: 'cost snapshot from an untrusted source refused' };
+    }
     return { ok: true, value: currency };
   }
 
@@ -82,19 +89,29 @@ export class PriceInputs {
     if (!isFresh(fx.createdAt, now, FX_MAX_AGE_MS)) {
       return { ok: false, reason: `${pair} rate is stale` };
     }
-    if (!this.allowSimulated && (await this.isSimulated(fx))) {
-      return { ok: false, reason: `simulated ${pair} rate refused (simulated prices not allowed)` };
+    if (!this.allowSimulated) {
+      const refusal = await this.refusal(fx, now);
+      if (refusal !== null) return { ok: false, reason: refusal };
     }
     return { ok: true, value: fx };
   }
 
   /**
-   * True when a rate is, or may have been built from, simulator data: shared `fxRateSimulated`
-   * (the worker's fixed-price watch uses the same rule), with the parents a derived row names.
+   * Why a rate may not price anything where simulated prices are not allowed, or null: it is, or
+   * may have been built from, simulator data (shared `fxRateSimulated`, the rule of the worker's
+   * fixed-price watch too); or it is a derived TON_UZS that does not recompute from its parents or
+   * whose parents are stale (shared `derivedFxProblem`, D-35 (h)); or its class is not trusted
+   * (shared `fxRateTrusted`: manual, live, or derived from those, SA L1).
    */
-  private async isSimulated(fx: FxRate): Promise<boolean> {
+  private async refusal(fx: FxRate, now: Date): Promise<string | null> {
     const parentIds = derivedFxParentIds(fx);
     const parents = parentIds.length === 0 ? [] : await this.repository.fxRatesByIds(parentIds);
-    return fxRateSimulated(fx, parents);
+    if (fxRateSimulated(fx, parents)) {
+      return `simulated ${fx.pair} rate refused (simulated prices not allowed)`;
+    }
+    // SA L1 (K1): only the owner's, the live and their derived rows are trusted.
+    if (!fxRateTrusted(fx, parents)) return `${fx.pair} rate refused: untrusted source`;
+    const problem = derivedFxProblem(fx, parents, now);
+    return problem === null ? null : `${fx.pair} rate refused: ${problem}`;
   }
 }

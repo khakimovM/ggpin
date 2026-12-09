@@ -38,6 +38,7 @@ const FULFILLMENT_CONFIG = [
   'fragment-import-env.ts',
   'fragment-record-env.ts',
   'order-reconcile-env.ts',
+  'pricing-env.ts',
   'simulated-payee.ts',
   'network-env.ts',
 ].map((f) => `config/${f}`);

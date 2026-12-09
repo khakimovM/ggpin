@@ -57,6 +57,8 @@ export const FULFILLMENT_NOTIFY_ALERTS = [
   // D-87 (5): the fixed-price watch after each cost sync (pricing-sync/fixed-price-watch.ts).
   'fixedPriceBelowFloor',
   'fixedPriceRestored',
+  // K1/K2: a live FX rate or Fragment cost was refused (pricing-sync/price-alert.queue.ts).
+  'priceSourceRefused',
 ] as const satisfies readonly OwnerAlertKind[];
 export type FulfillmentNotifyAlert = (typeof FULFILLMENT_NOTIFY_ALERTS)[number];
 

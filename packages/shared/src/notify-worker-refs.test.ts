@@ -8,6 +8,7 @@ import {
   bounceUnverifiedAlertRef,
   cardLimitAlertRef,
   notifyJobSchema,
+  priceAlertRef,
   HELD_HOUR_WINDOW,
   heldAlertRef,
   rewardEffectsOf,
@@ -94,6 +95,9 @@ describe('worker refId rules', () => {
       alert('fragmentAdapterDown', 'SHAPE_21915'),
       alert('fragmentAdapterDown', 'PAYEE_21915'),
       alert('fragmentAdapterDown', 'CONFIG_21915'),
+      // K1/K2: the live price sources (priceAlertRef: scope, cause, hour).
+      alert('priceSourceRefused', priceAlertRef('TONUSDT', 'DIVERGENCE', at.getTime())),
+      alert('priceSourceRefused', priceAlertRef('COST', 'NOFX', at.getTime())),
       // K6: the daily hold alert (ton-notices heldNotices); `held` names its reason (above).
       alert('tonDailyLimit', tonDailyLimitAlertRef(at.getTime())),
       // K4 review 2: the grouped stuck-bounce alert, the hour of the reconciler's look.
@@ -148,6 +152,9 @@ describe('worker refId rules', () => {
     ['fragmentAdapterDown', 'LOOKUP_21915'],
     ['fragmentAdapterDown', 'SHAPE'],
     ['fragmentAdapterDown', `${ORDER}_21915`],
+    ['priceSourceRefused', 'TONUSDT_OTHER_1'],
+    ['priceSourceRefused', 'TON_USDT_JUMP_1'],
+    ['priceSourceRefused', `${ORDER}_JUMP_1`],
   ])('refuses %s with refId %s', (name, refId) => {
     expect(workerRefMatch(alert(name, refId))).toBeNull();
   });
@@ -196,6 +203,20 @@ describe('worker refId rules', () => {
     expect(daily === null ? null : workerRefFreshness(daily, heldAt + 24 * hour)).toBe('current');
   });
 
+  // K1/K2 after the K6 merge: a price ref's hour (group `ph`) keeps the plain ± 1 hour rule.
+  it('a price-source ref is current one hour each way, stale before, bad two ahead', () => {
+    const at = Date.UTC(2030, 0, 1, 12, 30);
+    const match = workerRefMatch(alert('priceSourceRefused', priceAlertRef('COST', 'JUMP', at)));
+    expect(match?.period?.window).toBeUndefined();
+    if (match === null) return;
+    const hour = 3_600_000;
+    expect(workerRefFreshness(match, at)).toBe('current');
+    expect(workerRefFreshness(match, at + hour)).toBe('current');
+    expect(workerRefFreshness(match, at - hour)).toBe('current');
+    expect(workerRefFreshness(match, at + 2 * hour)).toBe('stale');
+    expect(workerRefFreshness(match, at - 2 * hour)).toBe('bad');
+  });
+
   it('every accepted refId still fits the notify schema', () => {
     const job = alert('reconcileGuardRefused', `${ORDER}_heldlive_20500`);
     expect(notifyJobSchema.safeParse(job).success).toBe(true);
@@ -214,6 +235,7 @@ describe('worker refId rules', () => {
         'listenerDown',
         'listenerStopped',
         'newAuthorization',
+        'priceSourceRefused',
         'reconcileFailed',
         'reconcileMismatch',
         'reconcileOk',

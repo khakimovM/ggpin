@@ -102,6 +102,7 @@ export function candidate(
   overrides: Partial<CostCandidate> & { productId: string },
 ): CostCandidate {
   return {
+    slug: `slug-${overrides.productId}`,
     isActive: true,
     allowCustomQty: false,
     routes: [{ adapter: 'FRAGMENT', isEnabled: true }],

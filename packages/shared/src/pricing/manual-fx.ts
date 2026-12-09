@@ -4,6 +4,7 @@
 // env table (§5) has no FX bounds and none may be added in phase 5.
 import { z } from 'zod';
 import type { FxPair } from '../money';
+import { PLAIN_RATE_RE, ZERO_RATE_RE } from './rate-shape';
 
 /** `FxRate.source` of a row the owner typed. A real source may never be named so (D-35 (h)). */
 export const MANUAL_FX_SOURCE = 'manual';
@@ -44,14 +45,11 @@ export const MANUAL_FX_REFERENCE_WINDOW_MS = 24 * 3_600_000;
  */
 export const MANUAL_FX_MIN_INTERVAL_MS = 60_000;
 
-// The FxRate_rate_check shape (≤ 18 decimals, not zero), no leading zeros, a bounded integer part.
-const RATE_RE = /^(0|[1-9]\d{0,11})(\.\d{1,18})?$/;
-const ZERO_RE = /^0(\.0+)?$/;
-
+// The FxRate_rate_check shape (rate-shape.ts): no leading zeros, ≤ 18 decimals, not zero.
 /** A rate as the owner types it: a positive decimal string, `12650` or `5.215`. */
 export const ManualFxRateSchema = z
   .string()
-  .regex(RATE_RE)
-  .refine((rate) => !ZERO_RE.test(rate));
+  .regex(PLAIN_RATE_RE)
+  .refine((rate) => !ZERO_RATE_RE.test(rate));
 
 export const ManualFxPairSchema = z.enum(MANUAL_FX_PAIRS);

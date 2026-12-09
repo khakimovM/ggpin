@@ -1,5 +1,6 @@
 -- ggpin runtime privileges (P11-S6, F-6): every table / column / sequence grant of the three
--- runtime roles and the row-level security of LedgerEntry, AuditLog, Payment and FulfillmentAttempt.
+-- runtime roles and the row-level security of LedgerEntry, AuditLog, Payment, FulfillmentAttempt,
+-- CoinEntry and FxRate.
 -- PRODUCTION ONLY.
 --
 -- Applied by ggpin_owner (the owner of every table) in the one-shot migrate container, right after
@@ -34,7 +35,9 @@ SET LOCAL lock_timeout = '5s';
 -- (S6-F runbook).
 -- FulfillmentAttempt (restore delivery, owner 2026-12-04) is written before the ledger and the audit row.
 -- CoinEntry (phase 10, D-79) is written after the ledger entry of the same delivery.
-LOCK TABLE "Payment", "FulfillmentAttempt", "LedgerEntry", "CoinEntry", "AuditLog"
+-- FxRate (security audit M-1, K1) comes first: an order insert holds its rate row (foreign key)
+-- before the ledger entry, and `fx:set` writes the rate before its audit row.
+LOCK TABLE "FxRate", "Payment", "FulfillmentAttempt", "LedgerEntry", "CoinEntry", "AuditLog"
   IN ACCESS EXCLUSIVE MODE;
 
 -- ---- Guard ---------------------------------------------------------------------------------------
@@ -221,7 +224,8 @@ BEGIN
     JOIN pg_catalog.pg_class c ON c.oid = pol.polrelid
     JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
     WHERE n.nspname = 'public'
-      AND c.relname IN ('LedgerEntry', 'AuditLog', 'Payment', 'FulfillmentAttempt', 'CoinEntry')
+      AND c.relname IN ('LedgerEntry', 'AuditLog', 'Payment', 'FulfillmentAttempt', 'CoinEntry',
+        'FxRate')
   LOOP
     EXECUTE format('DROP POLICY %I ON public.%I', p.polname, p.relname);
   END LOOP;
@@ -233,6 +237,7 @@ ALTER TABLE "AuditLog" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "Payment" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "FulfillmentAttempt" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "CoinEntry" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "FxRate" ENABLE ROW LEVEL SECURITY;
 
 -- LedgerEntry (D-77 Q1 = A; code review M1): api writes every kind (PURCHASE, admin TOPUP credit,
 -- TOPUP_REVERSAL, ADJUSTMENT, REFUND of an admin review); fulfillment only the refund of an order
@@ -383,5 +388,53 @@ CREATE POLICY attempt_insert_fulfillment ON "FulfillmentAttempt" FOR INSERT TO g
   WITH CHECK ("adapter" <> 'RESTORE_EVIDENCE');
 CREATE POLICY attempt_update ON "FulfillmentAttempt" FOR UPDATE
   TO ggpin_api, ggpin_fulfillment USING (true) WITH CHECK (true);
+
+-- FxRate (security audit M-1 and L-1, K1): the rates every price is converted with. The readers
+-- trust a row by its "source" alone (fxRateTrusted, derivedFxProblem: 'live:' rows, the owner's
+-- 'manual' rows and the derived TON_UZS of such parents) and the price book has no read-time
+-- bounds, so a role that could write any label could price below cost without an AuditLog row.
+-- * The api writes only what `fx:set` (fx-admin.repository.ts insert, the owner's CLI) writes: a
+--   'manual' USDT_UZS / TON_USDT row, and the derived TON_UZS of exactly two parents
+--   ('derived:<TON_USDT id>*<USDT_UZS id>'), each the owner's or a live row of its pair and at
+--   least one the owner's. Never a 'live:' row and never a derived row of two live parents: those
+--   the database stamps with its own clock and the readers take as the worker's.
+-- * Fulfillment (the price sync: live-fx-sync.ts, fx-sync.service.ts) writes every other label
+--   (live, simulator in development, derived of its own rows), never 'manual' and never a derived
+--   row with an owner's parent (the readers would take it for the owner's confirmation).
+-- * Both: "createdAt" within 5 s of the database clock (UTC, the column's zone; postgresql.conf
+--   timezone = 'UTC'), so a runtime role cannot back- or forward-date a rate. WITH CHECK runs after
+--   the BEFORE INSERT trigger (FxRate_live_db_clock), so a live row is checked with the stamp the
+--   database gave it; `fx:set` stamps its rows with the database clock it read under its lock.
+-- Append-only: no UPDATE/DELETE grant or policy (FxRate_no_update). The bank feed has no privilege
+-- on FxRate, so it gets no policy. A sub-query names the policy's own table through an alias, so
+-- "FxRate"."source" inside it is the new row's.
+CREATE POLICY fx_select ON "FxRate" FOR SELECT TO ggpin_api, ggpin_fulfillment USING (true);
+CREATE POLICY fx_insert_api ON "FxRate" FOR INSERT TO ggpin_api
+  WITH CHECK (
+    abs(extract(epoch FROM ("createdAt" - timezone('UTC', clock_timestamp())))) <= 5
+    AND (("source" = 'manual' AND "pair" IN ('USDT_UZS', 'TON_USDT'))
+      OR ("pair" = 'TON_UZS'
+        AND "source" ~ '^derived:[A-Za-z0-9_-]+\*[A-Za-z0-9_-]+$'
+        AND EXISTS (
+          SELECT 1 FROM "FxRate" a
+          JOIN "FxRate" b ON b."id" = split_part(substr("FxRate"."source", 9), '*', 2)
+            AND b."pair" = 'USDT_UZS'
+            AND (b."source" = 'manual' OR starts_with(b."source", 'live:'))
+          WHERE a."id" = split_part(substr("FxRate"."source", 9), '*', 1)
+            AND a."pair" = 'TON_USDT'
+            AND (a."source" = 'manual' OR starts_with(a."source", 'live:'))
+            AND (a."source" = 'manual' OR b."source" = 'manual'))))
+  );
+CREATE POLICY fx_insert_fulfillment ON "FxRate" FOR INSERT TO ggpin_fulfillment
+  WITH CHECK (
+    abs(extract(epoch FROM ("createdAt" - timezone('UTC', clock_timestamp())))) <= 5
+    AND "source" <> 'manual'
+    AND NOT (starts_with("source", 'derived:')
+      AND EXISTS (
+        SELECT 1 FROM "FxRate" m
+        WHERE m."source" = 'manual'
+          AND m."id" IN (split_part(substr("FxRate"."source", 9), '*', 1),
+                         split_part(substr("FxRate"."source", 9), '*', 2))))
+  );
 
 COMMIT;

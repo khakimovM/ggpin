@@ -12,6 +12,9 @@ import {
 // (real routes, real PriceBookService, real Postgres) with a limit of exactly 125 000 000 nano:
 // a 50-pack costing that much is quoted and shown; one nanoton more is 503 PRICE_UNAVAILABLE with
 // no Quote row, and the catalog shows no price for it, a fixed (D-87) price included.
+// Production price rules (K1/K2 SA L1, L-b): only trusted rows price here, so the cost is a live
+// Fragment row (TON nano, as the worker's live cost sync writes it) and TON_UZS is derived from the
+// owner's two `manual` rows: the limit check sees exactly the cost K2 stores.
 
 type BuildCtx = RowCtx & { readonly base: Date };
 
@@ -40,7 +43,8 @@ async function build(ctx: BuildCtx): Promise<Products> {
       skuId,
       basisQuantity,
       costMinor,
-      source: 'fragment',
+      // SA L1 (K2): a FRAGMENT cost prices in production only with a live Fragment label.
+      source: 'live:fragment-usd:15000',
       createdAt: ctx.base,
     });
   const atLimit = await createPackProduct(ctx, category, 'tonlim-at');
@@ -56,7 +60,13 @@ async function build(ctx: BuildCtx): Promise<Products> {
 }
 
 describe('the checkout TON limit on quotes and the catalog (K7, e2e)', () => {
-  const t = useQuotesE2e(build, { config: { CHECKOUT_MAX_TON_NANO: LIMIT } });
+  const t = useQuotesE2e(build, {
+    config: {
+      CHECKOUT_MAX_TON_NANO: LIMIT,
+      NODE_ENV: 'development',
+      PRICING_ALLOW_SIMULATED: false,
+    },
+  });
   const quoteCount = (userId: string) => t.db.quote.count({ where: { userId } });
 
   // FX rows are global (the newest TON_UZS wins): each case writes its own one second later and
@@ -66,7 +76,11 @@ describe('the checkout TON limit on quotes and the catalog (K7, e2e)', () => {
     step += 1;
     const at = new Date(t.base.getTime() + step * 1000);
     t.setNow(at);
-    await createFxRate({ db: t.db, sfx: 'tonlim', track: t.track }, 'TON_UZS', '40000', 'cbu', at);
+    const rowCtx = { db: t.db, sfx: 'tonlim', track: t.track };
+    // A trusted TON_UZS (SA L-b): derived from the owner's rows, 3.2 x 12 500 = 40 000.
+    const tonUsdt = await createFxRate(rowCtx, 'TON_USDT', '3.2', 'manual', at);
+    const usdtUzs = await createFxRate(rowCtx, 'USDT_UZS', '12500', 'manual', at);
+    await createFxRate(rowCtx, 'TON_UZS', '40000', `derived:${tonUsdt}*${usdtUzs}`, at);
   };
   const quote = async (user: TestUser, product: PackProduct, choice?: { quantity: number }) => {
     const recipientToken = await t.token(user.id, product.id);

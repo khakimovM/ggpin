@@ -4,7 +4,6 @@ import {
   MANUAL_FX_MIN_INTERVAL_MS,
   MANUAL_FX_RATE_BOUNDS,
   MANUAL_FX_REFERENCE_WINDOW_MS,
-  MANUAL_FX_SOURCE,
   fxRateMoveBps,
   fxRateMovesMoreThan,
   fxRateWithin,
@@ -56,8 +55,9 @@ export function jumpFlag(pair: FxPair, rate: string, history: readonly FxRow[]):
  * Plans one `fx:set` (read in the caller's transaction when it writes): bounds first (refused
  * whatever is confirmed, D-35 (a)), then the per-pair interval (audit L-1), then the jump flags
  * of the pair and of the derived TON_UZS.
- * TON_UZS is derived only from the other pair's newest row when that row is the owner's and
- * still fresh (FX_MAX_AGE_MS): a manual rate is never combined with a stale or simulated one.
+ * TON_UZS is derived from the other pair's newest TRUSTED row (the owner's or the live one, K1
+ * decision 1c) while it is fresh (FX_MAX_AGE_MS): a manual rate is never combined with a stale,
+ * simulated or unknown one. So `fx:set` of one pair also confirms the derived rate.
  */
 export async function planFx(
   repo: FxAdminRepository,
@@ -77,11 +77,11 @@ export async function planFx(
   const own = jumpFlag(pair, rate, await repo.manualExtremes(db, pair, since, notAfter));
   if (own !== null) flags.push(own);
 
-  const other = await repo.latest(db, OTHER[pair], notAfter);
+  const other = await repo.latestTrusted(db, OTHER[pair], notAfter);
   let derived: FxPlan['derived'] = null;
   let derivedSkip: string | null = null;
-  if (other === null || other.source !== MANUAL_FX_SOURCE) {
-    derivedSkip = `the newest ${OTHER[pair]} rate is not a manual one`;
+  if (other === null) {
+    derivedSkip = `no manual or live ${OTHER[pair]} rate`;
   } else if (!isFresh(other.createdAt, now, FX_MAX_AGE_MS)) {
     derivedSkip = `the newest ${OTHER[pair]} rate is stale`;
   } else {

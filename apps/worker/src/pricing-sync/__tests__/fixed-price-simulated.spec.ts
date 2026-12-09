@@ -18,8 +18,21 @@ import {
 // (shared costSnapshotSimulated / fxRateSimulated): a simulator cost row, a simulator rate, or a
 // derived TON_UZS rate whose parents are simulated, missing or malformed is `unknown` (no alert,
 // the mark is kept). Synthetic ids only. The fixture pack (fixed 40 000 so'm) is below its floor.
-const TON_USDT = { id: 'fxtonusdt1', pair: 'TON_USDT', source: 'binance' };
-const USDT_UZS = { id: 'fxusdtuzs1', pair: 'USDT_UZS', source: 'cbu' };
+// The parents recompute to the derived 40 000 (3.2 × 12 500) and are fresh (D-35 (h)).
+const TON_USDT = {
+  id: 'fxtonusdt1',
+  pair: 'TON_USDT',
+  rate: '3.2',
+  source: 'binance',
+  createdAt: NOW,
+};
+const USDT_UZS = {
+  id: 'fxusdtuzs1',
+  pair: 'USDT_UZS',
+  rate: '12500',
+  source: 'cbu',
+  createdAt: NOW,
+};
 const DERIVED: FixedPriceFx = {
   ...TON_RATE,
   source: derivedFxSource(TON_USDT.id, USDT_UZS.id),
@@ -70,6 +83,9 @@ describe('fixed-price watch: simulated inputs (CR M2)', () => {
     ['a derived parent', [TON_USDT, { ...USDT_UZS, source: 'derived:a*b' }]],
     ['a missing parent', [TON_USDT]],
     ['parents of the wrong pairs', [{ ...TON_USDT, pair: 'USDT_UZS' }, USDT_UZS]],
+    // D-35 (h): the derived rate must recompute from its parents, and they must be fresh.
+    ['parents that do not multiply to it', [{ ...TON_USDT, rate: '3.3' }, USDT_UZS]],
+    ['a stale parent', [TON_USDT, { ...USDT_UZS, createdAt: new Date(NOW.getTime() - 1_800_001) }]],
   ])('a derived rate with %s is unknown, and a stored mark is kept', async (_case, parents) => {
     state.below.add('skufixed1');
     reads.skus = [fixedSku({ fixedPriceTiyin: 9_000_000n })];

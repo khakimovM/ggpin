@@ -25,6 +25,8 @@ interface Products {
 // 50 stars cost 125 000 000 nano; at TON_UZS 40 000 that is 5 000 so'm, +10% = 550 000 tiyin.
 const PRICE = '550000';
 
+// Trusted classes (SA L1, L-b): TON_UZS derived from the owner's `manual` rows stands in for real
+// rates (a live label would be stamped by the database clock, not this suite's movable one).
 // FX rows are global: the newest TON_UZS row of the database wins. Each case therefore writes
 // its row one second after the previous one (also across the two suites below) and moves the
 // app clock to that instant, so the case's row is the newest and every row stays fresh.
@@ -58,7 +60,7 @@ function register(label: string, t: QuotesE2e<Products>, refused: boolean): void
     it('real sources: the quote is issued and stores the FX row it used', async () => {
       const f = t.fixtures();
       const user = await t.newUser();
-      const fxId = await withFx('cbu');
+      const fxId = await withFx('', ['manual', 'manual']);
       const res = await quote(user, f.real);
       expect(res.status).toBe(201);
       expect(res.body.data).toMatchObject({ priceTiyin: PRICE });
@@ -69,7 +71,7 @@ function register(label: string, t: QuotesE2e<Products>, refused: boolean): void
     it('a derived TON_UZS built from real parents is accepted', async () => {
       const f = t.fixtures();
       const user = await t.newUser();
-      const fxId = await withFx('', ['binance', 'cbu']);
+      const fxId = await withFx('', ['manual', 'manual']);
       const res = await quote(user, f.real);
       expect(res.status).toBe(201);
       expect((await t.db.quote.findFirst({ where: { userId: user.id } }))?.fxRateId).toBe(fxId);
@@ -79,11 +81,11 @@ function register(label: string, t: QuotesE2e<Products>, refused: boolean): void
       ['a simulator TON_UZS rate', () => withFx('simulator')],
       [
         'a TON_UZS derived from a simulator TON_USDT parent',
-        () => withFx('', ['simulator', 'cbu']),
+        () => withFx('', ['simulator', 'manual']),
       ],
       [
         'a TON_UZS derived from a simulator USDT_UZS parent',
-        () => withFx('', ['binance', 'simulator']),
+        () => withFx('', ['manual', 'simulator']),
       ],
     ])('%s', (_name, writeFx) => {
       it(
@@ -112,7 +114,7 @@ function register(label: string, t: QuotesE2e<Products>, refused: boolean): void
       async () => {
         const f = t.fixtures();
         const user = await t.newUser();
-        await withFx('cbu');
+        await withFx('', ['manual', 'manual']);
         const res = await quote(user, f.simulatedCost);
         if (refused) {
           expect([res.status, res.body.error?.code]).toEqual([503, 'PRICE_UNAVAILABLE']);
@@ -151,7 +153,8 @@ async function build(ctx: BuildCtx): Promise<Products> {
       createdAt: ctx.base,
     });
   const real = await createPackProduct(ctx, category, 'prod-real');
-  await costOf(real.id, 'fragment');
+  // SA L1 (K2): a FRAGMENT cost prices in production only with a live Fragment label.
+  await costOf(real.id, 'live:fragment-usd:15000');
   const simulatedCost = await createPackProduct(ctx, category, 'prod-sim');
   await costOf(simulatedCost.id, 'simulator');
   return { real, simulatedCost };

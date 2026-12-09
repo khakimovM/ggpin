@@ -1,4 +1,9 @@
-import { MANUAL_FX_SOURCE, SIMULATOR_SOURCE, isDerivedFxSource } from '@repo/shared';
+import {
+  LIVE_SOURCE_PREFIX,
+  MANUAL_FX_SOURCE,
+  SIMULATOR_SOURCE,
+  isDerivedFxSource,
+} from '@repo/shared';
 
 /** What every price source (FxSource, CostSource) declares about itself. */
 export interface LabelledSource {
@@ -23,5 +28,8 @@ export function storedSourceLabel(source: LabelledSource): string | null {
   const name = source.name.trim().toLowerCase();
   if (name === '' || name === SIMULATOR_SOURCE || name === MANUAL_FX_SOURCE) return null;
   if (isDerivedFxSource(name)) return null;
+  // SA L2 (K1): `live:` labels are written only per row by the live sources (LIVE_FX_SOURCES, the
+  // Fragment cost label); a source NAMED so would pass for one (and get the database clock).
+  if (name.startsWith(LIVE_SOURCE_PREFIX)) return null;
   return source.name;
 }

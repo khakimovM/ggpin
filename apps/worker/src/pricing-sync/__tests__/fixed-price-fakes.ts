@@ -20,6 +20,7 @@ export const TON_RATE: FixedPriceFx = {
   pair: 'TON_UZS',
   rate: '40000',
   source: 'manual',
+  createdAt: NOW,
 };
 export const FLOOR_TIYIN = 4_500_000n;
 

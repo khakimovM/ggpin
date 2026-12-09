@@ -21,13 +21,18 @@ export interface FixedPriceFx {
   readonly pair: string;
   readonly rate: string;
   readonly source: string;
+  readonly createdAt: Date;
 }
 
-/** A parent row of a derived FX rate (shared `fxRateSimulated` judges it). */
+/**
+ * A parent row of a derived FX rate (shared `fxRateSimulated` and `derivedFxProblem` judge it).
+ */
 export interface FxParentRow {
   readonly id: string;
   readonly pair: string;
+  readonly rate: string;
   readonly source: string;
+  readonly createdAt: Date;
 }
 
 // The reads of the fixed-price watch (D-87 (5)). Read-only, and the same rows the api prices from:
@@ -77,14 +82,14 @@ export class FixedPriceWatchRepository {
         },
       },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-      select: { id: true, pair: true, rate: true, source: true },
+      select: { id: true, pair: true, rate: true, source: true, createdAt: true },
     });
   }
 
   fxRatesByIds(ids: readonly string[]): Promise<FxParentRow[]> {
     return this.prisma.client.fxRate.findMany({
       where: { id: { in: [...ids] } },
-      select: { id: true, pair: true, source: true },
+      select: { id: true, pair: true, rate: true, source: true, createdAt: true },
     });
   }
 }
