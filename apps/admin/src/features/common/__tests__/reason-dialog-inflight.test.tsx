@@ -4,6 +4,7 @@ import { Undo2 } from 'lucide-react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '../../../lib/api/errors';
 import { adminActionId, type AdminActionId } from '../../../lib/idempotency';
+import { fill } from '../../../test/fill';
 import { renderAdmin } from '../../../test/render';
 import { ReasonDialog, type ReasonSubmit } from '../ReasonDialog';
 
@@ -52,7 +53,7 @@ function dialog(action: AdminActionId, onSubmit: Submit) {
 
 async function startSending(onSubmit: ReturnType<typeof vi.fn<Submit>>) {
   const user = userEvent.setup();
-  await user.type(screen.getByRole('textbox', { name: /Sabab/ }), 'Mijoz so‘rovi bilan');
+  await fill(user, screen.getByRole('textbox', { name: /Sabab/ }), 'Mijoz so‘rovi bilan');
   await user.click(screen.getByRole('button', { name: 'Qaytarish' }));
   await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
   return onSubmit.mock.calls[0]?.[0].idempotencyKey;

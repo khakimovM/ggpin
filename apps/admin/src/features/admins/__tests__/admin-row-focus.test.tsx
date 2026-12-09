@@ -9,7 +9,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { requestConfirmation } from '../../../lib/api/confirmations';
 import { revokeAdminSessions, updateAdmin } from '../../../lib/api/writes-admins';
 import { AdminRowActions } from '../AdminRowActions';
-import { REASON, adminAt, asOwner, result, submitButton, typeCode } from './admins-kit';
+import { REASON, adminAt, asOwner, fill, result, submitButton, typeCode } from './admins-kit';
 
 vi.mock('../../../lib/api/writes-admins', () => ({
   createAdmin: vi.fn(),
@@ -38,7 +38,7 @@ afterEach(() => {
 
 async function confirm(user: ReturnType<typeof userEvent.setup>, cta: string) {
   vi.mocked(requestConfirmation).mockResolvedValue({ challengeId: 'ch_f', expiresInSec: 180 });
-  await user.type(screen.getByRole('textbox', { name: /Sabab/ }), REASON);
+  await fill(user, screen.getByRole('textbox', { name: /Sabab/ }), REASON);
   await typeCode(user);
   await user.click(submitButton(cta));
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());

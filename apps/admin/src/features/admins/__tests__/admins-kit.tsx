@@ -10,6 +10,7 @@ import { meFixture } from '../../../lib/api/mock/fixtures';
 import { ADMINS } from '../../../lib/api/mock/fixtures-ops';
 import { renderAdmin } from '../../../test/render';
 
+export { fill } from '../../../test/fill';
 export const REASON = 'Yangi navbatchi operator kerak';
 export const NOW = new Date('2026-11-24T09:00:00Z');
 

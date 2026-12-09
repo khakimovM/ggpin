@@ -21,7 +21,7 @@ import { voidAnswer } from '../../../test/void-answer';
 import { AddAdminDialog } from '../AddAdminDialog';
 import { AdminChangeDialog, changeTargetOf, type AdminChangeMode } from '../AdminChangeDialog';
 import { RevokeSessionsDialog } from '../RevokeSessionsDialog';
-import { NOW, REASON, adminAt, asOwner, result, submitButton, typeCode } from './admins-kit';
+import { NOW, REASON, adminAt, asOwner, fill, result, submitButton, typeCode } from './admins-kit';
 
 vi.mock('../../../lib/api/writes-admins', () => ({
   createAdmin: vi.fn(),
@@ -68,7 +68,7 @@ async function submitChange(
   const view = asOwner(<AdminChangeDialog admin={admin} mode={mode} onOpenChange={vi.fn()} />);
   const reason = screen.getByRole('textbox', { name: /Sabab/ });
   await user.clear(reason);
-  await user.type(reason, REASON);
+  await fill(user, reason, REASON);
   await typeCode(user);
   await user.click(submitButton(CTA[mode]));
   return view;
@@ -142,7 +142,7 @@ describe('CR-S9b-1: a replay of an old key is not reported as done', { timeout: 
         onOpenChange={vi.fn()}
       />,
     );
-    await user.type(screen.getByRole('textbox', { name: /Sabab/ }), REASON);
+    await fill(user, screen.getByRole('textbox', { name: /Sabab/ }), REASON);
     await typeCode(user);
     await user.click(submitButton('Yopish'));
     expect(await screen.findByText(STALE)).toBeInTheDocument();
@@ -183,9 +183,9 @@ describe('CR-S9b-2: registry targets and outcome look-ups', () => {
       vi.mocked(createAdmin).mockRejectedValueOnce(lost());
       vi.mocked(voidWriteKey).mockImplementationOnce(voided);
       asOwner(<AddAdminDialog open onOpenChange={vi.fn()} onCreated={vi.fn()} />);
-      await user.type(screen.getByRole('textbox', { name: 'Telegram ID' }), typed);
-      await user.type(screen.getByRole('textbox', { name: 'Ism' }), 'Ali V.');
-      await user.type(screen.getByRole('textbox', { name: /Sabab/ }), REASON);
+      await fill(user, screen.getByRole('textbox', { name: 'Telegram ID' }), typed);
+      await fill(user, screen.getByRole('textbox', { name: 'Ism' }), 'Ali V.');
+      await fill(user, screen.getByRole('textbox', { name: /Sabab/ }), REASON);
       await typeCode(user);
       expect(screen.getByRole('textbox', { name: 'Telegram ID' })).toBeEnabled();
       await user.click(screen.getByRole('button', { name: 'Qo‘shish' }));
@@ -211,9 +211,9 @@ describe('CR-S9b-2: registry targets and outcome look-ups', () => {
     vi.mocked(requestConfirmation).mockResolvedValue({ challengeId: 'ch_add2', expiresInSec: 180 });
     vi.mocked(createAdmin).mockReturnValue(new Promise(() => undefined));
     const first = asOwner(<AddAdminDialog open onOpenChange={vi.fn()} onCreated={vi.fn()} />);
-    await user.type(screen.getByRole('textbox', { name: 'Telegram ID' }), '5550000004');
-    await user.type(screen.getByRole('textbox', { name: 'Ism' }), 'Ali V.');
-    await user.type(screen.getByRole('textbox', { name: /Sabab/ }), REASON);
+    await fill(user, screen.getByRole('textbox', { name: 'Telegram ID' }), '5550000004');
+    await fill(user, screen.getByRole('textbox', { name: 'Ism' }), 'Ali V.');
+    await fill(user, screen.getByRole('textbox', { name: /Sabab/ }), REASON);
     await typeCode(user);
     await user.click(screen.getByRole('button', { name: 'Qo‘shish' }));
     await waitFor(() => expect(createAdmin).toHaveBeenCalled());
@@ -258,7 +258,7 @@ describe('CR-S9b-3: ending all own sessions from the OWNER row', () => {
     );
     view.queryClient.setQueryData(qk.auth.me(), me);
     expect(screen.getByText(/egalarga ogohlantirish/)).toBeInTheDocument();
-    await user.type(screen.getByRole('textbox', { name: /Sabab/ }), REASON);
+    await fill(user, screen.getByRole('textbox', { name: /Sabab/ }), REASON);
     await typeCode(user);
     await user.click(submitButton('Yopish'));
     expect(await screen.findByText('login page')).toBeInTheDocument();
