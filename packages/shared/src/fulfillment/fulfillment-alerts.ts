@@ -4,7 +4,7 @@
 // the transfer...) in Uzbek and sends it to every partner (D-53); the worker only says WHAT
 // happened. The text never contains a cookie, a mnemonic or a full wallet address.
 import { z } from 'zod';
-import { EPISODE_PERIOD_MS } from '../episode-periods';
+import { EPISODE_HOUR_MS, EPISODE_PERIOD_MS } from '../episode-periods';
 
 export const FULFILLMENT_ALERT_KINDS = [
   // An order left PROCESSING with an unknown outcome: money may or may not have gone out.
@@ -43,6 +43,16 @@ export const FULFILLMENT_ALERT_KINDS = [
   // while the primary source said the message never went out (review m3). The order went to
   // review instead of EXPIRED; one of the two sources lies or lags (refId = the transfer).
   'tonWitnessConflict',
+  // CRITICAL (K4 review finding 2): an expiry witness lists the transactions of a recorded bounce at
+  // the very (lt, hash) the primary source gave, but with another content (the S12 bounce check,
+  // WITNESS_DISAGREES). One of the sources lies; the order stays in review and the bounce is NOT
+  // verified (no TON_BOUNCED refund). refId = the transfer (one alert per transfer).
+  'tonBounceWitnessDisagrees',
+  // A recorded bounce stayed unverified (a source does not list it, the chain does not hold, a read
+  // fails) for longer than BOUNCE_UNVERIFIED_ALERT_AFTER_MS: the customer's refund waits. GROUPED:
+  // refId = the hour (since the epoch) of the reconciler's look, one alert per hour while any
+  // bounce is stuck (K4 review finding 2; the manual exit path is in docs/06).
+  'tonBounceUnverified',
   // An owner resolved a CONSUMED_UNMATCHED transfer as SENT_ELSEWHERE: value left the wallet to an
   // address that is not ours, so the wallet is compromised (owner decision A3). CRITICAL security
   // incident; emitted by the owner CLI (S10) right after the resolution commits.
@@ -81,6 +91,19 @@ export const FULFILLMENT_ALERT_KINDS = [
 
 export const FulfillmentAlertKindSchema = z.enum(FULFILLMENT_ALERT_KINDS);
 export type FulfillmentAlertKind = z.infer<typeof FulfillmentAlertKindSchema>;
+
+/** How long a recorded bounce may stay unverified before `tonBounceUnverified` (K4 review, 2). */
+export const BOUNCE_UNVERIFIED_ALERT_AFTER_MS = 6 * EPISODE_HOUR_MS;
+
+/** The grouped `tonBounceUnverified` refId: the hour since the epoch of the look at `nowMs`. */
+export function bounceUnverifiedAlertRef(nowMs: number): string {
+  return String(Math.floor(nowMs / EPISODE_HOUR_MS));
+}
+
+/** The hour of a `tonBounceUnverified` refId, or null when it is not that shape. */
+export function parseBounceUnverifiedRef(refId: string): number | null {
+  return /^\d{1,10}$/.test(refId) ? Number(refId) : null;
+}
 
 /**
  * The refId of a fixed-price alert (D-87 (5)): `<skuId>_<UTC day>` (the day of

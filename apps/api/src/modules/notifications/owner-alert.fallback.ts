@@ -18,7 +18,7 @@ import {
   type OwnerAlertKind,
 } from '@repo/shared';
 import { translate } from '../../common/i18n/translate';
-import { groupedHoldRefParams } from './held-alert.params';
+import { bounceUnverifiedRefParams, groupedHoldRefParams } from './held-alert.params';
 import { rewardAlertText } from './reward-alert.text';
 
 const OWNER_LOCALE = 'uz' as const;
@@ -116,6 +116,8 @@ function fulfillmentParams(alert: FulfillmentAlertKind, refId: string, now: Date
   // K6: a grouped hold alert names no row; its reason and hour (or day) come from the refId.
   if (alert === 'held' || alert === 'tonDailyLimit')
     return groupedHoldRefParams(alert, refId).params;
+  // K4 review finding 2: grouped, the hour of the look comes from the refId.
+  if (alert === 'tonBounceUnverified') return bounceUnverifiedRefParams(refId);
   // The order or transfer id (the order id of a composite `<orderId>_<suffix>` ref).
   const params: Params = { ref: refIdSubject(refId) ?? refId };
   if (alert === 'queueStuck') params['minutes'] = QUEUE_STUCK_AFTER_MS / 60_000;

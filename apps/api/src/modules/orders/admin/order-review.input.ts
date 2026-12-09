@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { witnessedBounceOf } from '@repo/db';
 import {
   NeedsReviewProofSchema,
   proofJustifies,
@@ -142,6 +143,9 @@ export function storedBounce(response: unknown): StoredBounce | null {
  * A TON_BOUNCED proof must name the bounce the TON module itself saw on the chain (two sources,
  * S5): the API cannot read the chain, so a return hash, time or amount the worker did not record
  * is refused here (`BOUNCE_FACTS_MISMATCH`), and @repo/db then binds the rest to the transfer.
+ * S12 (Q-13): until an expiry witness has verified that bounce (`verifiedBy`, written by the
+ * worker's reconciler) the proof is refused too (`BOUNCE_UNVERIFIED`), before any code is asked;
+ * @repo/db refuses it again under lock.
  */
 export function assertBounceRecorded(
   proof: NeedsReviewProof,
@@ -159,5 +163,8 @@ export function assertBounceRecorded(
     seen.returnedNanoTon !== proof.returnedNanoTon
   ) {
     throw validationError('proof', 'BOUNCE_FACTS_MISMATCH');
+  }
+  if (attempt === undefined || witnessedBounceOf(attempt.response) === null) {
+    throw validationError('proof', 'BOUNCE_UNVERIFIED');
   }
 }

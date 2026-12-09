@@ -27,6 +27,7 @@ import {
   type DecidedHint,
   type OtherLateItem,
 } from './late-hint-repeats';
+import { unverifiedBouncePage, type BounceItem } from './late-bounce-page';
 import type { WalletScope } from './order-reconcile.repository';
 
 // The late-facts step's reads (phase 5 S9f): ORDER transfers of the worker's own hot wallet that
@@ -271,5 +272,14 @@ export class LateFactsRepository {
       row.attempt === null ? [] : [{ transferId: row.id, orderId: row.attempt.orderId }],
     );
     return pageOf(rows, limit, items);
+  }
+
+  /** S12 (Q-13): BOUNCED transfers of NEEDS_REVIEW orders not witness-verified (late-bounce-page). */
+  unverifiedBouncePage(
+    wallet: WalletScope,
+    cursor: LateCursor | null,
+    limit: number,
+  ): Promise<LatePage<BounceItem>> {
+    return unverifiedBouncePage(this.prisma, this.ours(wallet), cursor, limit);
   }
 }

@@ -1,5 +1,10 @@
 import type { Prisma, Tx } from '@repo/db';
-import { bounceLate, type LateBounce } from './ton-late-bounce';
+import {
+  bounceLate,
+  witnessBounce,
+  type BounceWitnessed,
+  type LateBounce,
+} from './ton-late-bounce';
 import {
   NOTHING,
   WRITTEN,
@@ -41,6 +46,7 @@ export type { ReturnOutOfRange } from './ton-late-bounce';
 //   (with the other transfer's id when the hinted transaction carries ITS message, F3), and that
 //   other transfer gets its own `late` fact (OTHER_TRANSFER, CR M2: ton-late-other.ts);
 // - LATE_BOUNCE: ton-late-bounce.ts (BOUNCED only for the order's one live payout, F1);
+// - BOUNCE_WITNESSED: `verifiedBy` on a BOUNCED transfer's bounce fact (S12, ton-late-bounce.ts);
 // - LATE_DESTINATION: the destination of a CONFIRMED transfer aborted it without a bounce, or the
 //   transaction recorded on it did not pay as signed (F4, owner 2026-11-18): `lateDestination`
 //   facts only (written once); the reconciler treats them like a SUSPECT fact;
@@ -66,6 +72,7 @@ export type LateOutcome =
       readonly other?: OtherTransfer;
     }
   | LateBounce
+  | BounceWitnessed
   | {
       readonly kind: 'LATE_DESTINATION';
       readonly verdict: LateDestinationVerdict;
@@ -182,6 +189,8 @@ export async function writeLate(tx: Tx, rows: LateRows, outcome: LateOutcome): P
     }
     case 'LATE_BOUNCE':
       return bounceLate(tx, rows, outcome);
+    case 'BOUNCE_WITNESSED':
+      return witnessBounce(tx, rows, outcome);
     case 'LATE_DESTINATION': {
       if (rows.transfer.status !== 'CONFIRMED') return NOTHING;
       const { verdict, destTxHash } = outcome;

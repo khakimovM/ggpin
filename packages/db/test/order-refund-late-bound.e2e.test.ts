@@ -20,6 +20,7 @@ import {
   refunds,
   statusOf,
 } from './order-fixtures';
+import { recordBounce } from './bounce-witnessed';
 import { resolve } from './order-resolve';
 
 // Phase 5 S9f (owner 2026-11-18): an owner's proof (TON_BOUNCED, TON_NOT_DEBITED,
@@ -97,10 +98,12 @@ async function expectNotRefunded(orderId: string, userId: string, status: string
 describe("an owner's proof settles the late fact of its own transfer (S9f, owner 2026-11-18)", () => {
   it('(a) TON_BOUNCED on a Z6-confirmed transfer that bounced late (BOUNCED + lateDestination): refunded', async () => {
     const built = await lateBounce(null, LATE_DESTINATION);
+    const proof = bouncedProof(built.bounced);
+    await recordBounce(built.bounced.id, proof);
     const result = await resolve({
       orderId: built.order.id,
       to: 'FAILED',
-      proof: bouncedProof(built.bounced),
+      proof,
       resolver: OPERATOR,
     });
     expect(result.refund).toMatchObject({ outcome: 'REFUNDED', amountTiyin: PRICE });

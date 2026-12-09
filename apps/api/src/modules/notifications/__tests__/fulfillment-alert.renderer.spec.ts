@@ -40,6 +40,9 @@ const REF: Readonly<Record<FulfillmentAlertKind, string>> = {
   tonWalletBlocked: 'cmtransfer1',
   tonWalletCompromised: 'cmtransfer1',
   tonWitnessConflict: 'cmtransfer1',
+  tonBounceWitnessDisagrees: 'cmtransfer1',
+  // K4 review 2: the hour of the look (2030-01-01 09:00 UTC, 14:00 in Tashkent).
+  tonBounceUnverified: '525969',
   queueStuck: `cmorder1_${String(NOW.getTime() - 6 * 60_000)}`,
   workerDown: String(NOW.getTime() - 7 * 60_000),
   bankfeedDown: String(NOW.getTime() - 3 * 60_000),

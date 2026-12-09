@@ -17,6 +17,7 @@
 //   rewardsSettingsInvalid 2  delivery-reward-effects.ts (phase 10 S3): one per Tashkent day of the
 //                             decision; the reconciler's reward step may replay yesterday's
 //   tonDailyLimit          1  ton-notices heldNotices (K6): one per Tashkent day of the hold
+//   tonBounceUnverified    1  late-facts.step (K4 review 2): one per hour of the reconciler's look
 
 /** The honest hourly maximum of each row-less worker alert (unit test: every row-less kind). */
 export const ROWLESS_HONEST_HOURLY_MAX: Readonly<Record<string, number>> = Object.freeze({
@@ -35,6 +36,7 @@ export const ROWLESS_HONEST_HOURLY_MAX: Readonly<Record<string, number>> = Objec
   reconcileFailed: 1,
   rewardsSettingsInvalid: 2,
   tonDailyLimit: 1,
+  tonBounceUnverified: 1,
 });
 
 /** The floor of every limit. */

@@ -1,4 +1,12 @@
-import { transitionOrder, type AttemptStatus, type OrderStatus, type Tx } from '@repo/db';
+import {
+  recordedBounceOf,
+  transitionOrder,
+  type AttemptStatus,
+  type OrderStatus,
+  type Prisma,
+  type Tx,
+} from '@repo/db';
+import type { TonTxRef } from './ton-gateway';
 import { withTonFacts } from './ton-row-locks';
 import { earlierLivePayout } from './ton-sign-guards';
 import type { OurTxFacts, ReturnTxFacts } from './ton-tx-facts';
@@ -6,6 +14,9 @@ import {
   NOTHING,
   WRITTEN,
   addFactOnce,
+  addFacts,
+  databaseNow,
+  tonOf,
   txFacts,
   type LateRows,
   type LateWrite,
@@ -55,6 +66,7 @@ function bounceFacts(outcome: LateBounce) {
     returnLt: outcome.returnTx.lt.toString(),
     returnedNanoTon: outcome.returnTx.returnedNano.toString(),
     destinationTxHash: outcome.returnTx.destTxHash,
+    destinationTxLt: outcome.returnTx.destTxLt.toString(),
   };
 }
 
@@ -106,4 +118,56 @@ export async function bounceLate(tx: Tx, rows: LateRows, outcome: LateBounce): P
     note: `ton transfer ${rows.transferId} bounced late`,
   });
   return { written: true, reviewed: true };
+}
+
+/** S12 (Q-13): every source, at least one witness, listed the recorded return transaction. */
+export interface BounceWitnessed {
+  readonly kind: 'BOUNCE_WITNESSED';
+  readonly returnTx: TonTxRef;
+  /** The payee's bounce transaction the chain was bound through; null for an older fact. */
+  readonly destinationTx: TonTxRef | null;
+  readonly returnedNano: bigint;
+  readonly witnesses: number;
+}
+
+/**
+ * Adds `verifiedBy` to the BOUNCED transfer's `ton.bounce` fact (the owner's TON_BOUNCED proof is
+ * bound to a witnessed fact only). Only the very bounce that was read (our transaction, the return
+ * transaction and the amount as recorded), only once, nothing else changes: no status, no money.
+ */
+export async function witnessBounce(
+  tx: Tx,
+  rows: LateRows,
+  outcome: BounceWitnessed,
+): Promise<LateWrite> {
+  const t = rows.transfer;
+  const attempt = rows.attempt;
+  if (t.status !== 'BOUNCED' || t.txHash === null || t.txLt === null || attempt === null) {
+    return NOTHING;
+  }
+  const bounce = recordedBounceOf(attempt.response);
+  const raw = tonOf(attempt.response)['bounce'];
+  if (bounce === null || bounce.verifiedBy !== null || typeof raw !== 'object' || raw === null) {
+    return NOTHING;
+  }
+  const returnLt = outcome.returnTx.lt.toString();
+  if (
+    Array.isArray(raw) ||
+    bounce.txHash !== t.txHash ||
+    bounce.txLt !== t.txLt.toString() ||
+    bounce.returnTxHash !== outcome.returnTx.hash ||
+    bounce.returnLt !== returnLt ||
+    bounce.returnedNanoTon !== outcome.returnedNano.toString() ||
+    bounce.destinationTxLt !== (outcome.destinationTx?.lt.toString() ?? null) ||
+    (outcome.destinationTx !== null && bounce.destinationTxHash !== outcome.destinationTx.hash)
+  ) {
+    return NOTHING;
+  }
+  const verifiedBy: Prisma.InputJsonObject = {
+    witnesses: outcome.witnesses,
+    returnTxHash: bounce.returnTxHash,
+    returnLt,
+    checkedAt: (await databaseNow(tx)).toISOString(),
+  };
+  return (await addFacts(tx, rows, { bounce: { ...raw, verifiedBy } })) ? WRITTEN : NOTHING;
 }

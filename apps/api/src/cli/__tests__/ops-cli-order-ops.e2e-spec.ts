@@ -132,29 +132,50 @@ describe('order:list / order:show (real Postgres)', () => {
 describe('owner chain proofs (real Postgres)', () => {
   const RETURN_LT_STEP = 6n;
 
-  /** A NEEDS_REVIEW order whose transfer BOUNCED, the bounce recorded by the TON module (S5). */
-  async function bouncedReview(userId: string) {
+  /**
+   * A NEEDS_REVIEW order whose transfer BOUNCED, the bounce recorded by the TON module (S5) and,
+   * unless `witnessed` is false, verified by an expiry witness (S12, Q-13: `verifiedBy`).
+   */
+  async function bouncedReview(userId: string, witnessed = true) {
     const returnTxHash = hex64();
-    const bounceOf = (transfer: TransferRow | null) => ({
-      ton: {
-        bounce: {
-          txHash: transfer?.txHash ?? '',
-          txLt: (transfer?.txLt ?? 0n).toString(),
-          returnTxHash,
-          returnLt: ((transfer?.txLt ?? 0n) + RETURN_LT_STEP).toString(),
-          returnedNanoTon: '230000000',
-        },
-      },
+    const factsOf = (transfer: TransferRow | null) => ({
+      txHash: transfer?.txHash ?? '',
+      txLt: (transfer?.txLt ?? 0n).toString(),
+      returnTxHash,
+      returnLt: ((transfer?.txLt ?? 0n) + RETURN_LT_STEP).toString(),
+      returnedNanoTon: '230000000',
     });
+    const bounceOf = (transfer: TransferRow | null) => {
+      const facts = factsOf(transfer);
+      const { returnLt } = facts;
+      const verifiedBy = {
+        witnesses: 1,
+        returnTxHash,
+        returnLt,
+        checkedAt: new Date().toISOString(),
+      };
+      return { ton: { bounce: { ...facts, ...(witnessed ? { verifiedBy } : {}) } } };
+    };
     const { orderId, transfer } = await reviewOrder(t.db(), catalog, userId, 'BOUNCED', {
       response: bounceOf,
     });
     if (transfer === null) throw new Error('no transfer');
     return {
       orderId,
-      proof: { kind: 'TON_BOUNCED', transferId: transfer.id, ...bounceOf(transfer).ton.bounce },
+      proof: { kind: 'TON_BOUNCED', transferId: transfer.id, ...factsOf(transfer) },
     };
   }
+
+  it('S12 (Q-13): a bounce no witness verified is refused before any code is asked, nothing written', async () => {
+    const { orderId, proof } = await bouncedReview(await t.user(), false);
+    const argv = ['order:resolve', orderId, '--failed', '--proof', JSON.stringify(proof), ...WHO];
+    const refused = await t.run(argv);
+    expect([refused.code, refused.asked]).toEqual([1, []]);
+    expect(refused.err.join('\n')).toContain('BOUNCE_UNVERIFIED');
+    const show = await t.run(['order:show', orderId]);
+    expect(show.out.join('\n')).toContain('bounceWitnessed=no');
+    expect(await moneyOf(t.db(), orderId)).toMatchObject({ status: 'NEEDS_REVIEW', refunds: [] });
+  });
 
   it('CR M2: TON_BOUNCED as the worker recorded it refunds with the owner code; another returnLt writes nothing', async () => {
     const userId = await t.user();

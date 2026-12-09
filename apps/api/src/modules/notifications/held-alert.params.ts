@@ -1,6 +1,9 @@
 import {
+  BOUNCE_UNVERIFIED_ALERT_AFTER_MS,
+  EPISODE_HOUR_MS,
   HELD_REASON_LABEL_KEYS,
   heldAlertHourText,
+  parseBounceUnverifiedRef,
   parseHeldAlertRef,
   tashkentDayRefText,
   type OrderStatusReason,
@@ -38,4 +41,15 @@ export function groupedHoldRefParams(
   if (held === null) return { params: {}, reason: null };
   const params = { reason: heldReasonText(held.reason), hour: heldAlertHourText(held.hour) };
   return { params, reason: held.reason };
+}
+
+/**
+ * The grouped `tonBounceUnverified` refId (K4 review finding 2): the hour of the reconciler's look
+ * as the owner reads it (Tashkent), and the threshold in hours. No row is read (the fallback
+ * prints the same); a refId of another shape leaves `hour` to the `?` of the renderer.
+ */
+export function bounceUnverifiedRefParams(refId: string): Params {
+  const hours = BOUNCE_UNVERIFIED_ALERT_AFTER_MS / EPISODE_HOUR_MS;
+  const hour = parseBounceUnverifiedRef(refId);
+  return hour === null ? { hours } : { hour: heldAlertHourText(hour), hours };
 }

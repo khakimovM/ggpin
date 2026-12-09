@@ -65,6 +65,15 @@ export function witnessConflictNotice(transferId: string): TonNotice {
   return alert('tonWitnessConflict', transferId);
 }
 
+/**
+ * CRITICAL (K4 review finding 2): an expiry witness lists a recorded bounce's transactions at the
+ * same (lt, hash) as the primary source, with another content (WITNESS_DISAGREES). The bounce stays
+ * unverified (no TON_BOUNCED refund). refId = the transfer: every look that repeats it is one job.
+ */
+export function bounceWitnessDisagreesNotice(transferId: string): TonNotice {
+  return alert('tonBounceWitnessDisagrees', transferId);
+}
+
 /** The hot wallet is blocked by this unresolved transfer (review M4, audit L3). */
 export function walletBlockedNotice(transferId: string): TonNotice {
   return alert('tonWalletBlocked', transferId);
