@@ -1,17 +1,13 @@
 import { randomBytes } from 'node:crypto';
 import { resolveNeedsReview } from '@repo/db';
-import {
-  TON_WALLET_AUDIT_TARGET,
-  TON_WALLET_ROTATED_ACTION,
-  notifyJobId,
-  tiyinToSom,
-} from '@repo/shared';
+import { notifyJobId, tiyinToSom } from '@repo/shared';
 import { asRefusal } from '../../modules/orders/admin/order-admin-errors';
 import {
   RECIPIENT,
   buildOrdersCatalog,
   type OrdersCatalog,
 } from '../../modules/orders/__tests__/orders-e2e.fixtures';
+import { closeOrderIncident } from './k8-incidents.testing';
 import { moneyOf, notSentProof, reviewOrder, type TransferRow } from './order-cli.fixtures';
 import { ACTOR, useOpsE2e } from './ops-e2e.harness';
 
@@ -191,23 +187,6 @@ describe('owner chain proofs (real Postgres)', () => {
     expect(after.audits).toHaveLength(1);
   });
 
-  /** K8: closes the SENT_ELSEWHERE incident, or the worker suites on this database hold payouts. */
-  async function closeIncident(orderId: string): Promise<void> {
-    const incident = await t.db().auditLog.findFirstOrThrow({
-      where: { targetId: orderId, action: 'ORDER_REVIEW_RESOLVE' },
-      select: { id: true },
-    });
-    await t.db().auditLog.create({
-      data: {
-        actorType: 'CLI',
-        action: TON_WALLET_ROTATED_ACTION,
-        targetType: TON_WALLET_AUDIT_TARGET,
-        targetId: `0:${hex64()}`,
-        after: { closedAuditIds: [incident.id] },
-      },
-    });
-  }
-
   async function unmatchedReview(userId: string, finding: 'SENT_ELSEWHERE' | 'NOT_SENT') {
     const { orderId, transfer } = await reviewOrder(t.db(), catalog, userId, 'CONSUMED_UNMATCHED');
     if (transfer === null) throw new Error('no transfer');
@@ -230,32 +209,36 @@ describe('owner chain proofs (real Postgres)', () => {
   it('CR M3: SENT_ELSEWHERE refunds once and queues tonWalletCompromised (refId = transfer); a replay queues it again', async () => {
     const userId = await t.user();
     const u = await unmatchedReview(userId, 'SENT_ELSEWHERE');
-    const first = await t.run(u.argv, [SOM, t.codeFor(u.target)]);
-    expect(first.err).toEqual([]);
-    expect(first.code).toBe(0);
-    expect(first.out).toContain('securityAlertQueued=true');
-    await closeIncident(u.orderId);
-    const after = await moneyOf(t.db(), u.orderId);
-    expect(after.status).toBe('REFUNDED');
-    expect(after.refunds).toHaveLength(1);
-    const job = await t.notifyJob(u.compromisedJob);
-    expect(job?.data).toEqual({
-      kind: 'OWNER_ALERT',
-      alert: 'tonWalletCompromised',
-      refId: expect.any(String) as unknown,
-    });
+    // CR M1: the incident is closed in the finally, so a failing assert never leaves it open.
+    try {
+      const first = await t.run(u.argv, [SOM, t.codeFor(u.target)]);
+      expect(first.err).toEqual([]);
+      expect(first.code).toBe(0);
+      expect(first.out).toContain('securityAlertQueued=true');
+      const after = await moneyOf(t.db(), u.orderId);
+      expect(after.status).toBe('REFUNDED');
+      expect(after.refunds).toHaveLength(1);
+      const job = await t.notifyJob(u.compromisedJob);
+      expect(job?.data).toEqual({
+        kind: 'OWNER_ALERT',
+        alert: 'tonWalletCompromised',
+        refId: expect.any(String) as unknown,
+      });
 
-    // Lost from Redis (say, a flush): the re-run inside the dedupe window queues it again and
-    // writes nothing.
-    await job?.remove();
-    const again = await t.run(u.argv);
-    expect(again.code).toBe(0);
-    expect(again.asked).toEqual([]);
-    expect(again.out).toContain('applied=false');
-    expect(await t.notifyJob(u.compromisedJob)).toBeDefined();
-    const replayed = await moneyOf(t.db(), u.orderId);
-    expect(replayed.refunds).toHaveLength(1);
-    expect(replayed.audits).toHaveLength(1);
+      // Lost from Redis (say, a flush): the re-run inside the dedupe window queues it again and
+      // writes nothing.
+      await job?.remove();
+      const again = await t.run(u.argv);
+      expect(again.code).toBe(0);
+      expect(again.asked).toEqual([]);
+      expect(again.out).toContain('applied=false');
+      expect(await t.notifyJob(u.compromisedJob)).toBeDefined();
+      const replayed = await moneyOf(t.db(), u.orderId);
+      expect(replayed.refunds).toHaveLength(1);
+      expect(replayed.audits).toHaveLength(1);
+    } finally {
+      await closeOrderIncident(t.db(), u.orderId);
+    }
   });
 
   it('NOT_SENT refunds without the security alert', async () => {

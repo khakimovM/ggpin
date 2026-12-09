@@ -19,7 +19,12 @@ import {
   type HoldError,
 } from './ton-sign-guards';
 import type { TonPayAddresses } from './ton-tokens';
-import { walletCompromiseRefusal, type Compromised } from './ton-wallet-compromise';
+import {
+  openCompromise,
+  walletCompromiseRefusal,
+  type Compromised,
+  type OpenIncident,
+} from './ton-wallet-compromise';
 import type { SignedTransfer } from './ton-wallet';
 
 // All Prisma access of the sending side (rules/10: repositories hold the queries). The signing
@@ -162,6 +167,11 @@ export class TonTransferRepository {
   /** The TON hold of a HELD order and the attempt it failed, or null (ton-hold-of.ts). */
   tonHoldOf(orderId: string): Promise<TonHold | null> {
     return tonHoldOf(this.prisma.client, orderId);
+  }
+
+  /** K8: the oldest open SENT_ELSEWHERE incident for this wallet, or null (a hold's replay). */
+  openCompromise(walletAddress: string): Promise<OpenIncident | null> {
+    return openCompromise(this.prisma.client, walletAddress);
   }
 
   /** When the order last moved into HELD, epoch ms (K6: the hour of its grouped alerts). */

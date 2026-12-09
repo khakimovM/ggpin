@@ -4,6 +4,7 @@ import {
   basechainRawAddress,
   heldAlertRef,
   notifyJobSchema,
+  TON_COMPROMISE_LOCK_KEY,
   workerRefCurrent,
   workerRefMatch,
 } from '@repo/shared';
@@ -29,9 +30,22 @@ const holdMock = jest.mocked(hold);
 
 type Query = jest.Mock<Promise<readonly unknown[]>, unknown[]>;
 
-function txOf(rows: readonly unknown[]): { tx: Tx; query: Query } {
-  const query: Query = jest.fn((..._args: unknown[]) => Promise.resolve(rows));
-  return { tx: { $queryRaw: query } as unknown as Tx, query };
+/** The faked transaction; `calls` records the SQL of each raw statement in order. */
+function txOf(rows: readonly unknown[]): { tx: Tx; query: Query; calls: string[] } {
+  const calls: string[] = [];
+  const sqlOf = (args: unknown[]): string => {
+    const strings = args[0] as readonly string[];
+    return strings.join('?');
+  };
+  const query: Query = jest.fn((...args: unknown[]) => {
+    calls.push(sqlOf(args));
+    return Promise.resolve(rows);
+  });
+  const execute = jest.fn((...args: unknown[]) => {
+    calls.push(`${sqlOf(args)} [${String(args[1])}]`);
+    return Promise.resolve(1);
+  });
+  return { tx: { $queryRaw: query, $executeRaw: execute } as unknown as Tx, query, calls };
 }
 
 function requestOf(order: StoreOrder | null): StoreRequest {
@@ -84,6 +98,16 @@ describe('walletCompromiseRefusal (K8)', () => {
     expect(values).toContain(WALLET);
     expect(values).toContain('SENT_ELSEWHERE');
     expect(values).toContain('TON_WALLET_ROTATED');
+  });
+
+  it('SA L-2: the K8 advisory lock is taken SHARED before the incident is read', async () => {
+    const { tx, calls } = txOf([]);
+    await walletCompromiseRefusal(tx, requestOf(ORDER));
+    expect(calls).toHaveLength(2);
+    expect(calls[0]).toBe(
+      `SELECT pg_advisory_xact_lock_shared(hashtextextended(?, 0)) [${TON_COMPROMISE_LOCK_KEY}]`,
+    );
+    expect(calls[1]).toContain('FROM "AuditLog" a');
   });
 
   it('the self-test (no order) is refused too, nothing to hold', async () => {

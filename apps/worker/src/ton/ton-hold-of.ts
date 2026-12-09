@@ -8,10 +8,12 @@ import { holdReasonOf, type HoldError } from './ton-sign-guards';
 
 type Client = Pick<PrismaService['client'], 'order' | 'fulfillmentAttempt'>;
 
-/** A TON hold of an order: its reason and the attempt that was failed by it. */
+/** A TON hold of an order: its reason, the attempt that was failed by it and that attempt's error. */
 export interface TonHold {
   readonly reason: TonHoldReason;
   readonly attemptId: string;
+  /** Which hold it was (K8: WALLET_COMPROMISED also re-sends the critical alert on a replay). */
+  readonly error: HoldError;
 }
 
 /**
@@ -38,5 +40,5 @@ export async function tonHoldOf(db: Client, orderId: string): Promise<TonHold | 
   );
   if (attempt?.status !== 'FAILED' || error === undefined) return null;
   const reason = holdReasonOf(error);
-  return order.statusReason === reason ? { reason, attemptId: attempt.id } : null;
+  return order.statusReason === reason ? { reason, attemptId: attempt.id, error } : null;
 }

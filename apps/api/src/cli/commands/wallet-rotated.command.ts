@@ -1,3 +1,4 @@
+import { basechainRawAddress } from '@repo/shared';
 import type { OtpAnswer } from '../../common/admin/owner-otp/owner-otp';
 import { OwnerOtpIssuer } from '../../common/admin/owner-otp/owner-otp.issuer';
 import {
@@ -52,8 +53,9 @@ export const TON_WALLET_ROTATED_COMMAND: CliCommand = {
     try {
       if (preview.open.length > 0) {
         confirmWallet = (await ctx.io.prompt('Re-type the new wallet address to confirm: ')).trim();
-        // A wrong re-typed wallet sends no code: the service refuses it as it is.
-        if (confirmWallet === newWallet.trim() || confirmWallet === preview.newWallet) {
+        // A wrong re-typed wallet sends no code: the service refuses it as it is. Compared as the
+        // raw address (CR m5): the raw and user-friendly spellings of one wallet are the same.
+        if (basechainRawAddress(confirmWallet) === preview.newWallet) {
           const issuer = ctx.app.get(OwnerOtpIssuer);
           const challenge = await issuer.issue({
             action: 'ton:wallet-rotated',

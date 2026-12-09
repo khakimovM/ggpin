@@ -22,6 +22,17 @@ export const ROTATION_CLOSED_KEY = 'closedAuditIds';
 export const COMPROMISE_PROOF_KIND = 'TON_UNMATCHED_RESOLVED';
 export const COMPROMISE_FINDING = 'SENT_ELSEWHERE';
 
+/**
+ * The advisory lock (as `hashtextextended(key, 0)`, transaction-scoped) that serialises writing an
+ * incident against signing (security audit L-2): the SENT_ELSEWHERE resolution takes it EXCLUSIVE
+ * (packages/db needs-review-resolve.ts), the worker's signing transaction takes it SHARED right
+ * before its incident check (apps/worker ton-wallet-compromise.ts). A signature that started
+ * before the resolution commits first (the resolution waits for it); one that starts later waits
+ * for the resolution and then reads its row (READ COMMITTED: a new snapshot per statement).
+ * Advisory locks need no grants, so both roles (api, fulfillment) can take it.
+ */
+export const TON_COMPROMISE_LOCK_KEY = 'ton-wallet-compromise';
+
 // A user-friendly address: 36 bytes (tag, workchain, 32-byte account, CRC16) in base64 or base64url.
 const FRIENDLY_PATTERN = /^[A-Za-z0-9+/_-]{48}$/;
 const TAG_BOUNCEABLE = 0x11;

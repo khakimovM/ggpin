@@ -25,6 +25,7 @@ import { RedisModule } from '../../infra/redis/redis.module';
 import { FakeTonGateway } from '../../ton/fake-ton.gateway';
 import { TEST_TIMING, TestSenderHooks } from '../../ton/__tests__/ton-e2e.harness';
 import { refIdsOf } from '../../ton/__tests__/ton-e2e.fixtures';
+import { closeLeftoverIncidents } from '../../ton/__tests__/k8-e2e-net';
 import { overrideTon } from '../../ton/__tests__/ton-overrides';
 import type { TonWalletLock } from '../../ton/ton-lock';
 import type { TonTiming } from '../../ton/ton-tokens';
@@ -194,9 +195,10 @@ export function useFulfillE2e() {
     return instance;
   }
 
-  beforeAll(() => {
+  beforeAll(async () => {
     expect(env.FULFILLMENT_DRY_RUN).toBe(true);
     state.db = createPrismaClient(env.DATABASE_URL);
+    await closeLeftoverIncidents(state.db, env.DATABASE_URL); // K8 safety net (k8-e2e-net.ts)
     state.notify = new Queue(QUEUES.NOTIFY_FULFILLMENT, { connection: { url: env.REDIS_URL } });
     state.fulfillQueue = new Queue(QUEUES.FULFILL_ORDER, { connection: { url: env.REDIS_URL } });
   });

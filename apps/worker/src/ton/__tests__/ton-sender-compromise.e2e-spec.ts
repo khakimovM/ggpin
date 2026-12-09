@@ -11,7 +11,7 @@ import { latestHeldAtMs } from '../held-at';
 import type { StoreRequest } from '../ton-transfer.repository';
 import { compromisedNotices } from '../ton-wallet-compromise';
 import { payRequest, payee, rowsOf } from './ton-e2e.fixtures';
-import { useTonE2e } from './ton-e2e.harness';
+import { WALLET_BALANCE, useTonE2e } from './ton-e2e.harness';
 
 // K8 on the real database and the in-memory chain: while an owner's SENT_ELSEWHERE resolution is
 // open, the signing transaction signs nothing (no transfer, sendBoc never called): the ORDER payout
@@ -21,7 +21,7 @@ import { useTonE2e } from './ton-e2e.harness';
 // Every incident this file writes is closed in a `finally`: an open one would hold every payout of
 // the later suites on this database (that is the guard's job).
 
-const t = useTonE2e();
+const t = useTonE2e({ compromiseExpected: true });
 const TON = (major: string): bigint => parseMajor('TON', major);
 const fakeId = (): string => `k8${randomBytes(12).toString('hex')}`;
 
@@ -46,10 +46,14 @@ async function openIncident(db: PrismaClient, transferId: string): Promise<strin
 }
 
 /** The owner's ton:wallet-rotated row closing `auditIds` (what the api CLI writes). */
-async function closeIncidents(db: PrismaClient, auditIds: readonly string[]): Promise<void> {
+async function closeIncidents(
+  db: PrismaClient,
+  auditIds: readonly string[],
+  actorType: 'CLI' | 'SYSTEM' = 'CLI',
+): Promise<void> {
   await db.auditLog.create({
     data: {
-      actorType: 'CLI',
+      actorType,
       action: TON_WALLET_ROTATED_ACTION,
       targetType: TON_WALLET_AUDIT_TARGET,
       targetId: `0:${randomBytes(32).toString('hex')}`,
@@ -135,5 +139,57 @@ describe('TON payout: an open SENT_ELSEWHERE incident stops every signature (K8)
     expect((await rowsOf(t.db, next)).transfer).toBeNull();
     expect(t.gateway.callCount('sendBoc')).toBe(1);
     // Another wallet (this test's is fresh, the next test gets a new one) is not affected.
+  });
+
+  it('CR m4 (a): a rotation row that closes A only leaves B open: still nothing signed', async () => {
+    const [transferA, transferB] = [fakeId(), fakeId()];
+    const a = await openIncident(t.db, transferA);
+    const b = await openIncident(t.db, transferB);
+    try {
+      await closeIncidents(t.db, [a]);
+      const held = await t.order();
+      expect(await t.ton.sender.pay(payRequest(held))).toEqual({
+        status: 'HELD',
+        reason: 'ADAPTER_ERROR',
+      });
+      expect((await rowsOf(t.db, held)).attempt).toMatchObject({ error: 'WALLET_COMPROMISED' });
+      expect(t.gateway.callCount('sendBoc')).toBe(0);
+      // The critical alert names B, the incident still open.
+      const heldAt = await latestHeldAtMs(t.db, held.orderId);
+      await t.expectJobs(compromisedNotices(held.orderId, held.attemptId, transferB, heldAt));
+    } finally {
+      await closeIncidents(t.db, [a, b]);
+    }
+  });
+
+  it("CR m4 (b): a rotation row that is not the CLI owner's closes nothing", async () => {
+    const auditId = await openIncident(t.db, fakeId());
+    try {
+      await closeIncidents(t.db, [auditId], 'SYSTEM');
+      const held = await t.order();
+      expect(await t.ton.sender.pay(payRequest(held))).toEqual({
+        status: 'HELD',
+        reason: 'ADAPTER_ERROR',
+      });
+      expect(t.gateway.callCount('sendBoc')).toBe(0);
+    } finally {
+      await closeIncidents(t.db, [auditId]);
+    }
+  });
+
+  it('CR m4 (c): a closed incident whose transfer another wallet signed does not stop this one', async () => {
+    const other = t.newWallet();
+    t.gateway.registerWallet(other, WALLET_BALANCE);
+    const otherTon = await t.boot({ wallet: other, gateway: t.gateway });
+    const first = await t.order();
+    expect((await otherTon.sender.pay(payRequest(first))).status).toBe('DELIVERED');
+    const theirs = (await rowsOf(t.db, first)).transfer;
+    expect(theirs?.walletAddress).toBe(other.rawAddress);
+    const auditId = await openIncident(t.db, theirs?.id ?? '');
+    await closeIncidents(t.db, [auditId]);
+    const next = await t.order();
+    expect((await t.ton.sender.pay(payRequest(next))).status).toBe('DELIVERED');
+    expect((await rowsOf(t.db, next)).transfer?.walletAddress).toBe(t.wallet.rawAddress);
+    expect(t.gateway.callCount('sendBoc')).toBe(2);
   });
 });

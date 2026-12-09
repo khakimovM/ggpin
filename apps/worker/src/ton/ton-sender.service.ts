@@ -244,7 +244,8 @@ export class TonSenderService {
 
   /** Nothing to do for this job; a replayed hold's notices go again (stopNotices, stable ids). */
   private async stopped(request: TonPayRequest, reason: TonStopReason): Promise<TonPayResult> {
-    const notices = await stopNotices(this.transfers, this.logger, request, reason);
+    const wallet = this.#wallet.rawAddress;
+    const notices = await stopNotices(this.transfers, this.logger, request, reason, wallet);
     if (notices.length > 0) await this.notifier.send(notices);
     return { status: 'STOPPED', reason };
   }

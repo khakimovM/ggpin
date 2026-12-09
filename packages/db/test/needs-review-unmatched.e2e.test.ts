@@ -1,9 +1,15 @@
-import { TON_WALLET_AUDIT_TARGET, TON_WALLET_ROTATED_ACTION } from '@repo/shared';
+import {
+  TON_COMPROMISE_LOCK_KEY,
+  TON_WALLET_AUDIT_TARGET,
+  TON_WALLET_ROTATED_ACTION,
+} from '@repo/shared';
 import { describe, expect, it } from 'vitest';
 import { sumBalance } from '../src/index';
+import { resolveNeedsReviewAt } from '../src/orders/needs-review-resolve';
 import { db } from './client';
 import { expectRefused } from './needs-review-expect';
 import {
+  NOW,
   OPERATOR,
   PRICE,
   RECONCILER,
@@ -86,6 +92,42 @@ describe('TON_UNMATCHED_RESOLVED: the owner refunds after looking at the chain',
     expect(result.securityAlert).toBe('tonWalletCompromised');
     expect(result.refund).toMatchObject({ outcome: 'REFUNDED', amountTiyin: PRICE });
     expect(await statusOf(review.order.id)).toBe('REFUNDED');
+  });
+
+  it('SA L-2: SENT_ELSEWHERE is written under the EXCLUSIVE K8 advisory lock, NOT_SENT takes none', async () => {
+    const resolvedHolding = async (finding: 'NOT_SENT' | 'SENT_ELSEWHERE') => {
+      const review = await reviewOrder('CONSUMED_UNMATCHED');
+      const proof = unmatchedProof(review.transfer, { finding });
+      const input = { orderId: review.order.id, to: 'FAILED' as const, proof, resolver: OPERATOR };
+      return db.$transaction(async (tx) => {
+        await resolveNeedsReviewAt(tx, input, NOW);
+        // The lock this transaction holds (the 64-bit key is classid:objid in pg_locks).
+        const rows = await tx.$queryRaw<{ n: number }[]>`
+          SELECT count(*)::int AS "n" FROM pg_locks l
+          WHERE l.locktype = 'advisory' AND l.pid = pg_backend_pid() AND l.granted
+            AND l.mode = 'ExclusiveLock'
+            AND ((l.classid::bigint << 32) | l.objid::bigint)
+              = hashtextextended(${TON_COMPROMISE_LOCK_KEY}, 0)`;
+        return { orderId: review.order.id, held: rows[0]?.n };
+      });
+    };
+    expect((await resolvedHolding('NOT_SENT')).held).toBe(0);
+    const compromised = await resolvedHolding('SENT_ELSEWHERE');
+    const incident = await db.auditLog.findFirstOrThrow({
+      where: { targetId: compromised.orderId, action: 'ORDER_REVIEW_RESOLVE' },
+      select: { id: true },
+    });
+    // K8: closed before any assert (the worker suites on this database).
+    await db.auditLog.create({
+      data: {
+        actorType: 'CLI',
+        action: TON_WALLET_ROTATED_ACTION,
+        targetType: TON_WALLET_AUDIT_TARGET,
+        targetId: `0:${'e'.repeat(64)}`,
+        after: { closedAuditIds: [incident.id] },
+      },
+    });
+    expect(compromised.held).toBe(1);
   });
 
   it('only an OWNER who typed the OTP, and never the reconciler: there is no automatic path', async () => {

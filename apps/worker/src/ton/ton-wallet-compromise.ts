@@ -4,6 +4,7 @@ import {
   COMPROMISE_FINDING,
   COMPROMISE_PROOF_KIND,
   ROTATION_CLOSED_KEY,
+  TON_COMPROMISE_LOCK_KEY,
   TON_WALLET_AUDIT_TARGET,
   TON_WALLET_ROTATED_ACTION,
 } from '@repo/shared';
@@ -16,7 +17,10 @@ import type { StoreRequest } from './ton-transfer.repository';
 // is not ours and the key must be taken as someone else's. From that commit on the worker signs
 // NOTHING (order payouts and the self-test alike) while such an incident is open, checked inside
 // the signing transaction (ton-transfer.repository.ts storeIn, under the order and attempt row
-// locks and the wallet lock), right before anything else is looked at. An incident is open while
+// locks and the wallet lock, after `gate` and the PAY_ADDRESS_NOT_ALLOWED hold), before any other
+// check. It first takes the K8 advisory lock SHARED (TON_COMPROMISE_LOCK_KEY, security audit L-2):
+// the SENT_ELSEWHERE resolution takes it EXCLUSIVE, so an incident is never committed beside a
+// signature that did not see it. An incident is open while
 // - no TON_WALLET_ROTATED row of the owner CLI (`ton:wallet-rotated`) lists it as closed, OR
 // - its transfer was signed by THIS wallet: a compromised wallet is never signed with again, even
 //   after the owner closed the incident (the CLI refuses the old address; this is the worker's own
@@ -33,13 +37,21 @@ export interface Compromised {
   readonly transferId: string | null;
 }
 
-interface OpenIncident {
+export interface OpenIncident {
   readonly auditId: string;
   readonly transferId: string | null;
 }
 
+// Address equality stands for key equality here (security audit L-3): the worker derives exactly
+// ONE address per key (ton-wallet.ts: W5R1, subwallet 0, workchain 0, the network's id), pinned by
+// ton-wallet-identity.spec.ts. Another subwallet or version of a compromised key would be a new
+// address this check does not know.
+
 /** The oldest open incident for this wallet (raw address), or null when signing may go on. */
-export async function openCompromise(tx: Tx, walletAddress: string): Promise<OpenIncident | null> {
+export async function openCompromise(
+  tx: Pick<Tx, '$queryRaw'>,
+  walletAddress: string,
+): Promise<OpenIncident | null> {
   const rows = await tx.$queryRaw<OpenIncident[]>`
     SELECT a."id" AS "auditId", a."after" -> 'proof' ->> 'transferId' AS "transferId"
     FROM "AuditLog" a
@@ -64,7 +76,7 @@ export async function openCompromise(tx: Tx, walletAddress: string): Promise<Ope
 }
 
 /**
- * The signing transaction's K8 check (it takes the whole request, like orderSignRefusal: the
+ * The signing transaction's K8 check, under the shared advisory lock (it takes the whole request, like orderSignRefusal: the
  * terminal-refund scan reads a member named `order` handed on as the Prisma delegate). An open
  * incident: an ORDER payout's attempt fails WALLET_COMPROMISED and the order is HELD
  * (ADAPTER_ERROR, never released by the reconciler); the self-test is refused. Null: go on.
@@ -73,6 +85,7 @@ export async function walletCompromiseRefusal(
   tx: Tx,
   request: StoreRequest,
 ): Promise<Compromised | null> {
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock_shared(hashtextextended(${TON_COMPROMISE_LOCK_KEY}, 0))`;
   const open = await openCompromise(tx, request.walletAddress);
   if (open === null) return null;
   logger.error(

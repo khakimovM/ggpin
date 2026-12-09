@@ -410,17 +410,47 @@ yopilishi = eganing `TON_WALLET_ROTATED` qatori (`targetType TonWallet`, `actorT
 bo‘lgan hodisa ochiq qoladi). Doimiylar: `packages/shared/src/orders/wallet-rotation.ts`.
 
 - **Worker** (`apps/worker/src/ton/ton-wallet-compromise.ts`): har imzodan oldin, imzo tranzaksiyasi ichida (hamyon qulfi, buyurtma
-  va urinish qatorlari qulfi ostida, `gate` dan keyin, hammasidan oldin) ochiq hodisa bor-yo‘qligini o‘qiydi. Ochiq = hech bir
+  va urinish qatorlari qulfi ostida; buyurtma payout'ida `gate` dan **va** `PAY_ADDRESS_NOT_ALLOWED` ushlashidan keyin, qolgan
+  barcha tekshiruvlardan — soat, limitlar, payload, `BUSY` — oldin) ochiq hodisa bor-yo‘qligini o‘qiydi. O‘qishdan oldin K8
+  advisory qulfini **shared** oladi (`pg_advisory_xact_lock_shared(hashtextextended(TON_COMPROMISE_LOCK_KEY, 0))`). Ochiq = hech bir
   `TON_WALLET_ROTATED` qatori uni yopmagan **yoki** uning transferini shu (hozirgi) hamyon imzolagan — buzilgan hamyon bilan
   yopilgandan keyin ham hech qachon imzolanmaydi. Ochiq hodisa bo‘lsa: hech narsa imzolanmaydi, `TonTransfer` yozilmaydi,
   `sendBoc` chaqirilmaydi; buyurtma payout'i — urinish `FAILED` (`error = WALLET_COMPROMISED`), buyurtma `HELD`
   (`ADAPTER_ERROR` — yopiq ro‘yxatdagi eng mos sabab; reconciler uni o‘zi **bo‘shatmaydi**), mijozga «tekshirilmoqda», egaga
-  `held` (K6: guruhlangan, refId `ADAPTER_ERROR_<soat>`) va **kritik** `tonWalletCompromised` (refId `<transferId>_<attemptId>`, har ushlangan urinishga bitta); self-test
+  `held` (K6: guruhlangan, refId `ADAPTER_ERROR_<soat>`) va **kritik** `tonWalletCompromised` (refId `<transferId>_<attemptId>`, har ushlangan urinishga bitta; ushlagan ish qayta o‘ynalsa, hodisa hali ochiq bo‘lsa, shu id'lar bilan qayta yuboriladi — CR m2); self-test
   (`ton:selftest`) ham rad etiladi. Proof transfer nomlamasa yoki transfer bazada bo‘lmasa ham hodisa ochiq hisoblanadi
   (fail-closed). `WALLET_COMPROMISED` — `ATTEMPT_HOLD_ERRORS` da: yuborish urinishlari limitiga kirmaydi.
-- **Qoldiq xavf:** tekshiruv `READ COMMITTED` da: hodisa yozuvi commit bo‘layotgan millisekundlarda boshlangan bitta imzo o‘tib
-  ketishi mumkin. Hodisaning o‘zi kech (odam zanjirga qaragandan keyin) yoziladi; undan oldin `tonSeqnoUnmatched` /
-  `tonConsumedUnmatched` kritik alertlari bor.
+- **Hodisa yozuvi va imzo ketma-ket (SA L-2):** `SENT_ELSEWHERE` yechimi (`packages/db` `needs-review-resolve.ts`, CLI
+  tranzaksiyasi, `ggpin_api` roli) audit qatorini yozishdan oldin o‘sha kalit bilan **exclusive** advisory qulf oladi; worker
+  imzo tranzaksiyasi (`ggpin_fulfillment`) shared oladi. Yechim boshlanishidan oldin boshlangan imzo avval commit bo‘ladi (yechim
+  kutadi); keyin boshlangan imzo yechim commit'ini kutadi va `READ COMMITTED` da hodisani ko‘radi. Advisory qulflar grant
+  talab qilmaydi. Kalit: `TON_COMPROMISE_LOCK_KEY` (`packages/shared/src/orders/wallet-rotation.ts`).
+- **Manzil = kalit (SA L-3):** tekshiruv manzillarni solishtiradi; bu kalitlarni solishtirish bilan teng, chunki worker har kalitdan
+  bitta manzil chiqaradi (W5R1, subwallet 0, workchain 0, tarmoq id'si — `ton-wallet.ts`; `ton-wallet-identity.spec.ts`
+  qotiradi). Boshqa subwallet/versiya ishlatilsa, tekshiruvni kalit bo‘yicha qilish kerak bo‘ladi.
+
+**K8 deploy'dan oldin tekshiruv (bir marta, K8 versiyasini birinchi marta deploy qilishdan oldin).** K8 fail-closed: bazada
+allaqachon yechilgan `SENT_ELSEWHERE` qatori bo‘lsa, deploy'dan keyin worker **hech bir** TON payout'ini imzolamaydi. Avval
+tekshiring (faqat o‘qiydi):
+
+```sql
+SELECT a."id" AS "auditId", a."targetId" AS "orderId", a."createdAt",
+       a."after" -> 'proof' ->> 'transferId' AS "transferId", t."walletAddress"
+FROM "AuditLog" a
+LEFT JOIN "TonTransfer" t ON t."id" = a."after" -> 'proof' ->> 'transferId'
+WHERE a."action" = 'ORDER_REVIEW_RESOLVE' AND a."targetType" = 'Order'
+  AND a."after" -> 'proof' ->> 'kind' = 'TON_UNMATCHED_RESOLVED'
+  AND a."after" -> 'proof' ->> 'finding' = 'SENT_ELSEWHERE'
+ORDER BY a."createdAt";
+```
+
+- **0 qator** — oddiy deploy.
+- **Qator bor, `walletAddress` hozirgi `TON_WALLET_ADDRESS` ga teng** — hamyon hali almashtirilmagan: K8 to‘g‘ri to‘xtatadi.
+  Pastdagi runbook (1–6) bo‘yicha kalitlarni almashtiring.
+- **Qator bor, hamyon allaqachon almashtirilgan** (`walletAddress` boshqa) — avval faqat `api` ni deploy qiling
+  (`docker compose up -d api`), `ops ton:wallet-rotated --new-wallet <hozirgi manzil> ...` (runbook 4-qadam) bilan hodisalarni
+  yoping, keyin `worker` ni deploy qiling. Tartib buzilsa, oradagi buyurtmalar `HELD` (`WALLET_COMPROMISED`) bo‘ladi —
+  rotatsiyadan keyin `order:retry` (runbook 5-qadam).
 
 **K8 runbook — hamyonni almashtirish va yuborishni qayta yoqish** (egaga, shu tartibda):
 
