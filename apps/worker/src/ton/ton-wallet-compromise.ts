@@ -85,16 +85,18 @@ export async function walletCompromiseRefusal(
 
 /**
  * What an order held by an open incident tells: the hold's own notices (customer "being checked",
- * owner `held`) and the CRITICAL `tonWalletCompromised` with refId `<transferId>_<attemptId>`
- * (the incident's transfer, read back as the subject; once per held attempt, the resolution's own
- * alert keeps the plain transfer id). No transfer named: the hold's notices only.
+ * owner `held`, grouped per reason and hour of the hold `heldAtMs` since K6: `ADAPTER_ERROR_<hour>`)
+ * and the CRITICAL `tonWalletCompromised` with refId `<transferId>_<attemptId>` (the incident's
+ * transfer, read back as the subject; once per held attempt, the resolution's own alert keeps the
+ * plain transfer id). No transfer named: the hold's notices only.
  */
 export function compromisedNotices(
   orderId: string,
   attemptId: string,
   transferId: string | null,
+  heldAtMs: number,
 ): TonNotice[] {
-  const notices = heldNotices(orderId, attemptId, holdReasonOf('WALLET_COMPROMISED'));
+  const notices = heldNotices(orderId, holdReasonOf('WALLET_COMPROMISED'), heldAtMs);
   if (transferId === null) return notices;
   return [
     ...notices,

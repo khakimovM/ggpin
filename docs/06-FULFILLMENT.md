@@ -415,7 +415,7 @@ bo‘lgan hodisa ochiq qoladi). Doimiylar: `packages/shared/src/orders/wallet-ro
   yopilgandan keyin ham hech qachon imzolanmaydi. Ochiq hodisa bo‘lsa: hech narsa imzolanmaydi, `TonTransfer` yozilmaydi,
   `sendBoc` chaqirilmaydi; buyurtma payout'i — urinish `FAILED` (`error = WALLET_COMPROMISED`), buyurtma `HELD`
   (`ADAPTER_ERROR` — yopiq ro‘yxatdagi eng mos sabab; reconciler uni o‘zi **bo‘shatmaydi**), mijozga «tekshirilmoqda», egaga
-  `held` va **kritik** `tonWalletCompromised` (refId `<transferId>_<attemptId>`, har ushlangan urinishga bitta); self-test
+  `held` (K6: guruhlangan, refId `ADAPTER_ERROR_<soat>`) va **kritik** `tonWalletCompromised` (refId `<transferId>_<attemptId>`, har ushlangan urinishga bitta); self-test
   (`ton:selftest`) ham rad etiladi. Proof transfer nomlamasa yoki transfer bazada bo‘lmasa ham hodisa ochiq hisoblanadi
   (fail-closed). `WALLET_COMPROMISED` — `ATTEMPT_HOLD_ERRORS` da: yuborish urinishlari limitiga kirmaydi.
 - **Qoldiq xavf:** tekshiruv `READ COMMITTED` da: hodisa yozuvi commit bo‘layotgan millisekundlarda boshlangan bitta imzo o‘tib

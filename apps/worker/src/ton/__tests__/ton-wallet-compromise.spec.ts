@@ -1,6 +1,12 @@
 import { Logger } from '@nestjs/common';
 import type { Tx } from '@repo/db';
-import { basechainRawAddress, notifyJobSchema } from '@repo/shared';
+import {
+  basechainRawAddress,
+  heldAlertRef,
+  notifyJobSchema,
+  workerRefCurrent,
+  workerRefMatch,
+} from '@repo/shared';
 import { Address } from '@ton/core';
 import { randomBytes } from 'node:crypto';
 import { rawAddress } from '../ton-address';
@@ -90,21 +96,37 @@ describe('walletCompromiseRefusal (K8)', () => {
   });
 });
 
-describe('compromisedNotices (K8)', () => {
+describe('compromisedNotices (K8, with the K6 grouped hold alert)', () => {
+  // The hold's own time (the HELD event): the grouped `held` id names its reason and hour.
+  const HELD_AT = Date.UTC(2030, 0, 1, 9, 30);
+  const HELD_REF = heldAlertRef('ADAPTER_ERROR', HELD_AT);
+
   it('the hold notices plus the critical alert per held attempt, each a valid notify job', () => {
-    const jobs = compromisedNotices('order1', 'attempt1', 'transfer1').map(noticeJob);
+    const jobs = compromisedNotices('order1', 'attempt1', 'transfer1', HELD_AT).map(noticeJob);
+    expect(HELD_REF).toBe(`ADAPTER_ERROR_${String(Math.floor(HELD_AT / 3_600_000))}`);
     expect(jobs).toEqual([
       { kind: 'ORDER_REVIEW', refId: 'order1' },
-      { kind: 'OWNER_ALERT', alert: 'held', refId: 'order1_attempt1' },
+      { kind: 'OWNER_ALERT', alert: 'held', refId: HELD_REF },
       { kind: 'OWNER_ALERT', alert: 'tonWalletCompromised', refId: 'transfer1_attempt1' },
     ]);
     for (const job of jobs) expect(notifyJobSchema.safeParse(job).success).toBe(true);
   });
 
+  it('the api reads both owner refs back: the held reason now, the incident transfer', () => {
+    const transfer = 'tz4a98xxat96iws9zmbrgj3a';
+    const attempt = 'pfh0haxfpzq6vptoxh0asnd2';
+    const jobs = compromisedNotices('order1', attempt, transfer, HELD_AT).map(noticeJob);
+    const held = workerRefMatch(jobs[1] ?? { kind: 'ORDER_REVIEW', refId: 'none' });
+    expect(held?.subject).toEqual({ table: 'heldOrders', id: 'ADAPTER_ERROR' });
+    expect(held !== null && workerRefCurrent(held, HELD_AT)).toBe(true);
+    const compromised = workerRefMatch(jobs[2] ?? { kind: 'ORDER_REVIEW', refId: 'none' });
+    expect(compromised?.subject).toEqual({ table: 'tonTransfer', id: transfer });
+  });
+
   it('no transfer named: the hold notices only', () => {
-    expect(compromisedNotices('order1', 'attempt1', null).map(noticeJob)).toEqual([
+    expect(compromisedNotices('order1', 'attempt1', null, HELD_AT).map(noticeJob)).toEqual([
       { kind: 'ORDER_REVIEW', refId: 'order1' },
-      { kind: 'OWNER_ALERT', alert: 'held', refId: 'order1_attempt1' },
+      { kind: 'OWNER_ALERT', alert: 'held', refId: HELD_REF },
     ]);
   });
 });

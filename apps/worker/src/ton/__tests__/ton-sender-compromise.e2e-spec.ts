@@ -7,6 +7,7 @@ import {
   parseMajor,
 } from '@repo/shared';
 import { randomBytes } from 'node:crypto';
+import { latestHeldAtMs } from '../held-at';
 import type { StoreRequest } from '../ton-transfer.repository';
 import { compromisedNotices } from '../ton-wallet-compromise';
 import { payRequest, payee, rowsOf } from './ton-e2e.fixtures';
@@ -75,7 +76,9 @@ describe('TON payout: an open SENT_ELSEWHERE incident stops every signature (K8)
       });
       expect(rows.order).toMatchObject({ status: 'HELD', statusReason: 'ADAPTER_ERROR' });
       expect(t.gateway.callCount('sendBoc')).toBe(0);
-      await t.expectJobs(compromisedNotices(held.orderId, held.attemptId, transferId));
+      // K6: the hold's `held` alert is grouped by reason and the HELD event's hour.
+      const heldAt = await latestHeldAtMs(t.db, held.orderId);
+      await t.expectJobs(compromisedNotices(held.orderId, held.attemptId, transferId, heldAt));
     } finally {
       await closeIncidents(t.db, [auditId]);
     }

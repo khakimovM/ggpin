@@ -2,13 +2,13 @@ import { Inject, Injectable, Logger } from '@nestjs/common';
 import { coversPayout } from '@repo/shared';
 import type { Address } from '@ton/core';
 import { WORKER_CONFIG, type WorkerConfig } from '../config/config.module';
-import { heldAtOrNow } from './held-at';
 import { parseTonAddress, rawAddress } from './ton-address';
 import { TonConfirmService } from './ton-confirm.service';
 import { errorKind } from './ton-db-errors';
 import { TonGatewayError, type TonAccountState, type TonGateway } from './ton-gateway';
 import type { TonLease, TonWalletLock } from './ton-lock';
-import { blocksWallet, earlierPayoutNotice, heldNotices, walletBlockedNotice } from './ton-notices';
+import { compromisedNoticesOf, heldNoticesOf, stopNotices } from './ton-hold-notify';
+import { blocksWallet, walletBlockedNotice } from './ton-notices';
 import { TonNotifier } from './ton-notifier';
 import { storeOrderOf } from './ton-store-order';
 import {
@@ -37,7 +37,6 @@ import {
 } from './ton-transfer.repository';
 import { w5ViewOf } from './ton-w5';
 import type { TonWallet } from './ton-wallet';
-import { compromisedNotices } from './ton-wallet-compromise';
 
 // One TON payout of a fulfillment attempt (plan 6.4, docs/06 "5-faza S1"), in this order:
 //  1. the attempt already has a transfer -> only follow it, lock or no lock (review m1): never
@@ -243,38 +242,20 @@ export class TonSenderService {
     }
   }
 
-  /**
-   * Nothing to do for this job. When the order is HELD for a TON reason, this is the replay of the
-   * job that held it (its notices may never have reached the queue): they are sent again. Their
-   * job ids are stable, so nobody hears twice (rules/45: a hold is never silent).
-   */
+  /** Nothing to do for this job; a replayed hold's notices go again (stopNotices, stable ids). */
   private async stopped(request: TonPayRequest, reason: TonStopReason): Promise<TonPayResult> {
-    const { orderId, attemptId } = request;
-    if (reason === 'EARLIER_PAYOUT_LIVE') {
-      // S9f audit M-1: never a second payment beside one the chain may have taken.
-      const earlier = await this.transfers.earlierLivePayout(orderId, attemptId);
-      this.logger.error(`order ${orderId}: nothing signed, transfer ${earlier ?? '?'} may be paid`);
-      if (earlier !== null) await this.notifier.send([earlierPayoutNotice(earlier, attemptId)]);
-    }
-    if (reason === 'ORDER_NOT_PROCESSING') {
-      const held = await this.transfers.tonHoldOf(orderId);
-      if (held !== null) {
-        const heldAtMs = await heldAtOrNow(() => this.transfers.heldAtMs(orderId));
-        await this.notifier.send(heldNotices(orderId, held.reason, heldAtMs));
-      }
-    }
+    const notices = await stopNotices(this.transfers, this.logger, request, reason);
+    if (notices.length > 0) await this.notifier.send(notices);
     return { status: 'STOPPED', reason };
   }
 
   private async afterHold(request: TonPayRequest, result: NotStored): Promise<TonPayResult> {
     const { orderId, attemptId } = request;
     switch (result.kind) {
-      case 'HELD': {
+      case 'HELD':
         this.logger.warn(`order ${orderId} held before signing: ${result.reason}`);
-        const heldAtMs = await heldAtOrNow(() => this.transfers.heldAtMs(orderId));
-        await this.notifier.send(heldNotices(orderId, result.reason, heldAtMs));
+        await this.notifier.send(await heldNoticesOf(this.transfers, orderId, result.reason));
         return { status: 'HELD', reason: result.reason };
-      }
       case 'STOPPED':
         this.logger.warn(`order ${orderId}: nothing signed (${result.reason})`);
         // The replay of a job that held the order: its notices are sent again (stable ids).
@@ -297,7 +278,9 @@ export class TonSenderService {
         return this.afterHold(request, held);
       }
       case 'COMPROMISED': // K8: held in the signing transaction; the critical alert goes too.
-        await this.notifier.send(compromisedNotices(orderId, attemptId, result.transferId));
+        await this.notifier.send(
+          await compromisedNoticesOf(this.transfers, orderId, attemptId, result.transferId),
+        );
         return { status: 'HELD', reason: 'ADAPTER_ERROR' };
     }
   }
