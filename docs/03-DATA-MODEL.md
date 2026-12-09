@@ -937,6 +937,8 @@ Yuqoridagi CLI jadvalini to‘ldiradi (`actorType` — matn, DDL yo‘q). Hammas
 
 Hint'ning natijasi AuditLog'ga qaytib **yozilmaydi** (jadval append-only): u transferning urinishida, `response.ton.hint` da turadi (pastda).
 
+**K8: `TON_WALLET_ROTATED`** (`targetType TonWallet`, `targetId` = yangi hamyon raw, `actorType CLI`, faqat ega kanali, OTP bilan; `ton:wallet-rotated`). `after = {newWalletAddress, closedAuditIds: [SENT_ELSEWHERE hodisa qatorlari id'lari], operator, osUser, otpVerified: true, actor}`, `before = {open: [{auditId, orderId, transferId, walletAddress}]}`. Worker imzodan oldin shu qatorlarni o‘qiydi: `closedAuditIds` da yo‘q `TON_UNMATCHED_RESOLVED`/`SENT_ELSEWHERE` hodisasi bo‘lsa yoki hodisa transferini hozirgi hamyon imzolagan bo‘lsa — hech narsa imzolanmaydi (docs/06 K8). `audit-effects` uni o‘qimaydi (`adminAction` ni API commit'dan keyin o‘zi qo‘yadi). Migratsiya yo‘q.
+
 ### `FulfillmentAttempt.response.ton` kalitlari
 
 `response` — erkin JSON; TON moduli faqat `ton` obyektiga yozadi va `withTonFacts` bilan **qo‘shadi** (avvalgi kalitlar saqlanadi: keyingi timeout yozilgan bounce'ni o‘chirmaydi). Pul qiymatlari JSON'da **matn** (nanoton; `BigInt` JSON'da yo‘q), `lt` — o‘nlik matn, hash — 64 kichik hex. Kech faktlar (`late*`, `onchainFailed`) bir marta yoziladi (`addFactOnce`): bor kalit qayta yozilmaydi.

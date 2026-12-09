@@ -1,4 +1,9 @@
-import { RECONCILE_BATCH_LIMIT, type NotifyJob } from '@repo/shared';
+import {
+  RECONCILE_BATCH_LIMIT,
+  TON_WALLET_AUDIT_TARGET,
+  TON_WALLET_ROTATED_ACTION,
+  type NotifyJob,
+} from '@repo/shared';
 import {
   auditEffectsStep,
   dbNowMs,
@@ -92,6 +97,15 @@ describe('audit effects sweep (S9h)', () => {
         refund: null,
       },
       ageMs: 5 * MIN_MS,
+    });
+    // K8: closed at once (the sweep does not look at it), or every later TON payout on this
+    // database is held by the open incident (ton-wallet-compromise.ts).
+    await insertAudit(t.db, {
+      action: TON_WALLET_ROTATED_ACTION,
+      targetType: TON_WALLET_AUDIT_TARGET,
+      targetId: fakeTargetId('wallet'),
+      after: { closedAuditIds: [auditId] },
+      ageMs: 0,
     });
     const { step } = auditEffectsStep(moduleRef, new Set([fixture.orderId]));
     expect((await step.run({ nowMs: await dbNowMs(t.db) })).counts).toEqual({ replayed: 1 });

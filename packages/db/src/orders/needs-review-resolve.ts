@@ -1,6 +1,7 @@
 import {
   NeedsReviewProofSchema,
   orderStatusReasonSchema,
+  TON_COMPROMISE_LOCK_KEY,
   proofJustifies,
   type NeedsReviewOutcome,
   type NeedsReviewProof,
@@ -89,7 +90,8 @@ function checkedAcknowledgements(raw: unknown, orderId: string): ReviewAcknowled
  * `ReviewProofError` before anything is written when it does not match.
  *
  * Lock order: wallet (FAILED only), then the order row, then attempts and transfers (written
- * through the rows read under those locks); all reads happen after both.
+ * through the rows read under those locks); all reads happen after both. A SENT_ELSEWHERE proof
+ * then takes the K8 advisory lock (TON_COMPROMISE_LOCK_KEY, exclusive) before anything is written.
  * The clock is the database's (`readDatabaseNow`); a transfer-less SENDING attempt may only be
  * failed by MANUAL evidence after `lockDuration + margin`, and a transfer that failed on the chain,
  * bounced or lost its seqno only by the owner's TON_NOT_DEBITED / TON_BOUNCED /
@@ -162,6 +164,12 @@ export async function resolveNeedsReviewAt(
     state: await readPayoutState(tx, orderId),
     now: clock ?? (await readDatabaseNow(tx)),
   });
+  // K8 (security audit L-2): a SENT_ELSEWHERE incident is written under the EXCLUSIVE advisory
+  // lock the worker's signing transaction takes SHARED before its incident check: a signature in
+  // flight commits first, a later one waits for this commit and then sees the incident.
+  if (binding.securityAlert === 'tonWalletCompromised') {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${TON_COMPROMISE_LOCK_KEY}, 0))`;
+  }
   for (const attempt of binding.attemptsToClose) {
     const closed = await tx.fulfillmentAttempt.updateMany({
       where: { id: attempt.id, status: { in: [...UNRESOLVED_ATTEMPT_STATUSES] } },

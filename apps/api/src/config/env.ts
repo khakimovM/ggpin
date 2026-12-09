@@ -14,6 +14,7 @@ import {
   workerSecretProblems,
 } from './env-security';
 import { topupEnvProblems, topupTuningProblems, topupTuningShape } from './topup-env';
+import { tonWalletEnvShape } from './hot-wallet-env';
 import { telegramIdList } from './telegram-id-list';
 import { parseTrustedProxies } from './trust-proxy';
 import { watchdogShape } from './watchdog-env';
@@ -152,6 +153,7 @@ const EnvSchema = z
     // Suffix range, TTL, grace, new-account age and bank-feed heartbeat age (topup-env.ts).
     ...topupTuningShape,
     ...watchdogShape,
+    ...tonWalletEnvShape,
     // Keys the HMAC of the pay-link capability token (D-39). API-only; rotating it kills every
     // open pay link (docs/05 runbook). Production strength: env-security.ts.
     PAY_TOKEN_PEPPER: z.string(),

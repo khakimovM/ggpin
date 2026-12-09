@@ -18,6 +18,7 @@ describe('attempt limit (the worker rule, S10 fix round item 1)', () => {
       'LOW_BALANCE',
       'PAY_ADDRESS_NOT_ALLOWED',
       'DUPLICATE_PAYLOAD',
+      'WALLET_COMPROMISED',
     ]) {
       expect(isAttemptHoldError(hold)).toBe(true);
     }

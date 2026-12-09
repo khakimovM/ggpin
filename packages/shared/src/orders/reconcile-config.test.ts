@@ -88,6 +88,8 @@ describe('RELEASABLE_HELD_REASONS (D-64 (4))', () => {
     expect(holds.filter((error) => !releasable.includes(error))).toEqual([
       'PAY_ADDRESS_NOT_ALLOWED',
       'DUPLICATE_PAYLOAD',
+      // K8: an open SENT_ELSEWHERE incident; only the owner's ton:wallet-rotated + order:retry.
+      'WALLET_COMPROMISED',
     ]);
     expect(releasable.filter((reason) => !holds.includes(reason))).toEqual([
       'NO_ADAPTER',

@@ -37,6 +37,7 @@ describe('owner CLI (no database)', () => {
       'order:quarantine-after-restore',
       'order:deliver-after-restore',
       'ton:hint',
+      'ton:wallet-rotated',
       'fx:set',
       'stats:beta',
     ]);
@@ -51,7 +52,8 @@ describe('owner CLI (no database)', () => {
     // + admin:add, admin:deactivate, admin:reactivate, admin:set-role (phase 9 S2)
     // + order:retry, order:resolve, ton:hint, fx:set (phase 5)
     // + order:quarantine-after-restore, order:deliver-after-restore (owner 2026-12-04)
-    expect(changing.length).toBe(22);
+    // + ton:wallet-rotated (K8)
+    expect(changing.length).toBe(23);
     for (const command of changing) {
       const positional = command.usage.startsWith(`${command.name} <`)
         ? ['cm0000000000000000000000']

@@ -57,6 +57,7 @@ describe('held policy: which hold, which alert id', () => {
       LOW_BALANCE: true,
       PAY_ADDRESS_NOT_ALLOWED: true,
       DUPLICATE_PAYLOAD: true,
+      WALLET_COMPROMISED: true,
     };
     const shared: readonly WrittenHoldError[] = ATTEMPT_HOLD_ERRORS;
     // Value level: the same set.
