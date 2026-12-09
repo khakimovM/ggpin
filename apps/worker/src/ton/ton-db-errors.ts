@@ -37,6 +37,15 @@ export function isDeadlock(error: unknown): boolean {
   return hasSqlState(error, '40P01');
 }
 
+/**
+ * `lock_timeout` ran out (55P03, lock_not_available). The signing transaction sets one only while
+ * it waits for the K8 shared advisory lock (ton-wallet-compromise.ts): the statement failed, the
+ * whole transaction rolled back, and nothing was signed or stored.
+ */
+export function isLockNotAvailable(error: unknown): boolean {
+  return hasSqlState(error, '55P03');
+}
+
 /** A short, value-free description of an error for a log line: its class and code only. */
 export function errorKind(error: unknown): string {
   const name = error instanceof Error ? error.name : typeof error;

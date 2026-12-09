@@ -2,9 +2,10 @@ import { z } from 'zod';
 
 // K7: the API's copy of the worker's TON_MAX_PER_ORDER_NANO (not a secret: a limit). A quote, a
 // catalog price and a checkout of a pack whose TON cost is above it are refused, so the order is
-// never paid only to be HELD by the worker. Preflight (preflight-access.sh) fails unless api.env
-// and worker.env hold the same digits. The default equals the worker's dry-run default; production
-// must set it explicitly (checkoutLimitProblems).
+// never paid only to be HELD by the worker. Preflight (deploy/vps/preflight-envfacts.py, run by
+// preflight-compose.sh on the rendered compose config) fails unless the api and the worker hold the
+// same digits. The default equals the worker's dry-run default; production must set it explicitly
+// (checkoutLimitProblems).
 const DEFAULT_CHECKOUT_MAX_TON_NANO = '50000000000';
 
 export const checkoutLimitShape = {

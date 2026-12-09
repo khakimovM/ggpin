@@ -14,7 +14,12 @@ import { rawAddress } from '../ton-address';
 import { noticeJob } from '../ton-notices';
 import { hold } from '../ton-sign-guards';
 import type { StoreOrder, StoreRequest } from '../ton-transfer.repository';
-import { compromisedNotices, walletCompromiseRefusal } from '../ton-wallet-compromise';
+import {
+  COMPROMISE_LOCK_WAIT_MS,
+  compromisedNotices,
+  SIGN_TX,
+  walletCompromiseRefusal,
+} from '../ton-wallet-compromise';
 
 // K8: the signing transaction's check for an open SENT_ELSEWHERE incident, with the database
 // faked (the SQL itself runs in ton-sender-compromise.e2e-spec.ts). An open incident holds an
@@ -30,7 +35,14 @@ const holdMock = jest.mocked(hold);
 
 type Query = jest.Mock<Promise<readonly unknown[]>, unknown[]>;
 
-/** The faked transaction; `calls` records the SQL of each raw statement in order. */
+/** The incident query among the raw statements (the lock_timeout reads and sets are not). */
+const incidentCalls = (query: Query): unknown[][] =>
+  query.mock.calls.filter((args) => (args[0] as readonly string[]).join('?').includes('AuditLog'));
+
+/**
+ * The faked transaction; `calls` records the SQL of each raw statement in order. The session's
+ * lock_timeout reads as '0' (deploy/postgres/postgresql.conf); the incident query answers `rows`.
+ */
 function txOf(rows: readonly unknown[]): { tx: Tx; query: Query; calls: string[] } {
   const calls: string[] = [];
   const sqlOf = (args: unknown[]): string => {
@@ -38,7 +50,13 @@ function txOf(rows: readonly unknown[]): { tx: Tx; query: Query; calls: string[]
     return strings.join('?');
   };
   const query: Query = jest.fn((...args: unknown[]) => {
-    calls.push(sqlOf(args));
+    const sql = sqlOf(args);
+    const values = args.slice(1).map(String);
+    calls.push(
+      values.length > 0 && !sql.includes('AuditLog') ? `${sql} [${values.join(',')}]` : sql,
+    );
+    if (sql.includes('current_setting')) return Promise.resolve([{ previous: '0' }]);
+    if (sql.includes('set_config')) return Promise.resolve([{ lockTimeout: values[0] }]);
     return Promise.resolve(rows);
   });
   const execute = jest.fn((...args: unknown[]) => {
@@ -83,7 +101,7 @@ describe('walletCompromiseRefusal (K8)', () => {
   it('no open incident: null, nothing held', async () => {
     const { tx, query } = txOf([]);
     await expect(walletCompromiseRefusal(tx, requestOf(ORDER))).resolves.toBeNull();
-    expect(query).toHaveBeenCalledTimes(1);
+    expect(incidentCalls(query)).toHaveLength(1);
     expect(holdMock).not.toHaveBeenCalled();
   });
 
@@ -94,20 +112,38 @@ describe('walletCompromiseRefusal (K8)', () => {
       transferId: 'transfer1',
     });
     expect(holdMock).toHaveBeenCalledWith(tx, 'order', 'attempt', 'WALLET_COMPROMISED');
-    const values: unknown[] = (query.mock.calls[0] ?? []).slice(1);
+    const values: unknown[] = (incidentCalls(query)[0] ?? []).slice(1);
     expect(values).toContain(WALLET);
     expect(values).toContain('SENT_ELSEWHERE');
     expect(values).toContain('TON_WALLET_ROTATED');
   });
 
-  it('SA L-2: the K8 advisory lock is taken SHARED before the incident is read', async () => {
+  it('SA L-2 + L-a: the K8 lock SHARED under a 5 s lock_timeout, put back, then the incident read', async () => {
     const { tx, calls } = txOf([]);
     await walletCompromiseRefusal(tx, requestOf(ORDER));
-    expect(calls).toHaveLength(2);
-    expect(calls[0]).toBe(
+    expect(COMPROMISE_LOCK_WAIT_MS).toBe(5_000);
+    expect(calls.map((sql) => sql.replace(/\s+/g, ' ').trim())).toEqual([
+      `SELECT current_setting('lock_timeout') AS "previous"`,
+      `SELECT set_config('lock_timeout', ?, true) AS "lockTimeout" [5000ms]`,
       `SELECT pg_advisory_xact_lock_shared(hashtextextended(?, 0)) [${TON_COMPROMISE_LOCK_KEY}]`,
+      // The session's own value again: later statements keep the waits they had (0 = none).
+      `SELECT set_config('lock_timeout', ?, true) AS "lockTimeout" [0]`,
+      expect.stringContaining('FROM "AuditLog" a') as unknown as string,
+    ]);
+  });
+
+  it('L-a: the client timer of the signing transaction stays above the lock wait', () => {
+    // A held lock must end as 55P03 (BUSY), never as an expired transaction (P2028).
+    expect(SIGN_TX.timeout).toBeGreaterThanOrEqual(COMPROMISE_LOCK_WAIT_MS + 5_000);
+  });
+
+  it('L-a: a lock_timeout that cannot be read stops before the lock (nothing signed)', async () => {
+    const { tx } = txOf([]);
+    jest.mocked(tx.$queryRaw).mockResolvedValueOnce([] as never);
+    await expect(walletCompromiseRefusal(tx, requestOf(ORDER))).rejects.toThrow(
+      'lock_timeout could not be read',
     );
-    expect(calls[1]).toContain('FROM "AuditLog" a');
+    expect(tx.$executeRaw).not.toHaveBeenCalled();
   });
 
   it('the self-test (no order) is refused too, nothing to hold', async () => {

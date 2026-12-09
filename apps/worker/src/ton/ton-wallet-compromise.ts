@@ -76,16 +76,54 @@ export async function openCompromise(
 }
 
 /**
+ * How long the signing transaction waits for the K8 shared lock (security audit L-a). The server
+ * runs with lock_timeout = 0 (deploy/postgres/postgresql.conf) and Prisma's transaction timeout is
+ * a client-side timer only, so without this a session holding the lock EXCLUSIVE (a compromised
+ * role's session-level pg_advisory_lock) would stall every signature forever. Past the wait the
+ * lock statement fails 55P03, the transaction rolls back with nothing signed, and the repository
+ * answers BUSY (the job retries with its backoff). Below SIGN_TX.timeout, so 55P03 and
+ * not the client timer ends the wait.
+ */
+export const COMPROMISE_LOCK_WAIT_MS = 5_000;
+
+/**
+ * Options of the signing transaction (TonTransferRepository.signAndStore). Prisma's default 5 s
+ * timer would fire before COMPROMISE_LOCK_WAIT_MS plus the transaction's own statements, so a held
+ * incident lock would end as an expired transaction instead of 55P03; 15 s is the longest Prisma
+ * timer the worker uses (worker-session-timeouts.ts).
+ */
+export const SIGN_TX = { maxWait: 2_000, timeout: 15_000 } as const;
+
+/**
+ * The K8 advisory lock, SHARED, with a transaction-local lock_timeout around it only: the session's
+ * own value (0) is read first and put back right after, so the later statements of the signing
+ * transaction (the transfer insert waiting for a twin's uncommitted row behind the wallet fence)
+ * keep exactly the waits they had before. On 55P03 nothing needs restoring: the transaction is gone.
+ */
+async function lockCompromiseShared(tx: Pick<Tx, '$queryRaw' | '$executeRaw'>): Promise<void> {
+  const rows = await tx.$queryRaw<{ previous: string }[]>`
+    SELECT current_setting('lock_timeout') AS "previous"`;
+  const previous = rows[0]?.previous;
+  if (typeof previous !== 'string') throw new Error('lock_timeout could not be read');
+  const wait = `${String(COMPROMISE_LOCK_WAIT_MS)}ms`;
+  await tx.$queryRaw`SELECT set_config('lock_timeout', ${wait}, true) AS "lockTimeout"`;
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock_shared(hashtextextended(${TON_COMPROMISE_LOCK_KEY}, 0))`;
+  await tx.$queryRaw`SELECT set_config('lock_timeout', ${previous}, true) AS "lockTimeout"`;
+}
+
+/**
  * The signing transaction's K8 check, under the shared advisory lock (it takes the whole request, like orderSignRefusal: the
  * terminal-refund scan reads a member named `order` handed on as the Prisma delegate). An open
  * incident: an ORDER payout's attempt fails WALLET_COMPROMISED and the order is HELD
  * (ADAPTER_ERROR, never released by the reconciler); the self-test is refused. Null: go on.
+ * The lock not had within COMPROMISE_LOCK_WAIT_MS: 55P03 is thrown (TonTransferRepository maps it
+ * to BUSY).
  */
 export async function walletCompromiseRefusal(
   tx: Tx,
   request: StoreRequest,
 ): Promise<Compromised | null> {
-  await tx.$executeRaw`SELECT pg_advisory_xact_lock_shared(hashtextextended(${TON_COMPROMISE_LOCK_KEY}, 0))`;
+  await lockCompromiseShared(tx);
   const open = await openCompromise(tx, request.walletAddress);
   if (open === null) return null;
   logger.error(

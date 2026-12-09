@@ -144,6 +144,11 @@ production’da rol majburiy, `all` rad etiladi).
      tranzaksiyadagi audit qatoriga (`xmin`) bog‘lash va provayderlar ulangunga qadar `payment_insert_api` ni `P2P_CARD` bilan cheklash.
   4. **Qulf va resurs orqali DoS:** runtime rol jadval/advisory lock’larni ushlab turishi, large object yaratishi, `statement_timeout = 0`
      bilan uzun so‘rov yuborishi mumkin; connection limit (api 40, fulfillment 20, bankfeed 12) faqat ulanish sonini cheklaydi.
+     K8 qulfi (`TON_COMPROMISE_LOCK_KEY`) uchun (SA L-a, 2026-12-09): imzo tranzaksiyasi shared qulfni ko‘pi bilan 5 s kutadi
+     (tranzaksiya ichidagi `lock_timeout`), keyin `55P03` → `BUSY`, hech narsa imzolanmaydi. Qulfni exclusive ushlab turgan rol
+     to‘lovlarni to‘xtata oladi (DoS qoladi: buyurtmalar oxirida `HELD` + egaga alert), lekin worker ulanishlarini cheksiz osib qo‘ya
+     olmaydi va imzo yuborishga majburlay olmaydi (fail-closed). Exclusive tomon (egasining `order:resolve`) api'ning 20 s
+     `statement_timeout` i bilan chegaralangan (`docs/06` K8).
   5. **Parollar** konteyner env’ida ko‘rinadi (`docker inspect`, `/proc/<pid>/environ`), scram’da urinishlar soni cheklanmagan; tarmoq
      `samenet` bilan cheklangan (L-3, L-6 — S6-F).
   6. **xmin wraparound:** `Order_delivered_refund_audit_check` audit qatorini `xmin = pg_current_xact_id()::xid` bilan topadi; 2^32

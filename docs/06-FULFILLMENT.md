@@ -577,6 +577,32 @@ bo‘lgan hodisa ochiq qoladi). Doimiylar: `packages/shared/src/orders/wallet-ro
   imzo tranzaksiyasi (`ggpin_fulfillment`) shared oladi. Yechim K8 qulfini olishidan oldin qulfni olgan imzo avval commit bo‘ladi (yechim
   kutadi); keyin kelgan imzo yechim commit'ini kutadi va `READ COMMITTED` da hodisani ko‘radi. Advisory qulflar grant
   talab qilmaydi. Kalit: `TON_COMPROMISE_LOCK_KEY` (`packages/shared/src/orders/wallet-rotation.ts`).
+- **Qulfni kutish chegarasi (SA L-a, 2026-12-09):** serverda `lock_timeout = 0` va `statement_timeout = 0`
+  (`deploy/postgres/postgresql.conf`), Prisma tranzaksiya timeout'i esa faqat klient taymeri. Shuning uchun imzo tranzaksiyasi shared
+  qulfdan oldin `set_config('lock_timeout', '5000ms', true)` qiladi (faqat shu tranzaksiya uchun; oldingi qiymat `current_setting` bilan
+  o‘qiladi va qulf olingandan keyin darhol qaytariladi — keyingi so‘rovlar, masalan hamyon to‘sig‘i ortidagi `TonTransfer` insert'i,
+  avvalgidek kutadi). 5 s ichida qulf olinmasa (masalan, buzilgan runtime rol sessiya darajasida `pg_advisory_lock` bilan exclusive
+  ushlab tursa) Postgres `55P03` beradi, tranzaksiya rollback bo‘ladi, **hech narsa imzolanmaydi** va `signAndStore` `BUSY` qaytaradi
+  (sender: `NOT_SENT WALLET_BUSY`, job backoff bilan qayta urinadi; oxirgi urinishda ham transfer bo‘lmasa buyurtma `HELD`
+  `ADAPTER_ERROR` + egaga `held`). Imzo tranzaksiyasining klient taymeri 15 s (`SIGN_TX`, `ton-wallet-compromise.ts`): 5 s kutish
+  muddatidan katta, shuning uchun kutishni `55P03` tugatadi, `P2028` emas. Isbot: `ton-sign-lock-timeout.spec.ts` (55P03 → BUSY) va
+  `ton-sign-lock-timeout.e2e-spec.ts` (boshqa sessiya exclusive ushlaydi → ~5 s da `WALLET_BUSY`, transfer va `sendBoc` yo‘q; qo‘yib
+  yuborilgach o‘sha buyurtma DELIVERED). **Exclusive tomon (`needs-review-resolve.ts`) ga `lock_timeout` qo‘yilmadi — ataylab:** uni
+  faqat egasining `order:resolve` CLI'si (api jarayoni) chaqiradi va api sessiyasida `statement_timeout = 20 s` bor
+  (`API_SESSION_TIMEOUTS`, production boot'da tekshiriladi) — kutish 20 s bilan chegaralangan, oshsa `57014`, hech narsa yozilmaydi.
+  Kutib turgan exclusive so‘rov navbatda turgani uchun yangi shared imzolar ham uning orqasida kutadi (5 s dan keyin `BUSY`): hodisa
+  yozilguncha yangi imzo yo‘q. Qisqa `lock_timeout` faqat hodisa yozuvini tez-tez yiqitib, imzolarni ertaroq qayta ochardi.
+- **Imzo chaqiruvchilari (SA L-b):** `TonWallet.sign` faqat `signAndStore` ga berilgan so‘rov closure'ida chaqiriladi (`ton-sender.service.ts`,
+  `ton-selftest-sign.ts`); repository closure'ni bitta joyda, K8 tekshiruvidan keyin chaqiradi. `ton-sign-callers.spec.ts` worker
+  manbalarini (testlarsiz, izohlarsiz) skanerlaydi va yiqiladi, agar: ro‘yxatdan tashqarida `.sign` / `?.sign` / `['sign']` murojaati,
+  `sign` ni oluvchi destructuring (qayta nomlangani ham: `const { sign: s } = wallet`) yoki hamyon o‘zgaruvchisining spread'i
+  (`{ ...wallet }`) bo‘lsa; `createTransfer(`, `secretKey:` yoki shorthand `{ seqno, secretKey }` `ton-wallet.ts` dan tashqarida
+  bo‘lsa; `@ton/crypto` (statik, side-effect, dinamik `import()`, `require`, subpath `@ton/crypto/...`) `ton-wallet.ts` va
+  `ton-mnemonic.ts` dan tashqarida import qilinsa. Har pattern uchun sintetik manbali nazorat testi bor. **Qolgan cheklovlar**
+  (matn skani, data-flow'ni kuzatmaydi): `Reflect.get(wallet, 'sign')` yoki boshqa hisoblangan kalit; kalitni `node:crypto`
+  ed25519 yoki boshqa kutubxona bilan imzolash; string/template ichidagi `//` (izoh tozalash qatorni o‘sha joyda kesadi, shu qatorning
+  qolgani ko‘rilmaydi); skan faqat `apps/worker/src` (packages va boshqa ilovalar ko‘rilmaydi). Bularni yangi pul yo‘lining review'i
+  ushlashi shart.
 - **Manzil = kalit (SA L-3):** tekshiruv manzillarni solishtiradi; bu kalitlarni solishtirish bilan teng, chunki worker har kalitdan
   bitta manzil chiqaradi (W5R1, subwallet 0, workchain 0, tarmoq id'si — `ton-wallet.ts`; `ton-wallet-identity.spec.ts`
   qotiradi). Boshqa subwallet/versiya ishlatilsa, tekshiruvni kalit bo‘yicha qilish kerak bo‘ladi.
