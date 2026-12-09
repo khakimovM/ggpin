@@ -34,5 +34,22 @@ export function tonLiveSource(): Readonly<Record<string, string>> {
     TON_MAX_PER_ORDER_NANO: '50000000000',
     TON_MAX_DAILY_NANO: '500000000000',
     FRAGMENT_SESSION_ENC_KEY: randomBytes(32).toString('base64'),
+    ...LIVE_PRICING_ENV,
   };
 }
+
+/**
+ * The live price sources' settings DRY_RUN=false requires (K1/K2, pricing-env.ts): test values in
+ * the plausible range, not the owner's production numbers.
+ */
+export const LIVE_PRICING_ENV: Readonly<Record<string, string>> = Object.freeze({
+  FX_USDT_UZS_MIN: '10000',
+  FX_USDT_UZS_MAX: '16000',
+  FX_TON_USDT_MIN: '0.5',
+  FX_TON_USDT_MAX: '20',
+  FX_USDT_UZS_SPREAD_BPS: '100',
+  FRAGMENT_STAR_PRICE_MICRO_USD: '15000',
+  FRAGMENT_PREMIUM_3M_PRICE_MICRO_USD: '11990000',
+  FRAGMENT_PREMIUM_6M_PRICE_MICRO_USD: '15990000',
+  FRAGMENT_PREMIUM_12M_PRICE_MICRO_USD: '28990000',
+});

@@ -21,6 +21,7 @@ export type InsertFxRate = (row: NewFxRate) => Promise<StoredFxRate>;
 /** A product with everything the cost sync decides on; filtering is the service's job. */
 export interface CostCandidate {
   readonly productId: string;
+  readonly slug: string;
   readonly isActive: boolean;
   readonly allowCustomQty: boolean;
   /** Every route, enabled or not, ordered by priority (then id, so ties are stable). */
@@ -86,6 +87,7 @@ export class PricingSyncRepository {
       orderBy: { id: 'asc' },
       select: {
         id: true,
+        slug: true,
         isActive: true,
         allowCustomQty: true,
         routes: {

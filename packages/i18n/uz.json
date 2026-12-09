@@ -1462,6 +1462,9 @@
     },
     "rewards": {
       "settingsInvalid": "⚠️ Mukofot sozlamalari noto‘g‘ri ({day}): referal bonusi va keshbek berilmadi, buyurtmalar yetkazilmoqda. Setting jadvalidagi REFERRAL_BPS, CASHBACK_BPS, COIN_UNIT_TIYIN va REFERRAL_DAILY_CAP_TIYIN qiymatlarini tekshiring."
+    },
+    "price": {
+      "sourceRefused": "⚠️ Narx manbai rad etildi: {scope}, sabab {cause}. Yangi kurs yoki tannarx yozilmadi; oxirgisi 30 daqiqadan eskirsa kotirovkalar to‘xtaydi. Worker loglarini va docs/06 «Jonli narx manbalari» runbookʼini tekshiring (NOREF: fx:set bilan kursni tasdiqlang)."
     }
   }
 }

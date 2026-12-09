@@ -7,6 +7,7 @@ import {
   alertRef,
   cardLimitAlertRef,
   notifyJobSchema,
+  priceAlertRef,
   rewardEffectsOf,
   workerRefMatch,
   type NotifyJob,
@@ -85,6 +86,9 @@ describe('worker refId rules', () => {
       alert('fragmentAdapterDown', 'SHAPE_21915'),
       alert('fragmentAdapterDown', 'PAYEE_21915'),
       alert('fragmentAdapterDown', 'CONFIG_21915'),
+      // K1/K2: the live price sources (priceAlertRef: scope, cause, hour).
+      alert('priceSourceRefused', priceAlertRef('TONUSDT', 'DIVERGENCE', at.getTime())),
+      alert('priceSourceRefused', priceAlertRef('COST', 'NOFX', at.getTime())),
     ];
     // Phase 10 S3: the settings alert of the delivery rewards, as rewardEffectsOf builds it.
     const rewards = rewardEffectsOf({
@@ -123,6 +127,9 @@ describe('worker refId rules', () => {
     ['fragmentAdapterDown', 'LOOKUP_21915'],
     ['fragmentAdapterDown', 'SHAPE'],
     ['fragmentAdapterDown', `${ORDER}_21915`],
+    ['priceSourceRefused', 'TONUSDT_OTHER_1'],
+    ['priceSourceRefused', 'TON_USDT_JUMP_1'],
+    ['priceSourceRefused', `${ORDER}_JUMP_1`],
   ])('refuses %s with refId %s', (name, refId) => {
     expect(workerRefMatch(alert(name, refId))).toBeNull();
   });
@@ -166,6 +173,7 @@ describe('worker refId rules', () => {
         'listenerDown',
         'listenerStopped',
         'newAuthorization',
+        'priceSourceRefused',
         'reconcileFailed',
         'reconcileMismatch',
         'reconcileOk',

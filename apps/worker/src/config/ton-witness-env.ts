@@ -61,7 +61,11 @@ export class TonWitnessKey {
     this.#value = value;
   }
 
-  /** For tonapi-witness.ts only: the Authorization header of one request. */
+  /**
+   * The Authorization header of one request: tonapi-witness.ts (the EXPIRED proof) and, when this
+   * key is the mainnet tonapi.io one, the live FX source's rates request
+   * (pricing-sync/fx-sources/public-rate-clients.ts, K1).
+   */
   authorizationHeader(): string {
     return `Bearer ${this.#value}`;
   }

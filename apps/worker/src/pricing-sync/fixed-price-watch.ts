@@ -6,6 +6,7 @@ import {
   NOTIFY_JOB_NAME,
   QUEUES,
   derivedFxParentIds,
+  derivedFxProblem,
   describeErrorForLog,
   fixedPriceAlertRef,
   fxRateSimulated,
@@ -115,7 +116,9 @@ export class FixedPriceWatch {
     if (fx === null) return null;
     const parentIds = derivedFxParentIds(fx);
     const parents = parentIds.length === 0 ? [] : await this.reads.fxRatesByIds(parentIds);
-    return fxRateSimulated(fx, parents) ? null : fx;
+    // D-35 (h): a derived TON_UZS must also recompute from fresh parents (the api's rule too).
+    if (fxRateSimulated(fx, parents) || derivedFxProblem(fx, parents, now) !== null) return null;
+    return fx;
   }
 
   /** Validated and queued under its stable job id; true when queued (or already there). */

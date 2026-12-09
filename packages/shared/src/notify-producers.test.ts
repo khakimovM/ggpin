@@ -7,6 +7,7 @@ import {
   FulfillmentAlertKindSchema,
   NOTIFY_QUEUE_OF,
   PaymentReviewKindSchema,
+  PriceAlertKindSchema,
   RewardAlertKindSchema,
   QUEUES,
   WORKER_NOTIFY_KINDS,
@@ -22,6 +23,7 @@ const ALL_ALERTS = [
     ...BankFeedAlertKindSchema.options,
     ...FulfillmentAlertKindSchema.options,
     ...RewardAlertKindSchema.options,
+    ...PriceAlertKindSchema.options,
   ]),
 ];
 

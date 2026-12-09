@@ -4,7 +4,7 @@ DO $verify$
 DECLARE
   runtime CONSTANT text[] := ARRAY['ggpin_api', 'ggpin_fulfillment', 'ggpin_bankfeed'];
   -- Table | trigger | function: every user trigger of schema public (migrations 2-15 and
-  -- phase 10: p10_promo, p10_promo_checks, p10_rewards_guard). A trigger
+  -- phase 10: p10_promo, p10_promo_checks, p10_rewards_guard; K1: k1_live_price_db_clock). A trigger
   -- dropped, renamed, added or disabled (ALTER TABLE ... DISABLE TRIGGER: tgenabled <> 'O') turns a
   -- money guard off without any error, so the list is exact.
   expected_triggers CONSTANT text[] := ARRAY[
@@ -24,6 +24,7 @@ DECLARE
     'CoinEntry|CoinEntry_bonus_earn_check|ggpin_coin_entry_bonus_earn_check',
     'CoinEntry|CoinEntry_cashback_check|ggpin_coin_entry_cashback_check',
     'CoinEntry|CoinEntry_spend_check|ggpin_coin_entry_spend_check',
+    'CostSnapshot|CostSnapshot_live_db_clock|ggpin_live_price_db_clock',
     'CostSnapshot|CostSnapshot_no_update|ggpin_forbid_mutation',
     'DiscountCode|DiscountCode_guard|ggpin_discount_code_guard',
     'DiscountCode|DiscountCode_spend_check|ggpin_discount_code_spend_check',
@@ -32,6 +33,7 @@ DECLARE
     'FulfillmentAttempt|FulfillmentAttempt_guard|ggpin_attempt_guard',
     'FulfillmentAttempt|FulfillmentAttempt_no_delete|ggpin_forbid_delete_guard',
     'FulfillmentAttempt|FulfillmentAttempt_restore_evidence_check|ggpin_attempt_restore_evidence_check',
+    'FxRate|FxRate_live_db_clock|ggpin_live_price_db_clock',
     'FxRate|FxRate_no_update|ggpin_forbid_mutation',
     'LedgerEntry|LedgerEntry_append_only|ggpin_forbid_mutation',
     'LedgerEntry|LedgerEntry_purchase_order_check|ggpin_ledger_purchase_order_check',

@@ -6,6 +6,8 @@ export type CostCurrency = 'TON' | 'USDT';
 /** An active product as a cost source sees it: only its active SKUs. */
 export interface CostProduct {
   readonly productId: string;
+  /** Product.slug: a live source prices by slug only (D-68 (9)). */
+  readonly slug: string;
   /** Stars-like: the customer picks the quantity; priced from one product-level row. */
   readonly allowCustomQty: boolean;
   readonly skus: readonly { readonly id: string; readonly quantity: number }[];
@@ -19,11 +21,16 @@ export interface CostLine {
   readonly currency: CostCurrency;
   /** nanoTON or microUSDT, > 0. */
   readonly costMinor: bigint;
+  /**
+   * A live source's label of this row (K2: `live:fragment-usd:<micro-USD>`); only a live
+   * source may set it, and only to a live label.
+   */
+  readonly source?: string;
 }
 
 /**
- * What one fulfillment adapter currently charges us. Phase 3 has only the Fragment simulator
- * (owner answers Q6, Q17); the real Fragment price fetch arrives with the adapter in phase 5.
+ * What one fulfillment adapter currently charges us: the simulators (dry run) or, from K2, the
+ * live Fragment cost (FragmentCostSource: the configured USD price × the live TON_USDT).
  */
 export interface CostSource {
   /** ProductRoute.adapter this source prices; written to CostSnapshot.adapter. */
@@ -35,6 +42,8 @@ export interface CostSource {
   readonly name: string;
   /** Fake data. Used only while FULFILLMENT_DRY_RUN=true; decides the stored label. */
   readonly simulated: boolean;
+  /** A production source (K2): its rows carry live labels; in a live worker only such a source writes. */
+  readonly live?: boolean;
   costs(product: CostProduct): Promise<readonly CostLine[]>;
 }
 

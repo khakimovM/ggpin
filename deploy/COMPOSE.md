@@ -23,13 +23,13 @@ $C up -d  # stop if /etc/<project>/restore-quarantine exists
 
 ## Networks
 
-| Network        | Kind                       | Members                                                              |
-| -------------- | -------------------------- | -------------------------------------------------------------------- |
-| `ingress`      | bridge, the only published | proxy (also its ACME egress)                                         |
-| `edge`         | internal                   | proxy, api, web, admin                                               |
-| `data-api`     | internal                   | api, postgres, redis                                                 |
-| `data-workers` | internal                   | worker, bankfeed, migrate (backup), postgres, redis                  |
-| `egress`       | bridge, no ports, ICC off  | api (Bot API), worker (TON, Fragment, suppliers), bankfeed (MTProto) |
+| Network        | Kind                       | Members                                                                             |
+| -------------- | -------------------------- | ----------------------------------------------------------------------------------- |
+| `ingress`      | bridge, the only published | proxy (also its ACME egress)                                                        |
+| `edge`         | internal                   | proxy, api, web, admin                                                              |
+| `data-api`     | internal                   | api, postgres, redis                                                                |
+| `data-workers` | internal                   | worker, bankfeed, migrate (backup), postgres, redis                                 |
+| `egress`       | bridge, no ports, ICC off  | api (Bot API), worker (TON, Fragment, suppliers, price sources), bankfeed (MTProto) |
 
 - `data` is split in two (review N2 / SA N-5): the worker cannot reach `api:5000`, and the api cannot
   reach the worker side. Both still reach postgres and redis.

@@ -1462,6 +1462,9 @@
     },
     "rewards": {
       "settingsInvalid": "⚠️ Настройки вознаграждений некорректны ({day}): реферальный бонус и кешбэк не начислены, заказы доставляются. Проверьте значения REFERRAL_BPS, CASHBACK_BPS, COIN_UNIT_TIYIN и REFERRAL_DAILY_CAP_TIYIN в таблице Setting."
+    },
+    "price": {
+      "sourceRefused": "⚠️ Источник цен отклонён: {scope}, причина {cause}. Новый курс или себестоимость не записаны; когда последние станут старше 30 минут, котировки остановятся. Проверьте логи worker и runbook docs/06 «Jonli narx manbalari» (NOREF: подтвердите курс через fx:set)."
     }
   }
 }
