@@ -60,17 +60,26 @@ export async function gate(tx: Tx, orderId: string, attemptId: string): Promise<
 }
 
 /** Why an attempt was refused before signing, in `FulfillmentAttempt.error` (free text column). */
-export type HoldError = TonHoldReason | 'PAY_ADDRESS_NOT_ALLOWED' | 'DUPLICATE_PAYLOAD';
+export type HoldError =
+  | TonHoldReason
+  | 'PAY_ADDRESS_NOT_ALLOWED'
+  | 'DUPLICATE_PAYLOAD'
+  // K8: an open SENT_ELSEWHERE incident of the hot wallet (ton-wallet-compromise.ts).
+  | 'WALLET_COMPROMISED';
 
 /**
  * The order reason a hold is stored with. A payout address outside FRAGMENT_PAY_ADDRESSES is an
  * adapter fault (the closed reason list has no better word, audit L1), and so is a payload (or a
  * Fragment request id) that another order's attempt or transfer carries in ANY state
  * (DUPLICATE_PAYLOAD, ton-duplicate-payload.ts: the signing-time check, or the unique index of
- * migration 13 as its fence); the attempt's `error` says which one.
+ * migration 13 as its fence), and so is an open SENT_ELSEWHERE incident of the hot wallet (K8:
+ * WALLET_COMPROMISED; ADAPTER_ERROR is never released by the reconciler); the attempt's `error`
+ * says which one.
  */
 export function holdReasonOf(error: HoldError): TonHoldReason {
-  return error === 'PAY_ADDRESS_NOT_ALLOWED' || error === 'DUPLICATE_PAYLOAD'
+  return error === 'PAY_ADDRESS_NOT_ALLOWED' ||
+    error === 'DUPLICATE_PAYLOAD' ||
+    error === 'WALLET_COMPROMISED'
     ? 'ADAPTER_ERROR'
     : error;
 }

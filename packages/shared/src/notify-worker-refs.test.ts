@@ -53,6 +53,8 @@ describe('worker refId rules', () => {
     ['tonConsumedUnmatched', `${TRANSFER}_cu_493000`, 'tonTransfer', TRANSFER],
     ['tonWalletBlocked', `${TRANSFER}_wb_2`, 'tonTransfer', TRANSFER],
     ['tonLateConfirmed', `${TRANSFER}_${OTHER}`, 'tonTransfer', TRANSFER],
+    ['tonWalletCompromised', TRANSFER, 'tonTransfer', TRANSFER],
+    ['tonWalletCompromised', `${TRANSFER}_${OTHER}`, 'tonTransfer', TRANSFER],
     ['adminAction', OTHER, 'auditLog', OTHER],
     ['noMatch', OTHER, 'paymentReview', OTHER],
     ['cardLimit', OTHER, 'paymentReview', OTHER],

@@ -42,6 +42,7 @@ export * from './orders/restore-evidence';
 export * from './orders/review-proof';
 export * from './orders/stored-recipient';
 export * from './orders/tx-hint';
+export * from './orders/wallet-rotation';
 export * from './orders/address-format';
 export * from './payments/bank-feed';
 export * from './payments/bank-parse';

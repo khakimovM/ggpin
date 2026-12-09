@@ -49,9 +49,10 @@ export interface IntentOptions {
   readonly createdAt?: Date;
 }
 
-export function useOpsE2e() {
+/** `extraEnv`: more env for this file's module graph (K8: TON_WALLET_ADDRESS). */
+export function useOpsE2e(extraEnv: Readonly<Record<string, string>> = {}) {
   // The owner's chat for the one-time codes (D-46): synthetic, never reached (no outbox worker).
-  const env = buildE2eEnv({ OWNER_ALERT_CHAT_ID: TEST_OWNER_CHAT_ID });
+  const env = buildE2eEnv({ OWNER_ALERT_CHAT_ID: TEST_OWNER_CHAT_ID, ...extraEnv });
   let moduleRef: TestingModule;
   const cardIds: string[] = [];
   const jobIds = new Set<string>();

@@ -20,6 +20,7 @@ import {
 } from '../../../lib/idempotency';
 import type { AppliedOutcome } from '../../../lib/idempotency-outcome';
 import { OPPOSITE_ACTIONS, oppositeOf } from '../../../lib/opposite-actions';
+import { fill } from '../../../test/fill';
 import { renderAdmin } from '../../../test/render';
 import { voidAnswer } from '../../../test/void-answer';
 import { ReasonDialog, type ReasonSubmit } from '../ReasonDialog';
@@ -74,7 +75,7 @@ describe('the form classifies each answer itself (CR-3)', { timeout: 30_000 }, (
     const action = nextAction();
     const onSubmit = vi.fn<Submit>().mockRejectedValue(refusal(409, 'IDEMPOTENCY_CONFLICT'));
     dialog(action, onSubmit);
-    await user.type(screen.getByRole('textbox', { name: /Sabab/ }), REASON);
+    await fill(user, screen.getByRole('textbox', { name: /Sabab/ }), REASON);
     await user.click(sendButton());
     // R3-1: one message, announced: the notice with the void is THE alert; no generic one.
     expect(await screen.findByRole('alert')).toHaveTextContent(CONFLICT_TEXT);
@@ -94,7 +95,7 @@ describe('the form classifies each answer itself (CR-3)', { timeout: 30_000 }, (
       .fn<Submit>()
       .mockRejectedValue(new ApiError({ status: 0, code: 'NETWORK' }));
     dialog(action, onSubmit);
-    await user.type(screen.getByRole('textbox', { name: /Sabab/ }), REASON);
+    await fill(user, screen.getByRole('textbox', { name: /Sabab/ }), REASON);
     await user.click(sendButton());
     expect(await screen.findByRole('status')).toHaveTextContent(UNKNOWN_TEXT);
     expect(screen.getAllByRole('alert')).toHaveLength(1);
@@ -120,7 +121,7 @@ describe('the form classifies each answer itself (CR-3)', { timeout: 30_000 }, (
     const action = nextAction();
     const onSubmit = vi.fn<Submit>().mockRejectedValueOnce(error).mockResolvedValueOnce();
     dialog(action, onSubmit);
-    await user.type(screen.getByRole('textbox', { name: /Sabab/ }), REASON);
+    await fill(user, screen.getByRole('textbox', { name: /Sabab/ }), REASON);
     await user.click(sendButton());
     expect(await screen.findByRole('alert')).toBeInTheDocument();
     expect(screen.queryByRole('status')).toBeNull();
@@ -140,7 +141,7 @@ describe('the form classifies each answer itself (CR-3)', { timeout: 30_000 }, (
       () => new Promise<void>((_resolve, reject) => (refuse = reject)),
     );
     const view = dialog(action, onSubmit);
-    await user.type(screen.getByRole('textbox', { name: /Sabab/ }), REASON);
+    await fill(user, screen.getByRole('textbox', { name: /Sabab/ }), REASON);
     await user.click(sendButton());
     await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
     // Meanwhile another attempt of the key (another tab of the same session state) went unknown.
@@ -166,7 +167,7 @@ describe('no second attempt while one is out (CR-2)', { timeout: 30_000 }, () =>
     const action = nextAction();
     const onSubmit = vi.fn<Submit>(() => new Promise<void>(() => undefined));
     const first = dialog(action, onSubmit);
-    await user.type(screen.getByRole('textbox', { name: /Sabab/ }), REASON);
+    await fill(user, screen.getByRole('textbox', { name: /Sabab/ }), REASON);
     await user.click(sendButton());
     await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
     first.unmount();
@@ -213,7 +214,7 @@ describe('an unknown opposite action locks this one (SA L-2)', { timeout: 30_000
     );
     const onSubmit = vi.fn<Submit>().mockResolvedValue();
     dialog(action, onSubmit, 'Yuborish');
-    await user.type(screen.getByRole('textbox', { name: /Sabab/ }), REASON);
+    await fill(user, screen.getByRole('textbox', { name: /Sabab/ }), REASON);
     expect(screen.getByRole('status')).toHaveTextContent(/natijasi nomaʼlum/);
     expect(sendButton('Yuborish')).toBeDisabled();
     await user.click(screen.getByRole('button', { name: RESOLVE }));
@@ -249,7 +250,7 @@ describe('an unknown opposite action locks this one (SA L-2)', { timeout: 30_000
       onOpenChange,
       onOutcomeFound,
     });
-    await user.type(screen.getByRole('textbox', { name: /Sabab/ }), REASON);
+    await fill(user, screen.getByRole('textbox', { name: /Sabab/ }), REASON);
     await user.click(screen.getByRole('button', { name: RESOLVE }));
     await waitFor(() => expect(sendButton('Yuborish')).toBeEnabled());
     expect(onOutcomeFound).toHaveBeenCalledWith(expect.objectContaining({ action: 'USER_BLOCK' }));
@@ -263,7 +264,7 @@ describe('an unknown opposite action locks this one (SA L-2)', { timeout: 30_000
     const out = beginAttempt(theirs);
     const onSubmit = vi.fn<Submit>().mockResolvedValue();
     dialog(action, onSubmit, 'Yuborish');
-    await user.type(screen.getByRole('textbox', { name: /Sabab/ }), REASON);
+    await fill(user, screen.getByRole('textbox', { name: /Sabab/ }), REASON);
     expect(screen.getByRole('status')).toHaveTextContent(/so‘rovi hali yo‘lda/);
     expect(screen.queryByRole('button', { name: RESOLVE })).toBeNull();
     expect(sendButton('Yuborish')).toBeDisabled();

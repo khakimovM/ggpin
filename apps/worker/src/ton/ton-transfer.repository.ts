@@ -1,9 +1,10 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type { Prisma, TonTransferStatus, Tx } from '@repo/db';
-import { ATTEMPT_HOLD_ERRORS, checkTonLimits, type TonLimits } from '@repo/shared';
+import { checkTonLimits, type TonLimits } from '@repo/shared';
 import { isUniqueViolation } from '../bank-feed/prisma-errors';
 import { PrismaService } from '../infra/prisma/prisma.service';
 import { latestHeldAtMs } from './held-at';
+import { tonHoldOf, type TonHold } from './ton-hold-of';
 import { isGuardRefusal, isOrderPayloadDuplicate } from './ton-db-errors';
 import { assertSignedPayload, orderSignRefusal } from './ton-order-sign-checks';
 import type { TonNetwork } from './ton-mnemonic';
@@ -18,6 +19,12 @@ import {
   type HoldError,
 } from './ton-sign-guards';
 import type { TonPayAddresses } from './ton-tokens';
+import {
+  openCompromise,
+  walletCompromiseRefusal,
+  type Compromised,
+  type OpenIncident,
+} from './ton-wallet-compromise';
 import type { SignedTransfer } from './ton-wallet';
 
 // All Prisma access of the sending side (rules/10: repositories hold the queries). The signing
@@ -105,16 +112,14 @@ export type StoreResult =
   /** The message could land after the payee's deadline (S8 round 2): nothing signed. */
   | { readonly kind: 'LINK_EXPIRED' }
   /** Another order's live transfer carries this payload: the unique index refused it (SA M-2). */
-  | { readonly kind: 'DUPLICATE_PAYLOAD' };
+  | { readonly kind: 'DUPLICATE_PAYLOAD' }
+  /** K8: an open SENT_ELSEWHERE incident (ton-wallet-compromise.ts); an ORDER payout is HELD. */
+  | Compromised;
 
 /** Every result in which nothing was signed. */
 export type NotStored = Exclude<StoreResult, { readonly kind: 'STORED' }>;
 
-/** A TON hold of an order: its reason and the attempt that was failed by it. */
-export interface TonHold {
-  readonly reason: TonHoldReason;
-  readonly attemptId: string;
-}
+export type { TonHold } from './ton-hold-of';
 
 @Injectable()
 export class TonTransferRepository {
@@ -159,31 +164,14 @@ export class TonTransferRepository {
     return result.ok ? null : result.reason;
   }
 
-  /**
-   * The TON hold of a HELD order and the attempt it failed, or null: a replay re-sends that
-   * hold's notices under the same ids, a later hold (another attempt) gets new ones (review m7).
-   * The order's LATEST attempt must be that hold (S4 CR m4): an older TON hold followed by a hold
-   * of another kind (the core's TON_NOT_SENT_*) is not this order's hold any more.
-   */
-  async tonHoldOf(orderId: string): Promise<TonHold | null> {
-    const order = await this.prisma.client.order.findUnique({
-      where: { id: orderId },
-      select: { status: true, statusReason: true },
-    });
-    if (order?.status !== 'HELD') return null;
-    const attempt = await this.prisma.client.fulfillmentAttempt.findFirst({
-      where: { orderId },
-      orderBy: { attemptNo: 'desc' },
-      select: { id: true, status: true, error: true },
-    });
-    // The shared list (packages/shared attempt-limit.ts) is exactly the errors hold() writes; the
-    // core's own TON_NOT_SENT_* holds are not the TON module's (isAttemptHoldError counts both).
-    const error: HoldError | undefined = ATTEMPT_HOLD_ERRORS.find(
-      (known) => known === attempt?.error,
-    );
-    if (attempt?.status !== 'FAILED' || error === undefined) return null;
-    const reason = holdReasonOf(error);
-    return order.statusReason === reason ? { reason, attemptId: attempt.id } : null;
+  /** The TON hold of a HELD order and the attempt it failed, or null (ton-hold-of.ts). */
+  tonHoldOf(orderId: string): Promise<TonHold | null> {
+    return tonHoldOf(this.prisma.client, orderId);
+  }
+
+  /** K8: the oldest open SENT_ELSEWHERE incident for this wallet, or null (a hold's replay). */
+  openCompromise(walletAddress: string): Promise<OpenIncident | null> {
+    return openCompromise(this.prisma.client, walletAddress);
   }
 
   /** When the order last moved into HELD, epoch ms (K6: the hour of its grouped alerts). */
@@ -245,6 +233,8 @@ export class TonTransferRepository {
         return { kind: 'HELD', reason: holdReasonOf('PAY_ADDRESS_NOT_ALLOWED') };
       }
     }
+    const compromised = await walletCompromiseRefusal(tx, request);
+    if (compromised !== null) return compromised;
     const lagSec = await databaseLagSec(tx, request.chainTimeSec);
     if (lagSec > request.maxSignLagSec) return { kind: 'SKEWED' };
     const refused = await orderSignRefusal(tx, request, lagSec);

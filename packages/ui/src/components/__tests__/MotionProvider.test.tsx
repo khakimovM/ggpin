@@ -118,6 +118,31 @@ describe('MotionProvider: a strict LazyMotion with lazily loaded features (D-88 
     expect(document.documentElement).not.toHaveAttribute('data-motion-ready');
   });
 
+  // A guard, not a regression test: React 19 is silent about a state update on an unmounted
+  // component, so this cannot tell the fix apart; it proves a late chunk leaves no trace.
+  it('a chunk that arrives after unmount leaves no motion-ready mark and no error', async () => {
+    let arrive: (bundle: typeof motionFeatures) => void = () => undefined;
+    const late = () =>
+      new Promise<typeof motionFeatures>((resolve) => {
+        arrive = resolve;
+      });
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    try {
+      const view = render(
+        <MotionProvider features={late}>
+          <Box id="box" />
+        </MotionProvider>,
+      );
+      view.unmount();
+      arrive(motionFeatures);
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(document.documentElement).not.toHaveAttribute('data-motion-ready');
+      expect(error).not.toHaveBeenCalled();
+    } finally {
+      error.mockRestore();
+    }
+  });
+
   it('without a MotionProvider (the marketing pages) components render shown', () => {
     render(<OpenSheet />);
     expect(opacityAround(screen.getByTestId('sheet-body'))).not.toBe('0');

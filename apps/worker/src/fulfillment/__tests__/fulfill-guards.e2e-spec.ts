@@ -163,6 +163,7 @@ describe('fulfill-order: the hold a replay names is the latest attempt (CR m4)',
     expect(await transfers.tonHoldOf(fixture.orderId)).toEqual({
       reason: 'ADAPTER_ERROR',
       attemptId: a1?.id,
+      error: 'PAY_ADDRESS_NOT_ALLOWED',
     });
     // An operator (or S9) releases the hold; the wallet then stays busy through the last retry.
     await t.db.$transaction((tx) =>

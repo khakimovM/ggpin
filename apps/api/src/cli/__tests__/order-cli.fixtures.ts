@@ -136,6 +136,8 @@ function chainData(status: TonTransferStatus) {
 export interface ReviewOptions {
   readonly priceTiyin?: bigint;
   readonly attempt?: AttemptStatus;
+  /** The transfer's hot wallet (raw); a fresh random one by default (K8 tests name it). */
+  readonly walletAddress?: string;
   /** Stored on the attempt as the worker records it (e.g. `{ ton: { bounce } }`). */
   readonly response?:
     Prisma.InputJsonObject | ((transfer: TransferRow | null) => Prisma.InputJsonObject);
@@ -170,7 +172,7 @@ export async function reviewOrder(
         purpose: 'ORDER',
         attemptId: attempt.id,
         network: 'mainnet',
-        walletAddress: `0:${hex64()}`,
+        walletAddress: options.walletAddress ?? `0:${hex64()}`,
         seqno: 41,
         validUntil: VALID_UNTIL,
         toAddress: `0:${'c'.repeat(64)}`,
