@@ -118,7 +118,9 @@ describe('MotionProvider: a strict LazyMotion with lazily loaded features (D-88 
     expect(document.documentElement).not.toHaveAttribute('data-motion-ready');
   });
 
-  it('a chunk that arrives after unmount sets nothing (no late state update)', async () => {
+  // A guard, not a regression test: React 19 is silent about a state update on an unmounted
+  // component, so this cannot tell the fix apart; it proves a late chunk leaves no trace.
+  it('a chunk that arrives after unmount leaves no motion-ready mark and no error', async () => {
     let arrive: (bundle: typeof motionFeatures) => void = () => undefined;
     const late = () =>
       new Promise<typeof motionFeatures>((resolve) => {
