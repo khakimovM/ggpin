@@ -31,6 +31,7 @@ import {
 import { TonTransferRepository } from '../ton-transfer.repository';
 import { dryRunTonWallet, type TonWallet } from '../ton-wallet';
 import { TonModule } from '../ton.module';
+import { closeLeftoverIncidents, compromiseHoldMessage } from './k8-e2e-net';
 import { removeRunJobs } from './ton-e2e.cleanup';
 import {
   E2E_PAY_ADDRESSES,
@@ -166,8 +167,13 @@ export async function bootTon(env: Env, options: BootOptions): Promise<TonInstan
   };
 }
 
+export interface TonE2eOptions {
+  /** K8: this file holds payouts WALLET_COMPROMISED on purpose (no failure for it after a test). */
+  readonly compromiseExpected?: boolean;
+}
+
 /** Shared state of one e2e file; a fresh wallet, chain and module per test. */
-export function useTonE2e() {
+export function useTonE2e(options: TonE2eOptions = {}) {
   const env = buildE2eEnv();
   const state = {} as {
     db: PrismaClient;
@@ -178,6 +184,7 @@ export function useTonE2e() {
   };
   const extra: TonInstance[] = [];
   const orderIds = new Set<string>();
+  const testOrderIds: string[] = [];
   const walletAddresses = new Set<string>();
   const jobIds = new Set<string>();
 
@@ -187,13 +194,15 @@ export function useTonE2e() {
     return wallet;
   }
 
-  beforeAll(() => {
+  beforeAll(async () => {
     expect(env.FULFILLMENT_DRY_RUN).toBe(true);
     state.db = createPrismaClient(env.DATABASE_URL);
     state.notify = new Queue(QUEUES.NOTIFY_FULFILLMENT, { connection: { url: env.REDIS_URL } });
+    await closeLeftoverIncidents(state.db, env.DATABASE_URL); // K8 safety net (k8-e2e-net.ts)
   });
 
   beforeEach(async () => {
+    testOrderIds.length = 0;
     state.wallet = newWallet();
     state.gateway = new FakeTonGateway({ production: false, dryRun: true });
     state.gateway.registerWallet(state.wallet, WALLET_BALANCE);
@@ -203,6 +212,9 @@ export function useTonE2e() {
   afterEach(async () => {
     for (const instance of extra.splice(0)) await instance.moduleRef.close();
     await state.ton.moduleRef.close();
+    if (options.compromiseExpected === true) return;
+    const compromised = await compromiseHoldMessage(state.db, testOrderIds);
+    if (compromised !== null) throw new Error(compromised);
   });
 
   // S9i (S9c report): a failed clean-up query must still close the queue and the client, or jest
@@ -243,6 +255,7 @@ export function useTonE2e() {
     async order(): Promise<PayoutFixture> {
       const fixture = await processingOrder(state.db);
       orderIds.add(fixture.orderId);
+      testOrderIds.push(fixture.orderId);
       return fixture;
     },
     /** The next attempt of the same order (what the fulfillment core creates after EXPIRED). */

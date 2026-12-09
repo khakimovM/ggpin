@@ -91,6 +91,7 @@ export function useReconcileE2e() {
   const redisDb = new URL(t.env.REDIS_URL).pathname.replace('/', '') || '0';
   const state = {} as { redis: Redis; notify: Queue };
 
+  // K8 safety net: useTonE2e's beforeAll (it runs first) closes leftover incidents (k8-e2e-net.ts).
   beforeAll(() => {
     state.redis = new Redis(t.env.REDIS_URL, { maxRetriesPerRequest: 1 });
     state.notify = new Queue(QUEUES.NOTIFY_FULFILLMENT, { connection: { url: t.env.REDIS_URL } });

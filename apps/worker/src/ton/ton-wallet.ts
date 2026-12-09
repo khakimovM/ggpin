@@ -81,6 +81,9 @@ export class TonWallet {
     readonly dryRun: boolean,
   ) {
     this.#secretKey = Buffer.from(keyPair.secretKey);
+    // ONE address per key (W5R1, subwallet 0, workchain 0): the K8 compromise fence compares
+    // addresses and takes that for comparing keys (security audit L-3). Deriving another subwallet,
+    // version or workchain here breaks that assumption; ton-wallet-identity.spec.ts pins it.
     this.#contract = walletContractFor(keyPair.publicKey, network);
     this.address = this.#contract.address;
     this.rawAddress = rawAddress(this.address);

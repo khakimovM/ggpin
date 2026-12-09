@@ -374,7 +374,7 @@ Isbot turlari:
   `returnTxHash` qayta ishlatilmaydi: `AuditLog` da qisman unique indeks `AuditLog_review_return_tx_key` (`(after->'proof'->>'returnTxHash') WHERE action = 'ORDER_REVIEW_RESOLVE'`); helper avval tekshirib aniq xato beradi (`RETURN_TX_REUSED`), indeks — zaxira. Qaytish tx bizning chiquvchi tx hash'laridan biri bo‘la olmaydi (`MISMATCH`).
   Qaytish zanjirda borligini S9/S10 tekshiradi (ikki manba). **S12 (Q-13):** isbot faqat guvoh tasdiqlagan bounce faktiga bog‘lanadi — urinishdagi `ton.bounce.verifiedBy` (`witnesses` ≥ 1, aynan shu `returnTxHash`/`returnLt`); usiz `BOUNCE_UNVERIFIED` (API kod so‘ralishidan oldin, `@repo/db` `bindProof` qulf ostida yana), boshqa qaytish tx'i, vaqti yoki summasi — `MISMATCH`.
 - `TON_UNMATCHED_RESOLVED` → FAILED + REFUND (A3): `CONSUMED_UNMATCHED` transfer, odam zanjirga qarab xulosa yozgan. Isbot: `transferId`, `finding` (`NOT_SENT` | `SENT_ELSEWHERE`), `consumingTxHash` (seqno'ni iste’mol qilgan **noma’lum** tx; 64 hex; bizning transferlardan biri bo‘la olmaydi va ikkinchi refundga ishlatilmaydi: `AuditLog_review_consuming_tx_key` qisman unique indeksi + helper'da `CONSUMING_TX_REUSED`, Z5), `reason` (kamida 20 belgi). Faqat OWNER + OTP va **faqat eganing CLI'si** (S10): `resolver.type !== 'CLI'` → `ACTOR_MISMATCH`, ADMIN OWNER bo‘lsa ham (Z2); deferred tekshiruv ham audit qatorida `after.operator.type = 'CLI'` ni talab qiladi; avtomatik yo‘l **yo‘q**.
-  `SENT_ELSEWHERE` bo‘lsa natijada `securityAlert: 'tonWalletCompromised'` qaytadi: CLI commit'dan keyin shu **kritik** owner alert'ni (`fulfillment-alerts`, kalit `tonWalletCompromised`) chiqaradi — hamyon buzilgan, xavfsizlik hodisasi.
+  `SENT_ELSEWHERE` bo‘lsa natijada `securityAlert: 'tonWalletCompromised'` qaytadi: CLI commit'dan keyin shu **kritik** owner alert'ni (`fulfillment-alerts`, kalit `tonWalletCompromised`) chiqaradi — hamyon buzilgan, xavfsizlik hodisasi. Shu commit'dan boshlab worker **hech narsa imzolamaydi** (K8, pastdagi «`SENT_ELSEWHERE` dan keyin TON yuborish to‘xtaydi» bo‘limi).
 - `MANUAL` (faqat operator, OWNER + OTP): `DELIVERED` ga ham, `FAILED` ga ham. `FAILED` ga faqat barcha transferlar `EXPIRED`, `CONFIRMED` urinish yo‘q, va transfersiz `SENDING` urinish
   `FULFILL_ORDER_LOCK_DURATION_MS + TON_NOT_SENT_MARGIN_MS` (4 daq + 60 s) dan eski bo‘lsa. Bu yosh qoidasi **evristika**: BullMQ qulfni jonli worker uchun yangilab turadi, shuning uchun qulf «ushlab turilgani» ishlash vaqtining chegarasi emas. Asl to‘siq — DB INSERT qo‘riqchilari (buyurtma `PROCESSING` va urinish `SENDING` bo‘lmasa worker to‘lay olmaydi). Konstanta `packages/shared/src/fulfillment/fulfill-order-config.ts` da.
 
@@ -397,11 +397,81 @@ Isbot turlari:
 1. Hot wallet manzili va `seqno` ni `TonTransfer` qatoridan oling (`walletAddress`, `seqno`, `validUntil`, `extMsgHash`).
 2. Ikki mustaqil explorer'da (Tonviewer va Toncenter) hamyonning shu `seqno` dagi chiquvchi tranzaksiyasini toping. Kim yuborgan va qaysi manzilga ekanini, tranzaksiya hash'ini yozib qo‘ying.
 3. Tranzaksiya **Fragment allowlist manziliga, shu summada** ketgan bo‘lsa — bu bizning xabarimiz (D-59 (8)). **Odam faqat tranzaksiya hash'ini beradi, tasdiqni kod qiladi; `MANUAL` bilan DELIVERED qilinmaydi.** Ega CLI orqali shu hash'ni reconciler'ga «hint» sifatida beradi. Reconciler tranzaksiyani zanjirda **ikki mustaqil manbadan** (Toncenter va Tonviewer) o‘zi tekshiradi: (a) manzil — Fragment allowlist (`FRAGMENT_PAY_ADDRESSES`); (b) summa; (c) payload yoki xabar bizning transferga mos (`payloadHash`/`extMsgHash`); (d) `seqno` shu transferniki. Hammasi mos kelsa transfer `CONSUMED_UNMATCHED → CONFIRMED` bo‘ladi (bu qirra DB'da bor; `txHash`/`txLt` shu qirrada yoziladi) va urinishga `late` belgisi qo‘yiladi. Buyurtma `NEEDS_REVIEW` da **qoladi**: reconciler kech topilgan transferni hech qachon isbot sifatida olmaydi (u cashback va referal bonusini ham to‘lagan bo‘lardi), buyurtmani ega o‘zi `order:resolve --proof TON_TX` (Fragment yetkazgan bo‘lsa) bilan hal qiladi. Mos kelmasa — 4-qadam (`TON_UNMATCHED_RESOLVED` orqali refund). **Holat:** hint oqimi S9f da kodlangan (`ton:hint` — S10 CLI, tekshiruv — worker `ton-tx-hint.verifier.ts`); to‘liq tartib va rad kodlari — «5-faza S9: reconcile», Z6.
-4. Pul ketmagan bo‘lsa (`NOT_SENT`) yoki boshqa manzilga ketgan bo‘lsa (`SENT_ELSEWHERE`) — **mijozga refund qilinadi, zarar kompaniyaniki** (mijoz aybdor emas): CLI `TON_UNMATCHED_RESOLVED` isboti (`finding`, `consumingTxHash`, sabab) bilan buyurtmani FAILED + REFUND qiladi. `SENT_ELSEWHERE` bo‘lsa hamyon buzilgan: **yangi yuborishlarni to‘xtating** (`TON_*` limitlarini 0 qiling), kalitlarni almashtirish rejasini boshlang; CLI `tonWalletCompromised` alert'ini chiqaradi.
+4. Pul ketmagan bo‘lsa (`NOT_SENT`) yoki boshqa manzilga ketgan bo‘lsa (`SENT_ELSEWHERE`) — **mijozga refund qilinadi, zarar kompaniyaniki** (mijoz aybdor emas): CLI `TON_UNMATCHED_RESOLVED` isboti (`finding`, `consumingTxHash`, sabab) bilan buyurtmani FAILED + REFUND qiladi. `SENT_ELSEWHERE` bo‘lsa hamyon buzilgan: yangi yuborishlar **avtomatik to‘xtaydi** (K8; limitlarni 0 qilish shart emas, lekin zarar qilmaydi), CLI `tonWalletCompromised` alert'ini chiqaradi; keyin pastdagi K8 runbook'i bo‘yicha kalitlarni almashtiring.
 5. Refund kod yo‘li bilan bajariladi (DB'ga qo‘lda yozuv kerak emas): bitta tranzaksiyada urinish yopiladi, buyurtma FAILED → REFUNDED, `REFUND` ledger yozuvi va `AuditLog` yoziladi.
 6. Har qadam `AuditLog` ga sabab bilan yoziladi (CLI buni isbotdagi `reason` va audit qatori bilan o‘zi qiladi).
 
 **Marshrut va yetkazish (R3, R6 bilan bog‘liq).** Qabul qiluvchi ismida faqat bidi/ko‘rinmas belgilar rad etiladi (U+061C, U+180E, U+200B, U+200E–200F, U+2028–2029, U+202A–202E, U+2060–2064, U+2066–2069, U+FEFF); ZWJ (U+200D) va ZWNJ (U+200C) ruxsat (ega qarori R6), shuning uchun qo‘shma emoji'li ismlar o‘tadi; tag belgilari (U+E0020–E007F) ham ruxsat (England/Scotland/Wales bayroq emoji'lari ularni ishlatadi). Ismda kamida bitta **ko‘rinadigan** belgi bo‘lishi shart: faqat bo‘shliq, to‘ldiruvchi belgilar (U+3164, U+115F, U+1160, U+FFA0), ruxsat etilgan ZW belgilari, yumshoq defis, variatsiya selektorlari yoki yalang‘och tag belgilaridan iborat ism rad etiladi (D-59 Y8).
+
+**`SENT_ELSEWHERE` dan keyin TON yuborish to‘xtaydi (K8, 2026-12-08).** Manba — `AuditLog`, migratsiya yo‘q:
+hodisa = `ORDER_REVIEW_RESOLVE` qatori, `after.proof` = `TON_UNMATCHED_RESOLVED` + `finding: SENT_ELSEWHERE`;
+yopilishi = eganing `TON_WALLET_ROTATED` qatori (`targetType TonWallet`, `actorType CLI`, `targetId` = yangi hamyon, raw),
+`after.closedAuditIds` — yopilgan hodisa qatorlarining id'lari (vaqt bo‘yicha emas, id bo‘yicha: CLI yozilayotgan paytda paydo
+bo‘lgan hodisa ochiq qoladi). Doimiylar: `packages/shared/src/orders/wallet-rotation.ts`.
+
+- **Worker** (`apps/worker/src/ton/ton-wallet-compromise.ts`): har imzodan oldin, imzo tranzaksiyasi ichida (hamyon qulfi, buyurtma
+  va urinish qatorlari qulfi ostida; buyurtma payout'ida `gate` dan **va** `PAY_ADDRESS_NOT_ALLOWED` ushlashidan keyin, qolgan
+  barcha tekshiruvlardan — soat, limitlar, payload, `BUSY` — oldin) ochiq hodisa bor-yo‘qligini o‘qiydi. O‘qishdan oldin K8
+  advisory qulfini **shared** oladi (`pg_advisory_xact_lock_shared(hashtextextended(TON_COMPROMISE_LOCK_KEY, 0))`). Ochiq = hech bir
+  `TON_WALLET_ROTATED` qatori uni yopmagan **yoki** uning transferini shu (hozirgi) hamyon imzolagan — buzilgan hamyon bilan
+  yopilgandan keyin ham hech qachon imzolanmaydi. Ochiq hodisa bo‘lsa: hech narsa imzolanmaydi, `TonTransfer` yozilmaydi,
+  `sendBoc` chaqirilmaydi; buyurtma payout'i — urinish `FAILED` (`error = WALLET_COMPROMISED`), buyurtma `HELD`
+  (`ADAPTER_ERROR` — yopiq ro‘yxatdagi eng mos sabab; reconciler uni o‘zi **bo‘shatmaydi**), mijozga «tekshirilmoqda», egaga
+  `held` (K6: guruhlangan, refId `ADAPTER_ERROR_<soat>`) va **kritik** `tonWalletCompromised` (refId `<transferId>_<attemptId>`, har ushlangan urinishga bitta; ushlagan ish qayta o‘ynalsa, hodisa hali ochiq bo‘lsa, shu id'lar bilan qayta yuboriladi — CR m2); self-test
+  (`ton:selftest`) ham rad etiladi. Proof transfer nomlamasa yoki transfer bazada bo‘lmasa ham hodisa ochiq hisoblanadi
+  (fail-closed). `WALLET_COMPROMISED` — `ATTEMPT_HOLD_ERRORS` da: yuborish urinishlari limitiga kirmaydi.
+- **Hodisa yozuvi va imzo ketma-ket (SA L-2):** `SENT_ELSEWHERE` yechimi (`packages/db` `needs-review-resolve.ts`, CLI
+  tranzaksiyasi, `ggpin_api` roli) audit qatorini yozishdan oldin o‘sha kalit bilan **exclusive** advisory qulf oladi; worker
+  imzo tranzaksiyasi (`ggpin_fulfillment`) shared oladi. Yechim K8 qulfini olishidan oldin qulfni olgan imzo avval commit bo‘ladi (yechim
+  kutadi); keyin kelgan imzo yechim commit'ini kutadi va `READ COMMITTED` da hodisani ko‘radi. Advisory qulflar grant
+  talab qilmaydi. Kalit: `TON_COMPROMISE_LOCK_KEY` (`packages/shared/src/orders/wallet-rotation.ts`).
+- **Manzil = kalit (SA L-3):** tekshiruv manzillarni solishtiradi; bu kalitlarni solishtirish bilan teng, chunki worker har kalitdan
+  bitta manzil chiqaradi (W5R1, subwallet 0, workchain 0, tarmoq id'si — `ton-wallet.ts`; `ton-wallet-identity.spec.ts`
+  qotiradi). Boshqa subwallet/versiya ishlatilsa, tekshiruvni kalit bo‘yicha qilish kerak bo‘ladi.
+
+**K8 deploy'dan oldin tekshiruv (bir marta, K8 versiyasini birinchi marta deploy qilishdan oldin).** K8 fail-closed: bazada
+allaqachon yechilgan `SENT_ELSEWHERE` qatori bo‘lsa, deploy'dan keyin worker **hech bir** TON payout'ini imzolamaydi. Avval
+tekshiring (faqat o‘qiydi):
+
+```sql
+SELECT a."id" AS "auditId", a."targetId" AS "orderId", a."createdAt",
+       a."after" -> 'proof' ->> 'transferId' AS "transferId", t."walletAddress"
+FROM "AuditLog" a
+LEFT JOIN "TonTransfer" t ON t."id" = a."after" -> 'proof' ->> 'transferId'
+WHERE a."action" = 'ORDER_REVIEW_RESOLVE' AND a."targetType" = 'Order'
+  AND a."after" -> 'proof' ->> 'kind' = 'TON_UNMATCHED_RESOLVED'
+  AND a."after" -> 'proof' ->> 'finding' = 'SENT_ELSEWHERE'
+ORDER BY a."createdAt";
+```
+
+- **0 qator** — oddiy deploy.
+- **Qator bor, `walletAddress` hozirgi `TON_WALLET_ADDRESS` ga teng** — hamyon hali almashtirilmagan: K8 to‘g‘ri to‘xtatadi.
+  Pastdagi runbook (1–6) bo‘yicha kalitlarni almashtiring.
+- **Qator bor, hamyon allaqachon almashtirilgan** (`walletAddress` boshqa) — avval faqat `api` ni deploy qiling
+  (`docker compose up -d api`), `ops ton:wallet-rotated --new-wallet <hozirgi manzil> ...` (runbook 4-qadam) bilan hodisalarni
+  yoping, keyin `worker` ni deploy qiling. Tartib buzilsa, oradagi buyurtmalar `HELD` (`WALLET_COMPROMISED`) bo‘ladi —
+  rotatsiyadan keyin `order:retry` (runbook 5-qadam).
+
+**K8 runbook — hamyonni almashtirish va yuborishni qayta yoqish** (egaga, shu tartibda):
+
+1. `tonWalletCompromised` keldi — yuborish allaqachon to‘xtagan. Eski hamyondagi qoldiqni (agar bo‘lsa) Tonkeeper orqali
+   xavfsiz manzilga o‘tkazishni ko‘rib chiqing; eski mnemonic hech qayerda qayta ishlatilmaydi.
+2. Yangi W5 hamyon yarating, `npm run ton:encrypt-mnemonic -w worker` bilan yangi `TON_MNEMONIC_ENC` va `TON_WALLET_ADDRESS`
+   oling (`deploy/vps/SECRETS.md` tartibi); serverga kirish yo‘li buzilgan bo‘lishi mumkin bo‘lsa, `WALLET_ENC_KEY` ni ham
+   almashtiring.
+3. `worker.env` ga yangi `TON_MNEMONIC_ENC` va `TON_WALLET_ADDRESS`, `api.env` ga **o‘sha** `TON_WALLET_ADDRESS` ni yozing; ikkala
+   konteynerni qayta ishga tushiring. Yangi hamyonga TON to‘ldiring.
+4. `ops ton:wallet-rotated --new-wallet <yangi manzil> --reason "<nima almashtirildi, kamida 20 belgi>" --operator <ism>`.
+   CLI ochiq hodisalarni (audit, buyurtma, transfer, eski hamyon) ko‘rsatadi, yangi manzilni **qayta yozishni** so‘raydi va
+   egaga bot orqali bir martalik kod yuboradi (har doim; kod yangi hamyon va aynan shu hodisa qatorlariga bog‘langan, summa 0).
+   Rad etiladi: manzil `api.env` dagi `TON_WALLET_ADDRESS` emas (`NOT_CONFIGURED_WALLET`), u env'da yo‘q (`NOT_SET`),
+   manzil biror hodisa transferini imzolagan hamyon (`COMPROMISED_WALLET`, eski manzil), qayta yozilgani mos emas
+   (`MISMATCH`, kod yuborilmaydi), kod yuborilgandan keyin yangi hodisa paydo bo‘lgan (`OTP_MISMATCH`). Bitta tranzaksiyada
+   barcha ochiq hodisalarni yopadigan `TON_WALLET_ROTATED` audit qatori yoziladi, commit'dan keyin `adminAction` alert'i.
+   Qayta ishga tushirish hech narsa so‘ramaydi va yozmaydi (`applied=false`).
+5. Ushlangan buyurtmalar: `order:list --status HELD`, har biriga `order:show` (urinish `WALLET_COMPROMISED`) va `order:retry`.
+   Ular yangi hamyon bilan yuboriladi. Ushlanganligicha `HELD_MAX_AGE_MS` o‘tsa, avtomatik refund (odatdagi qoida).
+6. Yangi hamyon bilan birinchi buyurtmani `order:show` orqali kuzating (transfer `CONFIRMED`, buyurtma `DELIVERED`).
 
 ## 5-faza S5: TON issiq hamyon (tuzatish raundi)
 

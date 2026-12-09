@@ -45,6 +45,8 @@ import { OrderRetryService } from '../modules/orders/admin/order-retry.service';
 import { OrderReviewService } from '../modules/orders/admin/order-review.service';
 import { TonHintRepository } from '../modules/orders/admin/tx-hint.repository';
 import { TonHintService } from '../modules/orders/admin/tx-hint.service';
+import { TonWalletRotationRepository } from '../modules/orders/admin/hot-wallet-rotation.repository';
+import { TonWalletRotationService } from '../modules/orders/admin/hot-wallet-rotation.service';
 import { WorkerLiveness } from '../modules/orders/admin/worker-liveness';
 import { BetaStatsRepository } from '../modules/ops-stats/beta-stats.repository';
 import { BetaStatsService } from '../modules/ops-stats/beta-stats.service';
@@ -102,6 +104,8 @@ export class OpsCliModule {
         OrderReviewService,
         TonHintRepository,
         TonHintService,
+        TonWalletRotationRepository,
+        TonWalletRotationService,
         WorkerLiveness,
         OwnerOtpIssuer,
         OwnerOtpVerifier,

@@ -20,6 +20,9 @@ export const OWNER_OTP_ACTIONS = [
   'order:quarantine',
   // The restore delivery (owner 2026-12-04): always; the order total, the order and the evidence key.
   'order:deliver-restored',
+  // K8: closing the SENT_ELSEWHERE incidents (always; amount 0, the new wallet in the target, the
+  // closed incident rows in the flags).
+  'ton:wallet-rotated',
 ] as const;
 export type OwnerOtpAction = (typeof OWNER_OTP_ACTIONS)[number];
 
