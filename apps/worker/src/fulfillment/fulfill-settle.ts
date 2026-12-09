@@ -9,7 +9,7 @@ import { FulfillReplay } from './fulfill-replay';
 import { FulfillReviewer } from './fulfill-review';
 import { isLiveAttempt } from './fulfill-steps';
 import { FulfillmentNotifier } from './fulfillment-notifier';
-import { holdNotices } from './held-policy';
+import { heldAtOrNow, holdNotices } from './held-policy';
 import { OrderStateRepository, type RunOrder } from './order-state.repository';
 
 // An order whose fulfill-order job failed FOR GOOD (CR M1, audit M-1): the last attempt threw, or
@@ -106,7 +106,8 @@ export class FulfillSettler {
     }
     if (eventId !== null) {
       this.logger.warn(`order ${order.id} held: its job failed for good before any attempt`);
-      await this.notifier.send(holdNotices(order.id, eventId, reason));
+      const heldAtMs = await heldAtOrNow(() => this.orders.heldAtMs(order.id));
+      await this.notifier.send(holdNotices(order.id, reason, heldAtMs));
     }
     return 'HELD';
   }

@@ -25,14 +25,15 @@ const SNAPSHOT = { id: 'cmsnap1', address: `0:${WALLET_HEX}`, nanoTon: 250_000_0
 
 const REF: Readonly<Record<FulfillmentAlertKind, string>> = {
   needsReview: 'cmorder1',
-  held: 'cmorder1_cmattempt1',
+  // K6: 2030-01-01 09:00 UTC is hour 525969 since the epoch (14:00 in Tashkent).
+  held: 'LIMIT_DAILY_525969',
   heldExpiredRefunded: 'cmorder1',
   reviewResolved: 'cmorder1',
   fragmentSessionDead: 'h1',
   fragmentSessionRestored: 'h1',
   fragmentAdapterDown: 'h1',
   tonLowBalance: 'cmsnap1',
-  tonDailyLimit: 'cmorder1_cmattempt1',
+  tonDailyLimit: '20300101',
   tonSeqnoUnmatched: 'cmtransfer1',
   tonConsumedUnmatched: 'cmtransfer1',
   tonBounced: 'cmtransfer1',
@@ -60,6 +61,8 @@ const full = renderer({
   tonTransfer: () => Promise.resolve(TRANSFER),
   walletSnapshot: () => Promise.resolve(SNAPSHOT),
   sku: () => Promise.resolve(SKU_ROW),
+  // K6: the live number of orders HELD for the reason (never 0 here, so the snapshot shows it).
+  heldCount: () => Promise.resolve(4),
 });
 
 function placeholders(text: string): string[] {
@@ -104,12 +107,38 @@ describe('fulfillment alert texts (alerts.fulfillment.*)', () => {
     expect(await full.render('tonLowBalance', 'cmsnap1')).toContain('0:aaaa…babe');
   });
 
-  it('HELD: a known reason is a label, the order id comes from the composite ref', async () => {
-    const text = await full.render('held', 'cmorder1_cmattempt1');
+  it('K6 held: grouped per reason and hour; the reason a label, the live count of HELD orders', async () => {
+    const counted: string[] = [];
+    const r = renderer({
+      heldCount: (reason) => {
+        counted.push(reason);
+        return Promise.resolve(3);
+      },
+    });
+    const text = await r.render('held', 'LIMIT_DAILY_525969');
     expect(text).toContain('kunlik TON limiti');
     expect(text).not.toContain('LIMIT_DAILY');
-    expect(text).toContain('Buyurtma: cmorder1');
-    expect(text).not.toContain('cmattempt1');
+    expect(text).toContain('01.01.2030 14:00');
+    expect(text).toContain('HELD: 3 ta');
+    expect(text).toContain('tekshiruv navbatida');
+    const daily = await r.render('tonDailyLimit', '20300101');
+    expect(daily).toContain('(01.01.2030)');
+    expect(daily).toContain('HELD: 3 ta');
+    expect(counted).toEqual(['LIMIT_DAILY', 'LIMIT_DAILY']);
+  });
+
+  it('K6: a grouped ref of another shape reads no count and prints ?', async () => {
+    const heldCount = jest.fn(() => Promise.resolve(3));
+    const r = renderer({ heldCount });
+    for (const [kind, ref] of [
+      ['held', 'cmorder1_cmattempt1'],
+      ['tonDailyLimit', 'cmorder1'],
+    ] as const) {
+      const text = await r.render(kind, ref);
+      expect(text).toContain('?');
+      expect(text).not.toMatch(/\{\w+\}/);
+    }
+    expect(heldCount).not.toHaveBeenCalled();
   });
 
   it('a product name from the catalog is HTML-escaped', async () => {

@@ -39,3 +39,53 @@ export const TOKEN_RADIUS = new RegExp(
     String.raw`\brounded(?:-[a-z]+)?-\[[\d.]+rem\]`,
   ].join('|'),
 );
+
+// Motion only through LazyMotion (D-88 M3): the `m` component, never `motion`. Importing `motion`
+// bundles every feature into the first load, and MotionProvider's LazyMotion (strict) throws
+// when a `motion` component renders inside it.
+export const MOTION_COMPONENT = /<\/?motion\.[A-Za-z]/;
+export const MOTION_IMPORT =
+  /\b(?:import|export)\s*(?:type\s*)?\{[^}]*\bmotion\b[^}]*\}\s*from\s*['"`](?:motion|framer-motion)(?:\/[^'"`]*)?['"`]/;
+// `m` itself comes from motion/react-m (`import * as m`). Taken from the motion/react barrel, Next's
+// webpack keeps the whole feature bundle in the first load (measured: /store 396 kB either way,
+// 365 kB with motion/react-m), so the lazy load would save nothing.
+export const M_FROM_BARREL =
+  /\b(?:import|export)\s*\{[^}]*\bm\b[^}]*\}\s*from\s*['"`](?:motion\/react|framer-motion)['"`]/;
+
+/** The text from `start` (an opening brace) to its matching closing brace, braces included. */
+function braced(text: string, start: number): string {
+  let depth = 0;
+  for (let i = start; i < text.length; i += 1) {
+    if (text[i] === '{') depth += 1;
+    else if (text[i] === '}') {
+      depth -= 1;
+      if (depth === 0) return text.slice(start, i + 1);
+    }
+  }
+  return text.slice(start);
+}
+
+/**
+ * The `initial` values of `m` elements that do not wait for the features: every opening tag
+ * `<m.x ...>` is read on its own (a `>` inside braces, as in `=>`, does not end it), and an
+ * `initial={...}` in it must be `false` or mention `ready` (useMotionReady).
+ */
+export function initialsWithoutReady(text: string): string[] {
+  const found: string[] = [];
+  for (const match of text.matchAll(/<m\.[a-zA-Z]+/g)) {
+    let depth = 0;
+    let end = match.index;
+    for (; end < text.length; end += 1) {
+      const char = text[end];
+      if (char === '{') depth += 1;
+      else if (char === '}') depth -= 1;
+      else if (char === '>' && depth === 0) break;
+    }
+    const tag = text.slice(match.index, end);
+    const at = tag.search(/\binitial=\{/);
+    if (at === -1) continue;
+    const value = braced(tag, tag.indexOf('{', at)).slice(1, -1).trim();
+    if (value !== 'false' && !/\bready\b/.test(value)) found.push(value);
+  }
+  return found;
+}

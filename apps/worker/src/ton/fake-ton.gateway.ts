@@ -18,6 +18,11 @@ import { FakeChainState, type FakeDestinationScenario } from './fake-ton-state';
 // that is lost, held back, or throws after it landed; a call that fails), the latency and the call
 // counters let the tests reproduce what the network can do. It refuses to exist in production or
 // with FULFILLMENT_DRY_RUN=false (plan §8), so it can never stand in for the real chain.
+//
+// TODO(S12, Q-15): pin its shapes to the owner's `ton:selftest --record` run (docs/06): the fees
+// (fake-ton-chain.ts FAKE_TX_FEE_NANO, FAKE_FWD_FEE_NANO), the bounce of a bounceable message at an
+// empty account (here only with destination(..., 'BOUNCE'); the real chain aborts it by itself) and
+// the answer to an unknown cursor (`unknownCursor`). Until then they stay placeholders.
 
 export type { FakeDestinationScenario } from './fake-ton-state';
 export { FAKE_BOUNCE_COST_NANO } from './fake-ton-state';

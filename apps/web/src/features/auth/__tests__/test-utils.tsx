@@ -1,8 +1,10 @@
 import ru from '@repo/i18n/ru.json';
 import uz from '@repo/i18n/uz.json';
+import { MotionProvider } from '@repo/ui';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, render, type RenderResult } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { domMax } from 'motion/react';
 import { NextIntlClientProvider } from 'next-intl';
 import type { ReactElement, ReactNode } from 'react';
 import { onTestFinished, vi } from 'vitest';
@@ -20,12 +22,24 @@ export function testQueryClient(): QueryClient {
 
 export function renderApp(
   ui: ReactElement,
-  { locale = 'uz', client = testQueryClient() }: { locale?: TestLocale; client?: QueryClient } = {},
+  {
+    locale = 'uz',
+    client = testQueryClient(),
+    motion = true,
+  }: {
+    locale?: TestLocale;
+    client?: QueryClient;
+    /** false: no MotionProvider at all, as on a page without one or before the features load. */
+    motion?: boolean;
+  } = {},
 ): RenderResult & { client: QueryClient } {
   function Wrapper({ children }: { children: ReactNode }) {
     return (
       <NextIntlClientProvider locale={locale} messages={CATALOGS[locale]}>
-        <QueryClientProvider client={client}>{children}</QueryClientProvider>
+        <QueryClientProvider client={client}>
+          {/* The store's and the Mini App's MotionProvider (lazily loaded there; at once here). */}
+          {motion ? <MotionProvider features={domMax}>{children}</MotionProvider> : children}
+        </QueryClientProvider>
       </NextIntlClientProvider>
     );
   }

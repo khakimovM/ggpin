@@ -84,7 +84,9 @@ sudo sh -c 'shred -u /run/ggpin-pw/* && rmdir /run/ggpin-pw'   # parollar endi f
 ```
 
 Qolgan sirlar — SECRETS.md 2-jadval (`--random-b64url`, `--tty`); sir bo‘lmagan, lekin `<...>` turgan qiymatlar (`ADMIN_TELEGRAM_IDS`,
-`OWNER_ALERT_CHAT_ID`, `BANK_FEED_*_BOT_ID`, `TON_API_ENDPOINT`) ham `--tty` bilan. Hali qiymati yo‘q qatorlar (`TON_MNEMONIC_ENC`,
+`OWNER_ALERT_CHAT_ID`, `BETA_ALLOWLIST_TELEGRAM_IDS`, `BANK_FEED_*_BOT_ID`, `TON_API_ENDPOINT`) ham `--tty` bilan. `BETA_ALLOWLIST_TELEGRAM_IDS` —
+yopiq beta foydalanuvchilarining raqamli Telegram id’lari (vergul bilan, ega va sherik ham); `BETA_MODE=closed` da u bo‘sh yoki
+`<...>` bo‘lsa api ishga tushmaydi. Public launch’da `BETA_MODE=open` (D-73 (12)). Hali qiymati yo‘q qatorlar (`TON_MNEMONIC_ENC`,
 `BANK_FEED_SESSION_ENC`, ... — production boot placeholder’ni rad etadi) **muharrirsiz** o‘chiriladi: fayl ekranga ham, `/var/tmp` ga ham
 chiqmaydi. Ular keyin SECRETS.md 3-bo‘limda yoziladi.
 

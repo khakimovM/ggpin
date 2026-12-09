@@ -5,9 +5,10 @@ import type { AdminSessionService } from '../admin/auth/admin-session.service';
 import type { OtpLoginService } from '../auth/otp-login.service';
 import type { WebSessionService } from '../auth/web-session.service';
 import type { UsersService } from '../users/users.service';
+import type { BotBetaConfig } from './beta-note';
 import type { KeyboardConfig } from './keyboards';
 
-export interface BotConfig extends KeyboardConfig {
+export interface BotConfig extends KeyboardConfig, BotBetaConfig {
   readonly TELEGRAM_BOT_USERNAME: string;
   /** The admin panel's origin: its host is the only place an admin code may be typed. */
   readonly ADMIN_URL: string;

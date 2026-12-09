@@ -1,5 +1,6 @@
 import { render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
+import { MotionFeatures } from '../../../test/motion-features';
 import { Timeline, type TimelineItem } from '../Timeline';
 
 const LABELS = { done: 'Bajarildi', active: 'Joriy qadam', pending: 'Kutilmoqda' };
@@ -41,7 +42,7 @@ describe('Timeline size', () => {
   });
 
   it('lg: a time that arrives later fades in (it is mounted then), the first paint does not', () => {
-    const { rerender } = render(view(STEPS, 'lg'));
+    const { rerender } = render(view(STEPS, 'lg'), { wrapper: MotionFeatures });
     const second = () => screen.getAllByRole('listitem')[1];
     expect(second()?.lastElementChild?.textContent).toBe(''); // the column is there, empty
     // First paint: the 14:02 that was already there is not hidden for a fade.

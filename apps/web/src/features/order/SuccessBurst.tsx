@@ -1,8 +1,8 @@
 'use client';
 
-import { Icon, useReducedMotion } from '@repo/ui';
+import { Icon, useMotionReady, useReducedMotion } from '@repo/ui';
 import { PartyPopper } from 'lucide-react';
-import { motion } from 'motion/react';
+import * as m from 'motion/react-m';
 import { useEffect, useState } from 'react';
 
 const COLORS = [
@@ -39,6 +39,7 @@ export function claimBurst(orderId: string): boolean {
  */
 export function SuccessBurst({ orderId }: { orderId: string }) {
   const reduced = useReducedMotion();
+  const ready = useMotionReady();
   const [play, setPlay] = useState(false);
   useEffect(() => {
     // After a tick: a StrictMode double run cleans the first timer, so the order is claimed once.
@@ -62,10 +63,10 @@ export function SuccessBurst({ orderId }: { orderId: string }) {
         const angle = (index / PIECES) * Math.PI * 2;
         const distance = 90 + (index % 3) * 34;
         return (
-          <motion.span
+          <m.span
             key={index}
             className={`absolute top-[44%] left-1/2 h-2.5 w-1.5 rounded-[2px] ${COLORS[index % COLORS.length]}`}
-            initial={{ x: 0, y: 0, opacity: 1, rotate: 0, scale: 1 }}
+            initial={ready ? { x: 0, y: 0, opacity: 1, rotate: 0, scale: 1 } : false}
             animate={{
               x: Math.cos(angle) * distance,
               y: Math.sin(angle) * distance + 40,

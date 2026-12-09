@@ -1,10 +1,12 @@
 'use client';
 
-import { motion, type TargetAndTransition, type Transition } from 'motion/react';
+import { type TargetAndTransition, type Transition } from 'motion/react';
+import * as m from 'motion/react-m';
 import { useEffect, useState, type ReactNode } from 'react';
 import { cn } from '../lib/cn';
 import { FixedSlotContext } from '../lib/fixed-slot';
 import { DURATION, EASE, REDUCED_FADE, useReducedMotion } from '../lib/motion';
+import { useMotionReady } from '../lib/motion-ready';
 
 export interface PageTransitionProps {
   children: ReactNode;
@@ -45,6 +47,7 @@ const SHOWN_REDUCED: TargetAndTransition = { opacity: 1 };
  */
 export function PageTransition({ children, className, contentClassName }: PageTransitionProps) {
   const reduced = useReducedMotion();
+  const ready = useMotionReady();
   // Decided once per mount: a re-render (or the reduced switch flipping) never replays it.
   const [enter] = useState(() => landed);
   const [slot, setSlot] = useState<HTMLElement | null>(null);
@@ -52,19 +55,19 @@ export function PageTransition({ children, className, contentClassName }: PageTr
     landed = true;
   }, []);
 
-  const initial = enter ? (reduced ? { opacity: 0 } : { opacity: 0, x: 16 }) : false;
+  const from = reduced ? { opacity: 0 } : { opacity: 0, x: 16 };
   return (
     <div className={cn('overflow-x-clip', className)}>
       <FixedSlotContext.Provider value={slot}>
-        <motion.div
+        <m.div
           data-page-transition=""
-          initial={initial}
+          initial={enter && ready ? from : false}
           animate={reduced ? SHOWN_REDUCED : SHOWN}
           transition={reduced ? REDUCED_FADE : ENTER}
           className={contentClassName}
         >
           {children}
-        </motion.div>
+        </m.div>
       </FixedSlotContext.Provider>
       <div data-fixed-slot="" ref={setSlot} />
     </div>

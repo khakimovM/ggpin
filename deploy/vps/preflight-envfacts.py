@@ -143,6 +143,11 @@ def pins(res, env_dir):
     po, dy = w.get("TON_MAX_PER_ORDER_NANO"), w.get("TON_MAX_DAILY_NANO")
     if (po, dy) != (None, None) and not (DIGITS.match(po or "") and DIGITS.match(dy or "") and int(po) <= int(dy)):
         err("worker", "TON_MAX_PER_ORDER_NANO / TON_MAX_DAILY_NANO: not both digits, or per-order above daily")
+    # K7: the API's copy of the per-order TON limit. Any difference sells orders the worker then HOLDs
+    # (API higher) or refuses sales the worker would make (API lower); both must be set explicitly.
+    ca = api.get("CHECKOUT_MAX_TON_NANO")
+    if not (DIGITS.match(ca or "") and int(ca or "0") > 0 and ca == w.get("TON_MAX_PER_ORDER_NANO")):
+        err("api", "CHECKOUT_MAX_TON_NANO is not the worker TON_MAX_PER_ORDER_NANO (both set, same positive digits)")
     if b is None:
         return
     if b.get("FULFILLMENT_DRY_RUN", "true") != "true":

@@ -18,6 +18,7 @@
 //                             decision; the reconciler's reward step may replay yesterday's
 //   priceSourceRefused    15  price-alert.queue.ts (K1/K2): one per scope and cause an hour, and
 //                             only these pairs exist: TONUSDT 5, USDTUZS 5, TONUZS 1, CLOCK 1, COST 3
+//   tonDailyLimit          1  ton-notices heldNotices (K6): one per Tashkent day of the hold
 
 /** The honest hourly maximum of each row-less worker alert (unit test: every row-less kind). */
 export const ROWLESS_HONEST_HOURLY_MAX: Readonly<Record<string, number>> = Object.freeze({
@@ -36,6 +37,7 @@ export const ROWLESS_HONEST_HOURLY_MAX: Readonly<Record<string, number>> = Objec
   reconcileFailed: 1,
   rewardsSettingsInvalid: 2,
   priceSourceRefused: 15,
+  tonDailyLimit: 1,
 });
 
 /** The floor of every limit. */

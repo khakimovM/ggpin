@@ -1,8 +1,10 @@
-import type {
-  FulfillmentNotifyAlert,
-  NotifyJob,
-  OrderStatus,
-  OrderStatusReason,
+import {
+  heldAlertRef,
+  tonDailyLimitAlertRef,
+  type FulfillmentNotifyAlert,
+  type NotifyJob,
+  type OrderStatus,
+  type OrderStatusReason,
 } from '@repo/shared';
 import { isUnresolved, type PayoutState } from './ton-payout';
 
@@ -77,19 +79,25 @@ export function blocksWallet(createdAt: Date, databaseNowMs: number, confirmTime
 }
 
 /**
- * An order held before anything was signed: the customer hears "being checked" (once per order),
- * the owner why. The owner's refId is `<orderId>_<attemptId>` (review m7): a replay of the same
- * hold repeats the ids, a later hold of the same order (after a reconcile, D-56 (4)) is a new
- * attempt and is heard again.
+ * An order held (before anything was signed): the customer hears "being checked" (once per order),
+ * the owner why. The owner's alerts are GROUPED (K6, S6 audit M-1 (a)): `held` once per hold
+ * reason and hour, `tonDailyLimit` once per Tashkent day, both of the hold's own time `heldAtMs`
+ * (latestHeldAtMs: the HELD event), so a replay or the reconciler's resend repeats the same ids.
+ * Every held order still has its customer notice and its place in the admin review queue; the
+ * alert says that orders are held for this reason, and the api prints how many are held now.
  */
 export function heldNotices(
   orderId: string,
-  attemptId: string,
   reason: OrderStatusReason,
+  heldAtMs: number,
 ): TonNotice[] {
-  const ref = `${orderId}_${attemptId}`;
-  const notices: TonNotice[] = [{ kind: 'ORDER_REVIEW', orderId }, alert('held', ref)];
-  if (reason === 'LIMIT_DAILY') notices.push(alert('tonDailyLimit', ref));
+  const notices: TonNotice[] = [
+    { kind: 'ORDER_REVIEW', orderId },
+    alert('held', heldAlertRef(reason, heldAtMs)),
+  ];
+  if (reason === 'LIMIT_DAILY') {
+    notices.push(alert('tonDailyLimit', tonDailyLimitAlertRef(heldAtMs)));
+  }
   return notices;
 }
 

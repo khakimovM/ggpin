@@ -49,7 +49,13 @@ describe('owner alert fallback text', () => {
   });
 
   it('fulfillment: the order or transfer id, workerDown minutes, the queueStuck promise', () => {
-    expect(ownerAlertFallbackText('held', 'cmorder1_cmattempt1', NOW)).toContain(
+    // K6: a grouped hold alert: its reason and hour from the refId, the count needs a row (?).
+    const held = ownerAlertFallbackText('held', 'PRICE_ABOVE_MAX_525969', NOW);
+    expect(held).toContain('tannarx ruxsat etilgan chegaradan oshdi');
+    expect(held).toContain('01.01.2030 14:00');
+    expect(held).toContain('HELD: ? ta');
+    expect(ownerAlertFallbackText('tonDailyLimit', '20300101', NOW)).toContain('(01.01.2030)');
+    expect(ownerAlertFallbackText('needsReview', 'cmorder1_lock_525969', NOW)).toContain(
       'Buyurtma: cmorder1',
     );
     const down = alertRef.workerDown(minutesAgo(7));

@@ -28,7 +28,8 @@ export const STALE_VERDICTS: readonly WorkerJobVerdict[] = Object.freeze([
  * The row checks of an admitted job from a worker role's notify queue (P11-S6 round 3), after
  * the producer allowlist and the id check (notifyAdmission):
  * - L-1: the refId has its producer's exact shape (notify-worker-refs.ts), and the row it is about
- *   exists, so no made-up id reaches an owner text;
+ *   exists, so no made-up id reaches an owner text; a grouped `held` alert (K6) names a HELD
+ *   reason (no row, nothing read) and an hour within HELD_HOUR_WINDOW;
  * - M-1r (round 4): a ref that names a clock period (an episode, the hour of a bank-feed alert)
  *   names the current one, the one before or the one after, checked before any read: an older one
  *   is `stale-ref`, one two or more periods ahead `bad-ref` (SA L-3, round 5); a reconcile* day is
@@ -66,7 +67,13 @@ export class WorkerNotifyGuard {
       if (notice === 'ok') return 'ok';
       return notice === 'stale' ? 'stale-notice' : 'bad-notice';
     }
-    if (ref.subject !== null && !(await this.facts.exists(ref.subject.table, ref.subject.id))) {
+    // K6 (CR delta, variant (a)): a grouped `held` alert names a hold reason, not a row: no read.
+    // Its subject keeps it off the row-less hourly cap; the shape (six HELD reasons) and the hour
+    // window (HELD_HOUR_WINDOW) bound it. It is rendered even when no order is HELD any more (the
+    // count then says 0): dropping it would leave its job id in the 30-day dedupe, and a later hold
+    // of the same reason and hour would then be silent.
+    const rowSubject = ref.subject !== null && ref.subject.table !== 'heldOrders';
+    if (rowSubject && !(await this.facts.exists(ref.subject.table, ref.subject.id))) {
       return 'no-subject';
     }
     if (!WORKER_AUDITED_ALERTS.includes(job.alert)) return 'ok';

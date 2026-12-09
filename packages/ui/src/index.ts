@@ -7,6 +7,7 @@
 // Foundations
 export { Logo, type LogoProps } from './components/Logo';
 export { ThemeProvider, type ThemeProviderProps } from './components/ThemeProvider';
+export { MotionProvider, type MotionProviderProps } from './components/MotionProvider';
 export { Icon, type IconProps } from './components/Icon';
 export { Spinner, type SpinnerProps } from './components/Spinner';
 export { MoneyText, type MoneyTextProps } from './components/MoneyText';
@@ -99,5 +100,6 @@ export {
   useMediaQuery,
   useReducedMotion,
 } from './lib/motion';
+export { useMotionReady } from './lib/motion-ready';
 export { cn } from './lib/cn';
 export { FIELD_FOCUS, FOCUS_RING, HIT_AREA_44, HIT_AREA_44_Y, HIT_AREA_LINK } from './lib/styles';

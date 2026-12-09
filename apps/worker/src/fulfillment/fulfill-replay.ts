@@ -11,7 +11,7 @@ import { OrderStateRepository, type RunOrder } from './order-state.repository';
 // died between its commit and its enqueue. A hold is never silent (rules/45).
 // No replay calls pay() (CR m3): pay() takes the wallet lock before it can see the order is not
 // PROCESSING, so a replay would turn another order's live payout into WALLET_BUSY. The TON
-// module's hold notices are `heldNotices` (the same ids), and the core sends them itself.
+// module's hold notices are `heldNotices` (the same grouped ids), and the core sends them itself.
 
 @Injectable()
 export class FulfillReplay {
@@ -68,17 +68,19 @@ export class FulfillReplay {
     return 'RESENT';
   }
 
-  /** The hold's notices again; false when the hold cannot be named (nothing sent). */
+  /**
+   * The hold's notices again; false when the hold cannot be named (nothing sent). The hour of the
+   * grouped alerts is the HELD event's own (K6), so a resend up to 24 h later repeats the same ids;
+   * a failed read throws (the reconciler counts it `failed` and tries again next tick).
+   */
   private async held(order: RunOrder): Promise<boolean> {
     const reason = order.statusReason ?? 'ADAPTER_ERROR';
     const event = await this.orders.latestHold(order.id);
-    if (event !== null && isCoreHold(event.note)) {
-      await this.notifier.send(holdNotices(order.id, event.eventId, reason));
-      return true;
-    }
-    const attempt = await this.attempts.latestAttemptHold(order.id);
-    if (attempt === null) return false;
-    await this.notifier.send(holdNotices(order.id, attempt.id, reason));
+    const named =
+      (event !== null && isCoreHold(event.note)) ||
+      (await this.attempts.latestAttemptHold(order.id)) !== null;
+    if (!named) return false;
+    await this.notifier.send(holdNotices(order.id, reason, await this.orders.heldAtMs(order.id)));
     return true;
   }
 }

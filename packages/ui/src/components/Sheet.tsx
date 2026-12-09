@@ -1,7 +1,8 @@
 'use client';
 
 import { ArrowLeft, X } from 'lucide-react';
-import { AnimatePresence, motion, useDragControls, type PanInfo } from 'motion/react';
+import { AnimatePresence, useDragControls, type PanInfo } from 'motion/react';
+import * as m from 'motion/react-m';
 import { Dialog, VisuallyHidden } from 'radix-ui';
 import { useRef, type ReactNode } from 'react';
 import { cn } from '../lib/cn';
@@ -15,6 +16,7 @@ import {
   useMediaQuery,
   useReducedMotion,
 } from '../lib/motion';
+import { useMotionReady } from '../lib/motion-ready';
 import { FOCUS_RING, HIT_AREA_44 } from '../lib/styles';
 import { Icon } from './Icon';
 
@@ -89,6 +91,7 @@ export function Sheet({
 }: SheetProps) {
   const desktop = useMediaQuery('(min-width: 768px)');
   const reduced = useReducedMotion();
+  const ready = useMotionReady();
   const dragControls = useDragControls();
   const opener = useRef<HTMLElement | null>(null);
 
@@ -115,10 +118,10 @@ export function Sheet({
         {open ? (
           <Dialog.Portal forceMount>
             <Dialog.Overlay forceMount asChild>
-              <motion.div
+              <m.div
                 data-testid="sheet-overlay"
                 className="fixed inset-0 z-40 bg-overlay"
-                initial={{ opacity: 0 }}
+                initial={ready ? { opacity: 0 } : false}
                 animate={{ opacity: 1 }}
                 exit={{ opacity: 0 }}
                 transition={{ duration: reduced ? REDUCED_FADE.duration : DURATION.base }}
@@ -141,8 +144,8 @@ export function Sheet({
                 }}
                 {...(description ? {} : { 'aria-describedby': undefined })}
               >
-                <motion.div
-                  initial={hidden}
+                <m.div
+                  initial={ready ? hidden : false}
                   animate={{ ...shown, transition: enter }}
                   exit={{ ...hidden, transition: leave }}
                   drag={desktop ? false : 'y'}
@@ -239,7 +242,7 @@ export function Sheet({
                   ) : (
                     <div className="h-[max(env(safe-area-inset-bottom),var(--tg-safe-bottom,0px))] shrink-0 md:hidden" />
                   )}
-                </motion.div>
+                </m.div>
               </Dialog.Content>
             </div>
           </Dialog.Portal>

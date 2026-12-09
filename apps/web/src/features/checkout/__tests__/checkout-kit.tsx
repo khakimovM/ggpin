@@ -88,10 +88,10 @@ export const ME: Me = {
 };
 
 /** `renderApp` with the signed-in user already known (the product page has loaded it by now). */
-export function renderCheckout(ui: ReactElement) {
+export function renderCheckout(ui: ReactElement, locale: 'uz' | 'ru' = 'uz') {
   const client = testQueryClient();
   client.setQueryData(qk.me(), ME);
-  return renderApp(ui, { client });
+  return renderApp(ui, { client, locale });
 }
 
 /** An error in the API's own envelope (`fromServer`), as the real client builds it. */

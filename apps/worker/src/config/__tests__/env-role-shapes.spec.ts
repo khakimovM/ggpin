@@ -7,7 +7,12 @@ import {
   workerRoleSecretProblems,
   type WorkerRole,
 } from '@repo/shared';
+import {
+  FRAGMENT_RECORDED_PAYEES_RAW,
+  productsWithoutPayee,
+} from '../../adapters/fragment/fragment-payees';
 import { loadHealthcheckRole } from '../healthcheck-env';
+import { parsePayAddresses } from '../ton-env-live';
 import { EnvValidationError, loadEnv } from '../env';
 import type { SecretFileReader } from '../secret-file';
 import { roleFlagProblems } from '../worker-role';
@@ -163,6 +168,20 @@ describe('deploy env templates against their container role (CR #3, SA D-1)', ()
     expect(refusedIn('bankfeed', Object.keys(deployTemplate('worker.env.example')))).toContain(
       'TON_MNEMONIC_ENC',
     );
+  });
+});
+
+// D-89 SA L-6 (review CR): the template carries the real, public Fragment payees (not placeholders),
+// so a copied worker.env passes the live mainnet boot rule as written: exactly the recorded pair.
+describe('worker.env.example: FRAGMENT_PAY_ADDRESSES is the recorded payee pair', () => {
+  it('parses on mainnet without a problem and leaves no product without its payee', () => {
+    const list = parsePayAddresses(
+      deployTemplate('worker.env.example')['FRAGMENT_PAY_ADDRESSES'],
+      'mainnet',
+    );
+    expect(list.problems).toEqual([]);
+    expect(productsWithoutPayee(list.raw)).toEqual([]);
+    expect([...list.raw].sort()).toEqual(Object.values(FRAGMENT_RECORDED_PAYEES_RAW).sort());
   });
 });
 

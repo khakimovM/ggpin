@@ -2,12 +2,19 @@
 // renders a worker job only when its refId has its producer's shape (producers named per line) and
 // a row the text is about exists, so a fake id never reaches an owner text. The group `(ID)` of a
 // pattern is the subject row, read by the api; rows are cuid2 ids (`@default(cuid(2))`).
-import { EPISODE_HOUR_MS, EPISODE_PERIOD_MS, periodFreshness } from './episode-periods';
+import { EPISODE_HOUR_MS, EPISODE_PERIOD_MS } from './episode-periods';
 import type { NotifyJob } from './notify';
-import { WORKER_ROW_CLOCK_SKEW_MS } from './notify-worker-audit';
-import { TASHKENT_UTC_OFFSET_MINUTES } from './tashkent-time';
+import { HELD_ALERT_REASON_SOURCE } from './notify-fulfillment';
+import { TASHKENT_UTC_OFFSET_MINUTES, calendarDayNumber } from './tashkent-time';
 import { PRICE_ALERT_REF_SOURCE } from './pricing/price-alerts';
 import type { BankfeedNotifyAlert, FulfillmentNotifyAlert } from './notify-producers';
+
+// The clock rules of a matched ref live in notify-worker-ref-freshness.ts (split at 300 lines, K6).
+export {
+  WORKER_REF_INSTANT_MAX_AGE_MS,
+  workerRefCurrent,
+  workerRefFreshness,
+} from './notify-worker-ref-freshness';
 
 /** The tables a worker job's subject row may live in. */
 export type WorkerRefTable =
@@ -19,7 +26,9 @@ export type WorkerRefTable =
   | 'bankMessage'
   | 'topupCard'
   | 'payment'
-  | 'sku';
+  | 'sku'
+  // K6: not a table but "an order HELD now for this reason" (group 1 is the reason).
+  | 'heldOrders';
 
 export interface WorkerRefRule {
   readonly pattern: RegExp;
@@ -37,14 +46,18 @@ const BASE36 = '[0-9a-z]{1,13}';
 const PH = `(?<ph>${PERIOD})`;
 const PD = `(?<pd>${PERIOD})`;
 const HOUR_PH = `(?<ph>${HOUR})`;
+// K6 (SA K6-L2/L3): group `hd` is the hour of a grouped `held` alert, current from 25 hours back
+// to 1 hour ahead (HELD_HOUR_WINDOW): the reconciler re-sends a hold's notices for 24 h, and the
+// window bounds the ids one worker role can mint to 6 reasons x 27 hours = 162.
+const HOUR_HD = `(?<hd>${HOUR})`;
+/** The hours before and after the api's hour in which a `held` ref's hour is current. */
+export const HELD_HOUR_WINDOW = Object.freeze({ before: 25, after: 1 });
 // Round 5 (item 7): group `pt` is a Tashkent calendar day (yyyymmdd, the payment reconciliation),
 // group `ms` an epoch-ms instant in the past (listenerDown's outage start).
 const TASHKENT_DAY = '(?<pt>\\d{8})';
 const PAST_MS = '(?<ms>\\d{1,15})';
 const DAY_MS = 24 * 60 * 60 * 1000;
 const TASHKENT_OFFSET_MS = TASHKENT_UTC_OFFSET_MINUTES * 60_000;
-/** listenerDown: an outage start older than this is stale (still sent once an hour, late-critical). */
-export const WORKER_REF_INSTANT_MAX_AGE_MS = 7 * DAY_MS;
 
 const row = (table: WorkerRefTable): WorkerRefRule => ({
   pattern: new RegExp(`^${ID}$`),
@@ -60,9 +73,10 @@ const FULFILLMENT_REFS: Readonly<Record<FulfillmentNotifyAlert, WorkerRefRule>> 
   // ton-notices (orderId), fulfill-settle / stale-orders (`_abandoned[_<day>]`), order-lock-stuck
   // (`_lock_<hour>`), ton-late.service (`<orderId>_<transferId>`).
   needsReview: of(`${ID}(?:_lock_${PH}|_abandoned(?:_${PD})?|_${ID_ONLY})?`, 'order'),
-  // held-policy: `<orderId>_<attemptId>` or `<orderId>_<eventId>`.
-  held: of(`${ID}_${ID_ONLY}`, 'order'),
-  tonDailyLimit: of(`${ID}_${ID_ONLY}`, 'order'),
+  // ton-notices heldNotices (K6): `<reason>_<hour of the hold>` and the Tashkent day of the hold.
+  // The subject is the reason: rendered only while some order is HELD for it (WorkerNotifyGuard).
+  held: of(`(${HELD_ALERT_REASON_SOURCE})_${HOUR_HD}`, 'heldOrders'),
+  tonDailyLimit: of(TASHKENT_DAY, null),
   heldExpiredRefunded: row('order'),
   orderNoPurchase: row('order'),
   // fragment-alerts confirmFailed: the order id (one per order).
@@ -203,19 +217,11 @@ export interface WorkerRefMatch {
     readonly index: number;
     readonly periodMs: number;
     readonly offsetMs: number;
+    /** Periods before / after now still current; absent: one each way (± 1). */
+    readonly window?: { readonly before: number; readonly after: number };
   } | null;
   /** An instant the ref carries that must lie in the recent past (listenerDown's outage start). */
   readonly pastMs: number | null;
-}
-
-/** The UTC-day number of a real calendar date `yyyymmdd`, or null (20301345 is no date). */
-function calendarDay(key: string): number | null {
-  const y = Number(key.slice(0, 4));
-  const m = Number(key.slice(4, 6));
-  const d = Number(key.slice(6, 8));
-  const at = new Date(Date.UTC(y, m - 1, d));
-  const real = at.getUTCFullYear() === y && at.getUTCMonth() === m - 1 && at.getUTCDate() === d;
-  return real ? at.getTime() / DAY_MS : null;
 }
 
 /** The period of a matched ref; undefined when the ref names a day that does not exist. */
@@ -224,13 +230,18 @@ function periodOf(
 ): WorkerRefMatch['period'] | undefined {
   const hour = groups?.ph;
   if (hour !== undefined) return { index: Number(hour), periodMs: EPISODE_HOUR_MS, offsetMs: 0 };
+  const heldHour = groups?.hd;
+  if (heldHour !== undefined) {
+    const window = HELD_HOUR_WINDOW;
+    return { index: Number(heldHour), periodMs: EPISODE_HOUR_MS, offsetMs: 0, window };
+  }
   const day = groups?.pd;
   if (day !== undefined) {
     return { index: Number(day), periodMs: EPISODE_PERIOD_MS.abandoned, offsetMs: 0 };
   }
   const tashkent = groups?.pt;
   if (tashkent === undefined) return null;
-  const index = calendarDay(tashkent);
+  const index = calendarDayNumber(tashkent);
   return index === null ? undefined : { index, periodMs: DAY_MS, offsetMs: TASHKENT_OFFSET_MS };
 }
 
@@ -256,40 +267,6 @@ export function workerRefMatch(job: NotifyJob): WorkerRefMatch | null {
   if (rule.subject === null) return { subject: null, period, pastMs };
   const id = match[1];
   return id === undefined ? null : { subject: { table: rule.subject, id }, period, pastMs };
-}
-
-/**
- * How the clock parts of a matched ref stand at `nowMs` (the api's clock when the job runs, so the
- * producer cannot pick it):
- * - its period (SA M-1r (b), round 4; SA L-3 and item 7, round 5): the current one, the one before or
- *   the one after is `current`; an older one `stale`; two or more ahead `bad`. A Tashkent day
- *   (reconcile*) is compared with today in Tashkent, so the same ± 1 day applies;
- * - its past instant (listenerDown's outage start): ahead of now beyond the clock skew is `bad`; older
- *   than 7 days is `stale` (SA R5-3, round 6: an honest outage that long is still reported, through
- *   the late-critical path, once an hour), otherwise as its period says.
- * This bounds WHICH periods a ref may name, not how many ids one period holds: listenerDown's outage
- * start and newAuthorization's hash are free numbers, so a worker role can still mint many ids in the
- * current period. That stream is bounded by the api's hourly cap on row-less alerts (NotifyRouter,
- * `notify:cap:*`), not here.
- */
-export function workerRefFreshness(
-  match: WorkerRefMatch,
-  nowMs: number,
-): 'current' | 'stale' | 'bad' {
-  if (match.pastMs !== null) {
-    const ageMs = nowMs - match.pastMs;
-    if (ageMs < -WORKER_ROW_CLOCK_SKEW_MS) return 'bad';
-    if (ageMs > WORKER_REF_INSTANT_MAX_AGE_MS) return 'stale';
-  }
-  if (match.period === null) return 'current';
-  const { index, periodMs, offsetMs } = match.period;
-  const freshness = periodFreshness(index, periodMs, nowMs + offsetMs);
-  return freshness === 'future' ? 'bad' : freshness;
-}
-
-/** True when `workerRefFreshness` says `current` (the episode producers' tests use it). */
-export function workerRefCurrent(match: WorkerRefMatch, nowMs: number): boolean {
-  return workerRefFreshness(match, nowMs) === 'current';
 }
 
 /** The worker alerts whose text is about no row: only their shape is checked (residual risk). */

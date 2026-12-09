@@ -94,6 +94,13 @@ describe('classifyCreateError', () => {
     });
   });
 
+  it('403 BETA_CLOSED is a plain failure with its own code', () => {
+    expect(classifyCreateError(server('BETA_CLOSED', 403))).toEqual({
+      kind: 'failed',
+      code: 'BETA_CLOSED',
+    });
+  });
+
   it('anything else, including no answer, is a failure to press again', () => {
     expect(classifyCreateError(new TypeError('Failed to fetch'))).toEqual({
       kind: 'failed',

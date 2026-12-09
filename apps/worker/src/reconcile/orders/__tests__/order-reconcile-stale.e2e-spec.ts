@@ -14,6 +14,7 @@ import {
 import { pinChain } from '../../../ton/__tests__/ton-e2e.harness';
 import { episodeRef } from '../guard-ref';
 import type { TickReport } from '../order-reconcile.service';
+import { heldJobs } from '../../../fulfillment/__tests__/held-alert.fixtures';
 import { useSweepsE2e } from './reconcile-sweeps.e2e-kit';
 
 // Phase 5 S9d (D-64 (3), Q-17, Q-19, plan items 3/15/24/26/27): job-less orders are queued again
@@ -189,10 +190,9 @@ describe('S9d: HELD / NEEDS_REVIEW notices sent again (Q-19)', () => {
       },
     });
     expect(entries).toHaveLength(2);
-    const heldEvent = entries.find((e) => e.orderId === held.orderId);
+    expect((await orderRow(t.db, held.orderId)).statusReason).toBe('NO_ADAPTER');
     const notices: NotifyJob[] = [
-      { kind: 'ORDER_REVIEW', refId: held.orderId },
-      { kind: 'OWNER_ALERT', alert: 'held', refId: `${held.orderId}_${heldEvent?.id ?? ''}` },
+      ...(await heldJobs(t.db, held.orderId, 'NO_ADAPTER')),
       { kind: 'ORDER_REVIEW', refId: review.orderId },
       { kind: 'OWNER_ALERT', alert: 'needsReview', refId: review.orderId },
     ];

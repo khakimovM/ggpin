@@ -2,6 +2,7 @@ import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
+import { MotionFeatures } from '../../../test/motion-features';
 import { Sheet } from '../Sheet';
 
 function Harness({ onBack, closeLabel }: { onBack?: () => void; closeLabel?: string }) {
@@ -53,14 +54,15 @@ describe('Sheet', () => {
   });
 
   it('slides up from below normally, but only fades under reduced motion', async () => {
-    const { unmount } = render(<Harness />);
+    // Inside the features (MotionProvider): without them every sheet opens in place.
+    const { unmount } = render(<Harness />, { wrapper: MotionFeatures });
     await userEvent.click(screen.getByRole('button', { name: 'Ochish' }));
     // Read the starting frame straight after mount, before the spring has moved.
     expect(screen.getByRole('dialog').style.transform).toContain('translateY');
     unmount();
 
     document.documentElement.dataset.reduced = 'true';
-    render(<Harness />);
+    render(<Harness />, { wrapper: MotionFeatures });
     await userEvent.click(screen.getByRole('button', { name: 'Ochish' }));
     expect(screen.getByRole('dialog').style.transform).not.toContain('translateY');
   });

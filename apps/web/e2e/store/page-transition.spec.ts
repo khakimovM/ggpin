@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 import { installCatalogApi } from '../fixtures/catalog';
 import { installProductApi } from '../fixtures/product';
 import { installFakeApi } from '../support/fake-api';
+import { motionReady } from '../support/motion-ready';
 import { settle } from '../support/settle';
 import { installTransitionProbe, takeSamples, translateXOf } from '../support/transition-probe';
 import { card, searchbox } from './catalog-support';
@@ -20,6 +21,7 @@ test.describe('page enter in the web store', () => {
   test('landing is still, ?q= does not replay it, a product page slides in', async ({ page }) => {
     await page.goto('/store');
     await expect(card(page, 'Steam')).toBeVisible();
+    await motionReady(page);
     await settle(page);
     expect(await takeSamples(page), 'the landing page does not animate').toEqual([]);
 
@@ -48,6 +50,7 @@ test.describe('page enter in the web store', () => {
 
     test('catalog → product → back: a fade at most, never a transform', async ({ page }) => {
       await page.goto('/store');
+      await motionReady(page);
       await card(page, 'Telegram Stars').first().click();
       await expect(page).toHaveURL(/\/store\/products\/telegram-stars$/);
       await page.goBack();

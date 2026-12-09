@@ -9,6 +9,7 @@ import { FulfillOrderProcessor } from '../fulfill-order.processor';
 import { abandonedAlertRef } from '../fulfill-settle';
 import { OrderStateRepository } from '../order-state.repository';
 import { attemptsOf, orderRow } from './fulfill-e2e.fixtures';
+import { heldAlertJob } from './held-alert.fixtures';
 import { GrantingLockStore, useFulfillE2e, type FulfillInstance } from './fulfill-e2e.harness';
 
 // A fulfill-order job that failed FOR GOOD never leaves its order silent (S4 CR M1, audit M-1,
@@ -85,11 +86,7 @@ describe('fulfill-order: a job that failed for good is settled (no BullMQ Worker
       expect.objectContaining({ status: 'HELD', statusReason: 'ADAPTER_ERROR' }),
     );
     expect(await attemptsOf(t.db, fixture.orderId)).toHaveLength(0);
-    const event = await t.db.orderEvent.findFirstOrThrow({
-      where: { orderId: fixture.orderId, to: 'HELD' },
-    });
-    const ref = `${fixture.orderId}_${event.id}`;
-    expect(await t.hasJob({ kind: 'OWNER_ALERT', alert: 'held', refId: ref })).toBe(true);
+    expect(await t.hasJob(await heldAlertJob(t.db, fixture.orderId, 'ADAPTER_ERROR'))).toBe(true);
   });
 
   it('a SENDING commit whose answer was lost: the attempt exists -> NEEDS_REVIEW', async () => {

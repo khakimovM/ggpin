@@ -1,7 +1,7 @@
 'use client';
 
-import { DURATION, EASE, Icon } from '@repo/ui';
-import { motion } from 'motion/react';
+import { DURATION, EASE, Icon, useMotionReady } from '@repo/ui';
+import * as m from 'motion/react-m';
 import type { LucideIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
 
@@ -28,9 +28,10 @@ interface GateScreenProps {
  * area). The icon, title and body are announced together as the page heading and description.
  */
 export function GateScreen({ icon, tone, title, body, action }: GateScreenProps) {
+  const ready = useMotionReady();
   return (
-    <motion.main
-      initial={{ opacity: 0, y: 8 }}
+    <m.main
+      initial={ready ? { opacity: 0, y: 8 } : false}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: DURATION.base, ease: EASE.out }}
       className="mx-auto flex min-h-dvh w-full max-w-[480px] flex-col bg-background px-6 pt-[var(--tg-safe-top,0px)] text-foreground"
@@ -52,6 +53,6 @@ export function GateScreen({ icon, tone, title, body, action }: GateScreenProps)
       {action ? (
         <div className="pt-3 pb-[calc(34px+var(--tg-safe-bottom,0px))]">{action}</div>
       ) : null}
-    </motion.main>
+    </m.main>
   );
 }
