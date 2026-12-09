@@ -11,6 +11,7 @@ import { ApiError, isDeadlineExceeded, isOutcomeUnknown } from '../../../lib/api
 import { meFixture } from '../../../lib/api/mock/fixtures';
 import { CARDS } from '../../../lib/api/mock/fixtures-payments';
 import { changeCard } from '../../../lib/api/writes-payments';
+import { fill } from '../../../test/fill';
 import { renderAdmin } from '../../../test/render';
 import { confirmProblemOf } from '../../common/ConfirmCodeStep';
 import { CardRetireDialog } from '../CardRetireDialog';
@@ -74,7 +75,7 @@ describe('a deadline 503 on a coded action', { timeout: 30_000 }, () => {
         </AdminContext.Provider>
       </MemoryRouter>,
     );
-    await user.type(screen.getByRole('textbox', { name: /Sabab/ }), 'Karta yopildi, yangisi bor');
+    await fill(user, screen.getByRole('textbox', { name: /Sabab/ }), 'Karta yopildi, yangisi bor');
     await user.click(screen.getByRole('button', { name: 'Kodni olish' }));
     await user.click(await screen.findByRole('textbox', { name: 'Kod, 1-raqam' }));
     await user.keyboard('123456');
@@ -121,7 +122,7 @@ describe('a deadline 503 on a coded action', { timeout: 30_000 }, () => {
         </AdminContext.Provider>
       </MemoryRouter>,
     );
-    await user.type(screen.getByRole('textbox', { name: /Sabab/ }), 'Karta yopildi, yangisi bor');
+    await fill(user, screen.getByRole('textbox', { name: /Sabab/ }), 'Karta yopildi, yangisi bor');
     await user.click(screen.getByRole('button', { name: 'Kodni olish' }));
     await user.click(await screen.findByRole('textbox', { name: 'Kod, 1-raqam' }));
     await user.keyboard('123456');

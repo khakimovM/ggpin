@@ -11,6 +11,7 @@ import { requestConfirmation } from '../../../lib/api/confirmations';
 import { meFixture } from '../../../lib/api/mock/fixtures';
 import { createAdmin, revokeAdminSession, updateAdmin } from '../../../lib/api/writes-admins';
 import { qk } from '../../../lib/query-keys';
+import { fill } from '../../../test/fill';
 import { renderAdmin } from '../../../test/render';
 import { AddAdminDialog } from '../AddAdminDialog';
 import { AdminChangeDialog } from '../AdminChangeDialog';
@@ -58,7 +59,7 @@ describe('add an admin: the code step is bound to the new admin', { timeout: 30_
     await user.type(telegramId, '5550000002');
     await user.type(screen.getByRole('textbox', { name: 'Ism' }), 'Ali V.');
     await user.selectOptions(screen.getByRole('combobox', { name: 'Rol' }), 'OPERATOR');
-    await user.type(screen.getByRole('textbox', { name: /Sabab/ }), REASON);
+    await fill(user, screen.getByRole('textbox', { name: /Sabab/ }), REASON);
     expect(screen.getByRole('button', { name: 'Qo‘shish' })).toBeDisabled();
     await typeCode(user);
     expect(requestConfirmation).toHaveBeenCalledWith({
@@ -122,7 +123,7 @@ describe('change dialog', () => {
     const dialog = screen.getByRole('dialog');
     expect(within(dialog).getByText(/Hech narsa o‘zgarmagan/)).toBeInTheDocument();
     await user.selectOptions(screen.getByRole('combobox', { name: 'Rol' }), 'SUPPORT');
-    await user.type(screen.getByRole('textbox', { name: /Sabab/ }), REASON);
+    await fill(user, screen.getByRole('textbox', { name: /Sabab/ }), REASON);
     await typeCode(user);
     expect(requestConfirmation).toHaveBeenCalledWith({
       action: 'admins.update',
@@ -188,7 +189,7 @@ describe('ending the own current session', () => {
     );
     view.queryClient.setQueryData(qk.auth.me(), me);
     expect(screen.getByText(/joriy sessiyangiz/)).toBeInTheDocument();
-    await user.type(screen.getByRole('textbox', { name: /Sabab/ }), REASON);
+    await fill(user, screen.getByRole('textbox', { name: /Sabab/ }), REASON);
     await typeCode(user);
     await user.click(screen.getByRole('button', { name: 'Yakunlash' }));
     expect(await screen.findByText('login page')).toBeInTheDocument();
