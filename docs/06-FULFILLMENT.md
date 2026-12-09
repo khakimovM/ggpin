@@ -422,8 +422,8 @@ bo‘lgan hodisa ochiq qoladi). Doimiylar: `packages/shared/src/orders/wallet-ro
   (fail-closed). `WALLET_COMPROMISED` — `ATTEMPT_HOLD_ERRORS` da: yuborish urinishlari limitiga kirmaydi.
 - **Hodisa yozuvi va imzo ketma-ket (SA L-2):** `SENT_ELSEWHERE` yechimi (`packages/db` `needs-review-resolve.ts`, CLI
   tranzaksiyasi, `ggpin_api` roli) audit qatorini yozishdan oldin o‘sha kalit bilan **exclusive** advisory qulf oladi; worker
-  imzo tranzaksiyasi (`ggpin_fulfillment`) shared oladi. Yechim boshlanishidan oldin boshlangan imzo avval commit bo‘ladi (yechim
-  kutadi); keyin boshlangan imzo yechim commit'ini kutadi va `READ COMMITTED` da hodisani ko‘radi. Advisory qulflar grant
+  imzo tranzaksiyasi (`ggpin_fulfillment`) shared oladi. Yechim K8 qulfini olishidan oldin qulfni olgan imzo avval commit bo‘ladi (yechim
+  kutadi); keyin kelgan imzo yechim commit'ini kutadi va `READ COMMITTED` da hodisani ko‘radi. Advisory qulflar grant
   talab qilmaydi. Kalit: `TON_COMPROMISE_LOCK_KEY` (`packages/shared/src/orders/wallet-rotation.ts`).
 - **Manzil = kalit (SA L-3):** tekshiruv manzillarni solishtiradi; bu kalitlarni solishtirish bilan teng, chunki worker har kalitdan
   bitta manzil chiqaradi (W5R1, subwallet 0, workchain 0, tarmoq id'si — `ton-wallet.ts`; `ton-wallet-identity.spec.ts`
