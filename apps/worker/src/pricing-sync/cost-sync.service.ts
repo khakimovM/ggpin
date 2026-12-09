@@ -1,5 +1,5 @@
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
-import { scrubSecretsInText } from '@repo/shared';
+import { isLiveFragmentCostSource, scrubSecretsInText } from '@repo/shared';
 import { WORKER_CONFIG, type WorkerConfig } from '../config/config.module';
 import {
   COST_SOURCES,
@@ -104,20 +104,22 @@ export class CostSyncService {
       const { source, label } = match;
       const product: CostProduct = {
         productId: candidate.productId,
+        slug: candidate.slug,
         allowCustomQty: candidate.allowCustomQty,
         skus: candidate.skus
           .filter((sku) => sku.isActive)
           .map(({ id, quantity }) => ({ id, quantity })),
       };
       const lines = await this.costsOf(source, product);
-      const valid = lines.filter((line) => this.isValidLine(product, line));
+      const valid = lines.filter((line) => this.isValidLine(source, product, line));
       if (valid.length > 0) products += 1;
-      for (const line of valid) {
+      for (const { source: lineLabel, ...line } of valid) {
+        // A live source labels each row itself (K2: the configured USD price is in the label).
         rows.push({
           productId: product.productId,
           adapter: source.adapter,
-          source: label,
           ...line,
+          source: lineLabel ?? label,
         });
       }
     }
@@ -161,6 +163,11 @@ export class CostSyncService {
         );
         continue;
       }
+      // K2: a live worker writes only from a live source (every D-35 (f) guard inside it).
+      if (source.live !== true && !this.config.FULFILLMENT_DRY_RUN) {
+        refused.push(`${source.adapter} (not a live source, dry run off)`);
+        continue;
+      }
       const label = storedSourceLabel(source);
       if (label === null) {
         refused.push(
@@ -193,8 +200,13 @@ export class CostSyncService {
     }
   }
 
-  private isValidLine(product: CostProduct, line: CostLine): boolean {
-    const problem = lineProblem(product, line);
+  private isValidLine(source: CostSource, product: CostProduct, line: CostLine): boolean {
+    // A live source must label every row with a live label; no other source may label a row.
+    const labelled =
+      source.live === true
+        ? line.source !== undefined && isLiveFragmentCostSource(line.source)
+        : line.source === undefined;
+    const problem = labelled ? lineProblem(product, line) : 'row label does not match its source';
     if (problem === null) return true;
     this.logger.warn(`cost sync: dropped a line for product ${product.productId}: ${problem}`);
     return false;

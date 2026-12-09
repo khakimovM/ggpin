@@ -2,6 +2,7 @@ import {
   NOW,
   expectRefused,
   fx,
+  ownerTonUzs,
   pack,
   priceBook,
   request,
@@ -40,7 +41,7 @@ describe('PriceBookService.price', () => {
 
     it('real data is accepted in production', async () => {
       const book = priceBook(
-        { rates: [fx({ source: 'cbu' })], snapshots: [snapshot({ source: 'fragment' })] },
+        { rates: ownerTonUzs(), snapshots: [snapshot()] },
         { NODE_ENV: 'production' },
       );
       await expect(book.price(request())).resolves.toBeDefined();
@@ -61,7 +62,7 @@ describe('PriceBookService.price', () => {
             rates: [
               fx({ source: 'derived:p_ton*p_usdt' }),
               fx({ id: 'p_ton', pair: 'TON_USDT', rate: '3.3333', source: 'simulator' }),
-              fx({ id: 'p_usdt', pair: 'USDT_UZS', rate: '12000', source: 'cbu' }),
+              fx({ id: 'p_usdt', pair: 'USDT_UZS', rate: '12000', source: 'live:cbu' }),
             ],
             snapshots: [snapshot()],
           },
@@ -71,10 +72,7 @@ describe('PriceBookService.price', () => {
       });
 
       it('still accepts real data', async () => {
-        const book = priceBook(
-          { rates: [fx({ source: 'cbu' })], snapshots: [snapshot({ source: 'fragment' })] },
-          off,
-        );
+        const book = priceBook({ rates: ownerTonUzs(), snapshots: [snapshot()] }, off);
         await expect(book.price(request())).resolves.toBeDefined();
       });
 
@@ -97,9 +95,19 @@ describe('PriceBookService.price', () => {
     });
 
     describe('derived TON_UZS must name exactly TON_USDT then USDT_UZS (distinct, plain parents)', () => {
-      const tonUsdt = fx({ id: 'p_ton', pair: 'TON_USDT', rate: '3.3333', source: 'binance' });
-      const usdtUzs = fx({ id: 'p_usdt', pair: 'USDT_UZS', rate: '12000', source: 'cbu' });
-      const otherUsdtUzs = fx({ id: 'p_usdt2', pair: 'USDT_UZS', rate: '12000', source: 'cbu' });
+      const tonUsdt = fx({
+        id: 'p_ton',
+        pair: 'TON_USDT',
+        rate: '3.3333',
+        source: 'live:tonapi+binance',
+      });
+      const usdtUzs = fx({ id: 'p_usdt', pair: 'USDT_UZS', rate: '12000', source: 'live:cbu' });
+      const otherUsdtUzs = fx({
+        id: 'p_usdt2',
+        pair: 'USDT_UZS',
+        rate: '12000',
+        source: 'live:cbu',
+      });
       const off = { NODE_ENV: 'development', PRICING_ALLOW_SIMULATED: false } as const;
 
       it.each([
@@ -152,7 +160,10 @@ describe('PriceBookService.price', () => {
       const derived = fx({ source: 'derived:p_ton*p_usdt' });
 
       it('built from a simulator parent is refused in production', async () => {
-        for (const rows of [parents('cbu', 'simulator'), parents('simulator', 'binance')]) {
+        for (const rows of [
+          parents('live:cbu', 'simulator'),
+          parents('simulator', 'live:tonapi+binance'),
+        ]) {
           const book = priceBook(
             { rates: [derived, ...rows], snapshots: [snapshot()] },
             { NODE_ENV: 'production' },
@@ -163,7 +174,10 @@ describe('PriceBookService.price', () => {
 
       it('built from real parents is accepted in production', async () => {
         const book = priceBook(
-          { rates: [derived, ...parents('cbu', 'binance')], snapshots: [snapshot()] },
+          {
+            rates: [derived, ...parents('live:cbu', 'live:tonapi+binance')],
+            snapshots: [snapshot()],
+          },
           { NODE_ENV: 'production' },
         );
         await expect(book.price(request())).resolves.toBeDefined();
@@ -178,8 +192,8 @@ describe('PriceBookService.price', () => {
       });
 
       it.each([
-        ['an unparsable source', 'derived:garbage', parents('cbu', 'binance')],
-        ['a missing parent', 'derived:p_ton*p_gone', parents('cbu', 'binance')],
+        ['an unparsable source', 'derived:garbage', parents('live:cbu', 'live:tonapi+binance')],
+        ['a missing parent', 'derived:p_ton*p_gone', parents('live:cbu', 'live:tonapi+binance')],
         ['a parent that is itself derived', 'derived:p_ton*p_usdt', parents('derived:a*b', 'x')],
       ])('fails closed in production for %s', async (_label, source, rows) => {
         const book = priceBook(

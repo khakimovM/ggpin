@@ -1,6 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import {
   MANUAL_FX_SOURCE,
+  MAX_CLOCK_SKEW_MS,
   ManualFxPairSchema,
   ManualFxRateSchema,
   derivedFxSource,
@@ -10,6 +11,7 @@ import { checkedReason, validationError } from '../../common/admin/admin-input';
 import type { OtpAnswer } from '../../common/admin/owner-otp/owner-otp';
 import { OwnerOtpVerifier } from '../../common/admin/owner-otp/owner-otp.verifier';
 import { CLOCK, type Clock } from '../../common/clock/clock';
+import type { Db } from '../../infra/prisma/db';
 import { OrderAdminEffects } from '../orders/admin/order-admin-effects';
 import {
   OPERATOR_CHANNEL,
@@ -44,6 +46,13 @@ export interface FxSetOutcome {
   readonly adminAction: boolean;
 }
 
+/**
+ * The CLI host's clock may differ from the database's by at most this (30 s), like the worker's
+ * live sync (LIVE_CLOCK_MAX_DRIFT_MS): rows are stamped with the database clock either way, this
+ * only refuses a host whose clock is clearly wrong (delta CR 1).
+ */
+export const FX_SET_MAX_CLOCK_DRIFT_MS = MAX_CLOCK_SKEW_MS / 2;
+
 /** What the owner's code for `fx:set` names: the pair and the exact rate. */
 export function fxOtpTarget(pair: ManualFxPair, rate: string): string {
   return `fx ${pair} ${rate}`;
@@ -68,18 +77,19 @@ export class FxAdminService {
     @Inject(OPERATOR_CHANNEL) private readonly channel: OperatorChannel,
   ) {}
 
-  preview(request: FxSetRequest, now: Date = this.clock.now()): Promise<FxPlan> {
+  async preview(request: FxSetRequest): Promise<FxPlan> {
     assertOwnerChannel(this.channel);
-    return planFx(this.repo, this.repo.client, { ...checkedPair(request), now });
+    const checked = checkedPair(request);
+    const now = await this.databaseNow(this.repo.client);
+    return planFx(this.repo, this.repo.client, { ...checked, now });
   }
 
   async set(input: FxSetInput): Promise<FxSetOutcome> {
     assertOwnerChannel(this.channel);
     const reason = checkedReason(input.reason);
     const actor = checkedActor(input);
-    const now = this.clock.now();
     const { pair, rate } = checkedPair(input);
-    const plan = await this.preview({ pair, rate }, now);
+    const plan = await this.preview({ pair, rate });
     const target = fxOtpTarget(pair, rate);
     const confirmed = input.confirmRate === rate ? 0n : undefined;
     if (input.otp !== undefined && confirmed === undefined) throw validationError('confirmRate');
@@ -94,11 +104,18 @@ export class FxAdminService {
 
     const written = await this.repo.transaction(async (tx) => {
       await this.repo.lockFxSet(tx);
+      // ONE database clock reading (after the lock): the plan's `now` and every row's createdAt.
+      const now = await this.databaseNow(tx);
       const fresh = await planFx(this.repo, tx, { pair, rate, now });
       // The history moved after the code was sent: it confirmed other flags.
       if (otpVerified && fresh.flags !== plan.flags) throw validationError('otp', 'OTP_MISMATCH');
       requireCode(fresh.flags, input.confirmRate === rate, otpVerified);
-      const row = await this.repo.insert(tx, { pair, rate, source: MANUAL_FX_SOURCE });
+      const row = await this.repo.insert(tx, {
+        pair,
+        rate,
+        source: MANUAL_FX_SOURCE,
+        createdAt: now,
+      });
       let derived: FxRow | null = null;
       if (fresh.derived !== null) {
         const tonUsdtId = pair === 'TON_USDT' ? row.id : fresh.derived.other.id;
@@ -107,6 +124,7 @@ export class FxAdminService {
           pair: 'TON_UZS',
           rate: fresh.derived.rate,
           source: derivedFxSource(tonUsdtId, usdtUzsId),
+          createdAt: now,
         });
       }
       const audit = await this.repo.createAudit(tx, {
@@ -135,6 +153,18 @@ export class FxAdminService {
     });
     const adminAction = await this.effects.adminAction(written.auditId);
     return { ...written, otpVerified, adminAction };
+  }
+
+  /**
+   * The database clock, refused (CLOCK_SKEW, nothing written) when this host's clock is more than
+   * FX_SET_MAX_CLOCK_DRIFT_MS away from it: the same bound the live sync uses (D-35 (g)).
+   */
+  private async databaseNow(db: Db): Promise<Date> {
+    const now = await this.repo.dbNow(db);
+    if (Math.abs(this.clock.now().getTime() - now.getTime()) > FX_SET_MAX_CLOCK_DRIFT_MS) {
+      throw validationError('clock', 'CLOCK_SKEW');
+    }
+    return now;
   }
 }
 

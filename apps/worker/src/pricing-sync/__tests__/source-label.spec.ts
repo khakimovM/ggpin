@@ -19,6 +19,14 @@ describe('storedSourceLabel', () => {
     },
   );
 
+  // SA L2 (K1): a `live:` name would pass for a live row (and get the database clock).
+  it.each(['live:cbu', ' LIVE:tonapi+binance ', 'Live:fragment-usd:15000', 'live:'])(
+    'a real source named %j is refused (live labels are per row only)',
+    (name) => {
+      expect(storedSourceLabel({ name, simulated: false })).toBeNull();
+    },
+  );
+
   it('a simulated source is stored as the simulator, whatever its name (manual included)', () => {
     expect(storedSourceLabel({ name: 'manual', simulated: true })).toBe(SIMULATOR_SOURCE);
     expect(storedSourceLabel({ name: 'exchange-x', simulated: true })).toBe(SIMULATOR_SOURCE);

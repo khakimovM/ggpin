@@ -1,10 +1,9 @@
-import { Inject, Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { FX_MAX_JUMP_BPS, derivedFxSource, multiplyRates, type FxPair } from '@repo/shared';
 import { WORKER_CONFIG, type WorkerConfig } from '../config/config.module';
 import { exceedsJumpLimit } from './fx-jump-guard';
 import {
   FX_SOURCE,
-  FxQuoteSchema,
   SOURCED_FX_PAIRS,
   type FxQuote,
   type FxSource,
@@ -15,6 +14,8 @@ import {
   type FxRateStore,
   type StoredFxRate,
 } from './pricing-sync.repository';
+import { validFxQuotes } from './fx-quotes';
+import { LiveFxSync } from './live-fx-sync';
 import { storedSourceLabel } from './source-label';
 
 export interface FxSyncResult {
@@ -24,13 +25,16 @@ export interface FxSyncResult {
   readonly skipped: readonly SourcedFxPair[];
 }
 
-const NOTHING: FxSyncResult = { written: [], skipped: [...SOURCED_FX_PAIRS] };
+export const NOTHING_WRITTEN: FxSyncResult = { written: [], skipped: [...SOURCED_FX_PAIRS] };
 
 /**
  * One FX sync run (docs/06 "Narx sinxronlash"): USDT_UZS and TON_USDT from the source, each
  * validated and jump-guarded against the last stored rate of its pair, then TON_UZS derived
  * from the two rows written in THIS run. The derived row is skipped unless both parents were
  * written now, so it never mixes a fresh rate with an old one.
+ *
+ * A live source (K1) is handed to LiveFxSync, which runs the full D-35 guard instead. In a live
+ * worker (dry run off) ONLY a live source writes: the simulator and any other source are refused.
  */
 @Injectable()
 export class FxSyncService {
@@ -40,6 +44,7 @@ export class FxSyncService {
     @Inject(WORKER_CONFIG) private readonly config: WorkerConfig,
     @Inject(FX_SOURCE) private readonly source: FxSource,
     @Inject(PricingSyncRepository) private readonly repository: FxRateStore,
+    @Optional() @Inject(LiveFxSync) private readonly live: Pick<LiveFxSync, 'run'> | null = null,
   ) {}
 
   /**
@@ -47,23 +52,28 @@ export class FxSyncService {
    * the jump guard may compare with, and is a parameter so tests can pin it.
    */
   async run(now: Date): Promise<FxSyncResult> {
-    // Fails closed: with dry-run off there is no real source yet, so nothing is written and
-    // quotes stop once the last rates pass FX_MAX_AGE_MS (30 min). Never fake data in that mode.
-    if (this.source.simulated && !this.config.FULFILLMENT_DRY_RUN) {
+    if (this.source.live === true) {
+      if (this.live !== null) return this.live.run(this.source, now);
+      this.logger.error('fx sync: a live FX source without the live sync; nothing written');
+      return NOTHING_WRITTEN;
+    }
+    // Fails closed: with dry-run off only the live source (K1, with every D-35 guard) may write,
+    // so nothing is written and quotes stop once the last rates pass FX_MAX_AGE_MS (30 min).
+    if (!this.config.FULFILLMENT_DRY_RUN) {
       this.logger.error(
-        'fx sync: no real FX source is configured and FULFILLMENT_DRY_RUN=false; nothing written',
+        `fx sync: ${this.source.simulated ? 'a simulated' : 'a non-live'} FX source with FULFILLMENT_DRY_RUN=false; nothing written`,
       );
-      return NOTHING;
+      return NOTHING_WRITTEN;
     }
     const label = storedSourceLabel(this.source);
     if (label === null) {
       this.logger.error(
         `fx sync: a real FX source may not be named ${JSON.stringify(this.source.name)} (empty, simulator and derived: are reserved); nothing written`,
       );
-      return NOTHING;
+      return NOTHING_WRITTEN;
     }
 
-    const quotes = this.validQuotes(await this.source.fetchRates());
+    const quotes = validFxQuotes(await this.source.fetchRates(), this.source.name, this.logger);
     const accepted: FxQuote[] = [];
     const skipped: SourcedFxPair[] = [];
     for (const pair of SOURCED_FX_PAIRS) {
@@ -111,35 +121,5 @@ export class FxSyncService {
 
     this.logger.log(`fx sync: wrote ${written.join(', ')} from ${this.source.name}`);
     return { written, skipped };
-  }
-
-  // A source answer is untrusted even when typed: each quote is re-validated, and a pair that
-  // is invalid or appears twice is dropped (logged without guessing which copy is right).
-  private validQuotes(raw: readonly unknown[]): Map<SourcedFxPair, FxQuote> {
-    const byPair = new Map<SourcedFxPair, FxQuote>();
-    const duplicated = new Set<SourcedFxPair>();
-    for (const item of raw) {
-      const parsed = FxQuoteSchema.safeParse(item);
-      if (!parsed.success) {
-        const issue = parsed.error.issues[0];
-        const where = issue === undefined ? '' : `${issue.path.map(String).join('.')}: `;
-        this.logger.warn(
-          `fx sync: invalid quote from ${this.source.name} (${where}${issue?.message ?? 'invalid'})`,
-        );
-        continue;
-      }
-      if (byPair.has(parsed.data.pair)) duplicated.add(parsed.data.pair);
-      byPair.set(parsed.data.pair, parsed.data);
-    }
-    for (const pair of duplicated) {
-      this.logger.warn(`fx sync: ${this.source.name} quoted ${pair} more than once; not written`);
-      byPair.delete(pair);
-    }
-    for (const pair of SOURCED_FX_PAIRS) {
-      if (!byPair.has(pair) && !duplicated.has(pair)) {
-        this.logger.warn(`fx sync: ${this.source.name} returned no valid ${pair} rate`);
-      }
-    }
-    return byPair;
   }
 }

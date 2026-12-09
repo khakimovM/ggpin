@@ -179,19 +179,52 @@ describe('CostSyncService', () => {
       },
     );
 
-    it('a real source writes its own name', async () => {
+    it('a real source writes its own name (dry run)', async () => {
       const store = new FakeCostStore([stars]);
-      await run(store, false, [new StubSource(oneStar, false, 'fragment-live')]);
+      await run(store, true, [new StubSource(oneStar, false, 'fragment-live')]);
       expect(store.inserted).toEqual([expect.objectContaining({ source: 'fragment-live' })]);
+    });
+
+    // K2: in a live worker only a live source (every D-35 (f) guard inside it) writes.
+    it('a real but non-live source is refused with the dry run off: not asked, one error', async () => {
+      const store = new FakeCostStore([stars]);
+      const source = new StubSource(oneStar, false, 'fragment-live');
+      expect(await run(store, false, [source])).toEqual({ products: 0, snapshots: 0 });
+      expect(source.costsCalls).toBe(0);
+      expect(error).toHaveBeenCalledWith(expect.stringContaining('not a live source'));
+    });
+
+    // The cases that used to hit the reserved-name rule with the dry run off (restored): the live
+    // gate now refuses them first, with the same outcome — not asked, nothing written, one error.
+    // 'live:fake' (SA L2): a non-live source named like a live label is refused as well.
+    it.each(['simulator', '  ', 'live:fake'])(
+      'a real source named %p is refused with the dry run off: not asked, nothing written, one error',
+      async (name) => {
+        const store = new FakeCostStore([stars]);
+        const source = new StubSource(oneStar, false, name);
+        expect(await run(store, false, [source])).toEqual({ products: 0, snapshots: 0 });
+        expect(store.inserted).toEqual([]);
+        expect(source.costsCalls).toBe(0);
+        expect(store.listCalls).toBe(0);
+        expect(error).toHaveBeenCalledTimes(1);
+        expect(error).toHaveBeenCalledWith(expect.stringContaining('not a live source'));
+      },
+    );
+
+    it('a non-live source named live:* is refused in a dry run too (reserved name, SA L2)', async () => {
+      const store = new FakeCostStore([stars]);
+      const source = new StubSource(oneStar, false, 'live:fake');
+      expect(await run(store, true, [source])).toEqual({ products: 0, snapshots: 0 });
+      expect(source.costsCalls).toBe(0);
+      expect(error).toHaveBeenCalledWith(expect.stringContaining('reserved name'));
     });
 
     it.each([
       ['simulator', true],
-      ['simulator', false],
       ['SIMULATOR', true],
       ['derived:x*y', true],
       ['', true],
-      ['  ', false],
+      ['  ', true],
     ])(
       'a real source named %p is refused (dry-run=%p): not asked, nothing written, one error',
       async (name, dryRun) => {

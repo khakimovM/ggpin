@@ -217,8 +217,8 @@ describe('displayPrices in production refuses what price() refuses', () => {
   });
 
   it.each([
-    ['TON_USDT', parents('cbu', 'simulator')],
-    ['USDT_UZS', parents('simulator', 'binance')],
+    ['TON_USDT', parents('live:cbu', 'simulator')],
+    ['USDT_UZS', parents('simulator', 'live:tonapi+binance')],
   ])('a TON_UZS derived from a simulator %s parent: no price', async (_which, rows) => {
     const derived = fx({ source: 'derived:p_ton*p_usdt' });
     const book = priceBook({ rates: [derived, ...rows], snapshots: [PRODUCT_LEVEL] }, production);
@@ -229,7 +229,10 @@ describe('displayPrices in production refuses what price() refuses', () => {
   it('a TON_UZS derived from real parents prices, and the same on both sides', async () => {
     const derived = fx({ source: 'derived:p_ton*p_usdt' });
     const book = priceBook(
-      { rates: [derived, ...parents('cbu', 'binance')], snapshots: [PRODUCT_LEVEL] },
+      {
+        rates: [derived, ...parents('live:cbu', 'live:tonapi+binance')],
+        snapshots: [PRODUCT_LEVEL],
+      },
       production,
     );
     expect(await displayed(book)).toBe(FROM_PRODUCT_LEVEL);
@@ -241,7 +244,10 @@ describe('displayPrices in production refuses what price() refuses', () => {
     ['missing parent', 'derived:p_ton*p_gone'],
   ])('a derived rate with an %s source fails closed', async (_label, source) => {
     const book = priceBook(
-      { rates: [fx({ source }), ...parents('cbu', 'binance')], snapshots: [PRODUCT_LEVEL] },
+      {
+        rates: [fx({ source }), ...parents('live:cbu', 'live:tonapi+binance')],
+        snapshots: [PRODUCT_LEVEL],
+      },
       production,
     );
     expect(await displayed(book)).toBeUndefined();

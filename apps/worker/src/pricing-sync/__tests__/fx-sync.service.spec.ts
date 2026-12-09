@@ -73,12 +73,11 @@ describe('FxSyncService', () => {
 
     it.each([
       ['simulator', true],
-      ['simulator', false],
       [' Simulator ', true],
       ['derived:fx-1*fx-2', true],
       ['DERIVED:anything', true],
       ['', true],
-      ['   ', false],
+      ['   ', true],
     ])(
       'a real source named %p is refused (dry-run=%p): nothing fetched or written, one error',
       async (name, dryRun) => {
@@ -186,10 +185,36 @@ describe('FxSyncService', () => {
       expect(error).toHaveBeenCalledWith(expect.stringContaining('FULFILLMENT_DRY_RUN=false'));
     });
 
-    it('a non-simulated source is not blocked by the dry-run gate', async () => {
-      const result = await service(new FakeFxSource(quotes('12650', '3.2'), false), false).run(NOW);
-      expect(result.written).toEqual(['USDT_UZS', 'TON_USDT', 'TON_UZS']);
-      expect(error).not.toHaveBeenCalled();
+    // K1: with the dry run off ONLY a live source writes (LiveFxSync, every D-35 guard).
+    it('a real but non-live source is refused too: nothing fetched or written', async () => {
+      const source = new FakeFxSource(quotes('12650', '3.2'), false);
+      const result = await service(source, false).run(NOW);
+      expect(result.written).toEqual([]);
+      expect(source.fetchCalls).toBe(0);
+      expect(error).toHaveBeenCalledWith(expect.stringContaining('a non-live FX source'));
+    });
+
+    // The cases that used to hit the reserved-name rule with the dry run off (restored): the live
+    // gate now refuses them first, with the same outcome — nothing fetched or written, one error.
+    // 'live:fake' (SA L2): a non-live source named like a live label is refused as well.
+    it.each(['simulator', '   ', 'live:fake'])(
+      'a real source named %p is refused with the dry run off: nothing fetched or written, one error',
+      async (name) => {
+        const source = new FakeFxSource(quotes('12650', '3.2'), false, name);
+        const result = await service(source, false).run(NOW);
+        expect(result).toEqual({ written: [], skipped: ['USDT_UZS', 'TON_USDT'] });
+        expect(store.rows).toEqual([]);
+        expect(source.fetchCalls).toBe(0);
+        expect(error).toHaveBeenCalledTimes(1);
+        expect(error).toHaveBeenCalledWith(expect.stringContaining('a non-live FX source'));
+      },
+    );
+
+    it('a non-live source named live:* is refused in a dry run too (reserved name, SA L2)', async () => {
+      const source = new FakeFxSource(quotes('12650', '3.2'), false, 'live:fake');
+      expect((await service(source, true).run(NOW)).written).toEqual([]);
+      expect(source.fetchCalls).toBe(0);
+      expect(error).toHaveBeenCalledWith(expect.stringContaining('may not be named'));
     });
   });
 

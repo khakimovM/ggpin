@@ -1,6 +1,12 @@
 import { Injectable } from '@nestjs/common';
 import type { Prisma } from '@repo/db';
-import { DERIVED_FX_SOURCE_PREFIX, MANUAL_FX_SOURCE, type FxPair } from '@repo/shared';
+import {
+  DERIVED_FX_SOURCE_PREFIX,
+  LIVE_FX_SOURCES,
+  MANUAL_FX_SOURCE,
+  type FxPair,
+  type ManualFxPair,
+} from '@repo/shared';
 import type { Db } from '../../infra/prisma/db';
 import { PrismaService } from '../../infra/prisma/prisma.service';
 
@@ -63,19 +69,24 @@ export class FxAdminRepository {
   }
 
   /**
-   * The highest and the lowest derived TON_UZS rate created in `[since, notAfter]` whose two
-   * parents (`derived:<TON_USDT id>*<USDT_UZS id>`) are both the owner's rows.
+   * The highest and the lowest derived TON_UZS rate created in `[since, notAfter]` of the owner's
+   * class (`derived:<TON_USDT id>*<USDT_UZS id>`): each parent is the owner's row or the live row
+   * of its pair, and at least one is the owner's (K1 decision 1c: `fx:set` derives from one
+   * manual pair and the other pair's newest trusted row).
    */
   async manualDerivedExtremes(db: Db, since: Date, notAfter: Date): Promise<FxRow[]> {
     const prefix = DERIVED_FX_SOURCE_PREFIX;
     const rows = await db.$queryRaw<FxRow[]>`
       WITH "d" AS (
         SELECT d."id", d."pair", d."rate", d."source", d."createdAt" FROM "FxRate" d
-        JOIN "FxRate" a ON a."pair" = 'TON_USDT' AND a."source" = ${MANUAL_FX_SOURCE}
+        JOIN "FxRate" a ON a."pair" = 'TON_USDT'
+          AND a."source" IN (${MANUAL_FX_SOURCE}, ${LIVE_FX_SOURCES.TON_USDT})
           AND a."id" = split_part(substr(d."source", length(${prefix}) + 1), '*', 1)
-        JOIN "FxRate" b ON b."pair" = 'USDT_UZS' AND b."source" = ${MANUAL_FX_SOURCE}
+        JOIN "FxRate" b ON b."pair" = 'USDT_UZS'
+          AND b."source" IN (${MANUAL_FX_SOURCE}, ${LIVE_FX_SOURCES.USDT_UZS})
           AND b."id" = split_part(substr(d."source", length(${prefix}) + 1), '*', 2)
         WHERE d."pair" = 'TON_UZS' AND starts_with(d."source", ${prefix})
+          AND (a."source" = ${MANUAL_FX_SOURCE} OR b."source" = ${MANUAL_FX_SOURCE})
           AND d."createdAt" >= ${since} AND d."createdAt" <= ${notAfter}
       )
       (SELECT * FROM "d" ORDER BY "rate"::numeric DESC, "id" ASC LIMIT 1)
@@ -84,13 +95,29 @@ export class FxAdminRepository {
     return distinct(rows);
   }
 
-  /** True when an owner's row of `pair` was created after `after` (the caller's clock, CLOCK). */
+  /** True when an owner's row of `pair` was created after `after` (the database clock). */
   async manualSetAfter(db: Db, pair: FxPair, after: Date): Promise<boolean> {
     const row = await db.fxRate.findFirst({
       where: { pair, source: MANUAL_FX_SOURCE, createdAt: { gt: after } },
       select: { id: true },
     });
     return row !== null;
+  }
+
+  /**
+   * The newest TRUSTED row of `pair` (the owner's or the pair's live row) stamped no later than
+   * `notAfter`: what `fx:set` derives TON_UZS with (decision 1c).
+   */
+  latestTrusted(db: Db, pair: ManualFxPair, notAfter: Date): Promise<FxRow | null> {
+    return db.fxRate.findFirst({
+      where: {
+        pair,
+        source: { in: [MANUAL_FX_SOURCE, LIVE_FX_SOURCES[pair]] },
+        createdAt: { lte: notAfter },
+      },
+      select: ROW,
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+    });
   }
 
   /** The newest row of `pair` (any source) stamped no later than `notAfter`. */
@@ -102,8 +129,28 @@ export class FxAdminRepository {
     });
   }
 
-  /** `createdAt` is the database's (column default), never the CLI's clock (D-35 (g)). */
-  insert(tx: Db, data: { pair: FxPair; rate: string; source: string }): Promise<FxRow> {
+  /**
+   * The database clock (D-35 (g)), the real time of this statement (`clock_timestamp()`, not the
+   * transaction's start). `fx:set` reads it once and stamps every row it writes with it. Read as
+   * epoch milliseconds, independent of the session's TimeZone (audit L1, `readDatabaseNow`).
+   */
+  async dbNow(db: Db): Promise<Date> {
+    const [row] = await db.$queryRaw<{ ms: bigint }[]>`
+      SELECT floor(extract(epoch FROM clock_timestamp()) * 1000)::bigint AS "ms"`;
+    if (row === undefined) throw new Error('the database returned no clock');
+    return new Date(Number(row.ms));
+  }
+
+  /**
+   * `createdAt` is passed explicitly: the caller's `dbNow` read. Prisma 7 computes
+   * `@default(now())` in the Node process (the CLI host's clock), and the live rows are stamped by
+   * the database (migration k1_live_price_db_clock), so the column default would put the owner's
+   * rows on another clock than the live ones (delta CR 1).
+   */
+  insert(
+    tx: Db,
+    data: { pair: FxPair; rate: string; source: string; createdAt: Date },
+  ): Promise<FxRow> {
     return tx.fxRate.create({ data, select: ROW });
   }
 

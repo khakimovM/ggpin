@@ -23,9 +23,13 @@ function repoWith(options: {
     manualSetAfter: jest.fn().mockResolvedValue(options.recent ?? false),
     manualExtremes: jest.fn().mockResolvedValue(options.extremes ?? []),
     manualDerivedExtremes: jest.fn().mockResolvedValue(options.derived ?? []),
-    latest: jest.fn((_db: Db, pair: string) =>
-      Promise.resolve(pair === 'USDT_UZS' ? (options.other ?? null) : null),
-    ),
+    latest: jest.fn().mockResolvedValue(null),
+    // The fake keeps only trusted rows, like the query (manual or the pair's live label).
+    latestTrusted: jest.fn((_db: Db, pair: string) => {
+      const other = pair === 'USDT_UZS' ? (options.other ?? null) : null;
+      const trusted = other !== null && ['manual', 'live:cbu'].includes(other.source);
+      return Promise.resolve(trusted ? other : null);
+    }),
   };
   return { repo, asRepo: repo as unknown as FxAdminRepository };
 }
@@ -56,7 +60,7 @@ describe('planFx', () => {
     expect(jumpFlag('USDT_UZS', '14100', [last])).toBeNull();
   });
 
-  it('TON_UZS is derived only from a manual USDT_UZS rate at most FX_MAX_AGE_MS old', async () => {
+  it('TON_UZS is derived only from a trusted USDT_UZS rate at most FX_MAX_AGE_MS old', async () => {
     const stale = repoWith({
       other: row('fx-u', 'USDT_UZS', '12800', ago(FX_MAX_AGE_MS + MIN)),
     });
@@ -78,6 +82,11 @@ describe('planFx', () => {
       rate: '3.1',
       now: NOW,
     });
-    expect(notManual.derivedSkip).toBe('the newest USDT_UZS rate is not a manual one');
+    expect(notManual.derivedSkip).toBe('no manual or live USDT_UZS rate');
+
+    // Decision 1c: the other pair's live row derives too (fx:set of one pair).
+    const live = repoWith({ other: row('fx-l', 'USDT_UZS', '12800', ago(MIN), 'live:cbu') });
+    const fromLive = await planFx(live.asRepo, db, { pair: 'TON_USDT', rate: '3.1', now: NOW });
+    expect(fromLive.derived).toMatchObject({ rate: '39680', other: { id: 'fx-l' } });
   });
 });

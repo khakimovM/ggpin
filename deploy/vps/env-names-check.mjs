@@ -35,6 +35,7 @@ const ROLES = {
     `${W}fragment-session-env.ts`,
     `${W}healthcheck-env.ts`,
     `${W}order-reconcile-env.ts`,
+    `${W}pricing-env.ts`,
     `${W}simulated-payee.ts`,
     `${W}ton-env.ts`,
     `${W}ton-env-live.ts`,
@@ -78,7 +79,9 @@ const NOT_ENV = new Set(
   (
     'MAX_SAFE_INTEGER BAD_KEY NEVER WORKER_CONFIG APP_CONFIG CAPACITY_HOLD_SEC DAILY_MAX_TIYIN INTENT_TTL_SEC ' +
     'LATE_GRACE_SEC NEW_ACCOUNT_AGE_SEC NEW_ACCOUNT_DAILY_MAX_TIYIN MAX_TIYIN MIN_TIYIN STEP_TIYIN ' +
-    'HEARTBEAT_MAX_AGE_SEC SUFFIX_MAX_SOM TON_WITNESS'
+    'HEARTBEAT_MAX_AGE_SEC SUFFIX_MAX_SOM TON_WITNESS ' +
+    // FX pair names (pricing-env.ts liveFxBounds), not variables.
+    'TON_USDT USDT_UZS'
   ).split(' '),
 );
 // Names a role's files mention only to REFUSE them (inline keys: they come as Docker-secret files)
@@ -99,7 +102,11 @@ const REFUSED = {
     ...(
       'WALLET_ENC_KEY_FILE TON_MNEMONIC_ENC TON_API_KEY TON_API_ENDPOINT TON_NETWORK TON_MAX_PER_ORDER_NANO ' +
       'TON_MAX_DAILY_NANO TON_MIN_BALANCE_ALERT_NANO RESELLER_STARS_API_KEY RESELLER_STARS_API_URL ' +
-      'SUPPLIER_MAX_PER_ORDER_MICRO_USDT PRICE_TOLERANCE_BPS TON_WITNESS_ENDPOINT TON_WITNESS_API_KEY_FILE'
+      'SUPPLIER_MAX_PER_ORDER_MICRO_USDT PRICE_TOLERANCE_BPS TON_WITNESS_ENDPOINT TON_WITNESS_API_KEY_FILE ' +
+      // K1/K2 live price sources (pricing-env.ts): fulfillment only.
+      'FX_USDT_UZS_MIN FX_USDT_UZS_MAX FX_TON_USDT_MIN FX_TON_USDT_MAX FX_USDT_UZS_SPREAD_BPS ' +
+      'FX_SOURCE_MAX_DIVERGENCE_BPS FX_DOWNSIDE_MAX_BPS FRAGMENT_STAR_PRICE_MICRO_USD FRAGMENT_PREMIUM_3M_PRICE_MICRO_USD ' +
+      'FRAGMENT_PREMIUM_6M_PRICE_MICRO_USD FRAGMENT_PREMIUM_12M_PRICE_MICRO_USD'
     ).split(' '),
   ],
 };

@@ -1,12 +1,12 @@
-// The exact refId shape of every job a worker role may queue (P11-S6 audit L-1, round 3). The api
-// renders a job from a worker queue only when its refId has the shape its producer builds (the
-// producers are named per line) and, when the text is about a row, that row exists: a refId that
-// is not a real id never reaches an owner text, raw or as `?`. The group `(ID)` of each pattern is
-// the subject row, read by the api. Rows are cuid2 ids (`@default(cuid(2))` in schema.prisma).
+// The exact refId shape of every job a worker role may queue (P11-S6 audit L-1, round 3): the api
+// renders a worker job only when its refId has its producer's shape (producers named per line) and
+// a row the text is about exists, so a fake id never reaches an owner text. The group `(ID)` of a
+// pattern is the subject row, read by the api; rows are cuid2 ids (`@default(cuid(2))`).
 import { EPISODE_HOUR_MS, EPISODE_PERIOD_MS } from './episode-periods';
 import type { NotifyJob } from './notify';
 import { HELD_ALERT_REASON_SOURCE } from './notify-fulfillment';
 import { TASHKENT_UTC_OFFSET_MINUTES, calendarDayNumber } from './tashkent-time';
+import { PRICE_ALERT_REF_SOURCE } from './pricing/price-alerts';
 import type { BankfeedNotifyAlert, FulfillmentNotifyAlert } from './notify-producers';
 
 // The clock rules of a matched ref live in notify-worker-ref-freshness.ts (split at 300 lines, K6).
@@ -119,6 +119,7 @@ const FULFILLMENT_REFS: Readonly<Record<FulfillmentNotifyAlert, WorkerRefRule>> 
   // fixed-price-watch fixedPriceAlertRef (D-87 (5)): `<skuId>_<UTC day>`, one per pack and day.
   fixedPriceBelowFloor: of(`${ID}_${PD}`, 'sku'),
   fixedPriceRestored: of(`${ID}_${PD}`, 'sku'),
+  priceSourceRefused: of(PRICE_ALERT_REF_SOURCE, null),
 };
 
 const review = row('paymentReview');

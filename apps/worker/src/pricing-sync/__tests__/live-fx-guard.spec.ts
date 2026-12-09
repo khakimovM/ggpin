@@ -1,0 +1,62 @@
+import type { FxPair } from '@repo/shared';
+import { judgeLiveRate, type LiveFxCandidate } from '../live-fx-guard';
+import type { StoredFxRate } from '../pricing-sync.repository';
+
+// The pure D-35 verdict (live-fx-guard.ts): SA M1 (the owner's row stays an anchor) and SA M2
+// (a so'm rate may fall at most FX_DOWNSIDE_MAX_BPS below the window's high).
+const at = new Date('2026-12-08T07:00:00.000Z');
+const row = (rate: string, id = rate): StoredFxRate => ({
+  id,
+  pair: 'USDT_UZS',
+  rate,
+  createdAt: at,
+});
+
+function judge(
+  rate: string,
+  extremes: readonly StoredFxRate[],
+  manual: StoredFxRate | null,
+  overrides: Partial<LiveFxCandidate> = {},
+) {
+  return judgeLiveRate({
+    pair: 'USDT_UZS' satisfies FxPair,
+    rate,
+    bounds: { min: '50', max: '20000' },
+    references: { extremes, manual },
+    firstAllowed: false,
+    downsideBps: 300,
+    ...overrides,
+  });
+}
+
+describe('judgeLiveRate', () => {
+  it('SA M1: the owner rate stays an anchor — M=100, L1=110 passes, L2=121 is refused', () => {
+    const manual = row('100', 'm');
+    expect(judge('110', [], manual)).toEqual({ ok: true });
+    // L1 is now in the window; L2 is within 10% of L1 but 21% above the owner's rate.
+    expect(judge('121', [row('110')], manual)).toEqual({ ok: false, cause: 'JUMP' });
+  });
+
+  it('SA M2: a fall of more than FX_DOWNSIDE_MAX_BPS below the high is DOWNSIDE', () => {
+    const window = [row('12000'), row('12500')];
+    expect(judge('12125', window, null)).toEqual({ ok: true }); // -3.0% of 12 500: allowed
+    expect(judge('12124.99', window, null)).toEqual({ ok: false, cause: 'DOWNSIDE' });
+    // The high may be the owner's row.
+    expect(judge('12100', [row('12200')], row('12500', 'm'))).toEqual({
+      ok: false,
+      cause: 'DOWNSIDE',
+    });
+  });
+
+  it('SA M2: a rise keeps the 10% rule only; TON_USDT has no downside rule', () => {
+    expect(judge('13700', [row('12500')], null)).toEqual({ ok: true }); // +9.6%
+    expect(judge('13800', [row('12500')], null)).toEqual({ ok: false, cause: 'JUMP' });
+    expect(judge('11400', [row('12500')], null, { downsideBps: null })).toEqual({ ok: true });
+  });
+
+  it('BOUNDS first, NOREF without anchors, the derived rate written without anchors', () => {
+    expect(judge('30000', [row('12500')], null)).toEqual({ ok: false, cause: 'BOUNDS' });
+    expect(judge('12500', [], null)).toEqual({ ok: false, cause: 'NOREF' });
+    expect(judge('12500', [], null, { firstAllowed: true, bounds: null })).toEqual({ ok: true });
+  });
+});

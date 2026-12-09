@@ -2,6 +2,7 @@ import { Inject, Injectable, Logger } from '@nestjs/common';
 import {
   BankFeedAlertKindSchema,
   FulfillmentAlertKindSchema,
+  PriceAlertKindSchema,
   RewardAlertKindSchema,
   describeErrorForLog,
   notifyJobId,
@@ -22,6 +23,7 @@ import { FulfillmentAlertRenderer } from './fulfillment-alert.renderer';
 import { NotifySourcesRepository } from './notify-sources.repository';
 import { OrderNotifyRenderer, OrderSourceMissingError } from './order-notify.renderer';
 import { ReferralBonusRenderer, RewardSourceMissingError } from './referral-bonus.renderer';
+import { priceAlertText } from './price-alert.text';
 import { rewardAlertText } from './reward-alert.text';
 import { routable, type ReferralJob, type RoutedJob } from './notify-routable';
 import { ownerAlertFallbackText } from './owner-alert.fallback';
@@ -256,6 +258,8 @@ export class NotifyConsumer {
       if (bankAlert.success) return await this.alerts.render(bankAlert.data, job.refId);
       const rewardAlert = RewardAlertKindSchema.safeParse(job.alert);
       if (rewardAlert.success) return rewardAlertText(rewardAlert.data, job.refId);
+      const priceAlert = PriceAlertKindSchema.safeParse(job.alert);
+      if (priceAlert.success) return priceAlertText(priceAlert.data, job.refId);
       return await this.fulfillment.render(FulfillmentAlertKindSchema.parse(job.alert), job.refId);
     } catch (error) {
       // A missing row (deliberately unsent) or a broken template is not a read failure; earlier

@@ -1,7 +1,8 @@
 // FX rate comparisons (the owner's manual rate, D-35 (a), (b), (e); plan Q4). Part of the money
 // module (.claude/rules/40-domain-money.md): rates are decimal strings and are compared only as
 // BigInts, never as floats.
-import { FX_PAIRS, convertPair, mulDiv, percentOf, type FxPair } from './money';
+import { FX_PAIRS, MoneyError, convertPair, mulDiv, percentOf, type FxPair } from './money';
+import { FX_MAX_JUMP_BPS } from './pricing/pricing-constants';
 
 // Both rates convert the same reference amount of the pair's base currency into the quote
 // currency. 10^30 minor units keep the result exact for every stored pair and every rate with up
@@ -57,4 +58,36 @@ export function fxRateMoveBps(pair: FxPair, previous: string, next: string): big
   const after = scaled(pair, next);
   const move = after > before ? after - before : before - after;
   return mulDiv(move, 10_000n, before, 'up');
+}
+
+const BPS = 10_000n;
+
+/**
+ * The move limit (bps) of an amount that is INVERSELY proportional to a rate whose own moves are
+ * limited to `rateMaxJumpBps` (the Fragment cost in TON = USD price / TON_USDT). A legal rate drop
+ * of m bps raises the amount by 10000² / (10000 − m) − 10000 bps (a 10% drop: +11.11%), more than
+ * m itself, so the same limit would refuse a legal move. Rounded up, so a legal rate move never
+ * trips it: 1000 → 1112. A rate rise lowers the amount by less than m, which is inside it too.
+ */
+export function inverseJumpLimitBps(rateMaxJumpBps: number): number {
+  if (!Number.isSafeInteger(rateMaxJumpBps) || rateMaxJumpBps < 0 || rateMaxJumpBps >= 10_000) {
+    throw new MoneyError('rateMaxJumpBps must be an integer in [0, 10000)');
+  }
+  return Number(mulDiv(BPS, BPS, BPS - BigInt(rateMaxJumpBps), 'up') - BPS);
+}
+
+/**
+ * The live Fragment cost's JUMP limit (D-35 (f)), derived from the FX jump limit because the cost
+ * is the USD price over TON_USDT: 1112 bps for FX_MAX_JUMP_BPS = 1000.
+ */
+export const COST_MAX_JUMP_BPS = inverseJumpLimitBps(FX_MAX_JUMP_BPS);
+
+/**
+ * True when `next` is more than `maxJumpBps` away from `previous` (minor units), in either
+ * direction, measured against `previous`. A move of exactly the limit is not a jump; the limit is
+ * rounded down, so a fraction of a unit above it already is.
+ */
+export function amountMovesMoreThan(previous: bigint, next: bigint, maxJumpBps: number): boolean {
+  const move = next > previous ? next - previous : previous - next;
+  return move > percentOf(previous, maxJumpBps, 'down');
 }

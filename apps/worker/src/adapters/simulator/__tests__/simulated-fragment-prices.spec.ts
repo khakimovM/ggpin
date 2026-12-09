@@ -16,6 +16,7 @@ describe('SimulatedFragmentPrices (fake, dry-run only)', () => {
   it('prices a custom-quantity product per unit with one product-level TON row', async () => {
     const lines = await prices.costs({
       productId: 'p',
+      slug: 'any-slug',
       allowCustomQty: true,
       skus: [{ id: 's', quantity: 50 }],
     });
@@ -27,6 +28,7 @@ describe('SimulatedFragmentPrices (fake, dry-run only)', () => {
   it('prices fixed packs per SKU by month count and skips unknown lengths', async () => {
     const lines = await prices.costs({
       productId: 'p',
+      slug: 'any-slug',
       allowCustomQty: false,
       skus: [
         { id: 'm12', quantity: 12 },

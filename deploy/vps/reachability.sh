@@ -85,6 +85,11 @@ fragment                https fragment.com              443 /
 ton-api                 https ${TON_API_HOST}           443 /
 # TON chain witness, the second source (worker: EXPIRED proof, D-60 (2))
 ton-witness             https ${TON_WITNESS_HOST}       443 /
+# Live price sources (worker: FX sync, K1 / D-35; docs/06 "Jonli narx manbalari"). tonapi rates are
+# always read from tonapi.io (mainnet market data), whatever TON_WITNESS_ENDPOINT says.
+fx-tonapi               https tonapi.io                 443 /
+fx-binance              https data-api.binance.vision   443 /
+fx-cbu                  https cbu.uz                    443 /
 # Let's Encrypt ACME (Caddy automatic TLS)
 letsencrypt-acme        https acme-v02.api.letsencrypt.org 443 /directory
 # Image registry (deploy pulls images by digest)

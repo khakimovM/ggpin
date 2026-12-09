@@ -14,12 +14,13 @@ export function ago(ms: number): Date {
   return new Date(NOW.getTime() - ms);
 }
 
+// Trusted classes by default (SA L1): the owner's rate and a live Fragment cost row.
 export function fx(overrides: Partial<FxRate> = {}): FxRate {
   return {
     id: 'fx_ton_uzs',
     pair: 'TON_UZS',
     rate: '40000',
-    source: 'fixture',
+    source: 'manual',
     createdAt: NOW,
     ...overrides,
   };
@@ -35,10 +36,19 @@ export function snapshot(overrides: Partial<CostSnapshot> = {}): CostSnapshot {
     currency: 'TON',
     basisQuantity: 1,
     costMinor: 2_500_000n,
-    source: 'fixture',
+    source: 'live:fragment-usd:15000',
     createdAt: NOW,
     ...overrides,
   };
+}
+
+/** A trusted TON_UZS (SA L-b): derived from two owner rows, with its parents, 3.2 × 12 500. */
+export function ownerTonUzs(): FxRate[] {
+  return [
+    fx({ source: 'derived:o_ton*o_usdt' }),
+    fx({ id: 'o_ton', pair: 'TON_USDT', rate: '3.2', source: 'manual' }),
+    fx({ id: 'o_usdt', pair: 'USDT_UZS', rate: '12500', source: 'manual' }),
+  ];
 }
 
 export function pack(overrides: Partial<PricingSku> = {}): PricingSku {

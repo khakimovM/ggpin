@@ -21,6 +21,12 @@ DECLARE
     'FulfillmentAttempt|attempt_insert_fulfillment|INSERT|ggpin_fulfillment||(adapter <> ''RESTORE_EVIDENCE''::text)',
     'FulfillmentAttempt|attempt_select|SELECT|ggpin_api,ggpin_fulfillment|true|',
     'FulfillmentAttempt|attempt_update|UPDATE|ggpin_api,ggpin_fulfillment|true|true',
+    -- FxRate (security audit M-1, L-1, K1): the api writes only what `fx:set` writes, fulfillment
+    -- never 'manual' nor a derived row with an owner's parent; both stamped within 5 s of the
+    -- database clock (grants.sql).
+    'FxRate|fx_insert_api|INSERT|ggpin_api||((abs(EXTRACT(epoch FROM ("createdAt" - timezone(''UTC''::text, clock_timestamp())))) <= (5)::numeric) AND (((source = ''manual''::text) AND (pair = ANY (ARRAY[''USDT_UZS''::text, ''TON_USDT''::text]))) OR ((pair = ''TON_UZS''::text) AND (source ~ ''^derived:[A-Za-z0-9_-]+\*[A-Za-z0-9_-]+$''::text) AND (EXISTS ( SELECT 1 FROM ("FxRate" a JOIN "FxRate" b ON (((b.id = split_part(substr("FxRate".source, 9), ''*''::text, 2)) AND (b.pair = ''USDT_UZS''::text) AND ((b.source = ''manual''::text) OR starts_with(b.source, ''live:''::text))))) WHERE ((a.id = split_part(substr("FxRate".source, 9), ''*''::text, 1)) AND (a.pair = ''TON_USDT''::text) AND ((a.source = ''manual''::text) OR starts_with(a.source, ''live:''::text)) AND ((a.source = ''manual''::text) OR (b.source = ''manual''::text))))))))',
+    'FxRate|fx_insert_fulfillment|INSERT|ggpin_fulfillment||((abs(EXTRACT(epoch FROM ("createdAt" - timezone(''UTC''::text, clock_timestamp())))) <= (5)::numeric) AND (source <> ''manual''::text) AND (NOT (starts_with(source, ''derived:''::text) AND (EXISTS ( SELECT 1 FROM "FxRate" m WHERE ((m.source = ''manual''::text) AND (m.id = ANY (ARRAY[split_part(substr("FxRate".source, 9), ''*''::text, 1), split_part(substr("FxRate".source, 9), ''*''::text, 2)]))))))))',
+    'FxRate|fx_select|SELECT|ggpin_api,ggpin_fulfillment|true|',
     'LedgerEntry|ledger_insert_api|INSERT|ggpin_api||true',
     'LedgerEntry|ledger_insert_bankfeed|INSERT|ggpin_bankfeed||((kind = ''TOPUP''::"LedgerKind") AND ("refType" = ''PAYMENT''::text) AND (EXISTS ( SELECT 1 FROM "Payment" p WHERE ((p.id = "LedgerEntry"."refId") AND (p."userId" = "LedgerEntry"."userId") AND (p."amountTiyin" = "LedgerEntry"."amountTiyin") AND (p.status = ''CONFIRMED''::"PaymentStatus") AND (p."intentId" IS NOT NULL)))))',
     -- Phase 10 (D-79): fulfillment also writes the inviter's REFERRAL_BONUS of a DELIVERED order,
@@ -31,8 +37,8 @@ DECLARE
     'Payment|payment_insert_bankfeed|INSERT|ggpin_bankfeed||((provider = ''P2P_CARD''::"PaymentProviderCode") AND (status = ''CONFIRMED''::"PaymentStatus") AND ("intentId" IS NOT NULL) AND ("bankMessageId" IS NOT NULL) AND ("reviewId" IS NULL) AND (EXISTS ( SELECT 1 FROM "PaymentIntent" i WHERE ((i.id = "Payment"."intentId") AND (i.status = ANY (ARRAY[''PENDING''::"IntentStatus", ''EXPIRED''::"IntentStatus"])) AND (timezone(''UTC''::text, now()) <= i."reservedUntil")))))',
     'Payment|payment_select|SELECT|ggpin_api,ggpin_bankfeed|true|',
     'Payment|payment_update_api|UPDATE|ggpin_api|true|true'];
-  rls_tables CONSTANT text[] := ARRAY['AuditLog', 'CoinEntry', 'FulfillmentAttempt', 'LedgerEntry',
-                                       'Payment'];
+  rls_tables CONSTANT text[] := ARRAY['AuditLog', 'CoinEntry', 'FulfillmentAttempt', 'FxRate',
+                                       'LedgerEntry', 'Payment'];
   owner_oid oid;
   fails int := 0;
   checks int := 0;

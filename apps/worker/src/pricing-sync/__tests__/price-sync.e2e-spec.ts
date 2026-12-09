@@ -16,6 +16,8 @@ import { PrismaModule } from '../../infra/prisma/prisma.module';
 import { RedisModule } from '../../infra/redis/redis.module';
 import { withoutPaymentCrons } from '../../__tests__/payment-cron-isolation';
 import { WorkerModule } from '../../worker.module';
+import { LIVE_PRICING_CONFIG } from './live-price-e2e-config';
+import { PRICE_FETCH, type PriceFetch } from '../fx-sources/json-get';
 import { CostSyncService } from '../cost-sync.service';
 import { FxSyncService } from '../fx-sync.service';
 import { PriceSyncProcessor } from '../price-sync.processor';
@@ -33,7 +35,10 @@ import { createFixtures, deleteFixtures, type Fixtures } from './price-sync-e2e-
 // product in the database. Fixtures carry a per-run suffix and are removed afterwards.
 
 /** The sync services on the real database, without the scheduler/processor (no background runs). */
-async function syncModule(env: Env): Promise<TestingModule> {
+async function syncModule(
+  env: Env,
+  priceFetch: PriceFetch = () => Promise.reject(new TypeError('fetch refused in tests')),
+): Promise<TestingModule> {
   const moduleRef = await Test.createTestingModule({
     // RedisModule: the cost sync asks the adapter router which route is healthy (S7 M2), and the
     // Fragment health behind it is built with the Redis client.
@@ -50,6 +55,8 @@ async function syncModule(env: Env): Promise<TestingModule> {
     .useValue({})
     .overrideProvider(PriceSyncScheduler)
     .useValue({})
+    .overrideProvider(PRICE_FETCH)
+    .useValue(priceFetch)
     .compile();
   moduleRef.useLogger(false);
   await moduleRef.init();
@@ -198,8 +205,13 @@ describe('price sync on the real database (dry-run simulator)', () => {
     }
   });
 
-  it('with FULFILLMENT_DRY_RUN=false nothing is written', async () => {
-    const live = await syncModule({ ...env, FULFILLMENT_DRY_RUN: false });
+  // K1/K2: a live worker binds the live sources; here every source is down (the fetch refuses, no
+  // network in tests), so nothing is written and the owner is alerted instead.
+  it('with FULFILLMENT_DRY_RUN=false and the live sources down, nothing is written', async () => {
+    const live = await syncModule(
+      { ...env, ...LIVE_PRICING_CONFIG, FULFILLMENT_DRY_RUN: false },
+      () => Promise.reject(new TypeError('fetch refused in tests')),
+    );
     try {
       const fxBefore = await prisma.fxRate.count();
       const costBefore = await prisma.costSnapshot.count();

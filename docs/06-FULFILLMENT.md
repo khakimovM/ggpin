@@ -212,7 +212,7 @@ qanday bo‘lmasin, uning qatorlari doim `source = 'simulator'` (`packages/share
 `SIMULATOR_SOURCE`) bilan yoziladi. Haqiqiy manba `simulator` nomini, `derived:` bilan boshlanuvchi
 yoki bo‘sh nomni ololmaydi — bunday manba rad etiladi (bitta error log, hech narsa yozilmaydi).
 
-**Dry-run o‘chiq bo‘lsa — yopiq holatda to‘xtaydi.** Simulyator faqat `FULFILLMENT_DRY_RUN=true`
+**Dry-run o‘chiq bo‘lsa — yopiq holatda to‘xtaydi** (K1/K2 dan keyin: faqat jonli manbalar yozadi, pastdagi «Jonli narx manbalari»; quyidagi matn simulyator uchun saqlangan). Simulyator faqat `FULFILLMENT_DRY_RUN=true`
 bo‘lganda ishlatiladi (tekshiruv sync servislarining ichida). `FULFILLMENT_DRY_RUN=false` bo‘lsa,
 haqiqiy manba hali yo‘q: har bir ishga tushishda bitta error log yoziladi va hech narsa
 yozilmaydi. Natijada oxirgi kurs/tannarx 30 daqiqa (`FX_MAX_AGE_MS`, `COST_MAX_AGE_MS`) eskirgach,
@@ -260,6 +260,158 @@ bo‘lmasa tashlab yuboriladi (SA L-1): paket yoki qatʼiy narx yo‘q; `below`,
 chegarani qoplaydi; `restored`, lekin hozir zararda. Kirish ma’lumoti bo‘lmasa `below` yuboriladi
 (xavfsiz tomon), `restored` tashlanadi. Tashlab yuborilgan alert ham o‘sha kunlik slotni band qiladi (job id
 allaqachon ishlatilgan): o‘sha UTC kunida shu tur bo‘yicha boshqa alert kelmaydi.
+
+## Jonli narx manbalari (K1/K2, D-35)
+
+Jonli workerda (dry-run o‘chiq) `pricing-sync.module.ts` simulyatorlar o‘rniga jonli manbalarni
+ulaydi; boshqa har qanday manba (simulyator ham, «haqiqiy, lekin jonli emas» ham) sync servislarida
+rad etiladi. Dry-run’da simulyatorlar va ularning xatti-harakati o‘zgarmagan.
+
+**Manbalar** (`apps/worker/src/pricing-sync/fx-sources/`, faqat Node `fetch`, 10 s timeout,
+redirect yo‘q, javob ≤ 256 KiB, har javob Zod bilan tekshiriladi, tanish bo‘lmagan shakl — yozilmaydi):
+
+| Juftlik    | Manba                                                                                                                                                                                                                                                           | Yorliq (`source`)     |
+| ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------- |
+| `TON_USDT` | tonapi `GET https://tonapi.io/v2/rates?tokens=gram&currencies=usd` (birlamchi; worker’da `TON_WITNESS` mainnet bo‘lsa uning kaliti `Authorization: Bearer` bilan) + Binance `GET https://data-api.binance.vision/api/v3/ticker/price?symbol=TONUSDT` (kalitsiz) | `live:tonapi+binance` |
+| `USDT_UZS` | Markaziy bank `GET https://cbu.uz/ru/arkhiv-kursov-valyut/json/USD/<yyyy-mm-dd>/` (DB soati bo‘yicha Toshkent kuni, kalitsiz) × (1 + `FX_USDT_UZS_SPREAD_BPS`), yuqoriga                                                                                        | `live:cbu`            |
+| `TON_UZS`  | hosila: `TON_USDT × USDT_UZS`, yuqoriga (avvalgidek)                                                                                                                                                                                                            | `derived:<id>*<id>`   |
+
+- TON: ikkala manba ham javob berishi shart; farq (pastrog‘idan o‘lchanadi, CR2) `FX_SOURCE_MAX_DIVERGENCE_BPS` (standart 200) dan
+  oshsa — `TON_USDT` yozilmaydi (DIVERGENCE). Mos kelsa **kattasi** yoziladi. tonapi hujjati
+  kurslarni «faqat ko‘rsatish uchun» deydi — shu sabab u Binance bilan solishtirilmasdan hech qachon
+  ishlatilmaydi. `tokens=gram` — tonapi’ning rasmiy OpenAPI’sidan (`tonapi.io/v2/openapi.yml`:
+  «accept gram and jetton master addresses», misol `["gram"]`).
+- CBU: aynan bitta `USD` qatori, `Nominal` = 1, sana bugundan ≤ 7 kun oldin yoki ≤ 1 kun keyin.
+  Kun va alert soati DB soatidan olinadi.
+- Hamma uch javob shakli hujjatdan olingan (`__tests__/fx-doc-fixtures.ts` sarlavhasida havolalar);
+  **jonli ko‘rilmagan**: birinchi jonli ishga tushishda log va qatorlar bilan tasdiqlanadi (CBU
+  `Date` formati va qiymat turlari hujjatda ko‘rsatilmagan) — K16.
+- Hostlar `deploy/vps/reachability.sh` ro‘yxatida (`fx-tonapi`, `fx-binance`, `fx-cbu`).
+
+**Himoyalar** (`live-fx-sync.ts`, `live-fx-guard.ts`; D-35 (a)–(h)):
+
+1. (g) Har jonli sync boshida worker soati DB soati (`clock_timestamp()`) bilan solishtiriladi;
+   farq > 30 s — hech narsa yozilmaydi (alert `CLOCK_SKEW_<soat>`: scope `CLOCK`, sabab `SKEW`).
+   `live:` yorliqli qatorlarning, hamda ikkala ota-kursi `live:` bo‘lgan hosila `TON_UZS` ning
+   `createdAt` ini DB trigger’i qo‘yadi (migratsiya `20261208120000_k1_live_price_db_clock`; hosila
+   uchun ota-kurslarning juftligi ham tekshiriladi: birinchisi `TON_USDT`, ikkinchisi `USDT_UZS`,
+   SA I-2), yozuvchi yuborgan qiymat e’tiborsiz. Ega `fx:set` qatorlari (`manual` va uning hosila
+   `TON_UZS` i) ham DB soati bilan yoziladi (delta CR 1): Prisma 7 `@default(now())` ni Node
+   jarayonida hisoblaydi, shuning uchun `fx:set` tranzaksiya ichida `SELECT clock_timestamp()` ni
+   bir marta o‘qiydi, uni yozgan har qatorning `createdAt` iga qo‘yadi va rejadagi `now` sifatida
+   ishlatadi (`TOO_SOON`, 24 soatlik oyna, 30 daqiqalik yangilik). CLI xosti soati DB soatidan
+   30 s (`MAX_CLOCK_SKEW_MS / 2`, worker bilan bir xil) dan ko‘p farq qilsa — `CLOCK_SKEW`, hech
+   narsa yozilmaydi. Shunday qilib «eng yangi hosila `TON_UZS`» (API narx kitobi, K2
+   `latestCostTonUsdt`, jonli sync oynasi boshi) har doim bitta soat bo‘yicha tanlanadi.
+2. (h) Har kotirovka o‘z juftligining jonli yorlig‘ini olib kelishi shart; `live:` bilan boshlanuvchi
+   manba NOMI esa rad etiladi (`storedSourceLabel`, SA L2) — jonli yorliq faqat qatorga qo‘yiladi.
+3. (a) Konfigdagi mutlaq chegaralar `FX_USDT_UZS_MIN/MAX`, `FX_TON_USDT_MIN/MAX`; ular koddagi
+   `MANUAL_FX_RATE_BOUNDS` ichida bo‘lishi shart. Chegaradan tashqari — BOUNDS. Production’da
+   chegaralar bozor kursidan taxminan ±5% atrofida qo‘yiladi (keng chegara faqat typo’ni ushlaydi).
+4. (b)(c) Tayanchlar: oynadagi **shu yorliqli** qatorlarning eng kichigi va eng kattasi, **hamda**
+   oynada ega `fx:set` qatori bo‘lsa — u ham (SA M1: ega kursi doim tayanch, shuning uchun undan
+   keyin ikki 10% qadam bilan 21% ga ketib bo‘lmaydi). Oyna — oxirgi 24 soat, yangiroq ega qatori
+   bo‘lsa shu qatordan. Yangi kurs biror tayanchdan `FX_MAX_JUMP_BPS` (10%) dan ko‘p farq qilsa — JUMP.
+   Simulyator, fixture va boshqa jonli yorliq tayanch emas.
+5. SA M2 (asimmetrik, faqat `USDT_UZS`): u tayanchlarning eng kattasidan `FX_DOWNSIDE_MAX_BPS`
+   (standart 300 = 3%, 1..1000) dan ko‘p **pastga** tushsa — yozilmaydi (DOWNSIDE). Sabab — uning
+   bitta manbasi (CBU). `TON_USDT` va hosila `TON_UZS` uchun DOWNSIDE yo‘q (qaror 1a): TON ikki manba
+   va divergence qoidasi bilan himoyalangan; hosila uchun 10% JUMP va ota-kurslarning mutlaq
+   chegaralari qoladi. Ko‘tarilish uchun 10% qoidasi hamma juftlikda.
+6. (e) Ega tasdig‘i = yangiroq `fx:set` (`manual`) kursi: oyna shu qatordan boshlanadi va u tayanch
+   bo‘lib qoladi. 24 soatda na jonli, na ega qatori bo‘lsa — NOREF (birinchi jonli kurs ham shu).
+7. (d) Hosila `TON_UZS` oldingi jonli-hosila qatorlari va oynadagi **ega hosilasi** bilan 10% JUMP
+   bo‘yicha tekshiriladi. Ega hosilasi — ota-kurslaridan kamida bittasi `manual`, ikkinchisi `manual`
+   yoki jonli bo‘lgan qator (qaror 1b): `fx:set` bitta juftlik uchun ham hosila yozadi (qaror 1c,
+   yangi manual × boshqa juftlikning 30 daqiqadan yangi eng so‘nggi ishonchli qatori; boshqa ota eski
+   yoki yo‘q bo‘lsa hosila yozilmaydi va CLI `derivedSkipped` da sababini aytadi). Shuning uchun ega
+   tasdig‘i hosilaga ham tarqaladi: hosila oynasi o‘sha qatordan boshlanadi va u tayanch bo‘lib
+   qoladi. Tayanch bo‘lmasa yoziladi (ota-kurslar tekshirilgan). Rad etilsa ota-kurslar baribir
+   yoziladi.
+8. (h) API (`price-inputs.ts`, simulyator ruxsat etilmaganda) va fixed-price watch hosila `TON_UZS`
+   ni ota-kurslardan qayta hisoblaydi (1 bps tolerantlik) va ota-kurslarning yangiligini (30 daq)
+   tekshiradi (shared `derivedFxProblem`).
+9. SA L1 — API allowlist’i (shared `trusted-sources.ts`, simulyator ruxsat etilmaganda): FX faqat
+   `manual` (faqat `USDT_UZS` va `TON_USDT` uchun — ega `TON_UZS` ni o‘zi yozmaydi, SA L-b),
+   juftlikning o‘z jonli yorlig‘i yoki ota-kurslari shu sinflardan bo‘lgan `derived:`;
+   `FRAGMENT` adapterining tannarxi faqat `live:fragment-usd:<narx>` yorlig‘i bilan. Boshqa
+   adapterlar (yetkazib beruvchilar, hozircha haqiqiysi yo‘q) uchun avvalgi qoida qoladi: faqat
+   `simulator` rad etiladi. Fixed-price watch (D-87 (5)) bu allowlist’ni qo‘llamaydi: API narx
+   bermagan paket uchun u ko‘pi bilan ortiqcha alert beradi, zarar bermaydi.
+
+**Fragment tannarxi (K2, variant B)** — `adapters/fragment/fragment-cost.source.ts`:
+
+- `nanoTON = ceil(ceil(microUSD × (10000 + FX_SOURCE_MAX_DIVERGENCE_BPS) / 10000) / TON_USDT)` (CR2).
+  Yozilgan `TON_USDT` ikki manbaning **kattasi**, ya’ni TON aslida divergence’gacha arzonroq bo‘lishi
+  mumkin; marja bilan tannarx arzonroq manba bo‘yicha hisoblangan tannarxdan hech qachon kichik emas
+  (test bilan isbotlangan). Kurs yozuvi o‘zgarmaydi (kattasi).
+- `TON_USDT` — **eng yangi ishonchli hosila `TON_UZS` ning ota-qatori** (SA L-a): API so‘mdagi
+  narxni ham shu sinfdagi hosila bilan hisoblaydi, shuning uchun tannarx va narx **bir xil manba
+  sinfidagi** `TON_USDT` dan chiqadi; lekin tannarx snapshot’i kotirovka kursidan 30 daqiqagacha
+  eskiroq bo‘lishi mumkin (har biri o‘z sync’ida yoziladi). Zararga qarshi himoya — yetkazishdagi
+  `maxCost` → HELD. Ota-qator 30 daqiqadan eski bo‘lsa yoki hosila yo‘q bo‘lsa — NOFX. Ega yo‘li (CR3) shu
+  orqali ishlaydi: `fx:set TON_USDT` hosila yozadi (qaror 1c), keyingi cost sync undan oladi.
+  Ishonchsiz ota-qatorli hosila hech qachon o‘qilmaydi.
+- Tannarx JUMP faqat shu mahsulot/paket/yorliqning **oxirgi** snapshot’i bilan solishtiriladi (CR
+  minor): har snapshot o‘zi ham shu qoidadan o‘tgan, tannarx esa `TON_USDT` ga teskari proporsional
+  va `TON_USDT` 24 soatlik oyna bilan allaqachon himoyalangan; USD narx o‘zgarsa yangi sinf
+  boshlanadi. Chegara `COST_MAX_JUMP_BPS` = `ceil(10000² / (10000 − FX_MAX_JUMP_BPS)) − 10000` =
+  **1112 bps** (shared `money-fx.ts`, delta CR 3): tannarx `TON_USDT` ga teskari proporsional, shuning
+  uchun ruxsat etilgan 10% `TON_USDT` tushishi tannarxni +11,1% ga oshiradi va 10% chegara uni
+  noto‘g‘ri JUMP qilib, Stars/Premium’ni 24 soatgacha to‘xtatardi.
+- `FX_SOURCE_MAX_DIVERGENCE_BPS` **kamaytirilsa**, eski (kengroq farq bilan yozilgan) `TON_USDT`
+  qatorlari 30 daqiqa ichida eskirguncha marja kichik bo‘lib qolishi mumkin: kamaytirgandan keyin
+  30 daqiqa kuting (yoki shu vaqt Stars/Premium’ni o‘chirib qo‘ying). Oshirish xavfsiz.
+- Konfig: `FRAGMENT_STAR_PRICE_MICRO_USD`, `FRAGMENT_PREMIUM_{3M,6M,12M}_PRICE_MICRO_USD` (micro-USD,
+  BigInt). USD narx USDT deb olinadi (USDT ≈ USD; `USDT_UZS` ham CBU USD kursidan).
+- Faqat slug bo‘yicha (D-68 (9)): `telegram-stars` — bitta mahsulot darajasidagi qator (1 Star),
+  `telegram-premium` — 3/6/12 oylik har faol paketga bitta qator; boshqa slug — hech narsa.
+- Yorliq `live:fragment-usd:<micro-USD>`: narx yorliqda, shuning uchun ega narxni o‘zgartirsa yangi
+  sinf boshlanadi. D-35 (f): mahsulot bo‘yicha mutlaq chegaralar (`FRAGMENT_COST_BOUNDS_NANO`: 1 Star
+  0,0001–0,05 TON; 3 oy 0,3–60; 6 oy 0,5–100; 12 oy 1–200 TON) — BOUNDS; shu mahsulot/paket/yorliqning
+  24 soat ichidagi oldingi snapshot’idan `COST_MAX_JUMP_BPS` (1112 bps) dan ko‘p — JUMP; kurs yo‘q —
+  NOFX.
+- Yetkazishdagi `maxCost` → HELD himoyasi o‘zgarmagan (haqiqiy Fragment summasi baribir tekshiriladi).
+
+**Env** (`apps/worker/src/config/pricing-env.ts`): 4 kurs chegarasi, `FX_USDT_UZS_SPREAD_BPS`
+(0..1000, jonli rejimda aniq yozilishi shart), `FX_SOURCE_MAX_DIVERGENCE_BPS` (1..1000, standart 200),
+`FX_DOWNSIDE_MAX_BPS` (1..1000, standart 300), 4 ta Fragment USD narxi (kodda typo chegaralari).
+Majburiylardan biri yo‘q yoki noto‘g‘ri bo‘lsa jonli worker ishga tushmaydi. Dry-run’da kerak emas,
+lekin yozilgan bo‘lsa shakli tekshiriladi.
+
+**Alert.** Har rad etish — `priceSourceRefused` (yangi `PriceAlertKind` oilasi, matn faqat refId’dan,
+`alerts.price.sourceRefused` uz/ru), refId `<scope>_<cause>_<soat>` (scope: `TONUSDT`, `USDTUZS`,
+`TONUZS`, `CLOCK`, `COST`; cause: `SOURCE`, `DIVERGENCE`, `BOUNDS`, `DOWNSIDE`, `JUMP`, `NOREF`,
+`SKEW`, `NOFX`): har scope/cause uchun soatiga ko‘pi bilan bitta (API’da soatlik limit 15 × 2).
+
+**Runbook.**
+
+- _`fx:set` OTP_ (SA I-1): kod faqat bayroq bo‘lganda so‘raladi — 24 soatda shu juftlikning ega
+  qatori yo‘q (birinchi marta ham) yoki yangi kurs undan 10% dan ko‘p farq qiladi; hosila uchun ham
+  xuddi shunday. Bayroqsiz kurs qayta yozish va AuditLog bilan yoziladi.
+- _Birinchi jonli ishga tushish / NOREF_: ega `fx:set` bilan `USDT_UZS` va `TON_USDT` ni kiritadi
+  (bozordan tekshirib; ikkinchisi birinchisi bilan hosila ham yozadi). Keyingi 5 daqiqalik sync
+  jonli kursni shu qiymatdan 10% ichida bo‘lsa yozadi.
+- _JUMP_ (bozor 24 soatda > 10% ko‘tarildi yoki tushdi): bozorni tekshirib, yangi kursni `fx:set`
+  bilan kiriting (10% dan katta bo‘lsa OTP so‘raladi) — bu tasdiq; oyna shu qatordan boshlanadi.
+- _DOWNSIDE_ (faqat `USDT_UZS`: 24 soatdagi eng yuqorisidan 3% dan ko‘p tushdi): CBU kursini
+  tekshiring va yangi (pastroq) kursni `fx:set USDT_UZS` bilan kiriting — oyna shu qatordan
+  boshlanadi, hosila ham undan yoziladi, keyingi sync ochiladi; tasdiqlanmagan tushish hech qachon
+  yozilmaydi. TON tushishi DOWNSIDE bermaydi (10% dan ko‘p bo‘lsa JUMP).
+- _DIVERGENCE_: tonapi yoki Binance noto‘g‘ri; kutish (o‘tib ketsa o‘zi tiklanadi) yoki uzoq davom
+  etsa `fx:set TON_USDT` bilan qo‘lda: u hosila ham yozadi, narx va Fragment tannarxi 30 daqiqa
+  undan hisoblanadi (SA L-a, CR3); kerak bo‘lsa har 30 daqiqada takrorlang (`fx:set` oralig‘i
+  kamida 1 daqiqa).
+- _SOURCE_: host yetib bo‘lmaydi yoki javob shakli o‘zgargan — worker log’i, `reachability.sh`;
+  vaqtincha DIVERGENCE kabi `fx:set` bilan.
+- _BOUNDS_: bozor chegaradan chiqdi yoki manba xato — chegarani `worker.env` da (±5% qoidasi bilan)
+  o‘zgartirib worker’ni qayta ishga tushiring (faqat bozor rostdan shu bo‘lsa).
+- _SKEW_ (`CLOCK_SKEW_<soat>`): VPS soati (NTP) — tuzatilguncha hech narsa yozilmaydi.
+- _COST JUMP/BOUNDS_: Fragment narxi o‘zgargan bo‘lsa yangi USD narxni `worker.env` ga yozing (yangi
+  sinf, JUMP to‘smaydi); aks holda kurs xatosini tekshiring. _NOFX_: avval FX muammosini hal qiling
+  (yoki `fx:set` bilan `TON_USDT`).
+- Hammasida: oxirgi yaxshi qator 30 daqiqadan eskirgach kotirovkalar `503 PRICE_UNAVAILABLE` —
+  zarar bilan sotishdan ko‘ra to‘xtash (fail closed).
 
 ## Limitlar va ogohlantirishlar
 

@@ -16,6 +16,8 @@
 //   reconcileOk / reconcileMismatch / reconcileFailed  1  one per Tashkent day (retries reuse it)
 //   rewardsSettingsInvalid 2  delivery-reward-effects.ts (phase 10 S3): one per Tashkent day of the
 //                             decision; the reconciler's reward step may replay yesterday's
+//   priceSourceRefused    15  price-alert.queue.ts (K1/K2): one per scope and cause an hour, and
+//                             only these pairs exist: TONUSDT 5, USDTUZS 5, TONUZS 1, CLOCK 1, COST 3
 //   tonDailyLimit          1  ton-notices heldNotices (K6): one per Tashkent day of the hold
 //   tonBounceUnverified    1  late-facts.step (K4 review 2): one per hour of the reconciler's look
 
@@ -35,6 +37,7 @@ export const ROWLESS_HONEST_HOURLY_MAX: Readonly<Record<string, number>> = Objec
   reconcileMismatch: 1,
   reconcileFailed: 1,
   rewardsSettingsInvalid: 2,
+  priceSourceRefused: 15,
   tonDailyLimit: 1,
   tonBounceUnverified: 1,
 });
