@@ -43,6 +43,9 @@ export const FULFILLMENT_NOTIFY_ALERTS = [
   'tonBounced',
   'tonWalletBlocked',
   'tonWitnessConflict',
+  // The S12 bounce check (K4 review finding 2): late-facts witness and step.
+  'tonBounceWitnessDisagrees',
+  'tonBounceUnverified',
   'tonWalletCompromised',
   'orderNoPurchase',
   'reconcileGuardRefused',

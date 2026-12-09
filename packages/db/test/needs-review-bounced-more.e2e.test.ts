@@ -24,6 +24,7 @@ import {
   reviewOrder,
   uniqueHash,
 } from './order-fixtures';
+import { recordBounce } from './bounce-witnessed';
 import { resolve } from './order-resolve';
 import { decideRewards } from './reward-decision';
 
@@ -35,12 +36,9 @@ describe('TON_BOUNCED: one bounce, one refund, and the plain helpers stay out', 
     const first = await reviewOrder('BOUNCED');
     const second = await reviewOrder('BOUNCED');
     const returnTxHash = uniqueHash();
-    await resolve({
-      orderId: first.order.id,
-      to: 'FAILED',
-      proof: bouncedProof(first.transfer, { returnTxHash }),
-      resolver: OPERATOR,
-    });
+    const proof = bouncedProof(first.transfer, { returnTxHash });
+    await recordBounce(first.transfer.id, proof);
+    await resolve({ orderId: first.order.id, to: 'FAILED', proof, resolver: OPERATOR });
     await expectRefused(
       second,
       'FAILED',

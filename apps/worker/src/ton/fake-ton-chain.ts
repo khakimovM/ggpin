@@ -211,7 +211,11 @@ export function sentInternal(
   };
 }
 
-/** The bounce a destination sends back for `original` (the bounced flag set, `value` returned). */
+/**
+ * The bounce a destination sends back for `original` (the bounced flag set, `value` returned). Its
+ * body is TON's classic bounce: 0xFFFFFFFF and the first 256 bits of the original body, no refs
+ * (docs.ton.org, "Non-bounceable messages": the bounced message body).
+ */
 export function bounceOf(
   original: Message,
   value: bigint,
@@ -234,6 +238,12 @@ export function bounceOf(
       createdAt,
     },
     init: null,
-    body: beginCell().storeUint(0xffffffff, 32).endCell(),
+    body: bouncedBody(original.body),
   };
+}
+
+function bouncedBody(original: Cell): Cell {
+  const sent = original.beginParse();
+  const echo = sent.loadBits(Math.min(256, sent.remainingBits));
+  return beginCell().storeUint(0xffffffff, 32).storeBits(echo).endCell();
 }

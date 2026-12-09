@@ -1,5 +1,6 @@
 import type { AttemptStatus, TonTransferStatus } from '../generated/prisma/client.js';
 import { assertInTransaction, type Tx } from '../ledger/ledger.js';
+import { witnessedBounceOf, type RecordedBounce } from './bounce-witness.js';
 import { LivePayoutError } from './errors.js';
 
 // What an order's own rows say about money that may have left the company. Every helper that
@@ -64,6 +65,8 @@ export interface PayoutTransfer {
   readonly txLt: bigint | null;
   /** Its attempt holds a late chain fact (`hasLateTonFact`): never "provably not sent". */
   readonly late: boolean;
+  /** Its attempt's `ton.bounce` fact, when a witness verified it (S12, bounce-witness.ts). */
+  readonly witnessedBounce: RecordedBounce | null;
 }
 
 export interface PayoutState {
@@ -108,6 +111,7 @@ export async function readPayoutState(tx: Tx, orderId: string): Promise<PayoutSt
     transfers: transfers.map(({ attempt, ...transfer }) => ({
       ...transfer,
       late: hasLateTonFact(attempt?.response ?? null),
+      witnessedBounce: witnessedBounceOf(attempt?.response ?? null),
     })),
   };
 }

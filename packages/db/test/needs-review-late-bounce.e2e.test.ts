@@ -16,6 +16,7 @@ import {
   statusOf,
   tonTxProof,
 } from './order-fixtures';
+import { recordBounce } from './bounce-witnessed';
 import { resolve } from './order-resolve';
 
 // D-59 N1 (owner decision B), the way out of a late bounce: the transfer was CONFIRMED, the attempt
@@ -40,13 +41,10 @@ describe('a bounce found late settles through TON_BOUNCED', () => {
       where: { id: order.id },
       data: { status: 'NEEDS_REVIEW', statusReason: 'CONFIRM_TIMEOUT' },
     });
-    // ... and the owner settles it.
-    const result = await resolve({
-      orderId: order.id,
-      to: 'FAILED',
-      proof: bouncedProof(bounced),
-      resolver: OPERATOR,
-    });
+    // ... and the owner settles it, once a witness verified the bounce (S12, Q-13).
+    const proof = bouncedProof(bounced);
+    await recordBounce(bounced.id, proof);
+    const result = await resolve({ orderId: order.id, to: 'FAILED', proof, resolver: OPERATOR });
     expect(result.refund).toMatchObject({ outcome: 'REFUNDED', amountTiyin: PRICE });
     expect(await statusOf(order.id)).toBe('REFUNDED');
     expect(await sumBalance(db, user.id)).toBe(0n);
@@ -62,12 +60,9 @@ describe('a bounce found late settles through TON_BOUNCED', () => {
       where: { id: review.transfer.id },
       data: { status: 'BOUNCED' },
     });
-    await resolve({
-      orderId: review.order.id,
-      to: 'FAILED',
-      proof: bouncedProof(bounced),
-      resolver: OPERATOR,
-    });
+    const proof = bouncedProof(bounced);
+    await recordBounce(bounced.id, proof);
+    await resolve({ orderId: review.order.id, to: 'FAILED', proof, resolver: OPERATOR });
     expect(await statusOf(review.order.id)).toBe('REFUNDED');
     expect(await sumBalance(db, review.user.id)).toBe(0n);
   });

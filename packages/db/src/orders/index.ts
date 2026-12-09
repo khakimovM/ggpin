@@ -26,6 +26,8 @@ export { failAndRefundOrder, refundFailedOrder } from './order-refund.js';
 export type { FailAndRefundInput, RefundFailedOrderInput, RefundOutcome } from './order-refund.js';
 export { transitionOrder } from './order-transition.js';
 export { TON_LATE_FACT_KEYS, hasLateTonFact } from './payout-state.js';
+export { recordedBounceOf, witnessedBounceOf } from './bounce-witness.js';
+export type { BounceWitnessing, RecordedBounce } from './bounce-witness.js';
 export type { OrderTransitionInput, ReasonedStatus } from './order-transition.js';
 export { QUARANTINABLE_STATUSES, quarantineOrderAfterRestore } from './restore-quarantine.js';
 export type {

@@ -129,6 +129,11 @@ export type ReviewProofProblem =
   | 'OWNER_REQUIRED'
   /** The return transaction of a TON_BOUNCED proof already paid out another refund (audit R2e). */
   | 'RETURN_TX_REUSED'
+  /**
+   * TON_BOUNCED, but no expiry witness has verified the recorded bounce yet (S12, Q-13): one
+   * provider's word is not enough to refund. The reconciler adds `verifiedBy`; until then, review.
+   */
+  | 'BOUNCE_UNVERIFIED'
   /** The consuming transaction of a TON_UNMATCHED_RESOLVED proof already paid out another refund (Z5). */
   | 'CONSUMING_TX_REUSED'
   /** The proof does not match the order's own attempts and transfers (or names none of them). */

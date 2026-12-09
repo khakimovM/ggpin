@@ -5,6 +5,7 @@ import {
   ROWLESS_WORKER_ALERTS,
   WORKER_ALERT_REF_RULES,
   alertRef,
+  bounceUnverifiedAlertRef,
   cardLimitAlertRef,
   notifyJobSchema,
   priceAlertRef,
@@ -55,6 +56,7 @@ describe('worker refId rules', () => {
     ['tonLateConfirmed', `${TRANSFER}_${OTHER}`, 'tonTransfer', TRANSFER],
     ['tonWalletCompromised', TRANSFER, 'tonTransfer', TRANSFER],
     ['tonWalletCompromised', `${TRANSFER}_${OTHER}`, 'tonTransfer', TRANSFER],
+    ['tonBounceWitnessDisagrees', TRANSFER, 'tonTransfer', TRANSFER],
     ['adminAction', OTHER, 'auditLog', OTHER],
     ['noMatch', OTHER, 'paymentReview', OTHER],
     ['cardLimit', OTHER, 'paymentReview', OTHER],
@@ -98,6 +100,8 @@ describe('worker refId rules', () => {
       alert('priceSourceRefused', priceAlertRef('COST', 'NOFX', at.getTime())),
       // K6: the daily hold alert (ton-notices heldNotices); `held` names its reason (above).
       alert('tonDailyLimit', tonDailyLimitAlertRef(at.getTime())),
+      // K4 review 2: the grouped stuck-bounce alert, the hour of the reconciler's look.
+      alert('tonBounceUnverified', bounceUnverifiedAlertRef(at.getTime())),
     ];
     // Phase 10 S3: the settings alert of the delivery rewards, as rewardEffectsOf builds it.
     const rewards = rewardEffectsOf({
@@ -134,6 +138,9 @@ describe('worker refId rules', () => {
     ['tonDailyLimit', '20301345'],
     ['reconcileGuardRefused', `${ORDER}_lock_1`],
     ['tonBounced', `${TRANSFER}_foreign`],
+    ['tonBounceWitnessDisagrees', `${TRANSFER}_x`],
+    ['tonBounceUnverified', TRANSFER],
+    ['tonBounceUnverified', '12345678901'],
     ['adminAction', `${OTHER}_x`],
     ['noMatch', 'Robert_drop_tables'],
     ['cardNearLimit', `${CARD}_zz_1`],
@@ -234,6 +241,7 @@ describe('worker refId rules', () => {
         'reconcileOk',
         'rewardsSettingsInvalid',
         'tonDailyLimit',
+        'tonBounceUnverified',
       ].sort(),
     );
   });

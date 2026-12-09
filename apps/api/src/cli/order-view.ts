@@ -1,4 +1,4 @@
-import { hasLateTonFact } from '@repo/db';
+import { hasLateTonFact, witnessedBounceOf } from '@repo/db';
 import { formatMajor, totalAfterDiscount } from '@repo/shared';
 import type { OrderShow } from '../modules/orders/admin/order-admin-read.service';
 import type { OrderListRow } from '../modules/orders/admin/order-admin.repository';
@@ -204,8 +204,14 @@ export function printShow(ctx: CliContext, show: OrderShow, hints: readonly Hint
     }
     const bounce = storedBounce(a.response);
     if (bounce !== null) {
+      // S12 (Q-13): TON_BOUNCED needs a witness-verified bounce; say whether it is one yet.
+      const witnessed = witnessedBounceOf(a.response);
       report(ctx, {
         bounce: `txHash=${bounce.txHash} txLt=${bounce.txLt} returnTxHash=${bounce.returnTxHash} returnLt=${bounce.returnLt} returnedNanoTon=${bounce.returnedNanoTon}`,
+        bounceWitnessed:
+          witnessed === null || witnessed.verifiedBy === null
+            ? 'no (TON_BOUNCED is refused until the reconciler verifies it)'
+            : `yes witnesses=${String(witnessed.verifiedBy.witnesses)} checkedAt=${witnessed.verifiedBy.checkedAt}`,
       });
     }
     printLateFacts(ctx, a.response);

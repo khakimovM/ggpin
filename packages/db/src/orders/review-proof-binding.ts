@@ -82,7 +82,9 @@ function findTransfer(
  *   `txLt`: our transaction, which sent nothing.
  * - TON_BOUNCED (-> FAILED, A1): the transfer is BOUNCED with that `txHash` and `txLt`; the returned
  *   amount lies in `[sent - TON_BOUNCE_FEE_MAX_NANO, sent]`. (That the return hash is new and is not
- *   one of our own transactions is checked by the caller, which can query.)
+ *   one of our own transactions is checked by the caller, which can query.) Last (S12, Q-13): the
+ *   attempt's bounce fact must be verified by at least one expiry witness (`BOUNCE_UNVERIFIED`
+ *   otherwise) and name exactly this transaction, return transaction and amount (MISMATCH).
  * - TON_UNMATCHED_RESOLVED (-> FAILED, A3): the transfer is CONSUMED_UNMATCHED; only the owner's CLI
  *   carries it (`ACTOR_MISMATCH` for an ADMIN, Z2); `SENT_ELSEWHERE`
  *   also asks the caller for the critical `tonWalletCompromised` alert.
@@ -197,6 +199,19 @@ export function bindProof(input: BindInput): ProofBinding {
       if (returned > transfer.amountNanoTon) throw mismatch();
       if (returned < transfer.amountNanoTon - TON_BOUNCE_FEE_MAX_NANO) throw mismatch();
       toClose = closeAroundTransfer(transfer);
+      // S12 (Q-13): one provider's bounce is no refund. Checked last, so every refusal above keeps
+      // its own code; nothing is written before the binding returns.
+      const seen = transfer.witnessedBounce;
+      if (seen === null) throw new ReviewProofError('BOUNCE_UNVERIFIED', orderId);
+      if (
+        seen.txHash !== proof.txHash ||
+        seen.txLt !== proof.txLt ||
+        seen.returnTxHash !== proof.returnTxHash ||
+        seen.returnLt !== proof.returnLt ||
+        seen.returnedNanoTon !== proof.returnedNanoTon
+      ) {
+        throw mismatch();
+      }
       break;
     }
     case 'TON_UNMATCHED_RESOLVED': {
