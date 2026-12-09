@@ -10,6 +10,7 @@ import {
   pendingAction,
   type AdminActionId,
 } from '../../../lib/idempotency';
+import { fill } from '../../../test/fill';
 import { renderAdmin } from '../../../test/render';
 import { ConfirmCodeStep } from '../ConfirmCodeStep';
 import { ReasonDialog, type ReasonSubmit } from '../ReasonDialog';
@@ -123,7 +124,7 @@ describe('ReasonDialog', () => {
     const user = userEvent.setup();
     const onSubmit = vi.fn<Submit>().mockRejectedValue(refusal(409, 'IDEMPOTENCY_CONFLICT'));
     renderAdmin(<Harness action={nextAction()} onSubmit={onSubmit} />);
-    await user.type(reasonBox(), REASON);
+    await fill(user, reasonBox(), REASON);
     await send(user);
     // R3-1: announced when it happens (an alert), a quiet status when the dialog is reopened.
     expect(await screen.findByRole('alert')).toHaveTextContent(CONFLICT_TEXT);
@@ -149,7 +150,7 @@ describe('ReasonDialog', () => {
       )
       .mockResolvedValueOnce();
     renderAdmin(<Harness action={action} onSubmit={onSubmit} />);
-    await user.type(reasonBox(), REASON);
+    await fill(user, reasonBox(), REASON);
     await send(user);
     expect(await screen.findByRole('alert')).toBeInTheDocument();
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
@@ -162,13 +163,13 @@ describe('ReasonDialog', () => {
     const user = userEvent.setup();
     const onSubmit = vi.fn<Submit>().mockResolvedValue();
     renderAdmin(<Harness action={nextAction()} onSubmit={onSubmit} />);
-    await user.type(reasonBox(), REASON);
+    await fill(user, reasonBox(), REASON);
     await send(user);
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     await user.click(screen.getByRole('button', { name: 'ochish' }));
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
     expect(reasonBox()).toHaveValue('');
-    await user.type(reasonBox(), REASON);
+    await fill(user, reasonBox(), REASON);
     await send(user);
     await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(2));
     const [first, second] = keysOf(onSubmit);
@@ -188,7 +189,7 @@ describe('ReasonDialog', () => {
         <ConfirmCodeStep requestCode={requestCode} onChange={vi.fn()} />
       </Harness>,
     );
-    await user.type(reasonBox(), REASON);
+    await fill(user, reasonBox(), REASON);
     await user.click(screen.getByRole('button', { name: 'Kodni olish' }));
     expect(await screen.findByText(/amal qiladi/)).toBeInTheDocument();
     await user.keyboard('123456');
@@ -211,7 +212,7 @@ describe('ReasonDialog', () => {
         }),
     );
     const view = renderAdmin(<Harness action={action} onSubmit={onSubmit} />);
-    await user.type(reasonBox(), REASON);
+    await fill(user, reasonBox(), REASON);
     await send(user);
     await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
     view.unmount();
