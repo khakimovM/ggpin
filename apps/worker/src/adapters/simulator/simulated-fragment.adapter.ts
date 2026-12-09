@@ -8,6 +8,7 @@ import {
 } from '@repo/shared';
 import { beginCell } from '@ton/core';
 import { FRAGMENT_ADAPTER } from '../../pricing-sync/cost-sources/cost-source';
+import { premiumTermWording } from '../fragment/fragment-comment-rule';
 import { fragmentRefKey } from '../../ton/ton-duplicate-payload';
 import type {
   AdapterBalance,
@@ -117,9 +118,14 @@ export class SimulatedFragmentAdapter implements FulfillmentAdapter {
     const count = context.sku.quantity;
     const reqId = `sim-${context.orderId}-${String(context.attemptNo)}`;
     const ref = `simref-${context.orderId}-${String(context.attemptNo)}`;
+    // The term in Fragment's own words ("1 year" for 12, record 3), from the one comment rule.
+    const term = premiumTermWording(count);
+    if (product === 'PREMIUM' && term === null) {
+      return Promise.resolve({ status: 'REFUSED', reason: 'simulated: not a Premium term' });
+    }
     const wording =
       product === 'PREMIUM'
-        ? `Telegram Premium for ${String(count)} months`
+        ? `Telegram Premium for ${term ?? ''}`
         : `${String(count)} Telegram Stars`;
     const payload = beginCell()
       .storeUint(0, 32)

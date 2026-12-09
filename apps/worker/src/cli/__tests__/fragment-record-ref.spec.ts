@@ -35,9 +35,15 @@ describe('refFacts', () => {
   });
 
   it('a Premium comment, an unreadable count, an unknown wording', () => {
-    expect(refFacts('Telegram Premium for 12 months \n\nRef#PremRef01')?.commentParse).toEqual({
+    // Record 3 (2026-12-09): the tool printed units null for "1 year"; it reads the shared rule.
+    expect(refFacts('Telegram Premium for 1 year \n\nRef#PremRef01')?.commentParse).toEqual({
       product: 'PREMIUM',
       units: 12,
+      refShapeOk: true,
+    });
+    expect(refFacts('Telegram Premium for 12 months \n\nRef#PremRef01')?.commentParse).toEqual({
+      product: 'PREMIUM',
+      units: null,
       refShapeOk: true,
     });
     expect(refFacts('1.000 Telegram Stars \n\nRef#Abcd1')?.commentParse).toEqual({

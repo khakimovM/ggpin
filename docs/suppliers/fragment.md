@@ -133,7 +133,8 @@ Sahifa: `GET /premium/gift` (API chaqiruvlarining `Referer`’i ham shu sahifa).
   (`summary.json` → `linkPayloads.premiumGift`; `??` — recorder ko‘rsatmaydigan ikki belgi, bo‘sh qator). Stars’da:
   `50 Telegram Stars ??Ref#<OTHER_REF>` (50 bayt). Recorder `<OTHER_REF>` ni faqat Ref init `req_id` dan **boshqa** bo‘lganda
   yozadi (`fragment-record-comment.ts`); bayt hisobi ham Ref 24 belgili `req_id` emasligini ko‘rsatadi (Stars’da 5–9, Premium’da
-  8–12 belgi). Ya’ni Ref — Fragment’ning o‘z to‘lov ma’lumotnomasi. Bog‘lash qoidasi pastda.
+  8–12 belgi). Ya’ni Ref — Fragment’ning o‘z to‘lov ma’lumotnomasi. 2026-12-09 yozuvlarida: 6 oy — `Telegram Premium for 6 months`,
+  12 oy — `Telegram Premium for 1 year` (Ref 9 belgi, har init’da yangi). Bog‘lash qoidasi pastda.
 
 ### Link’ni buyurtmaga bog‘lash qoidasi (ega qarori, 2026-12-08; D-82 (4)(a) va D-83 (4) dagi «Ref = `req_id`» o‘rniga)
 
@@ -145,18 +146,24 @@ Stars va Premium uchun bir xil. Hammasi imzolashdan **oldin** adapterda (`fragme
    aks holda REFUSED `PAYEE` + latch); `from` = issiq hamyon
    (aks holda REFUSED `WALLET`); link summasi = init narxi (aks holda REFUSED `AMOUNT_MISMATCH`).
 3. **Izoh buyurtmaning mahsulotini aytadi** (`ton/ton-comment.ts`, `fragmentComment`): izohning **to‘liq** shakli yozuvdagidek
-   bo‘lishi shart — Stars: `<N> Telegram Stars` + bo‘shliq + bitta `Ref#<ref>`; Premium: `Telegram Premium for <N> months` +
-   bo‘shliq + bitta `Ref#<ref>`; boshqa hech narsa. Shakl boshqacha yoki boshqa mahsulot — SHAPE (latch: so‘z o‘zgarishi hamma
+   bo‘lishi shart — Stars: `<N> Telegram Stars` + bo‘shliq + bitta `Ref#<ref>`; Premium: `Telegram Premium for <muddat>` +
+   bo‘shliq + bitta `Ref#<ref>`, bunda `<muddat>` aynan `3 months`, `6 months` yoki `1 year` (= 12 oy); boshqa hech narsa. Shakl boshqacha yoki boshqa mahsulot — SHAPE (latch: so‘z o‘zgarishi hamma
    buyurtmaga birdek tegadi). Tashqi shakl tanish, lekin `N` buyurtmadagi Stars soni yoki oylar sonidan farq qiladi — shu buyurtma
    REFUSED `UNITS` (HELD + `held` alert, latch yo‘q).
    **Son o‘qilmasa ham shu buyurtma HELD (CR #1 / SA M-1):** tashqi shakl `^.+ Telegram Stars<gap>Ref#<ref>$` yoki
    `^Telegram Premium for .+<gap>Ref#<ref>$` ga mos, lekin son/muddat o‘qilmaydi (masalan NBSP yoki U+202F bilan `1 000`, `1.000`,
-   Unicode raqamlar, `for 1 year`) — REFUSED `UNITS` (note `PROVIDER_REFUSED_UNITS`), latch yo‘q. Sababi: izohdagi son buyurtmaga
-   bog‘liq, uning yozilishi hali yozib olinmagan; mijoz buyurtmasi adapterni hamma uchun o‘chira olmasligi kerak.
-   **Taxminlar (yozib olinmagan):** Premium 6 va 12 oy izohi 3 oydagidek (`Telegram Premium for 6 months`) deb taxmin qilinadi;
-   ≥1000 Stars izohi: oddiy raqamlar yoki vergul / oddiy bo‘shliq bilan guruhlangan (`1,000`, `1 000`) ko‘rinish o‘qiladi. Boshqa
-   ko‘rinishda kelsa, o‘sha buyurtma HELD bo‘ladi (yuqoridagi qoida), pul ketmaydi. Ega 1000+ Stars va 6/12 oy izohini pulsiz yozib
-   olgach (`--gift-stars`, `--gift-months`, 11-bo‘lim) bu taxminlar tekshiriladi.
+   Unicode raqamlar, `for 12 months`, `for 1 years`, `for 2 years`, `for 1 month`) — REFUSED `UNITS` (note
+   `PROVIDER_REFUSED_UNITS`), latch yo‘q. Sababi: izohdagi son buyurtmaga bog‘liq; mijoz buyurtmasi adapterni hamma uchun o‘chira
+   olmasligi kerak.
+   **Yozib olingan (3- va 4-yozuv, 2026-12-09, format 7, pulsiz, TON yuborilmagan):** Premium 12 oy izohi aynan
+   `Telegram Premium for 1 year ??Ref#<OTHER_REF>` (63 bayt; `12 months` emas), 6 oy — aynan
+   `Telegram Premium for 6 months ??Ref#<OTHER_REF>` (65 bayt), 1000 Stars — `1000 Telegram Stars ??Ref#<OTHER_REF>` (oddiy
+   raqamlar, guruhlashsiz). Ikkala yozuvda Ref 9 belgi, aralash registr, `req_id` emas; bir run’dagi ikkinchi Stars init’i boshqa
+   Ref oldi (`refRepeat.sameRef = false`): **Ref har init’da yangi**. Qoida (`fragment-comment-rule.ts`) faqat shu uch muddat
+   so‘zini o‘qiydi; `for 12 months` hech bir yozuvda yo‘q, shuning uchun u HELD. Fixture: `__fixtures__/fragment-premium-recorded.ts`
+   (`RECORDED_PREMIUM_YEAR_*`, `RECORDED_PREMIUM_HALF_*`; summa, muddat, payee yozuvdagidek, Ref sintetik).
+   **Qolgan taxmin (yozib olinmagan):** ≥1000 Stars’ning vergul / oddiy bo‘shliq bilan guruhlangan ko‘rinishi (`1,000`, `1 000`)
+   ham o‘qiladi (yozuvda oddiy raqamlar keldi). Boshqa ko‘rinishda kelsa, o‘sha buyurtma HELD bo‘ladi, pul ketmaydi.
 4. **Ref faqat shakli bo‘yicha:** `Ref#` + `[A-Za-z0-9_-]{4,64}`; `req_id` bilan **solishtirilmaydi**. Ref yo‘q, bo‘sh, xavfsiz
    bo‘lmagan belgili yoki ikkita — SHAPE.
 5. **Ref urinishga yoziladi:** `FulfillmentAttempt.request.fragment.ref` (yozilgan ko‘rinishi, keyin zanjirda tranzaksiyani topish
@@ -514,6 +521,11 @@ kerak emas.
      `linkPayloads.starsGift[].comment` / `premiumGift[].comment` (masalan `1<U+202F>000 Telegram Stars <U+000A><U+000A>Ref#<OTHER_REF>`).
      Shu ikki izoh bosh sessiyaga yuboriladi — 6-bo‘limdagi «≥1000 Stars» va «6/12 oy» taxminlari shu bilan tekshiriladi.
      6 oy uchun ham alohida ishga tushirish mumkin: `--gift-months 6`.
+     **Bajarildi (2026-12-09):** 3-yozuv `2026-12-09T17-30-44-985Z` (`--gift-stars 1000 --gift-months 12 --ref-repeat-check`)
+     va 4-yozuv `2026-12-09T17-34-49-525Z` (`--gift-months 6`), ikkalasi format 7, `tonSent: false`. Natija: 1000 Stars —
+     oddiy raqamlar (`1000 Telegram Stars`, commentParse STARS/1000); 12 oy — `Telegram Premium for 1 year` (vosita o‘sha
+     paytda units null dedi; qoida tuzatildi, endi 12); 6 oy — `Telegram Premium for 6 months` (PREMIUM/6); ikkala run’da
+     `refRepeat.sameRef = false` — Ref har init’da yangi. Batafsil — 6-bo‘lim, 3-band.
 
    - **Ref har init’da yangimi (2026-12-08).** Yuqoridagi 3-yozuv buyrug‘ining (`--gift-stars 1000 --gift-months 12`)
      oxiriga `--ref-repeat-check` qo‘shing, ya’ni `... --gift-stars 1000 --gift-months 12 --ref-repeat-check` (faqat

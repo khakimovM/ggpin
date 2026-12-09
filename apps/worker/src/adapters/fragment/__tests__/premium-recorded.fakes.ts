@@ -28,7 +28,7 @@ export const PREMIUM_PAYEE_RAW = rawAddress(parseTonAddress(RECORDED_PREMIUM_PAY
 export const STARS_PAYEE_RAW = rawAddress(parseTonAddress(RECORDED_STARS_PAYEE, 'payee'));
 
 /** The recorded payload form for `months` with Fragment's own Ref (not the req_id). */
-export function premiumPayload(months = 3, ref = SYNTHETIC_PREMIUM_REF): string {
+export function premiumPayload(months: 3 | 6 | 12 = 3, ref = SYNTHETIC_PREMIUM_REF): string {
   return commentBoc(premiumComment(months, ref));
 }
 

@@ -11,7 +11,7 @@ import {
 } from './fragment-adapter.fakes';
 
 // CR #1 / SA M-1: a comment of a known outer form whose count we cannot read (the ORDER's wording:
-// "1 000" with a no-break space, "1.000", "for 1 year") holds only that order — REFUSED UNITS, the
+// "1 000" with a no-break space, "1.000", "for 12 months") holds only that order — REFUSED UNITS, the
 // note PROVIDER_REFUSED_UNITS, HELD + `held` alert — and never closes the latch, so no customer's
 // order can switch the adapter off for everyone. A comment we do not know at all still latches.
 
@@ -47,12 +47,52 @@ describe('an unreadable count holds this order only (no latch)', () => {
     await expect(built.adapter.health()).resolves.toBe('OK');
   });
 
-  it('Premium "for 1 year": REFUSED UNITS, adapter stays UP', async () => {
+  // Record 3 (2026-12-09): Fragment words 12 months as "1 year"; no recording shows any other
+  // wording of a year, so each of these holds the 12-month order (never READY, never a latch).
+  it.each([
+    ['"for 12 months" (never recorded)', 'Telegram Premium for 12 months \n\nRef#FragRef01'],
+    ['"for 2 years"', 'Telegram Premium for 2 years \n\nRef#FragRef01'],
+    ['"for 1 years"', 'Telegram Premium for 1 years \n\nRef#FragRef01'],
+    ['"for 1" (no unit)', 'Telegram Premium for 1 \n\nRef#FragRef01'],
+    ['"for year" (no count)', 'Telegram Premium for year \n\nRef#FragRef01'],
+    ['"for 1 year extra"', 'Telegram Premium for 1 year extra \n\nRef#FragRef01'],
+    ['"for 1 Year" (other case)', 'Telegram Premium for 1 Year \n\nRef#FragRef01'],
+  ])('Premium %s on a 12-month order: REFUSED UNITS, adapter stays UP', async (_, text) => {
     const built = buildAdapter();
-    setPayload(built, 'Telegram Premium for 1 year \n\nRef#FragRef01');
+    setPayload(built, text);
     await expect(built.adapter.prepare(premiumContext(12))).resolves.toEqual(UNREADABLE);
     expect(built.latches).toEqual([]);
     await expect(built.adapter.health()).resolves.toBe('OK');
+  });
+
+  it('Premium "for 1 year" (recorded) on a 12-month order is READY with months 12', async () => {
+    const built = buildAdapter();
+    setPayload(built, 'Telegram Premium for 1 year \n\nRef#FragRef01');
+    await expect(built.adapter.prepare(premiumContext(12))).resolves.toMatchObject({
+      status: 'READY',
+      prepared: { request: { fragment: { product: 'PREMIUM', months: 12, ref: 'FragRef01' } } },
+    });
+  });
+
+  it('Premium "for 1 year" on a 3-month order: REFUSED UNITS (another count), no latch', async () => {
+    const built = buildAdapter();
+    setPayload(built, 'Telegram Premium for 1 year \n\nRef#FragRef01');
+    await expect(built.adapter.prepare(premiumContext(3))).resolves.toMatchObject({
+      status: 'REFUSED',
+      code: 'UNITS',
+      reason: 'the payment comment names another count than the order',
+    });
+    expect(built.latches).toEqual([]);
+  });
+
+  it('Premium "for 3 months" on a 12-month order: REFUSED UNITS (another count), no latch', async () => {
+    const built = buildAdapter();
+    setPayload(built, 'Telegram Premium for 3 months \n\nRef#FragRef01');
+    await expect(built.adapter.prepare(premiumContext(12))).resolves.toMatchObject({
+      status: 'REFUSED',
+      code: 'UNITS',
+    });
+    expect(built.latches).toEqual([]);
   });
 
   it('a readable count that differs still refuses UNITS (fail-closed, unchanged)', async () => {

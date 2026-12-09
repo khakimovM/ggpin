@@ -61,7 +61,12 @@ describe('readFragmentComment: the recorded forms', () => {
     [STARS('10 000'), { product: 'STARS', units: 10_000, ref: REQ }],
     [STARS(1_000_000), { product: 'STARS', units: 1_000_000, ref: REQ }],
     [PREMIUM(3), { product: 'PREMIUM', units: 3, ref: REQ }],
-    [PREMIUM(12, 'x_y-Z123'), { product: 'PREMIUM', units: 12, ref: 'x_y-Z123' }],
+    [PREMIUM(6, 'x_y-Z123'), { product: 'PREMIUM', units: 6, ref: 'x_y-Z123' }],
+    // Record 3 (2026-12-09): Fragment words 12 months as "1 year".
+    [
+      `Telegram Premium for 1 year \n\nRef#AbCdEfGh9`,
+      { product: 'PREMIUM', units: 12, ref: 'AbCdEfGh9' },
+    ],
     [`50 Telegram Stars Ref#${REQ}`, { product: 'STARS', units: 50, ref: REQ }],
   ])('%j', (text, read) => {
     expect(readFragmentComment(text)).toEqual(read);
@@ -91,7 +96,12 @@ describe('readFragmentComment: a known outer form with a count we cannot read (u
   });
 
   it.each([
-    ['for 1 year', `Telegram Premium for 1 year \n\nRef#${REQ}`],
+    ['12 months (never recorded: Fragment writes "1 year")', PREMIUM(12)],
+    ['a term Fragment does not sell', PREMIUM(24)],
+    ['for 2 years', `Telegram Premium for 2 years \n\nRef#${REQ}`],
+    ['for 1 years', `Telegram Premium for 1 years \n\nRef#${REQ}`],
+    ['for 1 (no unit)', `Telegram Premium for 1 \n\nRef#${REQ}`],
+    ['for 1 year twice', `Telegram Premium for 1 year 1 year \n\nRef#${REQ}`],
     ['one month, singular', `Telegram Premium for 1 month \n\nRef#${REQ}`],
     ['a leading zero', PREMIUM('03')],
     ['Unicode digits', PREMIUM('٣')],
