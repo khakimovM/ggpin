@@ -1,5 +1,5 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
-import type { Prisma } from '@repo/db';
+import { recordedBounceOf, type Prisma } from '@repo/db';
 import { LATE_WATCH_WINDOW_MS, TON_TX_HINT_ACTION, TonTxHintSchema } from '@repo/shared';
 import { PrismaService } from '../../infra/prisma/prisma.service';
 import { failedSuspectOf } from '../../ton/ton-late-facts';
@@ -269,6 +269,29 @@ export class LateFactsRepository {
     );
     const items = rows.flatMap((row) =>
       row.attempt === null ? [] : [{ transferId: row.id, orderId: row.attempt.orderId }],
+    );
+    return pageOf(rows, limit, items);
+  }
+
+  /** S12 (Q-13): BOUNCED transfers of NEEDS_REVIEW orders whose bounce no witness verified yet. */
+  async unverifiedBouncePage(
+    wallet: WalletScope,
+    cursor: LateCursor | null,
+    limit: number,
+  ): Promise<LatePage<LateItem>> {
+    const rows = await this.rows(
+      {
+        ...this.ours(wallet),
+        status: 'BOUNCED',
+        attempt: { order: { status: 'NEEDS_REVIEW' } },
+        ...after(cursor),
+      },
+      limit,
+    );
+    const items = rows.flatMap((row) =>
+      row.attempt !== null && recordedBounceOf(row.attempt.response)?.verifiedBy === null
+        ? [{ transferId: row.id, orderId: row.attempt.orderId }]
+        : [],
     );
     return pageOf(rows, limit, items);
   }

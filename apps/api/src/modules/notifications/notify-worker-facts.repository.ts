@@ -30,6 +30,11 @@ export class NotifyWorkerFactsRepository {
         return (await db.topupCard.findUnique(where)) !== null;
       case 'payment':
         return (await db.payment.findUnique(where)) !== null;
+      case 'sku':
+        return (await db.sku.findUnique(where)) !== null;
+      case 'heldOrders':
+        // K6 (CR delta, variant (a)): a hold reason is no row; the guard never asks for it.
+        return true;
     }
   }
 

@@ -94,6 +94,7 @@ describe('production extras', () => {
   const prod = {
     ...TEST_ENV_SOURCE,
     NODE_ENV: 'production',
+    CHECKOUT_MAX_TON_NANO: '50000000000', // K7: required in production
     TRUST_PROXY: '127.0.0.1',
     WEB_URL: 'https://ggpin.uz',
     ADMIN_URL: 'https://admin.ggpin.uz',
@@ -102,6 +103,8 @@ describe('production extras', () => {
     TELEGRAM_WEBHOOK_URL: 'https://api.ggpin.uz/api/v1/telegram/webhook',
     TELEGRAM_WEBHOOK_SECRET: TEST_WEBHOOK_SECRET,
     OWNER_ALERT_CHAT_ID: '555000',
+    // A production boot needs the beta mode (D-73 (12), env-beta.spec.ts).
+    BETA_MODE: 'open',
   };
 
   it('requires a non-empty TRUST_PROXY', () => {
@@ -190,6 +193,7 @@ describe('PRICING_ALLOW_SIMULATED', () => {
   const prod = {
     ...TEST_ENV_SOURCE,
     NODE_ENV: 'production',
+    CHECKOUT_MAX_TON_NANO: '50000000000', // K7: required in production
     TRUST_PROXY: '127.0.0.1',
     WEB_URL: 'https://ggpin.uz',
     ADMIN_URL: 'https://admin.ggpin.uz',
@@ -198,6 +202,8 @@ describe('PRICING_ALLOW_SIMULATED', () => {
     TELEGRAM_WEBHOOK_URL: 'https://api.ggpin.uz/api/v1/telegram/webhook',
     TELEGRAM_WEBHOOK_SECRET: TEST_WEBHOOK_SECRET,
     OWNER_ALERT_CHAT_ID: '555000',
+    // A production boot needs the beta mode (D-73 (12), env-beta.spec.ts).
+    BETA_MODE: 'open',
   };
 
   it('is off by default, also when the line is empty', () => {

@@ -1,6 +1,7 @@
 import {
   ORDER_EFFECTS_ACTIONS,
   alertRef,
+  fixedPriceAlertRef,
   WORKER_AUDIT_MAX_AGE_MS,
   WORKER_NOTICE_MAX_AGE_MS,
   type NotifyJob,
@@ -85,7 +86,9 @@ const alert = (
     | 'foreignChat'
     | 'cardLimit'
     | 'fragmentAdapterDown'
-    | 'fragmentConfirmFailed',
+    | 'fragmentConfirmFailed'
+    | 'fixedPriceBelowFloor'
+    | 'fixedPriceRestored',
   refId: string,
 ) => ({ kind: 'OWNER_ALERT', alert: name, refId }) as const;
 
@@ -257,4 +260,24 @@ describe('WorkerNotifyGuard: fragmentConfirmFailed (fulfillment role)', () => {
     expect(await bad.check(alert('fragmentConfirmFailed', `${ORDER}_x`))).toBe('bad-ref');
     expect(bad.reads).toEqual([]);
   });
+});
+
+// D-87 (5): the fixed-price watch names the pack and the UTC day (`<skuId>_<day>`).
+describe('WorkerNotifyGuard: fixed-price alerts (fulfillment role)', () => {
+  const SKU = 'skua1b2c3d4e5f6g7h8i9j0k';
+  const ref = (at: Date) => fixedPriceAlertRef(SKU, at.getTime());
+
+  it.each(['fixedPriceBelowFloor', 'fixedPriceRestored'] as const)(
+    '%s: renders for an existing pack of today, refuses a missing one, an old day or a bare id',
+    async (name) => {
+      const g = guardWith({ existing: [SKU] });
+      expect(await g.check(alert(name, ref(NOW)))).toBe('ok');
+      expect(g.reads).toEqual([`sku:${SKU}`]);
+      expect(await guardWith({ existing: [] }).check(alert(name, ref(NOW)))).toBe('no-subject');
+      expect(await g.check(alert(name, ref(ago(3 * 24 * 3_600_000))))).toBe('stale-ref');
+      const bad = guardWith({ existing: [SKU] });
+      expect(await bad.check(alert(name, SKU))).toBe('bad-ref');
+      expect(bad.reads).toEqual([]);
+    },
+  );
 });

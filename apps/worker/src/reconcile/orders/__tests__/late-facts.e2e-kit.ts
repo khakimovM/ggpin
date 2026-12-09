@@ -10,7 +10,7 @@ import { CoinsCacheInvalidator } from '../../../rewards/coins-cache-invalidator'
 import { DeliveryRewardEffects } from '../../../rewards/delivery-reward-effects';
 import { RewardEffectsRepository } from '../../../rewards/reward-effects.repository';
 import type { TonE2e, TonInstance } from '../../../ton/__tests__/ton-e2e.harness';
-import { lateServiceOf } from '../../../ton/__tests__/ton-late.e2e-kit';
+import { bounceWitnessOf, lateServiceOf } from '../../../ton/__tests__/ton-late.e2e-kit';
 import type { FakeTonGateway } from '../../../ton/fake-ton.gateway';
 import type { TonChainWitness } from '../../../ton/ton-gateway';
 import { TON_HOT_WALLET_ADDRESS, type TonHotWalletAddress } from '../../../ton/ton-tokens';
@@ -32,6 +32,7 @@ export function lateStepOf(
   return new LateFactsStep(
     new LateFactsRepository(m.get(PrismaService)),
     lateServiceOf(m, gateway, witnesses),
+    bounceWitnessOf(m, gateway, witnesses),
     new ReconcileNotifier(
       m.get(getQueueToken(QUEUES.NOTIFY_FULFILLMENT)),
       new WalletCacheInvalidator(redis),

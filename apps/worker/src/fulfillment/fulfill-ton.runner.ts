@@ -13,7 +13,8 @@ import { RetryLaterError, tonInstructionOf } from './fulfill-steps';
 import { FULFILL_ADAPTERS, TON_PAYER, type AdapterRegistry, type TonPayer } from './fulfill-tokens';
 import { FulfillReviewer } from './fulfill-review';
 import { FulfillmentNotifier } from './fulfillment-notifier';
-import { NOT_SENT_HOLD_NOTE, holdNotices } from './held-policy';
+import { NOT_SENT_HOLD_NOTE, heldAtOrNow, holdNotices } from './held-policy';
+import { OrderStateRepository } from './order-state.repository';
 
 /** What the core does after a step: stop, or make the next attempt (the last one was proven not sent). */
 export type RunStep = 'DONE' | 'NEXT_ATTEMPT';
@@ -40,6 +41,7 @@ export class FulfillTonRunner {
     private readonly notifier: FulfillmentNotifier,
     private readonly reviewer: FulfillReviewer,
     @Inject(FULFILL_ADAPTERS) private readonly adapters: AdapterRegistry,
+    private readonly orders: OrderStateRepository,
   ) {}
 
   async run(orderId: string, attempt: AttemptRow, final: boolean): Promise<RunStep> {
@@ -169,7 +171,8 @@ export class FulfillTonRunner {
     if (result.kind === 'HAS_TRANSFER') return this.review(orderId, attempt.id, 'ADAPTER_ERROR');
     if (result.kind === 'HELD') {
       this.logger.warn(`order ${orderId} held (${holdReason}): nothing signed (${reason})`);
-      await this.notifier.send(holdNotices(orderId, attempt.id, holdReason));
+      const heldAtMs = await heldAtOrNow(() => this.orders.heldAtMs(orderId));
+      await this.notifier.send(holdNotices(orderId, holdReason, heldAtMs));
     }
     return 'DONE';
   }

@@ -177,6 +177,24 @@ describe('catalog and settings writes', () => {
     // The minimum margin: 0..10 000 000 000 tiyin (100 mln so‘m, owner 2026-11-22).
     expect(ok(a.AdminSkuUpdateBodySchema, { minMarginTiyin: '10000000000' })).toBe(true);
     expect(ok(a.AdminSkuUpdateBodySchema, { minMarginTiyin: '10000000001' })).toBe(false);
+    // The fixed price (D-87): the schema checks the tiyin string shape (null removes it); the
+    // bounds are the API's (isValidFixedPriceTiyin, below).
+    for (const fixedPriceTiyin of ['100', '150', '10000000000', null]) {
+      expect(ok(a.AdminSkuUpdateBodySchema, { fixedPriceTiyin })).toBe(true);
+    }
+    for (const fixedPriceTiyin of ['-100', 100, '1e4', '01', '']) {
+      expect(ok(a.AdminSkuUpdateBodySchema, { fixedPriceTiyin })).toBe(false);
+      expect(ok(a.AdminPricePreviewQuerySchema, { skuId: 's_1', fixedPriceTiyin })).toBe(false);
+    }
+    expect(ok(a.AdminPricePreviewQuerySchema, { skuId: 's_1', fixedPriceTiyin: '500' })).toBe(true);
+    expect(ok(a.AdminPricePreviewQuerySchema, { skuId: 's_1', fixedPriceTiyin: null })).toBe(false);
+    // 1 so‘m .. 100 mln so‘m in whole so‘m: exactly the database CHECK Sku_fixed_price_check.
+    for (const value of [100n, 1_500_000n, 10_000_000_000n]) {
+      expect(a.isValidFixedPriceTiyin(value)).toBe(true);
+    }
+    for (const value of [0n, 1n, 99n, 150n, -100n, 10_000_000_100n]) {
+      expect(a.isValidFixedPriceTiyin(value)).toBe(false);
+    }
   });
 
   it('takes images only from /assets/ and every product once in a reorder', () => {

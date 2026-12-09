@@ -1,6 +1,7 @@
 import { TON_BOUNCE_FEE_MAX_NANO } from '@repo/shared';
 import { describe, expect, it } from 'vitest';
 import { ReviewProofError, sumBalance } from '../src/index';
+import { recordBounce } from './bounce-witnessed';
 import { db } from './client';
 import { expectRefused, type Review } from './needs-review-expect';
 import {
@@ -30,6 +31,7 @@ describe('TON_BOUNCED: the owner refunds a payout whose value came back', () => 
   it('BOUNCED + the bounce + the owner with the OTP: FAILED then REFUNDED, attempt closed, one refund, audit', async () => {
     const review = await reviewOrder('BOUNCED');
     const proof = bouncedProof(review.transfer);
+    await recordBounce(review.transfer.id, proof);
     const result = await resolve({
       orderId: review.order.id,
       to: 'FAILED',
@@ -66,12 +68,9 @@ describe('TON_BOUNCED: the owner refunds a payout whose value came back', () => 
   it('the returned amount may be anything from sent - TON_BOUNCE_FEE_MAX_NANO up to sent (both ends)', async () => {
     for (const returned of [sent, sent - TON_BOUNCE_FEE_MAX_NANO]) {
       const review = await reviewOrder('BOUNCED');
-      await resolve({
-        orderId: review.order.id,
-        to: 'FAILED',
-        proof: bouncedProof(review.transfer, { returnedNanoTon: returned.toString() }),
-        resolver: OPERATOR,
-      });
+      const proof = bouncedProof(review.transfer, { returnedNanoTon: returned.toString() });
+      await recordBounce(review.transfer.id, proof);
+      await resolve({ orderId: review.order.id, to: 'FAILED', proof, resolver: OPERATOR });
       expect(await statusOf(review.order.id), returned.toString()).toBe('REFUNDED');
     }
   });
@@ -238,5 +237,27 @@ describe('TON_BOUNCED: the owner refunds a payout whose value came back', () => 
     expect(error).toBeInstanceOf(ReviewProofError);
     expect((error as ReviewProofError).problem).toBe('LIVE_PAYOUT');
     expect(await statusOf(review.order.id)).toBe('NEEDS_REVIEW');
+  });
+});
+
+describe('TON_BOUNCED needs a bounce an expiry witness verified (S12, Q-13)', () => {
+  it('no fact, or a fact no witness verified: BOUNCE_UNVERIFIED, nothing written', async () => {
+    const review = await reviewOrder('BOUNCED');
+    const proof = bouncedProof(review.transfer);
+    await expectRefused(review, 'FAILED', proof, OPERATOR, 'BOUNCE_UNVERIFIED', 'no fact');
+    await recordBounce(review.transfer.id, proof, false);
+    await expectRefused(review, 'FAILED', proof, OPERATOR, 'BOUNCE_UNVERIFIED', 'unverified');
+    expect(await refunds(review.order.id)).toHaveLength(0);
+  });
+
+  it.each([
+    ['another return transaction', () => ({ returnTxHash: 'e'.repeat(64) })],
+    ['another return time', (lt: bigint) => ({ returnLt: (lt + 7n).toString() })],
+    ['another returned amount', () => ({ returnedNanoTon: (sent - 1n).toString() })],
+  ])('a witnessed bounce of %s than the proof names: MISMATCH', async (label, other) => {
+    const review = await reviewOrder('BOUNCED');
+    const proof = bouncedProof(review.transfer);
+    await recordBounce(review.transfer.id, { ...proof, ...other(review.transfer.txLt ?? 0n) });
+    await expectRefused(review, 'FAILED', proof, OPERATOR, 'MISMATCH', label);
   });
 });

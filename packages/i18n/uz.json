@@ -1190,6 +1190,9 @@
     "referral": {
       "bonus": "🎁 Do‘stingiz xarid qildi — sizga {amount} bonus!"
     },
+    "beta": {
+      "closed": "🔒 ggpin hozir yopiq beta rejimida: xarid va hisobni to‘ldirish faqat taklif qilinganlar uchun. Do‘konni hozir ham ko‘rishingiz mumkin, tez orada u hamma uchun ochiladi."
+    },
     "shop": {
       "open": "🛍 Do‘konni ochish uchun quyidagi tugmani bosing.",
       "unavailable": "🛍 Do‘kon hozircha mavjud emas. Keyinroq qayta urinib ko‘ring."
@@ -1263,6 +1266,7 @@
     "TOKEN_REUSE_DETECTED": "Xavfsizlik uchun sessiya yopildi. Iltimos, qayta kiring.",
     "USER_BLOCKED": "Hisobingiz bloklangan. Yordam xizmatiga murojaat qiling.",
     "PURCHASE_FROZEN": "Xaridlar vaqtincha cheklangan. Yordam xizmatiga murojaat qiling.",
+    "BETA_CLOSED": "ggpin hozir yopiq beta rejimida: xarid va hisobni to‘ldirish faqat taklif qilingan foydalanuvchilar uchun. Tez orada hamma uchun ochiladi.",
     "NOT_FOUND": "Topilmadi.",
     "IDEMPOTENCY_CONFLICT": "Bu so‘rov kaliti boshqa maʼlumot bilan allaqachon ishlatilgan.",
     "ORDER_STATE_CONFLICT": "Buyurtma holati o‘zgardi. Sahifani yangilang.",
@@ -1428,7 +1432,7 @@
     },
     "fulfillment": {
       "needsReview": "🟠 #{number} buyurtma tekshiruvga tushdi (NEEDS_REVIEW): {product}. Sabab: {reason}. Pul chiqqan yoki chiqmagani nomaʼlum, runbook bo‘yicha tekshiring. Buyurtma: {ref}",
-      "held": "🟡 #{number} buyurtma to‘xtatildi (HELD): {product}. Sabab: {reason}. Buyurtma: {ref}",
+      "held": "🟡 Buyurtmalar to‘xtatilmoqda (HELD). Sabab: {reason}. Soat: {hour} (Toshkent). Hozir shu sabab bilan HELD: {count} ta. Bu soatda shu sabab bo‘yicha boshqa xabar kelmaydi — barcha buyurtmalar admin paneldagi tekshiruv navbatida.",
       "heldReason": {
         "priceAboveMax": "tannarx ruxsat etilgan chegaradan oshdi",
         "limitPerOrder": "bitta buyurtma uchun TON limiti",
@@ -1443,7 +1447,7 @@
       "fragmentSessionRestored": "🟢 Fragment sessiyasi tiklandi. Buyurtmalar yana bajariladi.",
       "fragmentAdapterDown": "🔴 Fragment adapteri o‘chirildi (nomaʼlum javob yoki sozlama xatosi). Yangi Stars buyurtmalari to‘xtatildi, tuzatish kerak.",
       "tonLowBalance": "🟠 TON hamyonda mablag‘ kam: {balance} ({address}). Hamyonni to‘ldiring.",
-      "tonDailyLimit": "🟡 Kunlik TON limiti #{number} buyurtmani to‘xtatdi. Limitni tekshiring. Buyurtma: {ref}",
+      "tonDailyLimit": "🟡 Kunlik TON limiti buyurtmalarni to‘xtatmoqda. Limitni tekshiring. Hozir shu sabab bilan HELD: {count} ta. Shu kun ({day}) bu haqda boshqa xabar kelmaydi — buyurtmalar tekshiruv navbatida.",
       "tonSeqnoUnmatched": "🚨 KRITIK: TON hamyonning seqno {seqno} raqami bizga nomaʼlum xabar bilan ishlatildi (#{number} buyurtma, {amount}). Kalitni boshqa kimdir ishlatgan bo‘lishi mumkin. Yuborishlarni to‘xtating. Transfer: {ref}",
       "tonConsumedUnmatched": "🚨 KRITIK: #{number} buyurtma transferi (seqno {seqno}, {amount} → {to}) aniqlanmadi, pul chiqib ketgan bo‘lishi mumkin. Avtomatik refund yo‘q, qo‘lda tekshiring (runbook). Transfer: {ref}",
       "tonBounced": "🚨 KRITIK: #{number} buyurtma uchun TON to‘lovi ({amount} → {to}) qaytib keldi (bounce). Buyurtma tekshiruvda. Transfer: {ref}",
@@ -1456,7 +1460,9 @@
       "orderNoPurchase": "🚨 KRITIK: #{number} buyurtmaning to‘lov (PURCHASE) yozuvi topilmadi yoki summasi mos emas: {product}. Hech narsa yuborilmadi, buyurtma to‘xtatildi. Bu pul anomaliyasi — ledgerʼni tekshiring. Buyurtma: {ref}",
       "reconcileGuardRefused": "🚨 KRITIK: reconcile #{number} buyurtmani yozolmadi — baza qo‘riqchisi rad etdi (holat: {status}). Avtomatik qayta urinilmaydi, qo‘lda tekshiring. Buyurtma: {ref}",
       "tonLateConfirmed": "🚨 KRITIK: #{number} buyurtmaning «yuborilmagan» deb hisoblangan TON transferi (seqno {seqno}, {amount} → {to}) zanjirda keyin topildi. Buyurtma holati: {status}. Pul ikki marta chiqqan bo‘lishi mumkin. Transfer: {ref}",
-      "fragmentConfirmFailed": "⚠️ Fragment to‘lov tasdig‘ini (confirmReq) qabul qilmadi. Buyurtma {order} zanjirda to‘langan va DELIVERED; Fragmentʼda yetkazilganini qo‘lda tekshiring."
+      "fragmentConfirmFailed": "⚠️ Fragment to‘lov tasdig‘ini (confirmReq) qabul qilmadi. Buyurtma {order} zanjirda to‘langan va DELIVERED; Fragmentʼda yetkazilganini qo‘lda tekshiring.",
+      "fixedPriceBelowFloor": "🟡 Qatʼiy narx zararga tushdi: {product} · {sku}. Narx {price}, zarar chegarasi {floor}. Paket vaqtincha sotilmaydi (katalogda narxsiz turadi). Narxni yangilang yoki qatʼiy narxni olib tashlang.",
+      "fixedPriceRestored": "🟢 Qatʼiy narx yana zarar chegarasini qoplaydi: {product} · {sku}. Paket yana sotuvda."
     },
     "rewards": {
       "settingsInvalid": "⚠️ Mukofot sozlamalari noto‘g‘ri ({day}): referal bonusi va keshbek berilmadi, buyurtmalar yetkazilmoqda. Setting jadvalidagi REFERRAL_BPS, CASHBACK_BPS, COIN_UNIT_TIYIN va REFERRAL_DAILY_CAP_TIYIN qiymatlarini tekshiring."

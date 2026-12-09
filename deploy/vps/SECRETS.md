@@ -43,22 +43,21 @@ K="$C -f /opt/ggpin/compose.prod.yml -f /opt/ggpin/vps/compose.keytool.yml"   # 
 | `redis_users.acl`          | redis     | `999:999` 0400     | README-3 3-qadam                                                          | 4.5                 | Parol fayllaridan qayta yasaladi                                  |
 
 1-buyruq — kalit faylga to‘g‘ridan-to‘g‘ri, ekransiz (32 tasodifiy bayt, base64; hamma kalit **har xil** bo‘lishi shart — worker bir xil
-kalitni rad etadi; `ton_witness_api_key` bu yerda faqat placeholder — haqiqiy tonapi kaliti SECRETS-TONAPI.md 3-bo‘lim bilan):
+kalitni rad etadi). Har fayl **faqat YO‘Q bo‘lsa** yaratiladi, tekshiruv va yozuv bitta root jarayonida (SA S-1): mavjudi — `bor, tegilmadi`;
+bo‘sh fayl yoki symlink — `qo‘lda tekshiring` (qayta yaratilmaydi). Ataylab almashtirish — faqat 4.0. `ton_witness_api_key` — `change-me-<rand>` (jonli worker rad etadi; haqiqiysi SECRETS-TONAPI.md 3):
 
 ```bash
 sudo install -d -m 0700 -o root -g root /etc/ggpin /etc/ggpin/secrets
-for f in wallet_enc_key fragment_session_enc_key ton_witness_api_key; do
-  openssl rand -base64 32 | sudo install -m 0400 -o 10003 -g 10003 /dev/stdin /etc/ggpin/secrets/$f
-done
-openssl rand -base64 32 | sudo install -m 0400 -o 10004 -g 10004 /dev/stdin /etc/ggpin/secrets/bank_feed_enc_key
-openssl rand -hex 32    | sudo install -m 0400 -o 70    -g 70    /dev/stdin /etc/ggpin/secrets/postgres_password
+mk() { sudo bash -c 'p=/etc/ggpin/secrets/$1; if [ -L "$p" ]; then cat >/dev/null; echo "symlink, qo‘lda tekshiring: $1" >&2; elif [ -d "$p" ]; then cat >/dev/null; echo "papka, qo‘lda tekshiring: $1" >&2; elif [ -s "$p" ]; then cat >/dev/null; echo "bor, tegilmadi: $1" >&2; elif [ -e "$p" ]; then cat >/dev/null; echo "bo‘sh, qo‘lda tekshiring: $1" >&2; else install -m 0400 -o "$2" -g "$2" /dev/stdin "$p"; fi' _ "$1" "$2"; }
+for f in wallet_enc_key fragment_session_enc_key; do openssl rand -base64 32 | mk "$f" 10003; done
+printf 'change-me-%s\n' "$(openssl rand -hex 16)" | mk ton_witness_api_key 10003
+openssl rand -base64 32 | mk bank_feed_enc_key 10004
+openssl rand -hex 32    | mk postgres_password 70
 sudo sh -c "stat -c '%n %a %u:%g' /etc/ggpin/secrets/*"   # hammasi 400, egalari jadvaldagidek (glob root shell’ida: papka 0700)
 ```
 
-- README-2 12-qadamdagi «placeholder» kalitlar ham aynan shu buyruq bilan yaratilgan. Ularning **ustidan** birinchi blob shifrlanishidan oldin
-  yangisini yozish tavsiya etiladi (qayerda, kim ko‘rgani noma’lum bo‘lgan nusxa qolmasin).
-- `postgres_password` faqat birinchi `initdb` da ishlatiladi; superuser keyin faqat konteyner ichidagi socket orqali kiradi (`pg_hba.conf`:
-  TCP orqali rad). Shuning uchun uning zaxirasi ham, almashtirilishi ham kerak emas.
+- README-2 12-qadam placeholder’lari ham shu nomlarda va 1-buyruq ularga tegmaydi: birinchi blob shifrlanishidan oldin 4.0 (b) bilan almashtiring.
+- `postgres_password` faqat birinchi `initdb` da; superuser keyin faqat konteyner socket’i orqali (`pg_hba.conf`: TCP rad) — zaxira, almashtirish kerak emas.
 
 ## 2. Env sirlari
 
@@ -73,6 +72,7 @@ sudo sh -c "stat -c '%n %a %u:%g' /etc/ggpin/secrets/*"   # hammasi 400, egalari
 | `PAY_TOKEN_PEPPER`                       | api                                                                                                                          | `--random-b64url`                                            | barcha to‘lov havolalari o‘ladi (docs/05 runbook 8): kam yuklangan vaqtda |
 | `TELEGRAM_WEBHOOK_SECRET`                | api                                                                                                                          | `--random-b64url` (base64url = ruxsat etilgan belgilar)      | api qayta yaratilganda `setWebhook` yangi sir bilan chaqiriladi           |
 | `TELEGRAM_BOT_TOKEN`                     | api                                                                                                                          | BotFather → `$E /etc/ggpin/api.env TELEGRAM_BOT_TOKEN --tty` | BotFather `/revoke` → yangi token → `--tty` → api qayta yaratiladi        |
+| `BETA_ALLOWLIST_TELEGRAM_IDS`            | api; sir emas, lekin majburiy: `BETA_MODE=closed` da bo‘sh yoki `<...>` bo‘lsa api boot to‘xtaydi (D-73 (12))                | beta id’lari, vergul bilan → `--tty`                         | olingan foydalanuvchi `403 BETA_CLOSED`; api qayta yaratiladi             |
 | `TON_API_KEY`                            | worker                                                                                                                       | provayder kabineti → `--tty`                                 | provayderda yangi kalit → `--tty` → worker qayta yaratiladi               |
 | `TON_MNEMONIC_ENC`                       | worker                                                                                                                       | 3.1 (`ton:encrypt-mnemonic`)                                 | 4.1                                                                       |
 | `BANK_FEED_API_ID`, `BANK_FEED_API_HASH` | bankfeed                                                                                                                     | my.telegram.org → `--tty`                                    | yangi ilova = yangi login (4.3)                                           |
@@ -85,8 +85,7 @@ Har qiymat har xil (api bir xil sirlarni rad etadi). Env fayl o‘zgargach servi
 
 ## 3. Worker kalitlari bilan ishlaydigan CLI’lar (TTY, bir martalik konteyner)
 
-Oldin (README-2 14-qadam 2-band): swap va core dump o‘chiq, `worker`/`bankfeed` `read_only` + `/tmp` tmpfs, kalit fayllar 0400 o‘z uid’ida
-(`preflight.sh` buni tasdiqlaydi). Blob uchun RAM’dagi papka, egasi CLI ishlaydigan uid:
+Oldin (README-2 14-qadam 2-band, `preflight.sh` tasdiqlaydi): swap/core dump o‘chiq, `read_only` + `/tmp` tmpfs, kalitlar 0400 o‘z uid’ida. Blob papkasi (RAM, egasi CLI uid’i):
 
 ```bash
 sudo install -d -m 0700 -o 10003 -g 10003 /run/ggpin-incoming     # bankfeed uchun: -o 10004 -g 10004
@@ -99,8 +98,7 @@ $K run --rm --no-deps --name ggpin-keytool -v /run/ggpin-incoming:/out worker \
   sh -c 'umask 077; exec node dist/cli/ton-encrypt-mnemonic.js > /out/ton-wallet.env'
 ```
 
-- 24 so‘z yashirin so‘rovda kiritiladi (ekranda ko‘rinmaydi, logga yozilmaydi). stdout faylga ketadi, so‘rovlar terminalga — shuning uchun
-  yo‘naltirish konteyner **ichida** (`sh -c`). Ibora qog‘ozdan, yuzma-yuz; rasm, bulut, messenjer yo‘q (D-71 (4)).
+- 24 so‘z yashirin so‘rovda (ekran, logga chiqmaydi); stdout faylga, so‘rovlar terminalga — yo‘naltirish konteyner **ichida** (`sh -c`). Ibora qog‘ozdan, yuzma-yuz; rasm, bulut, messenjer yo‘q (D-71 (4)).
 - `worker.env` da `TON_NETWORK=mainnet` bo‘lishi shart (kalit va tarmoq blob’ga bog‘lanadi).
 
 ```bash
@@ -111,7 +109,7 @@ sudo shred -u /run/ggpin-incoming/ton-wallet.env && sudo rmdir /run/ggpin-incomi
 $C up -d --force-recreate --no-deps worker  # /etc/<project>/restore-quarantine bo‘lsa — to‘xtang
 ```
 
-`FULFILLMENT_DRY_RUN=false` faqat p5 S12 darvozalari ochilganda va ega aniq qaror qilganda (docs/10); bu runbook uni o‘zgartirmaydi.
+`FULFILLMENT_DRY_RUN=false` faqat p5 S12 darvozalari, [SECRETS-TONAPI.md](SECRETS-TONAPI.md) §3 «Haqiqiy kalitni yozish» (3b: `source=staged RESULT=PASSED`, negative control bilan) va egasining aniq qarori bilan (docs/10); bu runbook uni o‘zgartirmaydi.
 
 ### 3.2 Fragment sessiyasi → `FragmentSession` (E10, faqat E8 dan keyin)
 
@@ -120,9 +118,7 @@ $K run --rm --no-deps --name ggpin-keytool worker node dist/cli/fragment-session
 ```
 
 Brauzerdagi `Cookie` sarlavhasi yashirin so‘rovga joylanadi (ko‘rinmaydi, diskka tushmaydi). Shifrlangan holda DB’ga `ggpin_fulfillment` roli
-bilan yoziladi; ekranga faqat kalit fingerprint’i (8 hex) chiqadi — worker boot logidagi bilan bir xil bo‘lishi kerak.
-
-Clipboard qoidasi — 0-bo‘lim 6-band (bu yerda cookie clipboard orqali o‘tadi).
+bilan yoziladi; ekranga faqat kalit fingerprint’i (8 hex) chiqadi — worker boot logidagi bilan bir xil bo‘lishi kerak. Clipboard: 0-bo‘lim 6-band.
 
 ### 3.3 Bank-feed login → `BANK_FEED_SESSION_ENC` (E8; docs/05 runbook 1)
 
@@ -144,16 +140,21 @@ Telefon, kod va 2FA paroli — yashirin so‘rovlarda. `BANK_FEED_MODE=live` ga 
 Umumiy: almashtirishdan keyin `preflight.sh --expect-running` (`fail=0`) va 5-bo‘limdagi zaxira to‘plami yangilanadi. Sabab va vaqt AuditLog’ga
 emas, ega jurnaliga yoziladi (kim, qachon, nega).
 
+**4.0 Kalit faylini ataylab almashtirish** (1-buyruq mavjud faylga tegmaydi). Faqat (a) 4.1–4.3 tartibi ichida yoki (b) shu kalit bilan hali hech
+narsa shifrlanmagan placeholder uchun (1-bo‘lim). Tonapi kaliti uchun 4.0 **ishlatilmaydi** — faqat SECRETS-TONAPI.md 3. `<uid>` — 1-bo‘lim jadvalidan:
+`openssl rand -base64 32 | sudo install -m 0400 -o <uid> -g <uid> /dev/stdin /etc/ggpin/secrets/<fayl>` (ustidan yozadi). **Diqqat:**
+`wallet_enc_key` dan keyin `TON_MNEMONIC_ENC` 3.1 (`ton:encrypt-mnemonic`) bilan qayta shifrlanmasa **worker boot qilmaydi** (4.1 (3)).
+
 **4.1 `wallet_enc_key` / `TON_MNEMONIC_ENC`.** Hamyon iborasining o‘zi sizgan deb gumon qilinsa — bu kalit almashtirish emas, **hamyon
 almashtirish** (D-71 (4)): yangi hamyon, pul unga, Fragment qayta ulanadi, keyin quyidagi tartib. Faqat kalit yangilanadi:
-(1) `$C stop worker` — `fulfill-order` job’lari Redis’da kutadi; (2) 1-buyruq bilan yangi `wallet_enc_key` (ustidan); (3) 3.1 — qog‘ozdagi
+(1) `$C stop worker` — `fulfill-order` job’lari Redis’da kutadi; (2) 4.0 bilan yangi `wallet_enc_key` (`<uid>` 10003); (3) 3.1 — qog‘ozdagi
 ibora bilan qayta shifrlash; (4) `$C up -d --force-recreate --no-deps worker`; worker boot’da blob va kalit mosligini tekshiradi. (`/etc/<project>/restore-quarantine` bo‘lsa — to‘xtang)
 
-**4.2 `fragment_session_enc_key`.** (1) `$C stop worker`; (2) yangi kalit; (3) 3.2 — sessiyani qayta import (eski blob yangi kalit bilan
+**4.2 `fragment_session_enc_key`.** (1) `$C stop worker`; (2) 4.0 bilan yangi kalit (10003); (3) 3.2 — sessiyani qayta import (eski blob yangi kalit bilan
 o‘qilmaydi); (4) `$C up -d --force-recreate --no-deps worker`. (`/etc/<project>/restore-quarantine` bo‘lsa — to‘xtang)
 
 **4.3 `bank_feed_enc_key` / `BANK_FEED_SESSION_ENC`.** Faqat yangi login bilan birga: (1) `bankfeed.env` da `BANK_FEED_MODE=off`,
-`$C up -d --force-recreate --no-deps bankfeed`; (2) Telegram → Devices: eski sessiyani yopish; (3) yangi kalit (10004); (4) 3.3; (`/etc/<project>/restore-quarantine` bo‘lsa — to‘xtang)
+`$C up -d --force-recreate --no-deps bankfeed`; (2) Telegram → Devices: eski sessiyani yopish; (3) 4.0 bilan yangi kalit (10004); (4) 3.3; (`/etc/<project>/restore-quarantine` bo‘lsa — to‘xtang)
 (5) `BANK_FEED_MODE=live`, qayta yaratish; `newAuthorization` + pauza kutiladi → runbook 3a → `card:resume --confirm-security-pause`.
 
 **4.4 Postgres paroli (`ggpin_api` va boshqalar).** README-3 2-qadamdagi bitta rol uchun: yangi parol fayli → `\password` (pipe) →
@@ -179,7 +180,7 @@ passphrase bilan ochiladi (5). To‘plamda `/etc/ggpin` ning **hammasi** bor, sh
 - **ops bot:** BotFather → ops bot → `/revoke`, yangi token → `ops_bot_token` (10006), `$C up -d --force-recreate --no-deps monitor`.
 - **Dead-man URL’lari:** Healthchecks.io’da ikkala check uchun yangi ping URL (eskisini o‘chirish) → `deadman_host_url` (10006),
   `deadman_backup_url` (70); monitor va backup qayta yaratiladi. Eski URL bilan begona «tirik» signal yubora olmasin.
-- **`redis_ops_password`** — 4.5 (`ops` xeshi ACL’da ham yangilanadi); **`postgres_password`** ham yangilanadi (1-buyruq + superuser `\password`).
+- **`redis_ops_password`** — 4.5 (`ops` xeshi ACL’da ham yangilanadi); **`postgres_password`** ham yangilanadi (4.0 kabi — `openssl rand -hex 32`, uid 70; 1-buyruq mavjud faylga tegmaydi — + superuser `\password`).
 - **Hisoblar (SA S5F-8):** bank-feed Telegram akkauntida 2FA paroli yangilanadi, Settings → Privacy → Active websites’da Fragment uzib
   qo‘yiladi (keyin 3.2); GitHub (ghcr push) va VPS’dagi pull tokeni, B2, Healthchecks.io, BotFather egasi, domen registratori — sherik
   kirgan har biri: parol + 2FA yangilanadi, uning a’zoligi/tokeni o‘chiriladi. Ikkinchi TON hamyoni (D-71) ham 4.1 kabi almashtiriladi;

@@ -1,9 +1,9 @@
 'use client';
 
-import { ErrorState, Icon } from '@repo/ui';
+import { ErrorState, FadeIn, Icon } from '@repo/ui';
 import { CloudOff } from 'lucide-react';
 import { useTranslations } from 'next-intl';
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import type { Feed } from './history-feed';
 import { HistorySkeleton } from './HistorySkeleton';
 
@@ -24,6 +24,9 @@ export function FeedFrame<T>({
 }) {
   const t = useTranslations('account.history');
   const common = useTranslations('common');
+  // Skeleton → content: only content that replaces a skeleton this mount showed fades in. Fixed
+  // at mount on purpose (accepted): a later hard reload of the data inside this mount does not fade.
+  const [hadSkeleton] = useState(() => feed.status === 'pending');
   if (feed.status === 'pending') return <HistorySkeleton label={t('loading')} />;
   if (feed.status === 'error') {
     return (
@@ -37,5 +40,13 @@ export function FeedFrame<T>({
       />
     );
   }
-  return feed.items.length === 0 ? empty : children;
+  // Skeleton → rows: a 140 ms fade; paging keeps this box mounted, so it plays once per list.
+  return feed.items.length === 0 ? (
+    empty
+  ) : (
+    // The day sections of the Mini App are siblings in a gap-4 column: the box keeps that column.
+    <FadeIn animate={hadSkeleton} className="flex flex-col gap-4">
+      {children}
+    </FadeIn>
+  );
 }

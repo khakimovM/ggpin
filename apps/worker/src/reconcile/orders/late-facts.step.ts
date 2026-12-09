@@ -1,6 +1,7 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { RECONCILE_BATCH_LIMIT, describeErrorForLog } from '@repo/shared';
 import { OrderLockUnavailableError } from '../../fulfillment/order-lock';
+import { TonBounceWitness } from '../../ton/ton-bounce-witness';
 import { foreignRef } from '../../ton/ton-late-hint';
 import { otherTransferLateNotices } from '../../ton/ton-notices';
 import { TonLateService, type LateCheck } from '../../ton/ton-late.service';
@@ -36,11 +37,14 @@ import {
 // walk, from that fact too (S9i, S9f SA N-2): one lost enqueue at the decision is made good. So
 // does an OTHER_TRANSFER mark of a settled order (`tonLateConfirmed` <T1>_<auditId>, S9i R1), both
 // only while the decided hint is inside the notify dedupe window (R2, late-hint-repeats.ts).
+// S12 (Q-13): a last walk takes the BOUNCED transfers of NEEDS_REVIEW orders whose bounce no
+// witness verified yet; TonBounceWitness reads the return transaction on every source and adds
+// `verifiedBy` (the owner's TON_BOUNCED refund needs it). Nothing proven: WAIT, the order stays.
 
 /** Each list's share of the tick's batch. */
 const PAGE = Math.floor(RECONCILE_BATCH_LIMIT / 4);
 
-type Walk = 'failed' | 'hints' | 'notSent' | 'scanMarks' | 'confirmed';
+type Walk = 'failed' | 'hints' | 'notSent' | 'scanMarks' | 'confirmed' | 'bounced';
 
 @Injectable()
 export class LateFactsStep implements ReconcileStep {
@@ -52,11 +56,13 @@ export class LateFactsStep implements ReconcileStep {
     notSent: null,
     scanMarks: null,
     confirmed: null,
+    bounced: null,
   };
 
   constructor(
     private readonly repository: LateFactsRepository,
     private readonly late: TonLateService,
+    private readonly bounces: TonBounceWitness,
     private readonly notifier: ReconcileNotifier,
     @Inject(RECONCILE_ORDER_LOCK) private readonly lock: ReconcileOrderLock,
     @Inject(TON_HOT_WALLET_ADDRESS) private readonly wallet: TonHotWalletAddress,
@@ -113,6 +119,13 @@ export class LateFactsStep implements ReconcileStep {
       if (item.lateDestination) await this.episodeAlert(item.orderId, context);
       if (item.lateBounce || item.lateDestination) continue;
       await this.one(item, tally, context, () => this.late.lateBounce(item.transferId));
+    }
+    const bounced = this.advance(
+      'bounced',
+      await this.repository.unverifiedBouncePage(scope, this.cursors.bounced, PAGE),
+    );
+    for (const item of bounced) {
+      await this.one(item, tally, context, () => this.bounces.verify(item.transferId));
     }
     return tally.report();
   }

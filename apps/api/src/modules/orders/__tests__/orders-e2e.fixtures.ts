@@ -96,6 +96,8 @@ export interface QuoteOptions {
   readonly providerRef?: string | null;
   /** A stored recipient of another shape (an older input rule). */
   readonly recipient?: Prisma.InputJsonObject;
+  /** The locked TON cost (default COST_NANO); at most MAX_COST_NANO. */
+  readonly costMinor?: bigint;
 }
 
 /**
@@ -120,7 +122,7 @@ export function insertQuote(
           ? `ref_${randomBytes(6).toString('hex')}`
           : options.providerRef,
       costCurrency: 'TON',
-      costMinor: COST_NANO,
+      costMinor: options.costMinor ?? COST_NANO,
       fxRateId: catalog.fxRateId,
       costSnapshotId: catalog.costSnapshotId,
       priceTiyin: options.priceTiyin ?? PRICE_TIYIN,

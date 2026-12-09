@@ -65,6 +65,7 @@ export const skuFields = (row: AdminSkuSource) => ({
   supplierSku: row.supplierSku,
   markupBps: row.markupBps,
   minMarginTiyin: row.minMarginTiyin,
+  fixedPriceTiyin: row.fixedPriceTiyin,
   isActive: row.isActive,
   sort: row.sort,
 });

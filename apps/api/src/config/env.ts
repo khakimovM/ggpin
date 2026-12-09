@@ -2,6 +2,8 @@ import { TOPUP_DEFAULTS, parseOwnerAlertChatIds, testModeOutsideJestProblem } fr
 import { z } from 'zod';
 import { adminOriginProblems } from './admin-origin-env';
 import { adminWriteEnvShape } from './admin-write-env';
+import { betaEnvProblems, betaEnvShape } from './beta-env';
+import { checkoutLimitProblems, checkoutLimitShape } from './checkout-limit-env';
 import { databaseUrlProblems } from './db-url-env';
 import {
   duplicateSecretProblems,
@@ -12,6 +14,7 @@ import {
   workerSecretProblems,
 } from './env-security';
 import { topupEnvProblems, topupTuningProblems, topupTuningShape } from './topup-env';
+import { telegramIdList } from './telegram-id-list';
 import { parseTrustedProxies } from './trust-proxy';
 import { watchdogShape } from './watchdog-env';
 
@@ -49,20 +52,6 @@ const WEBHOOK_SECRET_FORMAT = /^[A-Za-z0-9_-]{32,256}$/;
 
 // Origins feed the CORS allowlist, so "https://x.uz/" and "https://x.uz" normalise to one form.
 const httpOrigin = httpUrl.transform((v) => new URL(v).origin);
-
-const telegramIdList = z
-  .string()
-  .default('')
-  .transform((v) =>
-    v
-      .split(',')
-      .map((s) => s.trim())
-      .filter((s) => s !== ''),
-  )
-  .pipe(
-    z.array(z.string().regex(/^\d+$/, 'must be a comma-separated list of numeric Telegram ids')),
-  )
-  .transform((ids): readonly bigint[] => ids.map((id) => BigInt(id)));
 
 const EnvSchema = z
   .object({
@@ -139,6 +128,8 @@ const EnvSchema = z
     ADMIN_CONFIRM_THRESHOLD_TIYIN: bigintString('100000000'),
     ADMIN_OPERATOR_REFUND_MAX_TIYIN: bigintString('50000000'),
     ...adminWriteEnvShape,
+    // Closed beta gate on the money entry points (beta-env.ts).
+    ...betaEnvShape,
     // Phase 3 (pricing): how far the real supplier cost may rise above the quoted cost before
     // fulfillment holds the order. Basis points (300 = 3%); stored on every quote as maxCost.
     PRICE_TOLERANCE_BPS: z.coerce.number().int().min(0).max(10_000).default(300),
@@ -146,6 +137,7 @@ const EnvSchema = z
     // and refused in production (checked below): a worker left in dry-run must never be able to
     // make the API sell at invented prices just because NODE_ENV is not "production".
     PRICING_ALLOW_SIMULATED: bool('false'),
+    ...checkoutLimitShape,
     // Phase 4 (payments): provider credentials and top-up bounds.
     // Defaults come from TOPUP_DEFAULTS (packages/shared), the one place the owner's limits live.
     TOPUP_MIN_TIYIN: bigintString(String(TOPUP_DEFAULTS.MIN_TIYIN)),
@@ -238,6 +230,7 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
   problems.push(...databaseUrlProblems(clean));
   problems.push(...duplicateSecretProblems(clean));
   problems.push(...telegramModeProblems(clean));
+  problems.push(...betaEnvProblems(clean));
   let productionReported: readonly string[] = [];
 
   if (clean.NODE_ENV === 'production') {
@@ -267,7 +260,7 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
         problems.push(`${name}: must use https in production`);
       }
     }
-    problems.push(...adminOriginProblems(clean));
+    problems.push(...adminOriginProblems(clean), ...checkoutLimitProblems(clean));
     // The Mini App button and bot links cannot work without it; dev may leave it empty.
     if (clean.MINI_APP_URL === undefined) problems.push('MINI_APP_URL: is required in production');
     // Bank-feed alerts (reviews, DEBITs, chain breaks) are the owner's only signal that money

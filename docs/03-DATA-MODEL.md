@@ -116,24 +116,25 @@ Prisma ifodalay olmaydigan qismlar (trigger va `CHECK`) xom SQL sifatida shu mig
    kod ham, `… is append-only` matni ham klientgacha yetib boradi.
 3. **`CHECK` cheklovlari:**
 
-   | Jadval                         | Cheklov                                                                                                                                                        |
-   | ------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-   | `LedgerEntry`                  | ishora turga qarab (jadval pastda); noma'lum tur rad etiladi (`ELSE false`) — yangi tur qo‘shilsa, cheklov ham yangilanadi                                     |
-   | `CoinEntry`                    | `EARN` > 0; `SPEND`, `EXPIRE` < 0; `ADJUSTMENT` ≠ 0; `REVERSAL` < 0 (faqat keshbekni qaytaradi; migratsiya 12, `CoinEntry_reversal_sign_check`)                |
-   | `Order`, `Quote`               | `quantity` > 0, `priceTiyin` > 0, `costMinor` > 0, `maxCostMinor` ≥ `costMinor`                                                                                |
-   | `Order`                        | `0 ≤ discountTiyin < priceTiyin` (`priceTiyin` — chegirmadan oldingi narx; 3-migratsiyada qat'iylashtirilgan)                                                  |
-   | `PaymentIntent`, `Payment`     | `amountTiyin` > 0                                                                                                                                              |
-   | `Sku`                          | `quantity` > 0, `minMarginTiyin` ≥ 0, `markupBps` ≥ 0 (ustama 100% dan oshishi mumkin, shuning uchun yuqori chegara yo‘q)                                      |
-   | `Product`                      | `minQty`, `maxQty` > 0 va `minQty` ≤ `maxQty`; `allowCustomQty` bo‘lsa ikkalasi ham to‘ldirilgan (`_custom_qty_check`, 7-migratsiya)                           |
-   | `CostSnapshot`                 | `costMinor` > 0, `basisQuantity` > 0, `currency` ∈ `TON`, `USDT`; `adapter`, `source` bo‘sh emas (7-migratsiya)                                                |
-   | `Quote`                        | `costCurrency` ∈ `TON`, `USDT` (`_cost_currency_check`, 7-migratsiya)                                                                                          |
-   | `Voucher`                      | `costMicroUsdt` > 0                                                                                                                                            |
-   | `FulfillmentAttempt`           | `attemptNo` > 0, `costMinor` ≥ 0                                                                                                                               |
-   | `WalletSnapshot`               | `nanoTon` ≥ 0, `microUsdt` ≥ 0 (6-migratsiyada ustunlar nomi o‘zgargan, CHECK nomi bilan birga ko‘chgan)                                                       |
-   | `BonusCode`                    | `maxUses` > 0, `0 ≤ usedCount ≤ maxUses` (`_usage_check`); aynan bitta mukofot ustuni, `rewardType` ga mos, > 0 (`_reward_check`, 6-migratsiya)                |
-   | `DiscountTier`, `DiscountCode` | `bps` 0..9999 (3-migratsiyada qat'iylashtirilgan); `DiscountTier.priceCoins` > 0                                                                               |
-   | `FxRate`                       | `rate` — musbat o‘nlik qator, ko‘pi bilan 18 xona (`money.ts` bilan bir xil); `pair` ∈ `USDT_UZS`, `TON_USDT`, `TON_UZS` va `source` bo‘sh emas (7-migratsiya) |
-   | `User`                         | `referredById` ≠ `id` (o‘zini o‘zi taklif qila olmaydi)                                                                                                        |
+   | Jadval                         | Cheklov                                                                                                                                                             |
+   | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+   | `LedgerEntry`                  | ishora turga qarab (jadval pastda); noma'lum tur rad etiladi (`ELSE false`) — yangi tur qo‘shilsa, cheklov ham yangilanadi                                          |
+   | `CoinEntry`                    | `EARN` > 0; `SPEND`, `EXPIRE` < 0; `ADJUSTMENT` ≠ 0; `REVERSAL` < 0 (faqat keshbekni qaytaradi; migratsiya 12, `CoinEntry_reversal_sign_check`)                     |
+   | `Order`, `Quote`               | `quantity` > 0, `priceTiyin` > 0, `costMinor` > 0, `maxCostMinor` ≥ `costMinor`                                                                                     |
+   | `Order`                        | `0 ≤ discountTiyin < priceTiyin` (`priceTiyin` — chegirmadan oldingi narx; 3-migratsiyada qat'iylashtirilgan)                                                       |
+   | `PaymentIntent`, `Payment`     | `amountTiyin` > 0                                                                                                                                                   |
+   | `Sku`                          | `quantity` > 0, `minMarginTiyin` ≥ 0, `markupBps` ≥ 0 (ustama 100% dan oshishi mumkin, shuning uchun yuqori chegara yo‘q)                                           |
+   | `Sku`                          | `fixedPriceTiyin` — `NULL` yoki `> 0`, butun so‘m (`% 100 = 0`), `≤ 10 000 000 000` (100 mln so‘m) (`Sku_fixed_price_check`, migratsiya `p9_sku_fixed_price`, D-87) |
+   | `Product`                      | `minQty`, `maxQty` > 0 va `minQty` ≤ `maxQty`; `allowCustomQty` bo‘lsa ikkalasi ham to‘ldirilgan (`_custom_qty_check`, 7-migratsiya)                                |
+   | `CostSnapshot`                 | `costMinor` > 0, `basisQuantity` > 0, `currency` ∈ `TON`, `USDT`; `adapter`, `source` bo‘sh emas (7-migratsiya)                                                     |
+   | `Quote`                        | `costCurrency` ∈ `TON`, `USDT` (`_cost_currency_check`, 7-migratsiya)                                                                                               |
+   | `Voucher`                      | `costMicroUsdt` > 0                                                                                                                                                 |
+   | `FulfillmentAttempt`           | `attemptNo` > 0, `costMinor` ≥ 0                                                                                                                                    |
+   | `WalletSnapshot`               | `nanoTon` ≥ 0, `microUsdt` ≥ 0 (6-migratsiyada ustunlar nomi o‘zgargan, CHECK nomi bilan birga ko‘chgan)                                                            |
+   | `BonusCode`                    | `maxUses` > 0, `0 ≤ usedCount ≤ maxUses` (`_usage_check`); aynan bitta mukofot ustuni, `rewardType` ga mos, > 0 (`_reward_check`, 6-migratsiya)                     |
+   | `DiscountTier`, `DiscountCode` | `bps` 0..9999 (3-migratsiyada qat'iylashtirilgan); `DiscountTier.priceCoins` > 0                                                                                    |
+   | `FxRate`                       | `rate` — musbat o‘nlik qator, ko‘pi bilan 18 xona (`money.ts` bilan bir xil); `pair` ∈ `USDT_UZS`, `TON_USDT`, `TON_UZS` va `source` bo‘sh emas (7-migratsiya)      |
+   | `User`                         | `referredById` ≠ `id` (o‘zini o‘zi taklif qila olmaydi)                                                                                                             |
 
    `Quote`da chegirma ustuni yo‘q, shuning uchun "chegirma ≤ narx" cheklovi faqat `Order`da.
 
@@ -1243,13 +1244,39 @@ bo‘la oladi). Migratsiya qo‘shimcha: to‘rt funksiya va to‘rt deferred co
 
 ## Nima qayerda hisoblanadi
 
-| Ko‘rsatkich              | Qayerda                                                                                     |
-| ------------------------ | ------------------------------------------------------------------------------------------- |
-| Balans                   | `SUM(LedgerEntry.amountTiyin) WHERE userId` + Redis kesh                                    |
-| Keshbek tangalari        | `SUM(CoinEntry.coins)`                                                                      |
-| Referal daromadi         | net: `SUM(LedgerEntry WHERE kind IN (REFERRAL_BONUS, REFERRAL_BONUS_REVERSAL))` (D-72 (13)) |
-| Buyurtma foydasi (admin) | `priceTiyin − discountTiyin − costMinor × fx` (buyurtmadagi snapshot bilan)                 |
-| Hot wallet balansi       | worker, zanjirdan + `WalletSnapshot`                                                        |
-| Karta sig‘imi (P2P)      | `cardTotals` (`@repo/db`): `PARSED CREDIT` xabarlar + band to‘lanmagan so‘rovlar            |
-| Kunlik to‘ldirish limiti | `usedTopupBaseSince` (`@repo/db`): `baseAmountTiyin` + so‘rovsiz review credit (D-54)       |
-| Qo‘lda berilgan pul      | `manualCreditsSince` (`@repo/db`): musbat `ADJUSTMENT` + review `TOPUP`                     |
+| Ko‘rsatkich              | Qayerda                                                                                                                             |
+| ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------- |
+| Balans                   | `SUM(LedgerEntry.amountTiyin) WHERE userId` + Redis kesh                                                                            |
+| Keshbek tangalari        | `SUM(CoinEntry.coins)`                                                                                                              |
+| Referal daromadi         | net: `SUM(LedgerEntry WHERE kind IN (REFERRAL_BONUS, REFERRAL_BONUS_REVERSAL))` (D-72 (13))                                         |
+| Buyurtma foydasi (admin) | `priceTiyin − discountTiyin − costMinor × fx` (buyurtmadagi snapshot bilan)                                                         |
+| Paket narxi (D-87)       | `resolveSkuPrice` (`money-pricing.ts`): `Sku.fixedPriceTiyin` bo‘lsa — shu narx, aks holda formula; batafsil — «Qat’iy paket narxi» |
+| Hot wallet balansi       | worker, zanjirdan + `WalletSnapshot`                                                                                                |
+| Karta sig‘imi (P2P)      | `cardTotals` (`@repo/db`): `PARSED CREDIT` xabarlar + band to‘lanmagan so‘rovlar                                                    |
+| Kunlik to‘ldirish limiti | `usedTopupBaseSince` (`@repo/db`): `baseAmountTiyin` + so‘rovsiz review credit (D-54)                                               |
+| Qo‘lda berilgan pul      | `manualCreditsSince` (`@repo/db`): musbat `ADJUSTMENT` + review `TOPUP`                                                             |
+
+### Qat’iy paket narxi (D-87)
+
+- `Sku.fixedPriceTiyin BigInt?` — egasining paket uchun qo‘ygan narxi (tiyin, butun so‘m, 1 so‘m..100 mln so‘m).
+  `NULL` — narxni formula beradi (tannarx × kurs, ustama, minimal marja, butun so‘mga yuqoriga). `Quote` va `Order`
+  da ustun yo‘q: ular faqat qulflangan `priceTiyin` ni saqlaydi, shuning uchun narx o‘zgarishi mavjud kotirovka va
+  buyurtmaga ta’sir qilmaydi.
+- Narx faqat `money-pricing.ts` dagi `resolveSkuPrice` da hisoblanadi (kotirovka, katalog va admin preview — bitta
+  funksiya). Paket aynan sotilsa — `priceTiyin = fixedPriceTiyin`. Erkin miqdor (Stars) narxi o‘sha miqdorni narxlaydigan
+  paketdan olinadi: `ceil(fixed × miqdor / paket miqdori)`, butun so‘mga yuqoriga.
+- Pastki chegara (faqat qat’iy narx uchun, SA M-1): narx eng yomon holatdagi mukofotlarni (referal + keshbek + eng katta
+  chegirma tier’i, `PROMO_TOTAL_MAX_BPS` = 5 %, narxdan yuqoriga yaxlitlab) berib bo‘lgandan keyin ham
+  `tannarx (tiyinda, yuqoriga) + TON tarmoq to‘lovi + minMarginTiyin` ni qoplashi kerak. TON to‘lovi — bitta to‘lov uchun
+  `FIXED_PRICE_TON_FEE_NANO` (0,05 TON, worker’ning standart `TON_FEE_RESERVE_NANO`), o‘sha kurs bilan so‘mga yuqoriga;
+  USDT ta’minotchida 0. Shuning uchun `floor = ceil((tannarx + to‘lov + minMargin) × 10 000 / (10 000 − 500))` —
+  `fixedPriceFloorTiyin` (`money-fixed-floor.ts`). `narx < floor` bo‘lsa paket sotilmaydi: kotirovka
+  `503 PRICE_UNAVAILABLE`, katalogda shu paketning `fromPriceTiyin` i `null` (paket ko‘rinadi, narxsiz). Bu holat har
+  o‘qishda qayta hisoblanadi, `isActive` ga hech narsa yozilmaydi. Chegaraga aynan teng narx — ruxsat. Formula narxi bu
+  chegaraga tortilmaydi (mukofot va to‘lovni ustama qoplaydi, D-72 (10)). Fulfillment’dagi `maxCost` va HOLD qoidasi
+  o‘zgarmaydi (`maxCostFor` kotirovka paytida, qulflangan narxdan).
+- Qat’iy narxi bor paketning `quantity` si PATCH bilan o‘zgarsa, o‘sha so‘rovda `fixedPriceTiyin` ham bo‘lishi shart (yangi
+  qiymat, o‘sha qiymat yoki `null`), aks holda `400 REQUIRED` (SA L-2): eski narx yangi miqdorni jimgina sotmasin.
+- Chegirma kodlari (10-bosqich, hali kotirovkaga ulanmagan): chegirma qat’iy narxdan ham hisoblanadi va chegirmali summa
+  baribir `floor` dan past bo‘lmasligi kerak (`maxCostFor` chegirmani hisobga oladi va past bo‘lsa kotirovka bermaydi).
+- CHECK: `Sku_fixed_price_check`; ustun API roli uchun `GRANT UPDATE` ro‘yxatida (`deploy/postgres/grants.sql`).

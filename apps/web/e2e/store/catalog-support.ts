@@ -3,6 +3,7 @@ import uz from '@repo/i18n/uz.json';
 import type { Page, TestInfo } from '@playwright/test';
 import { installCatalogApi, type CatalogApiOptions } from '../fixtures/catalog';
 import { installFakeApi } from '../support/fake-api';
+import { settle } from '../support/settle';
 
 // Shared by catalog.spec.ts and catalog-states.spec.ts: open the web store as a signed-in user.
 
@@ -37,6 +38,7 @@ export const searchbox = (page: Page) => page.getByRole('searchbox');
 export const wide = (page: Page) => (page.viewportSize()?.width ?? 0) >= 1024;
 
 export async function shot(page: Page, testInfo: TestInfo, name: string) {
+  await settle(page);
   await testInfo.attach(name, {
     body: await page.screenshot({ fullPage: true }),
     contentType: 'image/png',

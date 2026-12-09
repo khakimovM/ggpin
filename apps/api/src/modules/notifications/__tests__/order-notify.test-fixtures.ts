@@ -1,5 +1,7 @@
 import type { TgOutboxJob } from '@repo/shared';
+import { AppError } from '../../../common/exceptions/app-error';
 import { buildTestEnv } from '../../../config/__tests__/test-env';
+import type { SkuPriceBook } from '../fulfillment-alert.renderer';
 import type { NotifySourcesRepository } from '../notify-sources.repository';
 import { OrderNotifyRenderer } from '../order-notify.renderer';
 
@@ -35,6 +37,8 @@ export interface FakeSources {
   ) => Promise<{ amountTiyin: bigint } | null>;
   tonTransfer?: () => Promise<unknown>;
   walletSnapshot?: () => Promise<unknown>;
+  sku?: (id: string) => Promise<unknown>;
+  heldCount?: (reason: string) => Promise<number>;
 }
 
 export function fakeSources(fake: FakeSources): NotifySourcesRepository {
@@ -45,6 +49,8 @@ export function fakeSources(fake: FakeSources): NotifySourcesRepository {
     orderPartialRefund: () => Promise.resolve(null),
     tonTransfer: () => Promise.resolve(null),
     walletSnapshot: () => Promise.resolve(null),
+    sku: () => Promise.resolve(null),
+    heldCount: () => Promise.resolve(0),
     ...fake,
   } as unknown as NotifySourcesRepository;
 }
@@ -56,6 +62,11 @@ export function orderRenderer(
   const config = buildTestEnv(miniAppUrl === null ? {} : { MINI_APP_URL: miniAppUrl });
   return new OrderNotifyRenderer(fakeSources(fake), config);
 }
+
+/** A price book with no fresh cost or FX rate: every evaluation is PRICE_UNAVAILABLE. */
+export const NO_PRICE_BOOK: SkuPriceBook = {
+  evaluateUnchecked: () => Promise.reject(new AppError('PRICE_UNAVAILABLE')),
+};
 
 /** NFKC folds formatMoney's no-break spaces, so snapshots do not depend on Intl spacing. */
 export const norm = (job: TgOutboxJob): TgOutboxJob => ({

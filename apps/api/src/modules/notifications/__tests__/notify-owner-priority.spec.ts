@@ -12,7 +12,7 @@ import type { ReferralBonusRenderer } from '../referral-bonus.renderer';
 import type { OrderNotifyRenderer } from '../order-notify.renderer';
 import { AlertSourceMissingError, type OwnerAlertRenderer } from '../owner-alert.renderer';
 import type { TgOutboxEnqueuer } from '../tg-outbox.enqueuer';
-import { fakeSources, type FakeSources } from './order-notify.test-fixtures';
+import { NO_PRICE_BOOK, fakeSources, type FakeSources } from './order-notify.test-fixtures';
 
 // Critical alerts jump the outbox queue (audit M-1 (b)); a database failure on the last attempt
 // still sends the alert with `?` (audit L-3); OwnerChatMissingError is logged once (review m5).
@@ -52,7 +52,7 @@ function setup(
     outbox,
     buildTestEnv(options.chatIds === null ? {} : { OWNER_ALERT_CHAT_ID: options.chatIds ?? OWNER }),
     {} as OrderNotifyRenderer,
-    new FulfillmentAlertRenderer(sources, { now: () => NOW }),
+    new FulfillmentAlertRenderer(sources, { now: () => NOW }, NO_PRICE_BOOK),
     { now: () => NOW },
     {} as ReferralBonusRenderer,
   );
@@ -88,8 +88,8 @@ describe('owner alert priority and last-attempt fallback', () => {
     ['bankChatAnomaly', 'UZCARD_BOT_OUTGOING_525969', 'critical'],
     ['listenerStopped', 'BANNED_525969', 'critical'],
     ['listenerDown', '1893488400000_525969', 'critical'],
-    ['held', 'cmorder1_cmattempt1', 'normal'],
-    ['tonDailyLimit', 'cmorder1_cmattempt1', 'normal'],
+    ['held', 'LIMIT_DAILY_525969', 'normal'],
+    ['tonDailyLimit', '20300101', 'normal'],
     ['chainBreak', 'r9', 'normal'],
   ] as const)('%s goes on the outbox as %s', async (alert, refId, priority) => {
     const { consumer, queued } = setup();
@@ -156,10 +156,19 @@ describe('owner alert priority and last-attempt fallback', () => {
 
   it('the same fallback for an order alert keeps only the order id of a composite ref', async () => {
     const { consumer, queued } = setup({ sources: { order: dbDown } });
-    const job = { id: 'n1', data: alertJob('held', 'cmorder1_cmattempt1'), ...attempt(4) };
+    const ref = 'cmorder1_lock_525969';
+    const job = { id: 'n1', data: alertJob('needsReview', ref), ...attempt(4) };
     await consumer.handle(job, 'api');
     expect(queued[0]?.job.text).toContain('Buyurtma: cmorder1');
-    expect(queued[0]?.job.text).not.toContain('cmattempt1');
+    expect(queued[0]?.job.text).not.toContain('_lock_');
+  });
+
+  it('K6: a grouped held alert whose count cannot be read falls back to its reason and hour', async () => {
+    const { consumer, queued } = setup({ sources: { heldCount: dbDown } });
+    const job = { id: 'n1', data: alertJob('held', 'NO_ADAPTER_525969'), ...attempt(4) };
+    await consumer.handle(job, 'api');
+    expect(queued[0]?.job.text).toContain('01.01.2030 14:00');
+    expect(queued[0]?.job.text).toContain('HELD: ? ta');
   });
 
   it('a bank-feed alert whose read fails on the last attempt is queued with ?', async () => {

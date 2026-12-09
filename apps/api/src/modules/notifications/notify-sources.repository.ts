@@ -6,6 +6,7 @@ import {
   RECONCILE_AUDIT,
   tashkentMonthStart,
   type OrderStatus,
+  type OrderStatusReason,
 } from '@repo/shared';
 import { PrismaService } from '../../infra/prisma/prisma.service';
 import { OVERSIZED, readBounded } from '../../infra/redis/bounded-read';
@@ -140,6 +141,11 @@ export class NotifySourcesRepository {
     });
   }
 
+  /** How many orders are HELD for `reason` now (K6: the grouped `held` / `tonDailyLimit` text). */
+  heldCount(reason: OrderStatusReason): Promise<number> {
+    return this.prisma.client.order.count({ where: { status: 'HELD', statusReason: reason } });
+  }
+
   /**
    * The delivery-reward decision of a REFERRAL_BONUS notice (phase 10 S3): the inviter (from the
    * OrderReward row, never the job), the granted bonus and the order's status now.
@@ -215,6 +221,25 @@ export class NotifySourcesRepository {
     return this.prisma.client.walletSnapshot.findUnique({
       where: { id },
       select: { id: true, address: true, nanoTon: true },
+    });
+  }
+
+  /**
+   * The pack of a fixed-price alert (D-87 (5)): its names, and what the price book needs to price
+   * it now (`FulfillmentAlertRenderer` prints its fixed price and its loss floor (cost + TON fee + minimum margin + the worst-case reward reserve, `fixedPriceFloorTiyin`)).
+   */
+  sku(id: string) {
+    return this.prisma.client.sku.findUnique({
+      where: { id },
+      select: {
+        id: true,
+        labelUz: true,
+        quantity: true,
+        markupBps: true,
+        minMarginTiyin: true,
+        fixedPriceTiyin: true,
+        product: { select: { id: true, nameUz: true, allowCustomQty: true } },
+      },
     });
   }
 

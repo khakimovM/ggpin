@@ -5,6 +5,7 @@ import { Address, type Transaction } from '@ton/core';
 import { PrismaService } from '../../infra/prisma/prisma.service';
 import type { FakeTonGateway } from '../fake-ton.gateway';
 import type { FakeDestinationScenario } from '../fake-ton-state';
+import { TonBounceWitness } from '../ton-bounce-witness';
 import type { TonChainWitness } from '../ton-gateway';
 import { TonLateReader } from '../ton-late-reader';
 import { TonLateRepository } from '../ton-late.repository';
@@ -44,6 +45,21 @@ export function lateServiceOf(
     moduleRef.get<symbol, TonHotWalletAddress>(TON_HOT_WALLET_ADDRESS),
     timing,
     E2E_PAY_ADDRESSES,
+  );
+}
+
+/** The S12 bounce witness check (Q-13), built the same way from the booted module. */
+export function bounceWitnessOf(
+  moduleRef: TestingModule,
+  gateway: FakeTonGateway,
+  witnesses: readonly TonChainWitness[] = [],
+  timing: TonTiming = TEST_TIMING,
+): TonBounceWitness {
+  return new TonBounceWitness(
+    new TonLateRepository(moduleRef.get(PrismaService)),
+    new TonLateReader(gateway, timing, witnesses),
+    moduleRef.get(TonNotifier),
+    moduleRef.get<symbol, TonHotWalletAddress>(TON_HOT_WALLET_ADDRESS),
   );
 }
 

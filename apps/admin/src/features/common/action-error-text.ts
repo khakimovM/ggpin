@@ -48,6 +48,8 @@ export const ACTION_FIELD_CODES = [
   'PRODUCT_SET_MISMATCH',
   'QUANTITY_RANGE',
   'QTY_OUT_OF_RANGE',
+  // A new quantity of a fixed-price package without the fixed price restated (D-87, SA L-2).
+  'REQUIRED',
   // Admin management (S9a, docs/04 «Adminlar»): a taken Telegram id; an OWNER row is the CLI's (Q7 a).
   'ADMIN_EXISTS',
   'OWNER_ROW',

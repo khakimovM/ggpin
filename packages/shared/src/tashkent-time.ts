@@ -37,3 +37,13 @@ export function tashkentDayStart(now: Date): Date {
 export function tashkentNextDayStart(now: Date): Date {
   return new Date(tashkentDayStart(now).getTime() + 24 * 60 * 60_000);
 }
+
+/** The UTC-day number of a real calendar date `yyyymmdd`, or null (20301345 is no date). */
+export function calendarDayNumber(key: string): number | null {
+  const y = Number(key.slice(0, 4));
+  const m = Number(key.slice(4, 6));
+  const d = Number(key.slice(6, 8));
+  const at = new Date(Date.UTC(y, m - 1, d));
+  const real = at.getUTCFullYear() === y && at.getUTCMonth() === m - 1 && at.getUTCDate() === d;
+  return real ? at.getTime() / (24 * 60 * 60_000) : null;
+}

@@ -6,6 +6,7 @@
 // (deploy/vps/preflight-envfacts.py). Every file of the two config directories is either in a role or
 // in IGNORED with its reason (CR r8 #3). Also: every `$E /etc/ggpin/<svc>.env NAME` line of the
 // runbooks names an allowed NAME.
+// Also (SA L-4): preflight's WORKER_ONLY_NAMES / API_ONLY_NAMES equal packages/shared/src/env-secrets.ts.
 // Usage: node deploy/vps/env-names-check.mjs [repo-root]   exit 0 = all allowed, 1 = a gap.
 // Reads source files only; prints names, never values.
 import { readdirSync, readFileSync } from 'node:fs';
@@ -24,7 +25,9 @@ const ROLES = {
     `${A}watchdog-env.ts`,
     `${A}admin-origin-env.ts`,
     `${A}admin-write-env.ts`,
+    `${A}beta-env.ts`,
     `${A}db-url-env.ts`,
+    `${A}checkout-limit-env.ts`,
   ],
   worker: [
     `${W}env.ts`,
@@ -51,6 +54,7 @@ const ROLES = {
 const IGNORED = {
   [`${A}config.module.ts`]: 'Nest wiring, no names',
   [`${A}trust-proxy.ts`]: 'parses TRUST_PROXY handed in by env.ts',
+  [`${A}telegram-id-list.ts`]: 'parses the id lists env.ts and beta-env.ts name',
   [`${A}cli-session-env.ts`]:
     'SSH_CONNECTION/SUDO_USER come from `exec -e` (README-2), never from the env file',
   [`${W}config.module.ts`]: 'Nest wiring, no names',
@@ -63,6 +67,10 @@ const IGNORED = {
   [`${W}fragment-import-env.ts`]: 'one-off CLI in the keytool container (worker.env names)',
   [`${W}fragment-record-env.ts`]: 'local recorder CLI; refuses NODE_* names, never in production',
   [`${W}ton-cli-env.ts`]: 'one-off CLI in the keytool container (worker.env names)',
+  [`${W}ton-witness-cli-env.ts`]:
+    'one-off ton:witness-check in the keytool container (names of ton-witness-env.ts)',
+  [`${W}ton-selftest-env.ts`]:
+    'local ton:selftest --record; OneDrive* roots only, refused in production',
 };
 // UPPER_CASE keys of parsed config objects and JS constants: not environment names.
 const NOT_ENV = new Set(
@@ -171,5 +179,52 @@ const lineRe = (doc) =>
 const [r1, r2] = [lineRe('deploy/vps/env-set.sh'), lineRe('deploy/vps/preflight-select.sh')];
 if (!r1 || r1 !== r2)
   gap('ENV_LINE_RE differs between env-set.sh and preflight-select.sh (or is missing)');
+// SA L-4: preflight's WORKER_ONLY_NAMES / API_ONLY_NAMES (preflight-select.sh) are a copy of the apps'
+// WORKER_ONLY_SECRETS / API_ONLY_SECRETS (packages/shared/src/env-secrets.ts): the same set, so a name
+// added on one side only fails here instead of passing preflight while the app refuses it (or back).
+const sharedList = (name) => {
+  const m = new RegExp(`export const ${name} = \\[([\\s\\S]*?)\\] as const;`).exec(
+    read('packages/shared/src/env-secrets.ts'),
+  );
+  if (!m) return null;
+  const body = m[1].replace(/\/\/.*$/gm, '');
+  // SA I-1: names only; a spread, a variable or a computed entry would hide a name from this check.
+  if (body.replace(/'[A-Z][A-Z0-9_]*'/g, '').replace(/[\s,]/g, '') !== '') return null;
+  return [...body.matchAll(/'([A-Z][A-Z0-9_]*)'/g)].map((x) => x[1]);
+};
+const preflightList = (name) => {
+  // SA I-1 / I-6: exactly one assignment of the name in the whole file, unanchored, so `+=`,
+  // `declare -g -x NAME=`, `typeset`, `readonly` and a mid-line `; NAME+=` count too. Comments are
+  // dropped first (a whole `#` line, and ` # ...` after code).
+  const lines = read('deploy/vps/preflight-select.sh')
+    .split('\n')
+    .filter((l) => !/^\s*#/.test(l))
+    .map((l) => l.replace(/\s#.*$/, ''));
+  const hits = lines.join('\n').match(new RegExp(`(^|[;&\\s])${name}\\+?=`, 'gm')) ?? [];
+  const line = hits.length === 1 ? lines.find((l) => l.startsWith(`${name}="`)) : undefined;
+  const m = line && /^[A-Z_]+="([A-Z0-9_ ]*)"$/.exec(line);
+  return m ? m[1].split(' ').filter(Boolean) : null;
+};
+for (const [shell, shared] of [
+  ['WORKER_ONLY_NAMES', 'WORKER_ONLY_SECRETS'],
+  ['API_ONLY_NAMES', 'API_ONLY_SECRETS'],
+]) {
+  const [a, b] = [preflightList(shell), sharedList(shared)];
+  if (!a || !b || a.length === 0 || b.length === 0) {
+    gap(
+      `${shell} (preflight-select.sh: one plain assignment) or ${shared} (env-secrets.ts: names only): not found, empty or not plain`,
+    );
+    continue;
+  }
+  const [sa, sb] = [new Set(a), new Set(b)];
+  const onlyShell = [...sa].filter((n) => !sb.has(n)).sort();
+  const onlyShared = [...sb].filter((n) => !sa.has(n)).sort();
+  const dup = a.length !== sa.size || b.length !== sb.size;
+  if (onlyShell.length || onlyShared.length || dup)
+    gap(
+      `${shell} != ${shared}: only in preflight [${onlyShell.join(' ')}], only in env-secrets.ts [${onlyShared.join(' ')}]${dup ? ', duplicates' : ''}`,
+    );
+  else console.log(`PASS  ${shell} == ${shared} (${sa.size} names)`);
+}
 console.log(`SUMMARY gaps=${gaps}`);
 process.exit(gaps ? 1 : 0);

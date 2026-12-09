@@ -249,10 +249,30 @@ describe('order:resolve input', () => {
           tonTransfer: { id: 'ckt0000000000000000000001' },
         },
       ] as never[];
-    expect(() => assertBounceRecorded(proof, attempt(bounce))).not.toThrow();
-    expect(() =>
-      assertBounceRecorded(proof, attempt({ ...bounce, returnedNanoTon: '235000000' })),
-    ).toThrow();
+    // S12 (Q-13): and an expiry witness must have verified it (`verifiedBy`, the worker's).
+    const verifiedBy = {
+      witnesses: 1,
+      returnTxHash: 'b'.repeat(64),
+      returnLt: '16',
+      checkedAt: 'x',
+    };
+    const witnessed = { ...bounce, verifiedBy };
+    expect(() => assertBounceRecorded(proof, attempt(witnessed))).not.toThrow();
+    const refusal = (recorded: object) => {
+      try {
+        assertBounceRecorded(proof, attempt(recorded));
+        return null;
+      } catch (error) {
+        return error;
+      }
+    };
+    expect(refusal(bounce)).toMatchObject({ details: { reason: 'BOUNCE_UNVERIFIED' } });
+    expect(refusal({ ...bounce, verifiedBy: { ...verifiedBy, witnesses: 0 } })).toMatchObject({
+      details: { reason: 'BOUNCE_UNVERIFIED' },
+    });
+    expect(refusal({ ...witnessed, returnedNanoTon: '235000000' })).toMatchObject({
+      details: { reason: 'BOUNCE_FACTS_MISMATCH' },
+    });
     expect(() => assertBounceRecorded(proof, [])).toThrow();
   });
 });

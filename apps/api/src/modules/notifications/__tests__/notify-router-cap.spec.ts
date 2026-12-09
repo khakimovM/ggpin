@@ -126,6 +126,22 @@ describe('NotifyRouter: hourly cap on row-less worker alerts', () => {
     expect(await t.run(jobOf(stopped), 'bankfeed')).toBe('queued');
   });
 
+  // K6 review #1: a grouped `held` alert names the orders HELD for its reason (a subject), so a
+  // backlog after an api outage (6 reasons x the hours before, of and after) is never capped.
+  it('a backlog of 13 grouped held alerts from fulfillment all render, none counted', async () => {
+    const t = setup();
+    const reasons = ['PRICE_ABOVE_MAX', 'NO_ADAPTER', 'LIMIT_PER_ORDER', 'LIMIT_DAILY'];
+    const backlog: NotifyJob[] = [-1, 0, 1, 2]
+      .flatMap((h) => reasons.map((reason) => `${reason}_${String(API_HOUR + h)}`))
+      .slice(0, 13)
+      .map((refId) => ({ kind: 'OWNER_ALERT', alert: 'held', refId }));
+    expect(new Set(backlog.map((job) => notifyJobId(job))).size).toBe(13);
+    for (const job of backlog) expect(await t.run(jobOf(job), 'fulfillment')).toBe('queued');
+    expect(t.handled).toHaveLength(13);
+    expect(t.caps.size).toBe(0);
+    expect(ROWLESS_WORKER_ALERTS).not.toContain('held');
+  });
+
   it('alerts about a row, customer notices and the api queue are never counted', async () => {
     const t = setup();
     for (let n = 0; n < 10; n += 1) {

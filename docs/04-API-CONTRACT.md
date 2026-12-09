@@ -23,6 +23,7 @@ implementatsiya bilan birga shu yerga yoziladi. Shakl o‘zgarishi — egadan so
 | 400  | `VALIDATION_ERROR`                                                             | Zod xatosi (`details.fields`)                                                                                                                                                                        |
 | 401  | `UNAUTHORIZED`, `INITDATA_INVALID`, `INITDATA_EXPIRED`, `TOKEN_REUSE_DETECTED` | auth                                                                                                                                                                                                 |
 | 403  | `USER_BLOCKED`, `PURCHASE_FROZEN`                                              | bloklangan / to‘lov qaytarilgan foydalanuvchi                                                                                                                                                        |
+| 403  | `BETA_CLOSED`                                                                  | yopiq beta (D-73 (12)): Telegram id `BETA_ALLOWLIST_TELEGRAM_IDS` da yo‘q; `/orders`, `/payments/intents`, `…/pay-link`; hech narsa yozilmaydi                                                       |
 | 404  | `NOT_FOUND`                                                                    | resurs yo‘q yoki boshqa foydalanuvchiniki                                                                                                                                                            |
 | 409  | `IDEMPOTENCY_CONFLICT` (to‘lov so‘rovida `details: {intentId}`)                | bir xil kalit, boshqa body; to‘lov so‘rovida yana: bir xil body, lekin so‘rov endi `PENDING`/muddatli emas                                                                                           |
 | 409  | `TOPUP_ALREADY_PENDING` (`details: {intentId}`)                                | foydalanuvchida kutilayotgan to‘ldirish so‘rovi bor                                                                                                                                                  |
@@ -54,7 +55,7 @@ o‘zgarishda qo‘shiladi (10-bosqich S5); shu paytgacha API ularni qaytarmaydi
   «Xatolar (admin)»).
 - Kodsiz framework xatolari holat bo‘yicha xaritalanadi: `415` (qo‘llab-quvvatlanmaydigan `Content-Type`) — `400 VALIDATION_ERROR`;
   umumiy `403` (guard, rol yoki CSRF/Origin rad etgani) — `404 NOT_FOUND` (D-26); jadvalda kodi yo‘q boshqa holat — `500 INTERNAL_ERROR`.
-  Biznes `403` lari (`USER_BLOCKED`, `PURCHASE_FROZEN`) o‘z kodini saqlaydi.
+  Biznes `403` lari (`USER_BLOCKED`, `PURCHASE_FROZEN`, `BETA_CLOSED`) o‘z kodini saqlaydi.
 - `429 RATE_LIMITED` javobida `Retry-After` (soniya) sarlavhasi bor: throttler limitlarida ham, servis limitlarida ham (servisda ko‘pi
   bilan 86 400).
 
@@ -486,6 +487,11 @@ Xatolar:
 Tekshiruv tartibi: limit → mahsulot → paket/miqdor → token → chegirma kodi (normallashtirish → egasi → ishlatilgan → muddati) → narx →
 chegirmaning marja chegarasi (`CODE_NOT_APPLICABLE`).
 
+**TON limiti (K7).** Paketning TON tannarxi (`costCurrency = TON`, nanoton; FX bosqichi yo‘q) `CHECKOUT_MAX_TON_NANO` dan
+(worker’dagi `TON_MAX_PER_ORDER_NANO` nusxasi) katta bo‘lsa — `503 PRICE_UNAVAILABLE`, hech narsa yozilmaydi; katalogda shu paketning
+narxi `null`. Qat’iy narxli (D-87) paketga ham, erkin miqdorga ham tegishli. Limitga teng — sotiladi, bir nanoton ortiq — yo‘q.
+USDT tannarxli (yetkazib beruvchi) paketlarga bu limit tegishli emas. Javob shakli o‘zgarmaydi.
+
 **Telegram Premium.** Mahsulot turi slug bo‘yicha aniqlanadi (`telegram-premium`); paket miqdori — **oylar**, faqat 3, 6 yoki 12
 (`quantity` shu oylarni bildiradi; buyurtmada ham `order.quantity` = oylar). Kotirovka va buyurtma qabul qiluvchini qayta tekshirmaydi:
 token faqat `/recipients/validate` topgan qabul qiluvchiga beriladi (`RECIPIENT_HAS_PREMIUM` bo‘lsa token yo‘q, demak kotirovka ham
@@ -575,6 +581,7 @@ konvert shaklida (`success:false`) bo‘lmasin (devops). Javob shakli o‘zgarma
 | 400    | `VALIDATION_ERROR`                                        | body shakli; `Idempotency-Key` yo‘q yoki shakli noto‘g‘ri                                               |
 | 401    | `UNAUTHORIZED`                                            | sessiya yo‘q                                                                                            |
 | 403    | `USER_BLOCKED`, `PURCHASE_FROZEN`                         | bloklangan; to‘lovi qaytarilgan (xarid cheklangan)                                                      |
+| 403    | `BETA_CLOSED`                                             | yopiq beta, foydalanuvchi ruxsat ro‘yxatida yo‘q (pastda «Yopiq beta darvozasi»)                        |
 | 404    | `NOT_FOUND`                                               | kotirovka yo‘q yoki boshqa foydalanuvchiniki                                                            |
 | 409    | `IDEMPOTENCY_CONFLICT`                                    | bir xil kalit, boshqa body                                                                              |
 | 409    | `QUOTE_ALREADY_USED` + `{ orderId }` (tavsiya)            | kotirovka boshqa kalit bilan allaqachon ishlatilgan                                                     |
@@ -582,6 +589,9 @@ konvert shaklida (`success:false`) bo‘lmasin (devops). Javob shakli o‘zgarma
 | 422    | `INSUFFICIENT_BALANCE` + `{balance, required, shortfall}` | balans yetmaydi; hech narsa yozilmaydi                                                                  |
 | 422    | `CODE_ALREADY_USED`                                       | kotirovkadagi chegirma kodini shu orada boshqa buyurtma ishlatdi; hech narsa yozilmaydi (10-bosqich S6) |
 | 429    | `RATE_LIMITED` + `Retry-After`                            | foydalanuvchiga 10 buyurtma/daqiqa                                                                      |
+
+Kotirovka `CHECKOUT_MAX_TON_NANO` kamaytirilishidan oldin olingan bo‘lsa va uning TON tannarxi yangi limitdan katta bo‘lsa (K7), `POST /orders`
+hamyon qulfi ostida uni muddati o‘tgan kotirovka kabi rad etadi: `410 QUOTE_EXPIRED`, hech narsa yozilmaydi; yangi kotirovka `503 PRICE_UNAVAILABLE` oladi.
 
 `422 INSUFFICIENT_BALANCE` `details`: uchalasi tiyin string; `balance` manfiy bo‘lishi mumkin (masalan `TOPUP_REVERSAL` dan keyin, D-60), `required` va `shortfall` doim musbat.
 
@@ -592,6 +602,15 @@ koddan oldin; `422 CODE_ALREADY_USED` emas). Kodni boshqa buyurtma band qilgan b
 bo‘yicha kod sarflanmagan. Bu hal qiluvchi javob (yuqoridagi ro‘yxat). D-49 replay qoidasi bilan mos: o‘sha kalit bilan takror so‘rov
 replay yozuvini topmaydi (`Order` yozilmagan); kod band ekan, natija o‘zgarmaydi — yana o‘sha `422 CODE_ALREADY_USED`.
 Buyurtma avtomatik `FAILED`/`CANCELLED` bo‘lib pul qaytsa, kod yana faol bo‘ladi; yetkazilgan buyurtmaning admin refund’ida kod qaytmaydi (D-72 (8)).
+
+**Yopiq beta darvozasi** (D-73 (12)). `BETA_MODE=closed` bo‘lsa `POST /orders` va `POST /payments/intents` faqat Telegram id’si
+`BETA_ALLOWLIST_TELEGRAM_IDS` da bo‘lgan foydalanuvchiga ochiq; boshqasi `403 BETA_CLOSED` oladi. Tekshiruv sessiya (va bloklanganlik,
+CSRF) dan keyin, body/`Idempotency-Key` validatsiyasidan, idempotent replay’dan va har qanday limit hisoblagichidan oldin: hech narsa
+yozilmaydi, rad etilgan so‘rov foydalanuvchi bo‘yicha limitlarga (buyurtma 10/daqiqa, to‘ldirish 5 / 10 daqiqa va 10 / 24 soat) sanalmaydi;
+umumiy IP throttler (global, hamma yo‘lda) esa avvalgidek ishlaydi va uni ham sanaydi. `POST /payments/intents/:id/pay-link` ham darvoza ostida
+(fail-closed: eski so‘rovga yangi to‘lov havolasi berilmaydi); `…/cancel` ochiq qoladi (band summani bo‘shatish uchun). Katalog, kotirovka, qabul qiluvchi tekshiruvi, login, o‘qish yo‘llari va admin yo‘llari
+darvozaga kirmaydi. `BETA_MODE=open` — darvoza yo‘q (dev va test’da standart; production’da qiymat majburiy, `closed` + bo‘sh ro‘yxat bilan
+API ishga tushmaydi). Klient matni — `errors.BETA_CLOSED`; bot `/shop` va bosh menyuda `bot.beta.closed` ni ko‘rsatadi (katalog tugmasi qoladi).
 
 «10 buyurtma/daqiqa» — o‘ylab topilmagan: manba `.claude/rules/10-backend-nestjs.md` («order create 10/min/user»).
 
@@ -772,7 +791,7 @@ So‘rov (`.strict()`; noma’lum kalit, jumladan `quoteId` — `400`):
   bilan qaytadi (eski havola o‘ladi). Aks holda (so‘rov `PAID`, `EXPIRED`, `CANCELLED`) yangi havola berilmaydi: `409 IDEMPOTENCY_CONFLICT` +
   `details: { intentId }`. Boshqa body — ham `409 IDEMPOTENCY_CONFLICT` (+ `details.intentId`).
 
-Tekshiruv tartibi: tezlik limiti (5 so‘rov / 10 daqiqa va 10 so‘rov / 24 soat / foydalanuvchi; oshsa `429 RATE_LIMITED` + `Retry-After`; «10 / 24 soat» — **yaratilgan `PaymentIntent` lar soni**: rad etilgan urinishlar (`409`, `422`, `429`, `503`) intent yaratmaydi va sanalmaydi, ularni 5 / 10 daqiqa limiti qoplaydi) →
+Tekshiruv tartibi: beta darvozasi (`403 BETA_CLOSED`, quyida «Yopiq beta darvozasi»; rad etilgan so‘rov foydalanuvchi bo‘yicha limitlarga sanalmaydi, umumiy IP throttler esa avvalgidek ishlaydi) → tezlik limiti (5 so‘rov / 10 daqiqa va 10 so‘rov / 24 soat / foydalanuvchi; oshsa `429 RATE_LIMITED` + `Retry-After`; «10 / 24 soat» — **yaratilgan `PaymentIntent` lar soni**: rad etilgan urinishlar (`409`, `422`, `429`, `503`) intent yaratmaydi va sanalmaydi, ularni 5 / 10 daqiqa limiti qoplaydi) →
 validatsiya (`400`) → idempotentlik → kutilayotgan so‘rov (`409 TOPUP_ALREADY_PENDING`) → band so‘rovlar soni (quyida; `429 RATE_LIMITED`) → summa
 chegaralari va kunlik cheklar (`422`) → tinglovchi holati va karta sig‘imi (`503 PAYMENT_METHOD_UNAVAILABLE`). Foydalanuvchida bir vaqtda faqat
 **bitta** `PENDING` so‘rov bo‘ladi (DB’da `UNIQUE (userId) WHERE status = 'PENDING'`; poygada buzilsa ham `409 TOPUP_ALREADY_PENDING`,
@@ -842,7 +861,8 @@ egaga ko‘rib chiqishga tushadi (`CANCELLED_LATE`), shuning uchun foydalanuvchi
 
 Body `{}` (`.strict()`). `200`: `{ "redirectUrl": "https://ggpin.uz/pay/<intentId>?locale=<uz|ru>#t=<yangi token>", "expiresAt": "…" }`. Faqat o‘ziniki,
 `PENDING` va `now < expiresAt` bo‘lsa; aks holda `404` (muddati o‘tgan yoki bekor qilingan so‘rovga havola berilmaydi). Yangi token berilganda
-eskisi darhol o‘ladi.
+eskisi darhol o‘ladi. Yopiq betada ruxsat ro‘yxatida bo‘lmagan foydalanuvchi — `403 BETA_CLOSED` (sessiyadan keyin, `:id` va body
+validatsiyasidan oldin; token o‘zgarmaydi, «Buyurtmalar» → «Yopiq beta darvozasi»).
 
 ### Havola tokeni va `GET /payments/pay/:intentId` (D-39)
 
@@ -937,6 +957,7 @@ X-Pay-Token: <43 belgili token>
 | ---- | ---------------------------- | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | 400  | `VALIDATION_ERROR`           | `fields`                      | shakl noto‘g‘ri; `purpose: "TOPUP_AND_BUY"`; `Idempotency-Key` yo‘q yoki noto‘g‘ri; sessiyali yo‘lda noto‘g‘ri `:id`                                   |
 | 403  | `USER_BLOCKED`               | —                             | bloklangan foydalanuvchi (sessiyali yo‘llar; `purchaseFrozen` to‘ldirishga to‘sqinlik qilmaydi)                                                        |
+| 403  | `BETA_CLOSED`                | —                             | `POST /payments/intents`, `…/:id/pay-link`: yopiq beta, ruxsat ro‘yxatida yo‘q («Yopiq beta darvozasi»); foydalanuvchi limitlariga kirmaydi            |
 | 404  | `NOT_FOUND`                  | —                             | boshqa foydalanuvchining yoki noma’lum so‘rov; `cancel`/`pay-link` da `PENDING` va muddatli emas; `GET /payments/pay/:intentId` ning har qanday xatosi |
 | 409  | `TOPUP_ALREADY_PENDING`      | `{ intentId }`                | foydalanuvchida kutilayotgan so‘rov bor                                                                                                                |
 | 409  | `IDEMPOTENCY_CONFLICT`       | `{ intentId }`                | bir xil kalit, boshqa body; yoki bir xil body, lekin so‘rov endi `PENDING`/muddatli emas                                                               |
@@ -1452,6 +1473,8 @@ tanasida:
 | 400    | `VALIDATION_ERROR`, `fields[{ path: "quantity", code: "PREMIUM_MONTHS" }]`             | Telegram Premium paketida oy 3, 6 yoki 12 emas                                                                                     |
 | 400    | `VALIDATION_ERROR`, `fields[{ path: "quantity", code: "QUANTITY_RANGE" }]`             | erkin miqdorli mahsulot paketi mahsulotning `minQty..maxQty` oralig‘idan tashqarida                                                |
 | 400    | `VALIDATION_ERROR`, `fields[{ path: "productIds", code: "PRODUCT_SET_MISMATCH" }]`     | reorder ro‘yxati barcha mahsulotlarning to‘liq to‘plami emas (yetishmaydi, ortiqcha yoki takror)                                   |
+| 400    | `VALIDATION_ERROR`, `fields[{ path: "fixedPriceTiyin", code: "INVALID" }]`             | qatʼiy narx (yozuv yoki preview so‘rovi) musbat butun so‘m emas yoki 100 mln so‘mdan katta (D-87)                                  |
+| 400    | `VALIDATION_ERROR`, `fields[{ path: "fixedPriceTiyin", code: "REQUIRED" }]`            | qatʼiy narxi bor paketning `quantity` si o‘zgaryapti, lekin o‘sha PATCH’da `fixedPriceTiyin` yo‘q (D-87, SA L-2)                   |
 | 400    | `VALIDATION_ERROR`, `fields[{ path: "telegramId", code: "ADMIN_EXISTS" }]`             | shu Telegram id bilan admin allaqachon bor                                                                                         |
 | 400    | `VALIDATION_ERROR`, `fields[{ path: "id", code: "OWNER_ROW" }]`                        | panel OWNER qatorining ismi, roli yoki faolligini o‘zgartirmoqchi (faqat CLI)                                                      |
 | 404    | `NOT_FOUND`                                                                            | ruxsatsiz (yuqoridagi barcha holatlar) yoki resurs yo‘q                                                                            |
@@ -1804,20 +1827,20 @@ auditId|null, applied }`. Servislar ega CLI’siniki (D-46), amal nomlari bir xi
 
 ### Katalog
 
-| Metod | Yo‘l                                | Rol       | So‘rov → javob                                                                                                                                                                      |
-| ----- | ----------------------------------- | --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| GET   | `/admin/categories`                 | OPERATOR+ | → `[{ id, slug, nameUz, nameRu, sort, productsCount }]`                                                                                                                             |
-| GET   | `/admin/products`                   | OPERATOR+ | → `[{ id, slug, categoryId, nameUz, nameRu, imageUrl, deliveryType, isActive, isFeatured, sort, activeSkusCount, routesEnabledCount }]`                                             |
-| GET   | `/admin/products/:id`               | OPERATOR+ | → qator + uz/ru tavsif va yordam, `regionBadge`, `isAuto`, `allowCustomQty`, `minQty`, `maxQty`, `skus[]`, `routes[]`, `updatedAt`                                                  |
-| GET   | `/admin/products/:id/price-preview` | OPERATOR+ | `?skuId` yoki `?quantity` (+ `markupBps?`, `minMarginTiyin?`) → `{ costCurrency, costMinor, fxRate, markupBps, minMarginTiyin, priceTiyin, marginTiyin, belowMinMargin }`           |
-| PATCH | `/admin/categories/:id`             | OWNER     | `{ nameUz?, nameRu?, sort?, reason? }` → `{ category, auditId \| null, applied }`                                                                                                   |
-| PATCH | `/admin/products/:id`               | OWNER     | `{ nameUz?, nameRu?, descriptionUz?, descriptionRu?, helpUz?, helpRu?, regionBadge?, imageUrl?, isActive?, isFeatured?, sort?, reason? }` → `{ product, auditId \| null, applied }` |
-| POST  | `/admin/products/reorder`           | OWNER     | `{ productIds: [...] }` (har biri bir marta, tartib = indeks) → `{ products: [{ id, sort }], auditId \| null, applied }`                                                            |
-| POST  | `/admin/products/:id/skus`          | OWNER     | `{ tab?, labelUz, labelRu, quantity, supplierSku?, markupBps, minMarginTiyin, isActive, sort, reason? }` → `{ sku, auditId \| null, applied }`                                      |
-| PATCH | `/admin/skus/:id`                   | OWNER     | yuqoridagilarning ixtiyoriy qismi → `{ sku, auditId \| null, applied }`                                                                                                             |
-| PATCH | `/admin/routes/:id`                 | OWNER     | `{ priority?, isEnabled?, reason? }` → `{ route, auditId \| null, applied }`                                                                                                        |
+| Metod | Yo‘l                                | Rol       | So‘rov → javob                                                                                                                                                                                                                                                        |
+| ----- | ----------------------------------- | --------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| GET   | `/admin/categories`                 | OPERATOR+ | → `[{ id, slug, nameUz, nameRu, sort, productsCount }]`                                                                                                                                                                                                               |
+| GET   | `/admin/products`                   | OPERATOR+ | → `[{ id, slug, categoryId, nameUz, nameRu, imageUrl, deliveryType, isActive, isFeatured, sort, activeSkusCount, routesEnabledCount }]`                                                                                                                               |
+| GET   | `/admin/products/:id`               | OPERATOR+ | → qator + uz/ru tavsif va yordam, `regionBadge`, `isAuto`, `allowCustomQty`, `minQty`, `maxQty`, `skus[]`, `routes[]`, `updatedAt`                                                                                                                                    |
+| GET   | `/admin/products/:id/price-preview` | OPERATOR+ | `?skuId` yoki `?quantity` (+ `markupBps?`, `minMarginTiyin?`, `fixedPriceTiyin?`) → `{ costCurrency, costMinor, fxRate, markupBps, minMarginTiyin, priceTiyin, marginTiyin, belowMinMargin, fixedPriceTiyin, formulaPriceTiyin, floorTiyin, priceSource, available }` |
+| PATCH | `/admin/categories/:id`             | OWNER     | `{ nameUz?, nameRu?, sort?, reason? }` → `{ category, auditId \| null, applied }`                                                                                                                                                                                     |
+| PATCH | `/admin/products/:id`               | OWNER     | `{ nameUz?, nameRu?, descriptionUz?, descriptionRu?, helpUz?, helpRu?, regionBadge?, imageUrl?, isActive?, isFeatured?, sort?, reason? }` → `{ product, auditId \| null, applied }`                                                                                   |
+| POST  | `/admin/products/reorder`           | OWNER     | `{ productIds: [...] }` (har biri bir marta, tartib = indeks) → `{ products: [{ id, sort }], auditId \| null, applied }`                                                                                                                                              |
+| POST  | `/admin/products/:id/skus`          | OWNER     | `{ tab?, labelUz, labelRu, quantity, supplierSku?, markupBps, minMarginTiyin, fixedPriceTiyin?, isActive, sort, reason? }` → `{ sku, auditId \| null, applied }`                                                                                                      |
+| PATCH | `/admin/skus/:id`                   | OWNER     | yuqoridagilarning ixtiyoriy qismi → `{ sku, auditId \| null, applied }`                                                                                                                                                                                               |
+| PATCH | `/admin/routes/:id`                 | OWNER     | `{ priority?, isEnabled?, reason? }` → `{ route, auditId \| null, applied }`                                                                                                                                                                                          |
 
-- SKU: `{ id, tab, labelUz, labelRu, quantity, supplierSku, markupBps, minMarginTiyin, isActive, sort }`; route: `{ id, adapter,
+- SKU: `{ id, tab, labelUz, labelRu, quantity, supplierSku, markupBps, minMarginTiyin, fixedPriceTiyin, isActive, sort }`; route: `{ id, adapter,
 priority, isEnabled, health: "OK" | "DEGRADED" | "DOWN" | "UNKNOWN", healthCheckedAt }`.
 - GET’lar OWNER va OPERATOR uchun (D-65 D4). Yozuv hech narsani o‘zgartirmasa (har maydon allaqachon so‘ralgan qiymatda) —
   audit qatori yozilmaydi: `auditId: null`, `applied: false` (CR-M2). Nom, label, tab, `supplierSku`, `regionBadge` — bir
@@ -1830,10 +1853,31 @@ priority, isEnabled, health: "OK" | "DEGRADED" | "DOWN" | "UNKNOWN", healthCheck
   (`DUPLICATE_PACKAGE`; tekshiruv `Product` qatori qulfi ostida). Telegram Premium paketida `quantity` (oy) faqat 3, 6 yoki 12
   (`PREMIUM_MONTHS`). Erkin miqdorli mahsulotda paket `quantity` si mahsulotning `minQty..maxQty` oralig‘ida (`QUANTITY_RANGE`).
   `reorder` — barcha mahsulotlarning to‘liq to‘plami, har biri bir marta, takror ham shu kod (`PRODUCT_SET_MISMATCH`).
-  Narx (`markupBps`, `minMarginTiyin`) yoki mavjudlik (`isActive`, `isEnabled`) o‘zgarsa yoki yangi paket qo‘shilsa,
+  Narx (`markupBps`, `minMarginTiyin`, `fixedPriceTiyin`) yoki mavjudlik (`isActive`, `isEnabled`) o‘zgarsa yoki yangi paket qo‘shilsa,
   commit’dan keyin egalarga `adminAction` alerti ketadi; matn tahrirlarida alert yo‘q. `supplierSku` o‘zgarsa, yangi tannarx kelguncha narx yo‘q
   (`503 PRICE_UNAVAILABLE`, `quantity` dagi kabi) — 9-B da (narx kodi 5-bosqich bilan birlashgach).
   O‘zgarish mavjud kotirovkalarga ta’sir qilmaydi (narx kotirovkada qulflangan). Preview hisobi faqat `money-pricing.ts`.
+- **Qat’iy narx (D-87).** `fixedPriceTiyin` — paketning egasi qo‘ygan narxi (tiyin qatori, butun so‘m, `100`..`10000000000`,
+  ya’ni 1 so‘m..100 mln so‘m) yoki `null` (formula). POST’da ixtiyoriy (yo‘q = `null`); PATCH’da `null` qat’iy narxni olib
+  tashlaydi. Noto‘g‘ri qiymat — `400 VALIDATION_ERROR` (`fields[{ path: "fixedPriceTiyin", code: "INVALID" }]`). Faqat OWNER,
+  kod (OTP) so‘ralmaydi. Qat’iy narxning pastki chegarasi (`floorTiyin`): narx eng yomon holatdagi mukofotlarni
+  (`PROMO_TOTAL_MAX_BPS` = 5 %, narxdan) berib bo‘lgandan keyin ham tannarx + TON tarmoq to‘lovi (0,05 TON, USDT’da 0) +
+  `minMarginTiyin` ni qoplashi kerak (SA M-1; `docs/03` «Qat’iy paket narxi»). Chegaradan past narx ham saqlanadi
+  (ogohlantirishni panel ko‘rsatadi), lekin bunday paket sotilmaydi: kotirovka `503 PRICE_UNAVAILABLE`, katalogda paket
+  ko‘rinadi, faqat shu paketning `skus[].fromPriceTiyin` i `null` (mahsulotning «dan boshlab» narxi narxi bor boshqa
+  paketlardan olinadi; ommaviy javob shakli o‘zgarmaydi). Qat’iy narxi bor paketning `quantity` si o‘zgarsa, o‘sha
+  PATCH’da `fixedPriceTiyin` ham bo‘lishi shart (yangi, o‘sha yoki `null`), aks holda `400 VALIDATION_ERROR`
+  `fields[{ path: "fixedPriceTiyin", code: "REQUIRED" }]` (SA L-2). Bu har o‘qishda qayta hisoblanadi, `isActive` ga yozilmaydi. Erkin miqdorli mahsulotda
+  yozilgan miqdor narxi — uni narxlaydigan paket qat’iy narxidan proporsional, butun so‘mga yuqoriga. Mahsulotning «dan
+  boshlab» narxi — narxi bor paketlar ichida eng arzoni (qat’iy narxlar ham); `unitPriceTiyin` va Premium «/oy» narxi ham
+  qat’iy narxdan. Audit before/after; `Idempotency-Key` so‘rov xeshi bu maydonni ham qamraydi.
+- **Preview’da qat’iy narx.** `fixedPriceTiyin?` — saqlashdan oldin taklif qilingan qat’iy narx (yuqoridagi chegaralar bilan);
+  berilmasa paketning saqlangan qiymati. Formula narxi javobda doim bor, shuning uchun «qat’iy narxsiz» so‘rov kerak emas.
+  Javob qo‘shimchalari: `fixedPriceTiyin` — amaldagi paket qat’iy narxi yoki `null` (erkin miqdorda ham paket narxi,
+  masshtablanmagan); `formulaPriceTiyin` — formula narxi; `floorTiyin` — qat’iy narxning pastki chegarasi (tannarx + mukofotlar + tarmoq to‘lovi + minimal marja; formula narxi
+  unga tortilmaydi); `priceSource`:
+  `"FIXED"` | `"FORMULA"`; `available: false` — qat’iy narx `floorTiyin` dan past, kotirovka hozir 503 beradi. Zararli narxda preview
+  503 emas: raqamlar `available: false` bilan `200` da qaytadi (tannarx yoki kurs yo‘q/eski bo‘lsa — avvalgidek 503).
 - Yo‘q: yangi mahsulot, `inputSchema`, `deliveryType`, voucherlar (G-bosqichlar).
 
 ### Sozlamalar va kurs

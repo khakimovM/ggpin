@@ -7,6 +7,7 @@
 // Foundations
 export { Logo, type LogoProps } from './components/Logo';
 export { ThemeProvider, type ThemeProviderProps } from './components/ThemeProvider';
+export { MotionProvider, type MotionProviderProps } from './components/MotionProvider';
 export { Icon, type IconProps } from './components/Icon';
 export { Spinner, type SpinnerProps } from './components/Spinner';
 export { MoneyText, type MoneyTextProps } from './components/MoneyText';
@@ -69,6 +70,11 @@ export {
 } from './components/DataTable';
 export { TablePager, type TablePagerProps } from './components/TablePager';
 
+// Motion (page enter, skeleton → content)
+export { FadeIn, type FadeInProps } from './components/FadeIn';
+export { FixedLayer, type FixedLayerProps } from './components/FixedLayer';
+export { PageTransition, type PageTransitionProps } from './components/PageTransition';
+
 // Admin dashboard figures and charts (plain SVG, no chart library)
 export { KpiCard, type KpiCardProps } from './components/KpiCard';
 export { AreaChart, type AreaChartProps, type AreaSeries } from './components/AreaChart';
@@ -94,5 +100,6 @@ export {
   useMediaQuery,
   useReducedMotion,
 } from './lib/motion';
+export { useMotionReady } from './lib/motion-ready';
 export { cn } from './lib/cn';
 export { FIELD_FOCUS, FOCUS_RING, HIT_AREA_44, HIT_AREA_44_Y, HIT_AREA_LINK } from './lib/styles';

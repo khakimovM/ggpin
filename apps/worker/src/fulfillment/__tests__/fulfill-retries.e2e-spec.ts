@@ -2,6 +2,7 @@ import type { TonPayRequest, TonPayResult } from '../../ton/ton-payout';
 import type { TonPayer } from '../fulfill-tokens';
 import { attemptsOf, ledgerOf, orderRow } from './fulfill-e2e.fixtures';
 import { useFulfillE2e } from './fulfill-e2e.harness';
+import { heldAlertJob } from './held-alert.fixtures';
 
 // What the core decides from each pay() result the chain cannot easily be scripted into (the TON
 // module's own e2e suites prove when it gives them): a stand-in payer answers, the core and the
@@ -80,16 +81,16 @@ describe('fulfill-order: the core after each TON payout result', () => {
     expect(await orderRow(t.db, fixture.orderId)).toEqual(
       expect.objectContaining({ status: 'HELD', statusReason: 'ADAPTER_ERROR' }),
     );
-    const ref = `${fixture.orderId}_${attempt?.id ?? ''}`;
-    expect(await t.hasJob({ kind: 'OWNER_ALERT', alert: 'held', refId: ref })).toBe(true);
+    const alert = await heldAlertJob(t.db, fixture.orderId, 'ADAPTER_ERROR');
+    expect(await t.hasJob(alert)).toBe(true);
     // The replay names the same hold (same alert id) without calling pay() (CR m3).
     const calls = payer.calls.length;
-    await t.dropJob({ kind: 'OWNER_ALERT', alert: 'held', refId: ref });
+    await t.dropJob(alert);
     await expect(main.service.run(fixture.orderId, { finalAttempt: false })).resolves.toBe(
       'REPLAYED',
     );
     expect(payer.calls).toHaveLength(calls);
-    expect(await t.hasJob({ kind: 'OWNER_ALERT', alert: 'held', refId: ref })).toBe(true);
+    expect(await t.hasJob(alert)).toBe(true);
     expect(await attemptsOf(t.db, fixture.orderId)).toHaveLength(1);
   });
 

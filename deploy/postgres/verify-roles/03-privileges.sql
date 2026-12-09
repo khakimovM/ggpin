@@ -90,6 +90,7 @@ DECLARE
     'Sku|supplierSku|ggpin_api|UPDATE',
     'Sku|markupBps|ggpin_api|UPDATE',
     'Sku|minMarginTiyin|ggpin_api|UPDATE',
+    'Sku|fixedPriceTiyin|ggpin_api|UPDATE',
     'Sku|isActive|ggpin_api|UPDATE',
     'Sku|sort|ggpin_api|UPDATE',
     'Sku|updatedAt|ggpin_api|UPDATE',

@@ -34,3 +34,52 @@ export function parseDerivedFxSource(source: string): readonly [string, string] 
   const usdtUzsId = match?.[2];
   return tonUsdtId !== undefined && usdtUzsId !== undefined ? [tonUsdtId, usdtUzsId] : null;
 }
+
+/** The columns of an FxRate row the simulated-data rule reads. */
+export interface FxRateSourceRow {
+  readonly id: string;
+  readonly pair: string;
+  readonly source: string;
+}
+
+/**
+ * The parent rows `fxRateSimulated` needs for this rate: the two ids a well-formed derived
+ * TON_UZS row names; none otherwise (the rule then decides without them).
+ */
+export function derivedFxParentIds(fx: FxRateSourceRow): readonly string[] {
+  if (fx.pair !== 'TON_UZS' || !isDerivedFxSource(fx.source)) return [];
+  const ids = parseDerivedFxSource(fx.source);
+  if (ids === null || ids[0] === ids[1]) return [];
+  return ids;
+}
+
+/**
+ * True when a rate is, or may have been built from, simulator data: the one rule of the api's
+ * price book and the worker's fixed-price watch (D-87 review CR M2). A derived rate (TON_UZS)
+ * carries its parents' ids in `source`; `parents` are the rows of `derivedFxParentIds` that were
+ * found, and THEY are judged (matching the derived row's own source alone would let a simulated
+ * TON_USDT through). Fails closed: a derived source not proven well-formed counts as simulated.
+ * Well-formed: the TON_UZS row, two DISTINCT parents, the first a TON_USDT row and the second a
+ * USDT_UZS row, and neither parent simulator or itself derived.
+ */
+export function fxRateSimulated(fx: FxRateSourceRow, parents: readonly FxRateSourceRow[]): boolean {
+  if (fx.source === SIMULATOR_SOURCE) return true;
+  if (!isDerivedFxSource(fx.source)) return false;
+  if (fx.pair !== 'TON_UZS') return true;
+  const parentIds = parseDerivedFxSource(fx.source);
+  if (parentIds === null) return true;
+  const [tonUsdtId, usdtUzsId] = parentIds;
+  if (tonUsdtId === usdtUzsId) return true;
+  const tonUsdt = parents.find((parent) => parent.id === tonUsdtId);
+  const usdtUzs = parents.find((parent) => parent.id === usdtUzsId);
+  if (tonUsdt === undefined || usdtUzs === undefined) return true;
+  if (tonUsdt.pair !== 'TON_USDT' || usdtUzs.pair !== 'USDT_UZS') return true;
+  return [tonUsdt, usdtUzs].some(
+    (parent) => parent.source === SIMULATOR_SOURCE || isDerivedFxSource(parent.source),
+  );
+}
+
+/** True for a cost row written from a simulated (dry-run) source. */
+export function costSnapshotSimulated(snapshot: { readonly source: string }): boolean {
+  return snapshot.source === SIMULATOR_SOURCE;
+}

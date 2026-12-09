@@ -1,4 +1,6 @@
+import { createHash, randomInt, timingSafeEqual } from 'node:crypto';
 import { inspect } from 'node:util';
+import { placeholderReason } from '@repo/shared';
 import { z } from 'zod';
 import type { TonNetwork } from '../ton/ton-mnemonic';
 import { SecretFileError, readSecretFile, type SecretFileReader } from './secret-file';
@@ -12,6 +14,9 @@ import { SecretFileError, readSecretFile, type SecretFileReader } from './secret
 // - TON_WITNESS_API_KEY_FILE: the Docker-secret file holding the tonapi key (sent as
 //   `Authorization: Bearer`, TON Console docs). Read only by a live fulfillment worker, never logged.
 // Both or neither. A live mainnet worker without them refuses to boot (ton-env-live.ts).
+// The key a live worker reads must pass witnessKeyProblem (SA L-1/L-2, p11 audit 2026-12-07): the
+// runbook's placeholder (`change-me-<rand>`, SECRETS.md 1-buyruq) and anything the runbook's input
+// check refuses (SECRETS-TONAPI.md 3) stop the boot instead of failing every EXPIRED proof later.
 
 export const TON_WITNESS_HOSTS: ReadonlyMap<string, TonNetwork> = new Map<string, TonNetwork>([
   ['tonapi.io', 'mainnet'],
@@ -22,6 +27,31 @@ export const tonWitnessShape = {
   TON_WITNESS_ENDPOINT: z.string().optional(),
   TON_WITNESS_API_KEY_FILE: z.string().optional(),
 } as const;
+
+/** The runbook's allowlist (SECRETS-TONAPI.md 3): what a TON Console token is made of. */
+export const WITNESS_KEY_CHARS = /^[A-Za-z0-9_.=+/-]+$/;
+export const MIN_WITNESS_KEY_LENGTH = 32;
+
+/** The character classes of WITNESS_KEY_CHARS, for the control token. */
+const TOKEN_CLASSES = [
+  'abcdefghijklmnopqrstuvwxyz',
+  'ABCDEFGHIJKLMNOPQRSTUVWXYZ',
+  '0123456789',
+  '_.=+/-',
+] as const;
+
+/** Why a key read from the file cannot be the real tonapi key, or null. Never quotes the key. */
+export function witnessKeyProblem(key: string): string | null {
+  const placeholder = placeholderReason(key, null);
+  if (placeholder !== null) {
+    return `${placeholder}; write the real tonapi key (deploy/vps/SECRETS-TONAPI.md 3)`;
+  }
+  if (!WITNESS_KEY_CHARS.test(key)) return 'holds a character outside [A-Za-z0-9_.=+/-]';
+  if (key.length < MIN_WITNESS_KEY_LENGTH) {
+    return `is too short (minimum ${MIN_WITNESS_KEY_LENGTH} characters)`;
+  }
+  return null;
+}
 
 /** The tonapi key in the frozen config: prints and serializes as a placeholder. */
 export class TonWitnessKey {
@@ -36,6 +66,35 @@ export class TonWitnessKey {
     return `Bearer ${this.#value}`;
   }
 
+  /** Constant-time: is this key the same text as `other` (trimmed)? Digests keep lengths equal. */
+  sameText(other: string): boolean {
+    const a = createHash('sha256').update(this.#value).digest();
+    const b = createHash('sha256').update(other.trim()).digest();
+    return timingSafeEqual(a, b);
+  }
+
+  /**
+   * The negative control's token (ton:witness-check, p11 SA I-1): random, of this key's length and
+   * over the character classes this key uses (lower, upper, digits, the runbook's symbols), so tonapi
+   * sees a request shaped like the real one. Never this key.
+   */
+  controlToken(pick: (max: number) => number = randomInt): string {
+    const alphabet = TOKEN_CLASSES.filter((cls) =>
+      [...this.#value].some((c) => cls.includes(c)),
+    ).join('');
+    const chars = alphabet === '' ? TOKEN_CLASSES.join('') : alphabet;
+    for (;;) {
+      let token = '';
+      for (let i = 0; i < this.#value.length; i += 1) token += chars.charAt(pick(chars.length));
+      if (token !== this.#value) return token;
+    }
+  }
+
+  /** Is this key's text another key (FragmentSessionKey.sameAs, itself constant-time)? */
+  isTextOf(other: { sameAs(text: string): boolean }): boolean {
+    return other.sameAs(this.#value);
+  }
+
   toJSON(): string {
     return '[redacted]';
   }
@@ -47,6 +106,44 @@ export class TonWitnessKey {
   [inspect.custom](): string {
     return 'TonWitnessKey([redacted])';
   }
+}
+
+/** A secret the tonapi key is compared with: its variable name and its text, when set. */
+export type ComparedSecret = readonly [name: string, text: string | undefined];
+
+/** Inline worker.env secrets the tonapi key must differ from (SA I-2): one list for boot and CLI. */
+export const WITNESS_COMPARED_ENV = ['TON_API_KEY', 'RESELLER_STARS_API_KEY'] as const;
+
+/** The WITNESS_COMPARED_ENV entries of an env source, as witnessReuseProblems takes them. */
+export function comparedEnvSecrets(
+  source: Readonly<Record<string, string | undefined>>,
+): ComparedSecret[] {
+  return WITNESS_COMPARED_ENV.map((name) => [name, source[name]]);
+}
+
+/**
+ * SA S-3 / I-2 (p11 audit 2026-12-07; the fragment-session-env.ts I-11 pattern): the tonapi key must
+ * not be the text of another worker secret (the wallet key, TON_API_KEY, RESELLER_STARS_API_KEY) nor
+ * the Fragment session key. A key copied into the wrong secret file would otherwise travel to a
+ * third party in every Authorization header. Constant-time; names, never values.
+ */
+export function witnessReuseProblems(
+  key: TonWitnessKey,
+  texts: readonly ComparedSecret[],
+  fragmentKey: { sameAs(text: string): boolean } | undefined,
+): string[] {
+  const problems: string[] = [];
+  for (const [name, text] of texts) {
+    if (text !== undefined && text.trim() !== '' && key.sameText(text)) {
+      problems.push(`TON_WITNESS_API_KEY_FILE and ${name}: must be two different keys`);
+    }
+  }
+  if (fragmentKey !== undefined && key.isTextOf(fragmentKey)) {
+    problems.push(
+      'TON_WITNESS_API_KEY_FILE and FRAGMENT_SESSION_ENC_KEY: must be two different keys',
+    );
+  }
+  return problems;
 }
 
 export interface TonWitnessConfig {
@@ -111,10 +208,12 @@ export function tonWitnessSource(
   }
   if (!readKey) return { witness: undefined, problems: [] };
   try {
-    return {
-      witness: { endpoint: checked.origin, key: new TonWitnessKey(read(file)) },
-      problems: [],
-    };
+    const key = read(file);
+    const problem = witnessKeyProblem(key);
+    if (problem !== null) {
+      return { witness: undefined, problems: [`TON_WITNESS_API_KEY_FILE: the key ${problem}`] };
+    }
+    return { witness: { endpoint: checked.origin, key: new TonWitnessKey(key) }, problems: [] };
   } catch (error) {
     const reason = error instanceof SecretFileError ? error.message : 'cannot be read';
     return { witness: undefined, problems: [`TON_WITNESS_API_KEY_FILE: ${reason}`] };

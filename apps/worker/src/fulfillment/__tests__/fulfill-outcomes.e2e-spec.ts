@@ -3,6 +3,7 @@ import { pinChain } from '../../ton/__tests__/ton-e2e.harness';
 import { attemptsOf, orderRow, transfersOf } from './fulfill-e2e.fixtures';
 import { CountingWalletLock } from './fulfill-e2e.doubles';
 import { useFulfillE2e } from './fulfill-e2e.harness';
+import { dailyLimitAlertJob, heldJobs } from './held-alert.fixtures';
 
 // Acceptance criterion 4 (plan §1) with the simulator scenarios and the in-memory chain: an unknown
 // outcome or a confirmation timeout -> NEEDS_REVIEW + the owner's alert; a price above the stored
@@ -17,22 +18,10 @@ const review = (orderId: string): NotifyJob[] => [
   { kind: 'ORDER_REVIEW', refId: orderId },
   { kind: 'OWNER_ALERT', alert: 'needsReview', refId: orderId },
 ];
-const heldJobs = (orderId: string, holdId: string): NotifyJob[] => [
-  { kind: 'ORDER_REVIEW', refId: orderId },
-  { kind: 'OWNER_ALERT', alert: 'held', refId: `${orderId}_${holdId}` },
-];
 
 async function expectJobs(jobs: readonly NotifyJob[]): Promise<void> {
   for (const job of jobs)
     expect({ job, queued: await t.hasJob(job) }).toEqual({ job, queued: true });
-}
-
-async function latestHeldEventId(orderId: string): Promise<string> {
-  const event = await t.db.orderEvent.findFirstOrThrow({
-    where: { orderId, to: 'HELD' },
-    select: { id: true },
-  });
-  return event.id;
 }
 
 describe('fulfill-order: unknown outcomes go to NEEDS_REVIEW with an alert', () => {
@@ -84,7 +73,7 @@ describe('fulfill-order: the price and the limits hold the order with an alert',
       expect.objectContaining({ status: 'HELD', statusReason: 'PRICE_ABOVE_MAX' }),
     );
     expect(await attemptsOf(t.db, fixture.orderId)).toHaveLength(0);
-    await expectJobs(heldJobs(fixture.orderId, await latestHeldEventId(fixture.orderId)));
+    await expectJobs(await heldJobs(t.db, fixture.orderId, 'PRICE_ABOVE_MAX'));
     expect(t.gateway.callCount('sendBoc')).toBe(0);
   });
 
@@ -108,11 +97,9 @@ describe('fulfill-order: the price and the limits hold the order with an alert',
     );
     const [attempt] = await attemptsOf(t.db, fixture.orderId);
     expect(attempt).toEqual(expect.objectContaining({ status: 'FAILED', error: reason }));
-    const ref = `${fixture.orderId}_${attempt?.id ?? ''}`;
-    await expectJobs(heldJobs(fixture.orderId, attempt?.id ?? ''));
-    if (reason === 'LIMIT_DAILY') {
-      await expectJobs([{ kind: 'OWNER_ALERT', alert: 'tonDailyLimit', refId: ref }]);
-    }
+    await expectJobs(await heldJobs(t.db, fixture.orderId, reason));
+    if (reason === 'LIMIT_DAILY')
+      await expectJobs([await dailyLimitAlertJob(t.db, fixture.orderId)]);
     expect(await transfersOf(t.db, fixture.orderId)).toHaveLength(0);
     expect(t.gateway.callCount('sendBoc')).toBe(0);
   });
@@ -125,8 +112,7 @@ describe('fulfill-order: the price and the limits hold the order with an alert',
     expect(await orderRow(t.db, fixture.orderId)).toEqual(
       expect.objectContaining({ status: 'HELD', statusReason: 'LOW_BALANCE' }),
     );
-    const [attempt] = await attemptsOf(t.db, fixture.orderId);
-    await expectJobs(heldJobs(fixture.orderId, attempt?.id ?? ''));
+    await expectJobs(await heldJobs(t.db, fixture.orderId, 'LOW_BALANCE'));
     expect(t.gateway.callCount('sendBoc')).toBe(0);
   });
 
@@ -139,8 +125,7 @@ describe('fulfill-order: the price and the limits hold the order with an alert',
     });
     const held = await t.order();
     await main.service.run(held.orderId, { finalAttempt: false });
-    const [attempt] = await attemptsOf(t.db, held.orderId);
-    const jobs = heldJobs(held.orderId, attempt?.id ?? '');
+    const jobs = await heldJobs(t.db, held.orderId, 'LIMIT_PER_ORDER');
     for (const job of jobs) await t.dropJob(job);
     const reads = t.gateway.callCount('getAccountState');
     walletLock.acquired = 0;
@@ -196,6 +181,6 @@ describe('fulfill-order: no usable adapter, a refusing or failing provider', () 
       expect.objectContaining({ status: 'HELD', statusReason: 'ADAPTER_ERROR' }),
     );
     expect(await attemptsOf(t.db, fixture.orderId)).toHaveLength(0);
-    await expectJobs(heldJobs(fixture.orderId, await latestHeldEventId(fixture.orderId)));
+    await expectJobs(await heldJobs(t.db, fixture.orderId, 'ADAPTER_ERROR'));
   });
 });

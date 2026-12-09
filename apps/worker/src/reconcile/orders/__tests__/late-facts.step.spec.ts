@@ -1,3 +1,4 @@
+import type { TonBounceWitness } from '../../../ton/ton-bounce-witness';
 import type { TonLateService } from '../../../ton/ton-late.service';
 import type { TonHotWalletAddress } from '../../../ton/ton-tokens';
 import type { LateCursor, LateItem, LatePage } from '../late-facts-pages';
@@ -28,6 +29,7 @@ function setup(pages: readonly LatePage<LateItem>[]) {
     notSentPage: () => Promise.resolve(EMPTY),
     scanMarkPage: () => Promise.resolve(EMPTY),
     confirmedPage: () => Promise.resolve(EMPTY),
+    unverifiedBouncePage: () => Promise.resolve(EMPTY),
   } as unknown as LateFactsRepository;
   const looked: string[] = [];
   const late = {
@@ -43,7 +45,15 @@ function setup(pages: readonly LatePage<LateItem>[]) {
     }),
   } as unknown as ReconcileOrderLock;
   const notifier = { alert: () => Promise.resolve(true) } as unknown as ReconcileNotifier;
-  const step = new LateFactsStep(repository, late, notifier, lock, WALLET);
+  const bounces = { verify: () => Promise.reject(new Error('no bounce here')) };
+  const step = new LateFactsStep(
+    repository,
+    late,
+    bounces as unknown as TonBounceWitness,
+    notifier,
+    lock,
+    WALLET,
+  );
   return { step, asked, looked };
 }
 

@@ -8,6 +8,7 @@ import type { TonPayResult } from '../../ton/ton-payout';
 import { AttemptsRepository } from '../attempts.repository';
 import { attemptsOf, ledgerOf, orderRow, transfersOf } from './fulfill-e2e.fixtures';
 import { useFulfillE2e } from './fulfill-e2e.harness';
+import { heldAlertJob } from './held-alert.fixtures';
 
 // The guards the first round left untested (S4 CR m1, m2, m4, audit L-3, L-4, I-1): each test
 // fails when its guard is removed (the reviewers' mutants M1 and mut-ref).
@@ -77,8 +78,7 @@ describe('fulfill-order: guards before and after SENDING', () => {
       where: { orderId: fixture.orderId, to: 'HELD' },
     });
     expect(event.note).toContain('no matching PURCHASE debit');
-    const ref = `${fixture.orderId}_${event.id}`;
-    expect(await t.hasJob({ kind: 'OWNER_ALERT', alert: 'held', refId: ref })).toBe(true);
+    expect(await t.hasJob(await heldAlertJob(t.db, fixture.orderId, 'ADAPTER_ERROR'))).toBe(true);
     // S9b (D-64 (6)): a money anomaly, not only a hold: its own critical alert, refId = the order.
     const anomaly = {
       kind: 'OWNER_ALERT',
@@ -179,18 +179,14 @@ describe('fulfill-order: the hold a replay names is the latest attempt (CR m4)',
     expect(a2).toEqual(expect.objectContaining({ error: 'TON_NOT_SENT_WALLET_BUSY' }));
     expect(await transfers.tonHoldOf(fixture.orderId)).toBeNull();
 
-    const alertOf = (id: string) => ({
-      kind: 'OWNER_ALERT' as const,
-      alert: 'held' as const,
-      refId: `${fixture.orderId}_${id}`,
-    });
-    await t.dropJob(alertOf(a1?.id ?? ''));
-    await t.dropJob(alertOf(a2?.id ?? ''));
+    // K6: the alert is grouped by reason and hour of the LATEST hold (its HELD event), whichever
+    // attempt held the order; the replay names that one.
+    const latest = await heldAlertJob(t.db, fixture.orderId, 'ADAPTER_ERROR');
+    await t.dropJob(latest);
     await expect(second.service.run(fixture.orderId, { finalAttempt: false })).resolves.toBe(
       'REPLAYED',
     );
-    expect(await t.hasJob(alertOf(a2?.id ?? ''))).toBe(true);
-    expect(await t.hasJob(alertOf(a1?.id ?? ''))).toBe(false);
+    expect(await t.hasJob(latest)).toBe(true);
   });
 });
 
@@ -207,11 +203,7 @@ describe('fulfill-order: a refused SENDING row nobody owns', () => {
       expect.objectContaining({ status: 'HELD', statusReason: 'ADAPTER_ERROR' }),
     );
     expect(await attemptsOf(t.db, fixture.orderId)).toHaveLength(0);
-    const event = await t.db.orderEvent.findFirstOrThrow({
-      where: { orderId: fixture.orderId, to: 'HELD' },
-    });
-    const held = { kind: 'OWNER_ALERT', alert: 'held' } as const;
-    expect(await t.hasJob({ ...held, refId: `${fixture.orderId}_${event.id}` })).toBe(true);
+    expect(await t.hasJob(await heldAlertJob(t.db, fixture.orderId, 'ADAPTER_ERROR'))).toBe(true);
     expect(t.gateway.callCount('sendBoc')).toBe(0);
   });
 });

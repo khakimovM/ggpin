@@ -1,4 +1,4 @@
-import { ThemeProvider } from '@repo/ui';
+import { MotionProvider, ThemeProvider } from '@repo/ui';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, type RenderResult } from '@testing-library/react';
 import type { ReactNode } from 'react';
@@ -15,7 +15,9 @@ export function renderAdmin(ui: ReactNode): RenderResult & { queryClient: QueryC
     <QueryClientProvider client={queryClient}>
       <IntlProvider locale={ADMIN_LOCALE} messages={messages} timeZone={ADMIN_TIME_ZONE}>
         <ThemeProvider variant="web">
-          <AdminToasts>{ui}</AdminToasts>
+          <MotionProvider>
+            <AdminToasts>{ui}</AdminToasts>
+          </MotionProvider>
         </ThemeProvider>
       </IntlProvider>
     </QueryClientProvider>,
