@@ -1,19 +1,21 @@
 import { CORE_HOLD_NOTE_PREFIX, type OrderStatusReason } from '@repo/shared';
 import { heldNotices, type TonNotice } from '../ton/ton-notices';
 
-// Who held an order and under which owner-alert id (rules/45: a hold is never silent; plan 6.3).
+export { heldAtOrNow } from '../ton/held-at';
+
+// Who held an order and what is said about it (rules/45: a hold is never silent; plan 6.3).
 //
 // Two kinds of holds exist, told apart by the HELD OrderEvent's note:
 // - ATTEMPT holds: an attempt was failed and the order held in one transaction, by the TON module
 //   before signing (limits, balance, payee allowlist: S5 writes the note `ton: ...`) or by the core
-//   when the wallet stayed unusable through the last retry (TON_NOT_SENT_*). Alert refId
-//   `<orderId>_<attemptId>` (S5 review m7), the same id S5 uses, so either side may re-send it.
+//   when the wallet stayed unusable through the last retry (TON_NOT_SENT_*).
 // - CORE holds: the core held the order before any attempt existed (price above the ceiling, no
-//   adapter, a refused or failing prepare, the attempt cap). Alert refId `<orderId>_<eventId>` of
-//   that HELD event: a replay repeats it, a later hold of the same order is heard again.
+//   adapter, a refused or failing prepare, the attempt cap).
 //
-// Both refIds are composite (S6 reads the order with refIdSubject). Grouping the `held` alerts
-// (S6 audit M-1 (a), before S12) changes `heldNotices` only, for both kinds at once.
+// Both kinds send the same notices (heldNotices, K6 / S6 audit M-1 (a)): the customer's "being
+// checked" per order, and the owner's `held` alert GROUPED per reason and hour of the hold
+// (`<reason>_<hour>`; LIMIT_DAILY also `tonDailyLimit` per Tashkent day). The hour is the HELD
+// event's (latestHeldAtMs), so a replay repeats the ids; every held order stays in the review queue.
 //
 // Hold reasons (closed list, OrderStatusReason):
 //   PRICE_ABOVE_MAX  core: the provider asks more than the order's stored maxCostMinor
@@ -40,13 +42,13 @@ export function isCoreHold(note: string | null): boolean {
   return note !== null && note.startsWith(CORE_HOLD_NOTE_PREFIX);
 }
 
-/** What the customer and the owner hear about one hold (stable job ids, see above). */
+/** What the customer and the owner hear about one hold made at `heldAtMs` (stable job ids). */
 export function holdNotices(
   orderId: string,
-  holdId: string,
   reason: OrderStatusReason,
+  heldAtMs: number,
 ): TonNotice[] {
-  return heldNotices(orderId, holdId, reason);
+  return heldNotices(orderId, reason, heldAtMs);
 }
 
 /** An order left PROCESSING with an unknown outcome (the TON module's shape for the same event). */

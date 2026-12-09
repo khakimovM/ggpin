@@ -2,6 +2,7 @@ import { Logger } from '@nestjs/common';
 import { parseMajor } from '@repo/shared';
 import { Address, beginCell } from '@ton/core';
 import type { TonWalletLock } from '../ton-lock';
+import { latestHeldAtMs } from '../held-at';
 import { heldNotices, walletBlockedNotice } from '../ton-notices';
 import { TON_WALLET_LOCK } from '../ton-tokens';
 import type { StoreRequest } from '../ton-transfer.repository';
@@ -46,7 +47,8 @@ describe('TON payout: guards before signing', () => {
     expect(rows.order).toMatchObject({ status: 'HELD', statusReason: 'ADAPTER_ERROR' });
     expect(t.gateway.callCount('getAccountState')).toBe(0);
     expect(t.gateway.callCount('sendBoc')).toBe(0);
-    const notices = heldNotices(fixture.orderId, fixture.attemptId, 'ADAPTER_ERROR');
+    const heldAt = await latestHeldAtMs(t.db, fixture.orderId);
+    const notices = heldNotices(fixture.orderId, 'ADAPTER_ERROR', heldAt);
     await t.expectJobs(notices);
     // A replay of that job repeats the same notices (the enqueue may have been lost).
     await t.dropJobs(notices);

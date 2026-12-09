@@ -1432,7 +1432,7 @@
     },
     "fulfillment": {
       "needsReview": "🟠 #{number} buyurtma tekshiruvga tushdi (NEEDS_REVIEW): {product}. Sabab: {reason}. Pul chiqqan yoki chiqmagani nomaʼlum, runbook bo‘yicha tekshiring. Buyurtma: {ref}",
-      "held": "🟡 #{number} buyurtma to‘xtatildi (HELD): {product}. Sabab: {reason}. Buyurtma: {ref}",
+      "held": "🟡 Buyurtmalar to‘xtatilmoqda (HELD). Sabab: {reason}. Soat: {hour} (Toshkent). Hozir shu sabab bilan HELD: {count} ta. Bu soatda shu sabab bo‘yicha boshqa xabar kelmaydi — barcha buyurtmalar admin paneldagi tekshiruv navbatida.",
       "heldReason": {
         "priceAboveMax": "tannarx ruxsat etilgan chegaradan oshdi",
         "limitPerOrder": "bitta buyurtma uchun TON limiti",
@@ -1447,7 +1447,7 @@
       "fragmentSessionRestored": "🟢 Fragment sessiyasi tiklandi. Buyurtmalar yana bajariladi.",
       "fragmentAdapterDown": "🔴 Fragment adapteri o‘chirildi (nomaʼlum javob yoki sozlama xatosi). Yangi Stars buyurtmalari to‘xtatildi, tuzatish kerak.",
       "tonLowBalance": "🟠 TON hamyonda mablag‘ kam: {balance} ({address}). Hamyonni to‘ldiring.",
-      "tonDailyLimit": "🟡 Kunlik TON limiti #{number} buyurtmani to‘xtatdi. Limitni tekshiring. Buyurtma: {ref}",
+      "tonDailyLimit": "🟡 Kunlik TON limiti buyurtmalarni to‘xtatmoqda. Limitni tekshiring. Hozir shu sabab bilan HELD: {count} ta. Shu kun ({day}) bu haqda boshqa xabar kelmaydi — buyurtmalar tekshiruv navbatida.",
       "tonSeqnoUnmatched": "🚨 KRITIK: TON hamyonning seqno {seqno} raqami bizga nomaʼlum xabar bilan ishlatildi (#{number} buyurtma, {amount}). Kalitni boshqa kimdir ishlatgan bo‘lishi mumkin. Yuborishlarni to‘xtating. Transfer: {ref}",
       "tonConsumedUnmatched": "🚨 KRITIK: #{number} buyurtma transferi (seqno {seqno}, {amount} → {to}) aniqlanmadi, pul chiqib ketgan bo‘lishi mumkin. Avtomatik refund yo‘q, qo‘lda tekshiring (runbook). Transfer: {ref}",
       "tonBounced": "🚨 KRITIK: #{number} buyurtma uchun TON to‘lovi ({amount} → {to}) qaytib keldi (bounce). Buyurtma tekshiruvda. Transfer: {ref}",

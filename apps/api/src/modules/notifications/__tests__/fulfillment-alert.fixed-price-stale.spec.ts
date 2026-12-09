@@ -66,6 +66,6 @@ describe('fixed-price alerts: stale ones are dropped (SA L-1)', () => {
   it('other alerts are not judged here', async () => {
     const r = renderer(null);
     expect(await r.silenced('fragmentAdapterDown', 'SHAPE_21915')).toBe(false);
-    expect(await r.silenced('held', 'cmorder1_cmattempt1')).toBe(false);
+    expect(await r.silenced('held', 'LIMIT_DAILY_525969')).toBe(false);
   });
 });
