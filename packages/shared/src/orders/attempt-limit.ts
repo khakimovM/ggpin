@@ -21,8 +21,8 @@ export const MAX_SEND_ATTEMPTS = 2;
 /**
  * `FulfillmentAttempt.error` values of an attempt that a HOLD failed before anything was signed
  * (the TON module's limits, balance, payee allowlist, and a payload another order's live transfer
- * already carries: phase 5 S8 round 2, SA M-2). Such an attempt sent nothing and does not count
- * against MAX_SEND_ATTEMPTS.
+ * already carries: phase 5 S8 round 2, SA M-2; an open SENT_ELSEWHERE incident of the hot wallet:
+ * K8). Such an attempt sent nothing and does not count against MAX_SEND_ATTEMPTS.
  */
 export const ATTEMPT_HOLD_ERRORS = [
   'LIMIT_PER_ORDER',
@@ -30,6 +30,7 @@ export const ATTEMPT_HOLD_ERRORS = [
   'LOW_BALANCE',
   'PAY_ADDRESS_NOT_ALLOWED',
   'DUPLICATE_PAYLOAD',
+  'WALLET_COMPROMISED',
 ] as const;
 
 /**

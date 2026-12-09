@@ -36,6 +36,7 @@ import {
 } from './ton-transfer.repository';
 import { w5ViewOf } from './ton-w5';
 import type { TonWallet } from './ton-wallet';
+import { compromisedNotices } from './ton-wallet-compromise';
 
 // One TON payout of a fulfillment attempt (plan 6.4, docs/06 "5-faza S1"), in this order:
 //  1. the attempt already has a transfer -> only follow it, lock or no lock (review m1): never
@@ -291,6 +292,9 @@ export class TonSenderService {
         );
         return this.afterHold(request, held);
       }
+      case 'COMPROMISED': // K8: held in the signing transaction; the critical alert goes too.
+        await this.notifier.send(compromisedNotices(orderId, attemptId, result.transferId));
+        return { status: 'HELD', reason: 'ADAPTER_ERROR' };
     }
   }
 }

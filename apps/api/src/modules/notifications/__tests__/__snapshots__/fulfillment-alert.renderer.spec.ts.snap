@@ -23,7 +23,7 @@ exports[`fulfillment alert texts (alerts.fulfillment.*) renders every kind (uz, 
   "tonLowBalance": "🟠 TON hamyonda mablag‘ kam: 0.25 TON (0:aaaa...babe). Hamyonni to‘ldiring.",
   "tonSeqnoUnmatched": "🚨 KRITIK: TON hamyonning seqno 42 raqami bizga nomaʼlum xabar bilan ishlatildi (#1042 buyurtma, 1.5 TON). Kalitni boshqa kimdir ishlatgan bo‘lishi mumkin. Yuborishlarni to‘xtating. Transfer: cmtransfer1",
   "tonWalletBlocked": "🚨 KRITIK: TON hamyon bloklandi. #1042 buyurtma transferi (seqno 42, 1.5 TON) hal bo‘lmadi, keyingi TON to‘lovlari kutib turibdi. Transfer: cmtransfer1",
-  "tonWalletCompromised": "🚨 XAVFSIZLIK: TON hamyondan pul begona manzilga ketgan. Hamyonni buzilgan deb hisoblang: yuborishlarni to‘xtating (TON limitlarini 0 qiling) va kalitlarni almashtiring. Transfer: cmtransfer1",
+  "tonWalletCompromised": "🚨 XAVFSIZLIK: TON hamyondan pul begona manzilga ketgan. Hamyonni buzilgan deb hisoblang: yangi TON yuborishlar avtomatik to‘xtatildi. Kalitlarni almashtiring, yangi hamyonni worker va api env fayllariga yozing, keyin ton:wallet-rotated buyrug‘ini ishga tushiring. Transfer: cmtransfer1",
   "tonWitnessConflict": "🚨 KRITIK: asosiy manba #1042 buyurtma transferi (seqno 42) yuborilmagan dedi, ikkinchi zanjir manbai esa uni ko‘rdi. Buyurtma tekshiruvda: manbalardan biri noto‘g‘ri yoki orqada qolgan. Transfer: cmtransfer1",
   "workerDown": "🔴 Worker 7 daqiqadan beri javob bermayapti (heartbeat yo‘q). Buyurtmalar va to‘ldirishlar bajarilmaydi.",
 }

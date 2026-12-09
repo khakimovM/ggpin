@@ -26,6 +26,12 @@ jest.mock('../ton-order-sign-checks', () => {
   return { ...actual, orderSignRefusal: jest.fn(() => Promise.resolve(null)) };
 });
 
+// K8: no open SENT_ELSEWHERE incident (its own test: ton-wallet-compromise.spec.ts).
+jest.mock('../ton-wallet-compromise', () => {
+  const actual: Record<string, unknown> = jest.requireActual('../ton-wallet-compromise');
+  return { ...actual, walletCompromiseRefusal: jest.fn(() => Promise.resolve(null)) };
+});
+
 const CHECKED = 'a'.repeat(64);
 const TO = `0:${'b'.repeat(64)}`;
 

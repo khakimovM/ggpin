@@ -17,6 +17,7 @@ import {
   type HoldError,
 } from './ton-sign-guards';
 import type { TonPayAddresses } from './ton-tokens';
+import { walletCompromiseRefusal, type Compromised } from './ton-wallet-compromise';
 import type { SignedTransfer } from './ton-wallet';
 
 // All Prisma access of the sending side (rules/10: repositories hold the queries). The signing
@@ -104,7 +105,9 @@ export type StoreResult =
   /** The message could land after the payee's deadline (S8 round 2): nothing signed. */
   | { readonly kind: 'LINK_EXPIRED' }
   /** Another order's live transfer carries this payload: the unique index refused it (SA M-2). */
-  | { readonly kind: 'DUPLICATE_PAYLOAD' };
+  | { readonly kind: 'DUPLICATE_PAYLOAD' }
+  /** K8: an open SENT_ELSEWHERE incident (ton-wallet-compromise.ts); an ORDER payout is HELD. */
+  | Compromised;
 
 /** Every result in which nothing was signed. */
 export type NotStored = Exclude<StoreResult, { readonly kind: 'STORED' }>;
@@ -239,6 +242,8 @@ export class TonTransferRepository {
         return { kind: 'HELD', reason: holdReasonOf('PAY_ADDRESS_NOT_ALLOWED') };
       }
     }
+    const compromised = await walletCompromiseRefusal(tx, request);
+    if (compromised !== null) return compromised;
     const lagSec = await databaseLagSec(tx, request.chainTimeSec);
     if (lagSec > request.maxSignLagSec) return { kind: 'SKEWED' };
     const refused = await orderSignRefusal(tx, request, lagSec);

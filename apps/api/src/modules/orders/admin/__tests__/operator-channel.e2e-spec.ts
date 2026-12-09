@@ -8,6 +8,7 @@ import { OrderRestoreDeliverService } from '../order-restore-deliver.service';
 import { OrderRetryService } from '../order-retry.service';
 import { OrderReviewService } from '../order-review.service';
 import { OPERATOR_CHANNEL } from '../operator-channel';
+import { TonWalletRotationService } from '../hot-wallet-rotation.service';
 
 // Audit I-4 / L-3, CR i4 (plan S10 + fix round item 9): a `type: 'CLI'` resolver exists only in
 // the owner CLI binary. The HTTP application (the real AppModule, infra faked) has no CLI channel,
@@ -53,6 +54,7 @@ const OWNER_SERVICES = [
   'api/src/modules/orders/admin/order-retry.service.ts',
   'api/src/modules/orders/admin/order-review.service.ts',
   'api/src/modules/orders/admin/tx-hint.service.ts',
+  'api/src/modules/orders/admin/hot-wallet-rotation.service.ts',
 ];
 
 describe('I-4: the CLI channel never exists in the HTTP application', () => {
@@ -73,6 +75,7 @@ describe('I-4: the CLI channel never exists in the HTTP application', () => {
       OrderQuarantineService,
       OrderRestoreDeliverService,
       FxAdminService,
+      TonWalletRotationService,
     ]) {
       expect(() => app.get(token, { strict: false })).toThrow();
     }

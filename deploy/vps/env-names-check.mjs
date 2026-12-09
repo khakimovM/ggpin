@@ -26,6 +26,7 @@ const ROLES = {
     `${A}admin-origin-env.ts`,
     `${A}admin-write-env.ts`,
     `${A}db-url-env.ts`,
+    `${A}hot-wallet-env.ts`,
   ],
   worker: [
     `${W}env.ts`,

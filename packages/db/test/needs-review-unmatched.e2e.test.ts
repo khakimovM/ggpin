@@ -1,3 +1,4 @@
+import { TON_WALLET_AUDIT_TARGET, TON_WALLET_ROTATED_ACTION } from '@repo/shared';
 import { describe, expect, it } from 'vitest';
 import { sumBalance } from '../src/index';
 import { db } from './client';
@@ -67,6 +68,20 @@ describe('TON_UNMATCHED_RESOLVED: the owner refunds after looking at the chain',
       to: 'FAILED',
       proof: unmatchedProof(review.transfer, { finding: 'SENT_ELSEWHERE' }),
       resolver: OPERATOR,
+    });
+    // K8: the incident is closed at once, or the worker suites on this database hold every payout.
+    const incident = await db.auditLog.findFirstOrThrow({
+      where: { targetId: review.order.id, action: 'ORDER_REVIEW_RESOLVE' },
+      select: { id: true },
+    });
+    await db.auditLog.create({
+      data: {
+        actorType: 'CLI',
+        action: TON_WALLET_ROTATED_ACTION,
+        targetType: TON_WALLET_AUDIT_TARGET,
+        targetId: `0:${'e'.repeat(64)}`,
+        after: { closedAuditIds: [incident.id] },
+      },
     });
     expect(result.securityAlert).toBe('tonWalletCompromised');
     expect(result.refund).toMatchObject({ outcome: 'REFUNDED', amountTiyin: PRICE });
