@@ -5,6 +5,7 @@ import type {
   PaymentMethodsResponse,
 } from '@repo/shared';
 import { CurrentUser } from '../../common/auth/current-user.decorator';
+import { BetaGateGuard } from '../../common/beta/beta-gate.guard';
 import {
   CancelTopupIntentBodyDto,
   CreateTopupIntentBodyDto,
@@ -39,8 +40,9 @@ export class PaymentsController {
     return this.paymentMethods.methods();
   }
 
+  // The beta gate first (D-73 (12)): a refused caller must not spend the request-rate budget.
   @Post('intents')
-  @UseGuards(TopupCreateGuard)
+  @UseGuards(BetaGateGuard, TopupCreateGuard)
   create(
     @CurrentUser('id') userId: string,
     @CurrentUser('channel') audience: IntentAudience,
@@ -78,7 +80,10 @@ export class PaymentsController {
     return this.intents.cancel(userId, params.id);
   }
 
+  // A fresh pay link is the way to pay an older request: gated like creation (fail closed).
+  // Cancel stays open, so a refused user can still release a reserved amount.
   @Post('intents/:id/pay-link')
+  @UseGuards(BetaGateGuard)
   @HttpCode(200)
   payLink(
     @CurrentUser('id') userId: string,

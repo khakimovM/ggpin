@@ -1,8 +1,16 @@
 'use client';
 
-import { DURATION, ErrorState, FadeIn, Icon, Skeleton, useReducedMotion } from '@repo/ui';
+import {
+  DURATION,
+  ErrorState,
+  FadeIn,
+  Icon,
+  Skeleton,
+  useMotionReady,
+  useReducedMotion,
+} from '@repo/ui';
 import { Plus } from 'lucide-react';
-import { motion } from 'motion/react';
+import * as m from 'motion/react-m';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
 import Link from 'next/link';
@@ -30,6 +38,7 @@ export function WalletCard() {
   // at mount on purpose (accepted): a later hard reload of the data inside this mount does not fade.
   const [hadSkeleton] = useState(() => wallet.isPending);
   const reduced = useReducedMotion();
+  const ready = useMotionReady();
 
   if (wallet.isPending) {
     return (
@@ -89,8 +98,8 @@ export function WalletCard() {
           <span className="text-[17px] leading-[22px] font-bold">{common('currency.uzs')}</span>
         </span>
         {/* Motion table "Wallet card": the actions fade in 140 ms after the card, dur-base. */}
-        <motion.div
-          initial={reduced ? false : { opacity: 0 }}
+        <m.div
+          initial={reduced || !ready ? false : { opacity: 0 }}
           animate={{ opacity: 1 }}
           transition={{ duration: DURATION.base, delay: DURATION.fast }}
           className="flex flex-col gap-2"
@@ -106,7 +115,7 @@ export function WalletCard() {
             <BonusAction className={ON_PRIMARY_BUTTON} />
             <HelpAction className={ON_PRIMARY_BUTTON} />
           </div>
-        </motion.div>
+        </m.div>
       </section>
     </FadeIn>
   );

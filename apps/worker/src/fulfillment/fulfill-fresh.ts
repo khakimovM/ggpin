@@ -40,7 +40,7 @@ import { recipientRefund, type RecipientRefund } from './fulfill-eligibility';
 import { FULFILL_HOOKS, type FulfillHooks } from './fulfill-tokens';
 import { RECHECKED_REF_KEY, recipientFor } from './fulfill-recipient';
 import { FulfillmentNotifier } from './fulfillment-notifier';
-import { holdNotices, noPurchaseNotice } from './held-policy';
+import { heldAtOrNow, holdNotices, noPurchaseNotice } from './held-policy';
 import { OperatorReleaseRepository, clampRelease } from './operator-release.repository';
 import { OrderStateRepository, type RunOrder } from './order-state.repository';
 
@@ -275,7 +275,8 @@ export class FreshAttempt {
     }
     if (eventId !== null) {
       this.logger.warn(`order ${orderId} held: ${reason} (${why})`);
-      await this.notifier.send(holdNotices(orderId, eventId, reason));
+      const heldAtMs = await heldAtOrNow(() => this.orders.heldAtMs(orderId));
+      await this.notifier.send(holdNotices(orderId, reason, heldAtMs));
     }
     return 'DONE';
   }

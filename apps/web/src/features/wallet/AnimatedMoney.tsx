@@ -1,8 +1,9 @@
 'use client';
 
-import { DURATION, EASE, useReducedMotion } from '@repo/ui';
+import { DURATION, EASE, useMotionReady, useReducedMotion } from '@repo/ui';
 import { formatMoney } from '@repo/shared';
-import { animate, motion, useMotionValue, useTransform } from 'motion/react';
+import { animate, useMotionValue, useTransform } from 'motion/react';
+import * as m from 'motion/react-m';
 import { useLocale } from 'next-intl';
 import { useEffect } from 'react';
 import { MONEY_PLACEHOLDER } from '../../lib/format/money';
@@ -31,6 +32,7 @@ function toSafeNumber(tiyin: string): number | null {
 export function AnimatedMoney({ tiyin, className }: { tiyin: string; className?: string }) {
   const locale = useLocale();
   const reduced = useReducedMotion();
+  const ready = useMotionReady();
   const target = toSafeNumber(tiyin);
   const value = useMotionValue(target ?? 0);
   const text = useTransform(value, (current) => formatMoney(BigInt(Math.round(current)), locale));
@@ -45,10 +47,12 @@ export function AnimatedMoney({ tiyin, className }: { tiyin: string; className?:
     return () => controls.stop();
   }, [target, reduced, value]);
 
-  if (target === null) {
+  // Without Motion's features (still loading, failed, or no MotionProvider) an m.span would not
+  // follow the motion value and could keep showing an old balance: the server's string instead.
+  if (target === null || !ready) {
     return (
       <span className={className}>{formatTiyinString(tiyin, locale) ?? MONEY_PLACEHOLDER}</span>
     );
   }
-  return <motion.span className={className}>{text}</motion.span>;
+  return <m.span className={className}>{text}</m.span>;
 }

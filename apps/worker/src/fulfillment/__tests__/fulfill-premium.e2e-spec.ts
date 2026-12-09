@@ -4,6 +4,7 @@ import { SIMULATED_FRAGMENT_PAY_ADDRESS } from '../../adapters/simulator/simulat
 import { PAST_VALID_SEC, SIGN_AT_SEC, pinChain } from '../../ton/__tests__/ton-e2e.harness';
 import { attemptsOf, ledgerOf, orderRow, timelineOf, transfersOf } from './fulfill-e2e.fixtures';
 import { useFulfillE2e } from './fulfill-e2e.harness';
+import { heldJobs } from './held-alert.fixtures';
 import {
   PREMIUM_NANO,
   RecordingFragment,
@@ -126,14 +127,7 @@ describe('fulfill-order: Telegram Premium holds and reviews like Stars', () => {
     );
     expect(await attemptsOf(t.db, fixture.orderId)).toHaveLength(0);
     expect(await transfersOf(t.db, fixture.orderId)).toHaveLength(0);
-    const held = await t.db.orderEvent.findFirstOrThrow({
-      where: { orderId: fixture.orderId, to: 'HELD' },
-      select: { id: true },
-    });
-    await expectJobs([
-      { kind: 'ORDER_REVIEW', refId: fixture.orderId },
-      { kind: 'OWNER_ALERT', alert: 'held', refId: `${fixture.orderId}_${held.id}` },
-    ]);
+    await expectJobs(await heldJobs(t.db, fixture.orderId, 'PRICE_ABOVE_MAX'));
     expect(await ledgerOf(t.db, fixture.orderId)).toEqual(purchaseOnly(fixture));
     expect(t.gateway.callCount('sendBoc')).toBe(0);
   });
@@ -196,10 +190,7 @@ describe('fulfill-order: Telegram Premium holds and reviews like Stars', () => {
     expect(attempt).toEqual(
       expect.objectContaining({ status: 'FAILED', error: 'LIMIT_PER_ORDER' }),
     );
-    await expectJobs([
-      { kind: 'ORDER_REVIEW', refId: year.orderId },
-      { kind: 'OWNER_ALERT', alert: 'held', refId: `${year.orderId}_${attempt?.id ?? ''}` },
-    ]);
+    await expectJobs(await heldJobs(t.db, year.orderId, 'LIMIT_PER_ORDER'));
     expect(await transfersOf(t.db, year.orderId)).toHaveLength(0);
     expect(t.gateway.callCount('sendBoc')).toBe(0);
     expect(await ledgerOf(t.db, year.orderId)).toEqual(purchaseOnly(year));

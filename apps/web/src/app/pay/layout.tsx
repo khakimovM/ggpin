@@ -1,5 +1,5 @@
 import { BRAND } from '@repo/shared';
-import { ThemeProvider } from '@repo/ui';
+import { MotionProvider, ThemeProvider } from '@repo/ui';
 import type { Metadata, Viewport } from 'next';
 import { headers } from 'next/headers';
 import type { ReactNode } from 'react';
@@ -33,7 +33,10 @@ export default async function PayLayout({ children }: { children: ReactNode }) {
       </head>
       <body>
         <ThemeProvider variant="web">
-          <Providers>{children}</Providers>
+          {/* The language switch (SegmentedControl) moves its pill by layoutId. */}
+          <MotionProvider>
+            <Providers>{children}</Providers>
+          </MotionProvider>
         </ThemeProvider>
       </body>
     </html>

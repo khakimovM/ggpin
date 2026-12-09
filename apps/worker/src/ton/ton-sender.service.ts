@@ -2,6 +2,7 @@ import { Inject, Injectable, Logger } from '@nestjs/common';
 import { coversPayout } from '@repo/shared';
 import type { Address } from '@ton/core';
 import { WORKER_CONFIG, type WorkerConfig } from '../config/config.module';
+import { heldAtOrNow } from './held-at';
 import { parseTonAddress, rawAddress } from './ton-address';
 import { TonConfirmService } from './ton-confirm.service';
 import { errorKind } from './ton-db-errors';
@@ -258,7 +259,8 @@ export class TonSenderService {
     if (reason === 'ORDER_NOT_PROCESSING') {
       const held = await this.transfers.tonHoldOf(orderId);
       if (held !== null) {
-        await this.notifier.send(heldNotices(orderId, held.attemptId, held.reason));
+        const heldAtMs = await heldAtOrNow(() => this.transfers.heldAtMs(orderId));
+        await this.notifier.send(heldNotices(orderId, held.reason, heldAtMs));
       }
     }
     return { status: 'STOPPED', reason };
@@ -267,10 +269,12 @@ export class TonSenderService {
   private async afterHold(request: TonPayRequest, result: NotStored): Promise<TonPayResult> {
     const { orderId, attemptId } = request;
     switch (result.kind) {
-      case 'HELD':
+      case 'HELD': {
         this.logger.warn(`order ${orderId} held before signing: ${result.reason}`);
-        await this.notifier.send(heldNotices(orderId, attemptId, result.reason));
+        const heldAtMs = await heldAtOrNow(() => this.transfers.heldAtMs(orderId));
+        await this.notifier.send(heldNotices(orderId, result.reason, heldAtMs));
         return { status: 'HELD', reason: result.reason };
+      }
       case 'STOPPED':
         this.logger.warn(`order ${orderId}: nothing signed (${result.reason})`);
         // The replay of a job that held the order: its notices are sent again (stable ids).

@@ -1,4 +1,5 @@
 import { AppError } from '../../../common/exceptions/app-error';
+import { buildTestEnv } from '../../../config/__tests__/test-env';
 import type { FixedWindowCounter } from '../../../infra/redis/fixed-window-counter';
 import type { OrderEffects } from '../order-effects';
 import { orderRequestHash } from '../order-request-hash';
@@ -85,6 +86,8 @@ export interface SetupOptions {
   readonly orderIdByQuote?: string | null;
   readonly hitCount?: number;
   readonly now?: Date;
+  /** CHECKOUT_MAX_TON_NANO (K7) as an env string; default: the test env's one million TON. */
+  readonly checkoutMaxTonNano?: string;
 }
 
 export function setup(options: SetupOptions = {}) {
@@ -153,6 +156,11 @@ export function setup(options: SetupOptions = {}) {
     effects as unknown as OrderEffects,
     counter as unknown as FixedWindowCounter,
     { now: () => now },
+    buildTestEnv(
+      options.checkoutMaxTonNano === undefined
+        ? {}
+        : { CHECKOUT_MAX_TON_NANO: options.checkoutMaxTonNano },
+    ),
   );
   return { service, calls, counter, repository, effects };
 }

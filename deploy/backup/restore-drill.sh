@@ -169,7 +169,7 @@ DATABASE_URL=$(db_url ggpin_api "$API_PW") TELEGRAM_WEBHOOK_SECRET=$(rnd 48) TEL
   -e WEB_URL=https://web.drill.invalid -e ADMIN_URL="https://drill-admin.$SITE_DOMAIN" \
   -e MINI_APP_URL=https://web.drill.invalid/tg \
   -e TELEGRAM_BOT_TOKEN -e TELEGRAM_BOT_USERNAME=drill_restore_bot \
-  -e ADMIN_TELEGRAM_IDS=1 -e JWT_ACCESS_SECRET -e JWT_REFRESH_SECRET \
+  -e ADMIN_TELEGRAM_IDS=1 -e BETA_MODE=closed -e BETA_ALLOWLIST_TELEGRAM_IDS=1 -e JWT_ACCESS_SECRET -e JWT_REFRESH_SECRET \
   -e TG_SESSION_SECRET -e OTP_PEPPER -e PAY_TOKEN_PEPPER \
   "$API_IMAGE" >/dev/null || fail "api start"
 READY=''

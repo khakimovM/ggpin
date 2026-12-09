@@ -4,6 +4,10 @@ import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_PALETTE,
   I18N_MODULE,
+  initialsWithoutReady,
+  MOTION_COMPONENT,
+  MOTION_IMPORT,
+  M_FROM_BARREL,
   RADIX_SCOPED,
   RAW_COLOUR,
   TOKEN_RADIUS,
@@ -26,6 +30,13 @@ const FILES = sourceFiles(SRC).map((path) => ({
 
 const offending = (pattern: RegExp) =>
   FILES.filter(({ text }) => pattern.test(text)).map((file) => file.path);
+
+// The motion rule also covers the apps that render these components (D-88 M3): web, and admin,
+// which gets its motion only through @repo/ui and must keep it that way.
+const APP_SRC = ['web', 'admin'].map((app) => resolve(__dirname, `../../../apps/${app}/src`));
+const MOTION_FILES = [SRC, ...APP_SRC].flatMap((root) =>
+  sourceFiles(root).map((path) => ({ path, text: readFileSync(path, 'utf8') })),
+);
 
 describe('packages/ui source rules', () => {
   it('finds the component sources', () => {
@@ -54,6 +65,41 @@ describe('packages/ui source rules', () => {
 
   it('never uses dangerouslySetInnerHTML', () => {
     expect(FILES.filter(({ text }) => text.includes('dangerouslySetInnerHTML'))).toEqual([]);
+  });
+
+  it('animates through LazyMotion only: m.*, never a motion.* element or a motion import', () => {
+    expect(MOTION_FILES.length).toBeGreaterThan(FILES.length);
+    const bad = MOTION_FILES.filter(
+      ({ text }) => MOTION_COMPONENT.test(text) || MOTION_IMPORT.test(text),
+    ).map((file) => file.path);
+    expect(bad).toEqual([]);
+  });
+
+  it('takes m from motion/react-m, never from the motion/react barrel', () => {
+    expect(MOTION_FILES.filter(({ text }) => M_FROM_BARREL.test(text)).map((f) => f.path)).toEqual(
+      [],
+    );
+  });
+
+  it('loads the Motion features lazily, under a strict LazyMotion, only in MotionProvider', () => {
+    const provider = FILES.find((f) => f.path === 'components/MotionProvider.tsx')?.text ?? '';
+    expect(provider).toContain('<LazyMotion strict features={load}>');
+    expect(provider).toContain('loadMotionFeatures');
+    const loader = FILES.find((f) => f.path === 'lib/load-motion-features.ts')?.text ?? '';
+    expect(loader).toContain("import('./motion-features')");
+    // The ThemeProvider sits in every root layout, the marketing pages' included.
+    const theme = FILES.find((f) => f.path === 'components/ThemeProvider.tsx')?.text ?? '';
+    expect(theme).not.toContain('LazyMotion');
+    // Nothing imports the bundle statically (a type-only import is erased).
+    const staticImport = /^import (?!type )[^;]*from '[./]+(?:lib\/)?motion-features';/m;
+    expect(FILES.filter((f) => staticImport.test(f.text)).map((f) => f.path)).toEqual([]);
+  });
+
+  it('every `initial` of an m element waits for the features (useMotionReady)', () => {
+    const missing = MOTION_FILES.flatMap(({ path, text }) =>
+      initialsWithoutReady(text).map((value) => `${path}: initial={${value}}`),
+    );
+    expect(missing).toEqual([]);
   });
 
   it('keeps every file within the 300 line budget', () => {
@@ -183,6 +229,55 @@ describe('rule patterns catch what they should', () => {
     'allows %s',
     (text) => {
       expect(RADIX_SCOPED.test(text)).toBe(false);
+    },
+  );
+
+  it.each([
+    "import { motion } from 'motion/react';",
+    "import { AnimatePresence, motion, type PanInfo } from 'motion/react';",
+    'import {\n  animate,\n  motion,\n} from "framer-motion";',
+    "import { motion as Motion } from 'motion/react';",
+    "export { motion } from 'motion/react';",
+  ])('flags a motion import: %s', (text) => {
+    expect(MOTION_IMPORT.test(text)).toBe(true);
+  });
+
+  it.each([
+    "import { AnimatePresence, m, type PanInfo } from 'motion/react';",
+    "import { LazyMotion, MotionConfig } from 'motion/react';",
+    "import { useReducedMotion } from '../lib/motion';",
+    "import { motionFeatures } from '../lib/motion-features';",
+  ])('allows the import %s', (text) => {
+    expect(MOTION_IMPORT.test(text)).toBe(false);
+  });
+
+  it.each([
+    "import { m } from 'motion/react';",
+    "import { AnimatePresence, m, type PanInfo } from 'motion/react';",
+    'import { m } from "framer-motion";',
+  ])('flags m taken from the barrel: %s', (text) => {
+    expect(M_FROM_BARREL.test(text)).toBe(true);
+  });
+
+  it.each([
+    "import * as m from 'motion/react-m';",
+    "import { AnimatePresence, useDragControls } from 'motion/react';",
+    "import { animate, useMotionValue } from 'motion/react';",
+  ])('allows the m import %s', (text) => {
+    expect(M_FROM_BARREL.test(text)).toBe(false);
+  });
+
+  it.each(['<motion.div />', '</motion.span>', '<motion.aside className="x">'])(
+    'flags a motion element %s',
+    (text) => {
+      expect(MOTION_COMPONENT.test(text)).toBe(true);
+    },
+  );
+
+  it.each(['<m.div />', '</m.span>', 'under reduced motion.', 'motion-reduce:animate-none'])(
+    'allows %s',
+    (text) => {
+      expect(MOTION_COMPONENT.test(text)).toBe(false);
     },
   );
 

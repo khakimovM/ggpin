@@ -3,6 +3,7 @@ import {
   canTransition,
   coreHoldNote,
   isAttemptHoldError,
+  notifyJobId,
   notifyJobSchema,
 } from '@repo/shared';
 import { noticeJob } from '../../ton/ton-notices';
@@ -16,7 +17,10 @@ import {
 } from '../held-policy';
 
 const ORDER = 'cm9orderid000000000000001';
-const HOLD = 'cm9eventid000000000000001';
+const OTHER_ORDER = 'cm9orderid000000000000002';
+// 2030-01-01 09:30 UTC (14:30 in Tashkent): hour 525969 since the epoch, Tashkent day 20300101.
+const HELD_AT = Date.UTC(2030, 0, 1, 9, 30);
+const HOUR = 525_969;
 
 describe('held policy: which hold, which alert id', () => {
   it('a core hold is recognised by its note; S5 and the not-sent hold are attempt holds', () => {
@@ -62,18 +66,31 @@ describe('held policy: which hold, which alert id', () => {
     expect(isAttemptHoldError('ADAPTER_ERROR')).toBe(false);
   });
 
-  it('a hold tells the customer once per order and the owner per hold (composite refId)', () => {
-    const jobs = holdNotices(ORDER, HOLD, 'PRICE_ABOVE_MAX').map(noticeJob);
+  it('K6: the customer hears per order, the owner per hold reason and hour of the hold', () => {
+    const jobs = holdNotices(ORDER, 'PRICE_ABOVE_MAX', HELD_AT).map(noticeJob);
     expect(jobs).toEqual([
       { kind: 'ORDER_REVIEW', refId: ORDER },
-      { kind: 'OWNER_ALERT', alert: 'held', refId: `${ORDER}_${HOLD}` },
+      { kind: 'OWNER_ALERT', alert: 'held', refId: `PRICE_ABOVE_MAX_${HOUR}` },
     ]);
     for (const job of jobs) expect(notifyJobSchema.safeParse(job).success).toBe(true);
-    expect(holdNotices(ORDER, HOLD, 'LIMIT_DAILY').map(noticeJob)).toContainEqual({
-      kind: 'OWNER_ALERT',
-      alert: 'tonDailyLimit',
-      refId: `${ORDER}_${HOLD}`,
-    });
+    expect(holdNotices(ORDER, 'LIMIT_DAILY', HELD_AT).map(noticeJob)).toEqual([
+      { kind: 'ORDER_REVIEW', refId: ORDER },
+      { kind: 'OWNER_ALERT', alert: 'held', refId: `LIMIT_DAILY_${HOUR}` },
+      { kind: 'OWNER_ALERT', alert: 'tonDailyLimit', refId: '20300101' },
+    ]);
+  });
+
+  it('K6: another order held in the same hour for the same reason adds no owner alert', () => {
+    const ids = (orderId: string, reason: 'PRICE_ABOVE_MAX' | 'NO_ADAPTER', atMs: number) =>
+      holdNotices(orderId, reason, atMs).map((n) => notifyJobId(noticeJob(n)));
+    const first = ids(ORDER, 'PRICE_ABOVE_MAX', HELD_AT);
+    // Same hour, same reason: the customer notice is the other order's own, the alert id the same.
+    const second = ids(OTHER_ORDER, 'PRICE_ABOVE_MAX', HELD_AT + 29 * 60_000);
+    expect(second[0]).not.toBe(first[0]);
+    expect(second[1]).toBe(first[1]);
+    // Another reason, or the next hour: heard again.
+    expect(ids(OTHER_ORDER, 'NO_ADAPTER', HELD_AT)[1]).not.toBe(first[1]);
+    expect(ids(OTHER_ORDER, 'PRICE_ABOVE_MAX', HELD_AT + 30 * 60_000)[1]).not.toBe(first[1]);
   });
 
   it('NO_PURCHASE: one critical owner alert per order (refId = the order id)', () => {

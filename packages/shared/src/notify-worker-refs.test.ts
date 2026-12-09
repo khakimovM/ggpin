@@ -7,7 +7,11 @@ import {
   alertRef,
   cardLimitAlertRef,
   notifyJobSchema,
+  HELD_HOUR_WINDOW,
+  heldAlertRef,
   rewardEffectsOf,
+  tonDailyLimitAlertRef,
+  workerRefFreshness,
   workerRefMatch,
   type NotifyJob,
   type OwnerAlertKind,
@@ -40,8 +44,9 @@ describe('worker refId rules', () => {
     ['needsReview', `${ORDER}_abandoned_20500`, 'order', ORDER],
     ['needsReview', `${ORDER}_abandoned`, 'order', ORDER],
     ['needsReview', `${ORDER}_${TRANSFER}`, 'order', ORDER],
-    ['held', `${ORDER}_${OTHER}`, 'order', ORDER],
     ['reviewResolved', `${ORDER}_${OTHER}`, 'order', ORDER],
+    // K6: a grouped hold alert is about the orders HELD now for its reason (WorkerNotifyGuard).
+    ['held', 'LIMIT_DAILY_525969', 'heldOrders', 'LIMIT_DAILY'],
     ['reconcileGuardRefused', `${ORDER}_heldlate_20500`, 'order', ORDER],
     ['tonSeqnoUnmatched', `${TRANSFER}_foreign`, 'tonTransfer', TRANSFER],
     ['tonConsumedUnmatched', `${TRANSFER}_cu_493000`, 'tonTransfer', TRANSFER],
@@ -87,6 +92,8 @@ describe('worker refId rules', () => {
       alert('fragmentAdapterDown', 'SHAPE_21915'),
       alert('fragmentAdapterDown', 'PAYEE_21915'),
       alert('fragmentAdapterDown', 'CONFIG_21915'),
+      // K6: the daily hold alert (ton-notices heldNotices); `held` names its reason (above).
+      alert('tonDailyLimit', tonDailyLimitAlertRef(at.getTime())),
     ];
     // Phase 10 S3: the settings alert of the delivery rewards, as rewardEffectsOf builds it.
     const rewards = rewardEffectsOf({
@@ -112,6 +119,15 @@ describe('worker refId rules', () => {
     ['needsReview', `${ORDER}_whatever`],
     ['needsReview', ORDER.toUpperCase()],
     ['held', ORDER],
+    ['held', `${ORDER}_${OTHER}`],
+    ['held', 'EVIL_525969'],
+    // SA K6-L1: only the six HELD reasons; another OrderStatusReason never holds an order.
+    ['held', 'HELD_EXPIRED_525969'],
+    ['held', 'RESTORE_QUARANTINE_525969'],
+    ['held', 'LIMIT_DAILY'],
+    ['held', 'LIMIT_DAILY_12345678901'],
+    ['tonDailyLimit', `${ORDER}_${OTHER}`],
+    ['tonDailyLimit', '20301345'],
     ['reconcileGuardRefused', `${ORDER}_lock_1`],
     ['tonBounced', `${TRANSFER}_foreign`],
     ['adminAction', `${OTHER}_x`],
@@ -150,6 +166,29 @@ describe('worker refId rules', () => {
     expect(subjectOf({ kind: 'BONUS_REDEEMED', refId: OTHER })).toBeNull();
   });
 
+  // K6: the reconciler re-sends a hold's notices for 24 h with the hold's own hour, so a held ref
+  // is judged by its UTC day: current up to a day after its own day, stale after.
+  it('a grouped held ref is current from 25 hours back to 1 ahead (the 24 h resend window)', () => {
+    const heldAt = Date.UTC(2030, 0, 1, 23, 30);
+    const match = workerRefMatch(alert('held', heldAlertRef('NO_ADAPTER', heldAt)));
+    expect(match).not.toBeNull();
+    if (match === null) return;
+    const hour = 3_600_000;
+    // SA K6-L2/L3: current from 25 hours back to 1 ahead of the api's hour (6 x 27 = 162 ids).
+    expect(HELD_HOUR_WINDOW).toEqual({ before: 25, after: 1 });
+    expect(workerRefFreshness(match, heldAt)).toBe('current');
+    expect(workerRefFreshness(match, heldAt + 24 * hour)).toBe('current');
+    expect(workerRefFreshness(match, heldAt + 25 * hour)).toBe('current');
+    expect(workerRefFreshness(match, heldAt + 26 * hour)).toBe('stale');
+    expect(workerRefFreshness(match, heldAt - 1 * hour)).toBe('current');
+    expect(workerRefFreshness(match, heldAt - 2 * hour)).toBe('bad');
+    // The edges are whole hours of the api clock: 25 h 29 min later is still hour -25.
+    expect(workerRefFreshness(match, heldAt + 25 * hour + 29 * 60_000)).toBe('current');
+    expect(workerRefFreshness(match, heldAt + 25 * hour + 30 * 60_000)).toBe('stale');
+    const daily = workerRefMatch(alert('tonDailyLimit', tonDailyLimitAlertRef(heldAt)));
+    expect(daily === null ? null : workerRefFreshness(daily, heldAt + 24 * hour)).toBe('current');
+  });
+
   it('every accepted refId still fits the notify schema', () => {
     const job = alert('reconcileGuardRefused', `${ORDER}_heldlive_20500`);
     expect(notifyJobSchema.safeParse(job).success).toBe(true);
@@ -172,6 +211,7 @@ describe('worker refId rules', () => {
         'reconcileMismatch',
         'reconcileOk',
         'rewardsSettingsInvalid',
+        'tonDailyLimit',
       ].sort(),
     );
   });

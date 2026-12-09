@@ -1,8 +1,8 @@
 'use client';
 
-import { BottomActionBar, DURATION, Icon, useReducedMotion } from '@repo/ui';
+import { BottomActionBar, DURATION, Icon, useMotionReady, useReducedMotion } from '@repo/ui';
 import { ShoppingBag } from 'lucide-react';
-import { motion } from 'motion/react';
+import * as m from 'motion/react-m';
 import { useTranslations } from 'next-intl';
 import { Money, useFormatMoney } from '../../lib/format/money';
 import { useMainButton } from '../../telegram/use-main-button';
@@ -41,6 +41,7 @@ export function PriceBar({
   const enabled = reason === undefined && totalTiyin !== null && !pending;
   const price = totalTiyin === null ? null : formatMoney(totalTiyin);
   const reduced = useReducedMotion();
+  const ready = useMotionReady();
 
   useMainButton(variant === 'tg' && !suspended ? webApp : null, {
     text: enabled && price !== null ? t('withPrice', { price }) : t('label'),
@@ -69,14 +70,14 @@ export function PriceBar({
     // Motion table "SKU selection": the price crossfades (dur-base) when the choice changes it.
     price:
       totalTiyin === null ? undefined : (
-        <motion.span
+        <m.span
           key={totalTiyin}
-          initial={reduced ? false : { opacity: 0 }}
+          initial={reduced || !ready ? false : { opacity: 0 }}
           animate={{ opacity: 1 }}
           transition={{ duration: DURATION.base }}
         >
           <Money tiyin={totalTiyin} size="lg" />
-        </motion.span>
+        </m.span>
       ),
     priceLoading: pending,
     disabledReason: reason,

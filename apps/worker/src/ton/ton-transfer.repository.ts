@@ -3,6 +3,7 @@ import type { Prisma, TonTransferStatus, Tx } from '@repo/db';
 import { ATTEMPT_HOLD_ERRORS, checkTonLimits, type TonLimits } from '@repo/shared';
 import { isUniqueViolation } from '../bank-feed/prisma-errors';
 import { PrismaService } from '../infra/prisma/prisma.service';
+import { latestHeldAtMs } from './held-at';
 import { isGuardRefusal, isOrderPayloadDuplicate } from './ton-db-errors';
 import { assertSignedPayload, orderSignRefusal } from './ton-order-sign-checks';
 import type { TonNetwork } from './ton-mnemonic';
@@ -186,6 +187,11 @@ export class TonTransferRepository {
     if (attempt?.status !== 'FAILED' || error === undefined) return null;
     const reason = holdReasonOf(error);
     return order.statusReason === reason ? { reason, attemptId: attempt.id } : null;
+  }
+
+  /** When the order last moved into HELD, epoch ms (K6: the hour of its grouped alerts). */
+  heldAtMs(orderId: string): Promise<number> {
+    return latestHeldAtMs(this.prisma.client, orderId);
   }
 
   /** The wallet cannot pay: the order is held before anything is signed. */
