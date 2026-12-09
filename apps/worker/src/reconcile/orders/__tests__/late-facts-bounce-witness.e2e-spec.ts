@@ -135,15 +135,17 @@ describe('LateFactsStep: the witness check of a recorded bounce (S12, Q-13)', ()
     expect(t.gateway.callCount('sendBoc')).toBe(1);
   });
 
-  it('an older fact without the payee transaction lt: verified by the bounced body echo', async () => {
+  it('an older fact without the payee transaction lt: never verified, stays in review, refund refused', async () => {
     const payout = await bouncedPayout();
     // As S5 wrote it before K4: the payee transaction's hash only.
     await t.db.$executeRaw`UPDATE "FulfillmentAttempt"
       SET response = response #- '{ton,bounce,destinationTxLt}' WHERE id = ${payout.fixture.attemptId}`;
     const older = recordedBounceOf((await rowsOf(t.db, payout.fixture)).attempt.response);
     expect(older?.destinationTxLt).toBeNull();
-    expect((await tick([t.gateway.freshConnection()])).counts).toEqual({ BOUNCE_WITNESSED: 1 });
-    expect((await payout.refund()).refund).toMatchObject({ outcome: 'REFUNDED' });
+    // Delta review: the bounced body cannot bind it to THIS payout (one Fragment prefix per
+    // product), so it is never proven; a truthful witness changes nothing.
+    expect((await tick([t.gateway.freshConnection()])).counts).toEqual({ 'wait:LEGACY_FACT': 1 });
+    await expectUnverifiedRefusal(payout);
   });
 
   it('the witness does not list the return transaction: nothing written, the refund is refused', async () => {

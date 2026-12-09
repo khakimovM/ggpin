@@ -1,4 +1,4 @@
-import { Address, beginCell } from '@ton/core';
+import { Address } from '@ton/core';
 import { randomBytes } from 'node:crypto';
 import {
   checkBounceReturn,
@@ -42,10 +42,10 @@ describe('checkBounceReturn', () => {
     });
   });
 
-  it('an older fact without the payee transaction: proven by the bounced body echo', () => {
+  it('LEGACY_FACT: a fact without the payee transaction ref is never proven, even its own', () => {
     const at = { ...a, destination: null };
-    const e = evidenceOf(chain, a, { destination: null, primary: at, witnesses: [at] });
-    expect(whyOf(e)).toBe('PROVEN');
+    const e = evidenceOf(chain, a, { destination: null, primary: at, witnesses: [at, at] });
+    expect(whyOf(e)).toBe('LEGACY_FACT');
   });
 
   it('NO_WITNESS: the primary source alone proves nothing', () => {
@@ -105,8 +105,8 @@ describe('checkBounceReturn: two payouts of one amount to one payee (K4 review f
     expect(whyOf(e(a.destination))).toBe('NOT_A_RETURN');
     // B's own destination transaction processed it: no bounce to bind.
     expect(whyOf(e(b.destination))).toBe('NOT_A_RETURN');
-    // An older fact (no payee transaction): A's bounce echoes A's body, not B's.
-    expect(whyOf(e(null))).toBe('NOT_A_RETURN');
+    // An older fact (no payee transaction): never proven.
+    expect(whyOf(e(null))).toBe('LEGACY_FACT');
     // A's own fact still verifies.
     expect(whyOf(evidenceOf(chain, a))).toBe('PROVEN');
   });
@@ -116,6 +116,34 @@ describe('checkBounceReturn: two payouts of one amount to one payee (K4 review f
     expect(whyOf(evidenceOf(chain, b))).toBe('PROVEN');
     const crossed = { ours: b.ours, destination: a.destination, returned: a.returned };
     const e = evidenceOf(chain, a, { our: txRef(b.ours), primary: crossed, witnesses: [crossed] });
+    expect(whyOf(e)).toBe('NOT_A_RETURN');
+  });
+});
+
+describe('older facts: the bounced body can not tell two Fragment orders apart (delta review)', () => {
+  // Fragment comments of one product share their first bytes (fragment-comment-rule.ts): the
+  // bounce echoes only 256 bits, so a body check would let A's return prove B. No body path exists.
+  const PREMIUM = 'Telegram Premium for 3 months\n\nRef#';
+
+  it('two Premium orders, one prefix, another Ref: neither older fact is proven', async () => {
+    const fresh = lateChain();
+    fresh.gateway.destination(Address.parseRaw(fresh.payee), 'BOUNCE');
+    const first = await payout(fresh, `${PREMIUM}AAAAAAAAAAAAAAAAAAAAAAAA`);
+    const second = await payout(fresh, `${PREMIUM}BBBBBBBBBBBBBBBBBBBBBBBB`);
+    const legacy = (b: Bounced, returned: Bounced['returned']) => {
+      const at = { ours: b.ours, destination: null, returned };
+      return evidenceOf(fresh, b, { destination: null, primary: at, witnesses: [at] });
+    };
+    expect(whyOf(legacy(first, first.returned))).toBe('LEGACY_FACT');
+    expect(whyOf(legacy(second, first.returned))).toBe('LEGACY_FACT');
+    // With the payee transaction's ref, each binds only to its own payout.
+    expect(whyOf(evidenceOf(fresh, second))).toBe('PROVEN');
+    const crossed = { ours: second.ours, destination: first.destination, returned: first.returned };
+    const e = evidenceOf(fresh, first, {
+      our: txRef(second.ours),
+      primary: crossed,
+      witnesses: [crossed],
+    });
     expect(whyOf(e)).toBe('NOT_A_RETURN');
   });
 });
@@ -155,15 +183,5 @@ describe('isRecordedReturn: one kill-test per condition', () => {
     expect(isRecordedReturn(withTx(a.returned, { address: 1n }), base())).toBe(false);
     const external = withTx(a.returned, { inMessage: a.ours.inMessage });
     expect(isRecordedReturn(external, base())).toBe(false);
-  });
-
-  it('an older fact: a bounced body that does not echo our payout is refused', () => {
-    const body = beginCell().storeUint(0xffffffff, 32).storeStringTail('order Z').endCell();
-    const inbound = a.returned.inMessage;
-    if (inbound === null || inbound === undefined) throw new Error('no inbound message');
-    const other = withTx(a.returned, { inMessage: { ...inbound, body } });
-    const at = { ...a, returned: other, destination: null };
-    const e = evidenceOf(chain, a, { destination: null, primary: at, witnesses: [at] });
-    expect(whyOf(e)).toBe('NOT_A_RETURN');
   });
 });

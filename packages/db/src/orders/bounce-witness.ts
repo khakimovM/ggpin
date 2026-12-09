@@ -10,7 +10,7 @@
 // compromised API process could write a `verifiedBy` itself. Residual risk (K4 review, finding 3);
 // a column-level grant is a separate owner decision. The witness also binds the bounce to OUR
 // payout through the payee's transaction (`destinationTxLt` / `destinationTxHash`, K4 review
-// finding 1); a fact written before that ref was recorded is bound by the bounced body.
+// finding 1); a fact written before that ref was recorded is never verified (LEGACY_FACT).
 
 /** `ton.bounce.verifiedBy`: how many witnesses listed the return transaction, and which one. */
 export interface BounceWitnessing {
@@ -32,7 +32,7 @@ export interface RecordedBounce {
   readonly returnedNanoTon: string;
   /**
    * The payee's transaction that bounced our message (its lt / hash). Both null for a fact written
-   * before the lt was recorded (the witness then binds the bounce by its body).
+   * before the lt was recorded: the witness never verifies such a fact (LEGACY_FACT).
    */
   readonly destinationTxHash: string | null;
   readonly destinationTxLt: string | null;

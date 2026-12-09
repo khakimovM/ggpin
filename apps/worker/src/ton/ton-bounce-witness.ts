@@ -12,8 +12,8 @@ import { TON_HOT_WALLET_ADDRESS, type TonHotWalletAddress } from './ton-tokens';
 
 // The witness check of a recorded bounce (S12 gate, Q-13), one BOUNCED transfer per call, called
 // by the order reconciler's late-facts step under `lock:order:{id}`. S5 (and a late bounce, S9f)
-// writes BOUNCED on the primary source's word; here our payout, the payee's bounce (when the fact
-// names it) and the return transaction are read at their recorded (lt, hash) on the primary source
+// writes BOUNCED on the primary source's word; here our payout, the payee's bounce (a fact
+// without its ref is never proven: LEGACY_FACT) and the return transaction are read at their recorded (lt, hash) on the primary source
 // and on every expiry witness (TonLateReader.bounceChainAtEverySource), the pure check binds them
 // into one chain for THIS payout (ton-bounce-check.ts, K4 review finding 1), and a proven bounce gets `verifiedBy` on its fact
 // (ton-late-bounce.ts witnessBounce). Only then can the owner's TON_BOUNCED proof refund the order
