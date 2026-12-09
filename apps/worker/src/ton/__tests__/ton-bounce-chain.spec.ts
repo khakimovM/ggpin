@@ -1,11 +1,21 @@
 import { rawAddress } from '../ton-address';
+import { randomBytes } from 'node:crypto';
 import {
   Address,
+  Dictionary,
+  type CommonMessageInfoInternal,
+  type Message,
   type TransactionDescription,
   type TransactionDescriptionGeneric,
 } from '@ton/core';
 import { destinationBouncedOurs, outsTo } from '../ton-bounce-chain';
-import { RETURNED_NANO, payout, withTx, type Bounced } from './ton-bounce-check.fixtures';
+import {
+  RETURNED_NANO,
+  payout,
+  withInbound,
+  withTx,
+  type Bounced,
+} from './ton-bounce-check.fixtures';
 import { lateChain, type LateChain } from './ton-late-chain.fixtures';
 
 // K4 delta review (SA I-1): the payee's transaction binds a bounce to OUR payout only when every
@@ -27,6 +37,16 @@ function input(overrides: Partial<Parameters<typeof destinationBouncedOurs>[0]> 
     returnedNano: RETURNED_NANO,
     ...overrides,
   };
+}
+
+/** The payee transaction with the internal info of its out messages patched (same lt and hash). */
+function withOut(patch: Partial<CommonMessageInfoInternal>) {
+  const outMessages = Dictionary.empty<number, Message>();
+  for (const [key, message] of a.destination.outMessages) {
+    if (message.info.type !== 'internal') throw new Error('an internal bounce only');
+    outMessages.set(key, { ...message, info: { ...message.info, ...patch } });
+  }
+  return withTx(a.destination, { outMessages });
 }
 
 /** The payee transaction with its generic description patched (same lt and hash). */
@@ -71,18 +91,41 @@ describe('destinationBouncedOurs', () => {
     ).toBe(false);
   });
 
-  it('the description is not generic', () => {
+  it('the description is not generic, though aborted with a bounce phase ok', () => {
     const d = a.destination.description;
     if (d.type !== 'generic') throw new Error('the fake bounce is a generic transaction');
-    const storage: TransactionDescription = {
-      type: 'storage',
-      storagePhase: d.storagePhase ?? { storageFeesCollected: 0n, statusChange: 'unchanged' },
+    // A real @ton/core variant (merge-install has `aborted`), carrying the generic phases as
+    // well: only the type check refuses it (delta review: a storage stub had no `aborted`).
+    const splitInfo = {
+      currentShardPrefixLength: 0,
+      accountSplitDepth: 0,
+      thisAddress: 0n,
+      siblingAddress: 0n,
     };
-    expect(
-      destinationBouncedOurs(
-        input({ destination: withTx(a.destination, { description: storage }) }),
-      ),
-    ).toBe(false);
+    const mergeInstall: TransactionDescription = {
+      ...d,
+      type: 'merge-install',
+      splitInfo,
+      prepareTransaction: a.ours,
+    };
+    expect(mergeInstall).toMatchObject({ aborted: true, bouncePhase: { type: 'ok' } });
+    const destination = withTx(a.destination, { description: mergeInstall });
+    expect(destinationBouncedOurs(input({ destination }))).toBe(false);
+  });
+
+  it('the bounced message is not flagged bounced (bounceSentBack)', () => {
+    expect(destinationBouncedOurs(input({ destination: withOut({ bounced: false }) }))).toBe(false);
+  });
+
+  it('the bounced message goes to another account than our wallet (bounceSentBack)', () => {
+    const dest = new Address(0, randomBytes(32));
+    expect(destinationBouncedOurs(input({ destination: withOut({ dest }) }))).toBe(false);
+  });
+
+  it('the payee transaction took a message from another sender (processedOurMessage)', () => {
+    const src = new Address(0, randomBytes(32));
+    const destination = withInbound(a.destination, { src });
+    expect(destinationBouncedOurs(input({ destination }))).toBe(false);
   });
 
   it('the transaction is not the payee account s (isAccountOf)', () => {
