@@ -1,5 +1,5 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
-import { recordedBounceOf, type Prisma } from '@repo/db';
+import type { Prisma } from '@repo/db';
 import { LATE_WATCH_WINDOW_MS, TON_TX_HINT_ACTION, TonTxHintSchema } from '@repo/shared';
 import { PrismaService } from '../../infra/prisma/prisma.service';
 import { failedSuspectOf } from '../../ton/ton-late-facts';
@@ -27,6 +27,7 @@ import {
   type DecidedHint,
   type OtherLateItem,
 } from './late-hint-repeats';
+import { unverifiedBouncePage, type BounceItem } from './late-bounce-page';
 import type { WalletScope } from './order-reconcile.repository';
 
 // The late-facts step's reads (phase 5 S9f): ORDER transfers of the worker's own hot wallet that
@@ -273,26 +274,12 @@ export class LateFactsRepository {
     return pageOf(rows, limit, items);
   }
 
-  /** S12 (Q-13): BOUNCED transfers of NEEDS_REVIEW orders whose bounce no witness verified yet. */
-  async unverifiedBouncePage(
+  /** S12 (Q-13): BOUNCED transfers of NEEDS_REVIEW orders not witness-verified (late-bounce-page). */
+  unverifiedBouncePage(
     wallet: WalletScope,
     cursor: LateCursor | null,
     limit: number,
-  ): Promise<LatePage<LateItem>> {
-    const rows = await this.rows(
-      {
-        ...this.ours(wallet),
-        status: 'BOUNCED',
-        attempt: { order: { status: 'NEEDS_REVIEW' } },
-        ...after(cursor),
-      },
-      limit,
-    );
-    const items = rows.flatMap((row) =>
-      row.attempt !== null && recordedBounceOf(row.attempt.response)?.verifiedBy === null
-        ? [{ transferId: row.id, orderId: row.attempt.orderId }]
-        : [],
-    );
-    return pageOf(rows, limit, items);
+  ): Promise<LatePage<BounceItem>> {
+    return unverifiedBouncePage(this.prisma, this.ours(wallet), cursor, limit);
   }
 }

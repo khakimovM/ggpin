@@ -1,5 +1,6 @@
 import { ReviewProofError, recordedBounceOf, resolveNeedsReview } from '@repo/db';
-import { Address } from '@ton/core';
+import { Address, type Transaction } from '@ton/core';
+import { withInbound } from '../../../ton/__tests__/ton-bounce-check.fixtures';
 import { payRequest, rowsOf } from '../../../ton/__tests__/ton-e2e.fixtures';
 import { useTonE2e } from '../../../ton/__tests__/ton-e2e.harness';
 import { ledgerOf } from '../../../ton/__tests__/ton-late.e2e-kit';
@@ -36,6 +37,21 @@ function blindWitness(): TonChainWitness {
   };
 }
 
+/** A second source that reads the same chain but changes every bounced inbound message's amount. */
+function alteringWitness(): TonChainWitness {
+  const alter = (tx: Transaction): Transaction => {
+    const info = tx.inMessage?.info;
+    return info?.type === 'internal' && info.bounced
+      ? withInbound(tx, { value: { coins: 1n } })
+      : tx;
+  };
+  return {
+    getAccountState: (address) => t.gateway.getAccountState(address),
+    getTransactions: async (address, page) =>
+      (await t.gateway.getTransactions(address, page)).map(alter),
+  };
+}
+
 /** A payout whose destination bounced it: BOUNCED, NEEDS_REVIEW, the fact on the attempt. */
 async function bouncedPayout() {
   const fixture = await t.order();
@@ -48,6 +64,9 @@ async function bouncedPayout() {
   const transferId = rows.transfer?.id;
   if (bounce === null || transferId === undefined) throw new Error('no bounce was recorded');
   expect(bounce.verifiedBy).toBeNull();
+  // K4 review finding 1: the payee's bounce transaction is recorded by its ref (lt and hash).
+  expect(bounce.destinationTxLt).toMatch(/^[1-9]\d*$/);
+  expect(bounce.destinationTxHash).toMatch(/^[0-9a-f]{64}$/);
   const proof = {
     kind: 'TON_BOUNCED',
     transferId,
@@ -116,6 +135,17 @@ describe('LateFactsStep: the witness check of a recorded bounce (S12, Q-13)', ()
     expect(t.gateway.callCount('sendBoc')).toBe(1);
   });
 
+  it('an older fact without the payee transaction lt: verified by the bounced body echo', async () => {
+    const payout = await bouncedPayout();
+    // As S5 wrote it before K4: the payee transaction's hash only.
+    await t.db.$executeRaw`UPDATE "FulfillmentAttempt"
+      SET response = response #- '{ton,bounce,destinationTxLt}' WHERE id = ${payout.fixture.attemptId}`;
+    const older = recordedBounceOf((await rowsOf(t.db, payout.fixture)).attempt.response);
+    expect(older?.destinationTxLt).toBeNull();
+    expect((await tick([t.gateway.freshConnection()])).counts).toEqual({ BOUNCE_WITNESSED: 1 });
+    expect((await payout.refund()).refund).toMatchObject({ outcome: 'REFUNDED' });
+  });
+
   it('the witness does not list the return transaction: nothing written, the refund is refused', async () => {
     const payout = await bouncedPayout();
     expect((await tick([blindWitness()])).counts).toEqual({ 'wait:WITNESS_NOT_FOUND': 1 });
@@ -127,6 +157,15 @@ describe('LateFactsStep: the witness check of a recorded bounce (S12, Q-13)', ()
     const payout = await bouncedPayout();
     const witnesses = [t.gateway.freshConnection(), blindWitness()];
     expect((await tick(witnesses)).counts).toEqual({ 'wait:WITNESS_NOT_FOUND': 1 });
+    await expectUnverifiedRefusal(payout);
+  });
+
+  it('a witness lists the same transactions with another content: critical alert, nothing written', async () => {
+    const payout = await bouncedPayout();
+    expect((await tick([alteringWitness()])).counts).toEqual({ 'wait:WITNESS_DISAGREES': 1 });
+    await t.expectJobs([
+      { kind: 'ALERT', alert: 'tonBounceWitnessDisagrees', refId: payout.transferId },
+    ]);
     await expectUnverifiedRefusal(payout);
   });
 

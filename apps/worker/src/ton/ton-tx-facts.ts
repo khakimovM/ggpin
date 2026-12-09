@@ -81,6 +81,8 @@ export function processedOurMessage(
 
 export interface BounceMessageFacts {
   readonly destTxHash: string;
+  /** The destination transaction's lt: with the hash, its ref (the S12 witness reads it there). */
+  readonly destTxLt: bigint;
   readonly createdLt: bigint;
   readonly valueNano: bigint;
 }
@@ -98,6 +100,7 @@ export function bounceSentBack(destTx: Transaction, wallet: Address): BounceMess
     if (info.type === 'internal' && info.bounced && info.dest.equals(wallet)) {
       return {
         destTxHash: hashHex(destTx.hash()),
+        destTxLt: destTx.lt,
         createdLt: info.createdLt,
         valueNano: info.value.coins,
       };
@@ -116,6 +119,7 @@ export interface ReturnTxFacts extends TonTxRef {
   readonly utime: number;
   readonly returnedNano: bigint;
   readonly destTxHash: string;
+  readonly destTxLt: bigint;
 }
 
 /** Our wallet's transaction that received exactly that bounced message. */
@@ -134,5 +138,6 @@ export function returnTxOf(
     utime: tx.now,
     returnedNano: info.value.coins,
     destTxHash: bounce.destTxHash,
+    destTxLt: bounce.destTxLt,
   };
 }

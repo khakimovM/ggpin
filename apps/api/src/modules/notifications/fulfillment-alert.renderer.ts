@@ -15,7 +15,11 @@ import { CLOCK, type Clock } from '../../common/clock/clock';
 import { AppError } from '../../common/exceptions/app-error';
 import { translate, type TranslateParams } from '../../common/i18n/translate';
 import { PriceBookService } from '../pricing/price-book.service';
-import { groupedHoldRefParams, heldReasonText } from './held-alert.params';
+import {
+  bounceUnverifiedRefParams,
+  groupedHoldRefParams,
+  heldReasonText,
+} from './held-alert.params';
 import { NotifySourcesRepository } from './notify-sources.repository';
 import { orderProductText } from './order-notify.renderer';
 import { moneyText } from './owner-alert.renderer';
@@ -46,6 +50,7 @@ const UNKNOWN = '?';
  * `<orderId>_abandoned`, so the plain id stays free for a later real review); held =
  * `<reason>_<hour>` and tonDailyLimit = the Tashkent day `yyyymmdd` (K6: grouped, about no order;
  * the text adds how many orders are HELD for that reason now);
+ * tonBounceUnverified = the hour of the reconciler's look (K4 review 2: grouped, about no row);
  * reconcileGuardRefused = `<orderId>_<step or transferId>` (phase 5 S9); tonLowBalance = the
  * WalletSnapshot; ton* transfer alerts (tonLateConfirmed too) = the TonTransfer; workerDown and bankfeedDown = the outage start; queueStuck =
  * `<jobId>_<first seen ms>` (the job id is the order id, alertRef.queueStuck). Composite refIds are
@@ -131,6 +136,7 @@ export class FulfillmentAlertRenderer {
       case 'tonWalletBlocked':
       case 'tonWalletCompromised':
       case 'tonWitnessConflict':
+      case 'tonBounceWitnessDisagrees':
       case 'tonLateConfirmed':
         // A reminder may carry an episode (`<transferId>_cu_<hour>`, phase 5 S9 audit I-2).
         return this.transferParams(refIdSubject(refId) ?? refId);
@@ -146,6 +152,8 @@ export class FulfillmentAlertRenderer {
         const minutes = Math.floor((this.clock.now().getTime() - since.getTime()) / 60_000);
         return { minutes: Math.max(0, minutes) };
       }
+      case 'tonBounceUnverified':
+        return bounceUnverifiedRefParams(refId);
       case 'fragmentSessionDead':
       case 'fragmentSessionRestored':
       case 'fragmentAdapterDown':

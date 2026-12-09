@@ -156,8 +156,14 @@ const returnTx = (returnedNano: bigint): ReturnTxFacts => ({
   utime: 1_800_000_012,
   returnedNano,
   destTxHash: 'f'.repeat(64),
+  destTxLt: 112n,
 });
-const bounce = { destTxHash: 'f'.repeat(64), createdLt: 111n, valueNano: 990_000_000n };
+const bounce = {
+  destTxHash: 'f'.repeat(64),
+  destTxLt: 112n,
+  createdLt: 111n,
+  valueNano: 990_000_000n,
+};
 const bounced = (back: ReturnTxFacts | null) =>
   ({ kind: 'BOUNCED', bounce, returnTx: back }) as const;
 

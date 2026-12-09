@@ -66,6 +66,7 @@ function bounceFacts(outcome: LateBounce) {
     returnLt: outcome.returnTx.lt.toString(),
     returnedNanoTon: outcome.returnTx.returnedNano.toString(),
     destinationTxHash: outcome.returnTx.destTxHash,
+    destinationTxLt: outcome.returnTx.destTxLt.toString(),
   };
 }
 
@@ -123,6 +124,8 @@ export async function bounceLate(tx: Tx, rows: LateRows, outcome: LateBounce): P
 export interface BounceWitnessed {
   readonly kind: 'BOUNCE_WITNESSED';
   readonly returnTx: TonTxRef;
+  /** The payee's bounce transaction the chain was bound through; null for an older fact. */
+  readonly destinationTx: TonTxRef | null;
   readonly returnedNano: bigint;
   readonly witnesses: number;
 }
@@ -154,7 +157,9 @@ export async function witnessBounce(
     bounce.txLt !== t.txLt.toString() ||
     bounce.returnTxHash !== outcome.returnTx.hash ||
     bounce.returnLt !== returnLt ||
-    bounce.returnedNanoTon !== outcome.returnedNano.toString()
+    bounce.returnedNanoTon !== outcome.returnedNano.toString() ||
+    bounce.destinationTxLt !== (outcome.destinationTx?.lt.toString() ?? null) ||
+    (outcome.destinationTx !== null && bounce.destinationTxHash !== outcome.destinationTx.hash)
   ) {
     return NOTHING;
   }

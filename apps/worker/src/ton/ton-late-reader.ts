@@ -1,6 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type { Address, Transaction } from '@ton/core';
 import { hashHex, parseTonAddress } from './ton-address';
+import type { BounceChainAt } from './ton-bounce-check';
 import type { DestinationView } from './ton-classifier';
 import type { TonChainWitness, TonGateway, TonTxRef } from './ton-gateway';
 import type { LateTransfer } from './ton-late.repository';
@@ -29,7 +30,8 @@ import { TonWatches } from './ton-watches';
 //   is nothing to trust or drop); once found, the transaction is kept and never searched again.
 //   A look that ends STALE or PARTIAL says so (the step counts `wait:SCAN_STALE`, audit L-5);
 // - atEverySource: the transaction listed AT one (lt, hash), by the primary source and by every
-//   expiry witness (the Z6 hint, ONCHAIN_FAILED);
+//   expiry witness (the Z6 hint, ONCHAIN_FAILED); bounceChainAtEverySource does it for the three
+//   transactions of a recorded bounce (our payout, the payee's bounce, our return: S12, K4);
 // - destination: what the destination did with our out message: S5's lookup (its transaction found
 //   by (source, createdLt), then, for a bounce, our wallet's return transaction), with the first
 //   "not found" time and a seen destination transaction kept per key.
@@ -43,6 +45,20 @@ const PRIMARY = 0;
 export interface SourcesAt {
   readonly primary: Transaction | null;
   readonly witnesses: readonly (Transaction | null)[];
+}
+
+/** The refs of a recorded bounce's transactions (the destination's: null for an older fact). */
+export interface BounceRefs {
+  readonly wallet: Address;
+  readonly payee: Address;
+  readonly ours: TonTxRef;
+  readonly destination: TonTxRef | null;
+  readonly returned: TonTxRef;
+}
+
+export interface BounceChainsAt {
+  readonly primary: BounceChainAt;
+  readonly witnesses: readonly BounceChainAt[];
 }
 
 export interface DestinationLook {
@@ -68,6 +84,14 @@ async function firstAt(
 ): Promise<Transaction | null> {
   const [first] = await source.getTransactions(address, { limit: 1, at: ref });
   return first !== undefined && sameRef(txRef(first), ref) ? first : null;
+}
+
+async function bounceChainAt(source: TonChainWitness, refs: BounceRefs): Promise<BounceChainAt> {
+  const ours = await firstAt(source, refs.wallet, refs.ours);
+  const destination =
+    refs.destination === null ? null : await firstAt(source, refs.payee, refs.destination);
+  const returned = await firstAt(source, refs.wallet, refs.returned);
+  return { ours, destination, returned };
 }
 
 @Injectable()
@@ -119,6 +143,13 @@ export class TonLateReader {
     const primary = await firstAt(this.gateway, address, ref);
     const witnesses: (Transaction | null)[] = [];
     for (const source of this.witnesses) witnesses.push(await firstAt(source, address, ref));
+    return { primary, witnesses };
+  }
+
+  async bounceChainAtEverySource(refs: BounceRefs): Promise<BounceChainsAt> {
+    const primary = await bounceChainAt(this.gateway, refs);
+    const witnesses: BounceChainAt[] = [];
+    for (const source of this.witnesses) witnesses.push(await bounceChainAt(source, refs));
     return { primary, witnesses };
   }
 

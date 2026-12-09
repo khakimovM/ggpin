@@ -23,7 +23,12 @@ export interface LateChain {
   readonly gateway: FakeTonGateway;
   readonly payee: string;
   /** Signs a payout of ONE_TON to the payee for the wallet's current seqno, sends it, returns it. */
-  pay(overrides?: { readonly amountNano?: bigint; readonly to?: string }): Promise<SentPayout>;
+  pay(overrides?: {
+    readonly amountNano?: bigint;
+    readonly to?: string;
+    /** The payout's comment (default 'order payload'): real payloads name the order. */
+    readonly comment?: string;
+  }): Promise<SentPayout>;
   /** The newest transaction of an account. */
   last(address: Address): Transaction;
 }
@@ -51,7 +56,10 @@ export function lateChain(): LateChain {
       const to = overrides.to ?? payee;
       const amountNano = overrides.amountNano ?? ONE_TON;
       const validUntilSec = Math.floor(Date.now() / 1_000) + 600;
-      const body = beginCell().storeUint(0, 32).storeStringTail('order payload').endCell();
+      const body = beginCell()
+        .storeUint(0, 32)
+        .storeStringTail(overrides.comment ?? 'order payload')
+        .endCell();
       const signed = wallet.sign({
         seqno,
         validUntilSec,

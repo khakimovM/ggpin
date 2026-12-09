@@ -1,5 +1,10 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
-import { RECONCILE_BATCH_LIMIT, describeErrorForLog } from '@repo/shared';
+import {
+  BOUNCE_UNVERIFIED_ALERT_AFTER_MS,
+  RECONCILE_BATCH_LIMIT,
+  bounceUnverifiedAlertRef,
+  describeErrorForLog,
+} from '@repo/shared';
 import { OrderLockUnavailableError } from '../../fulfillment/order-lock';
 import { TonBounceWitness } from '../../ton/ton-bounce-witness';
 import { foreignRef } from '../../ton/ton-late-hint';
@@ -7,6 +12,7 @@ import { otherTransferLateNotices } from '../../ton/ton-notices';
 import { TonLateService, type LateCheck } from '../../ton/ton-late.service';
 import { TON_HOT_WALLET_ADDRESS, type TonHotWalletAddress } from '../../ton/ton-tokens';
 import { episodeRef } from './guard-ref';
+import type { BounceItem } from './late-bounce-page';
 import type { LateCursor, LateItem, LatePage } from './late-facts-pages';
 import { LateFactsRepository } from './late-facts.repository';
 import { ReconcileNotifier } from './reconcile-notifier';
@@ -40,6 +46,22 @@ import {
 // S12 (Q-13): a last walk takes the BOUNCED transfers of NEEDS_REVIEW orders whose bounce no
 // witness verified yet; TonBounceWitness reads the return transaction on every source and adds
 // `verifiedBy` (the owner's TON_BOUNCED refund needs it). Nothing proven: WAIT, the order stays.
+// K4 review finding 2: a bounce still unverified BOUNCE_UNVERIFIED_ALERT_AFTER_MS after its BOUNCED
+// write (a WAIT, an unreadable fact, no witness) is the owner's grouped `tonBounceUnverified`, one
+// per hour of the look while any stays stuck (the customer's refund waits; docs/06 manual exit).
+
+/** The bounce checks that leave a bounce unverified (not NOT_ELIGIBLE / ALREADY: settled). */
+const STUCK_NOTHING = ['NO_BOUNCE_FACT', 'NO_WITNESS', 'NOT_ITS_PAYOUT'];
+
+/**
+ * The bounce stays unverified (a WAIT of any kind, a failed or busy look counted as not settled, an
+ * unreadable fact, no witness) and its BOUNCED write is older than BOUNCE_UNVERIFIED_ALERT_AFTER_MS.
+ */
+export function bounceStuck(item: BounceItem, check: LateCheck | null, nowMs: number): boolean {
+  if (nowMs - item.since.getTime() <= BOUNCE_UNVERIFIED_ALERT_AFTER_MS) return false;
+  if (check === null || check.kind === 'WAIT') return true;
+  return check.kind === 'NOTHING' && STUCK_NOTHING.includes(check.why);
+}
 
 /** Each list's share of the tick's batch. */
 const PAGE = Math.floor(RECONCILE_BATCH_LIMIT / 4);
@@ -124,8 +146,15 @@ export class LateFactsStep implements ReconcileStep {
       'bounced',
       await this.repository.unverifiedBouncePage(scope, this.cursors.bounced, PAGE),
     );
+    let stuck = false;
     for (const item of bounced) {
-      await this.one(item, tally, context, () => this.bounces.verify(item.transferId));
+      const check = await this.one(item, tally, context, () =>
+        this.bounces.verify(item.transferId),
+      );
+      stuck ||= bounceStuck(item, check, context.nowMs);
+    }
+    if (stuck) {
+      await this.notifier.alert('tonBounceUnverified', bounceUnverifiedAlertRef(context.nowMs));
     }
     return tally.report();
   }
@@ -147,20 +176,22 @@ export class LateFactsStep implements ReconcileStep {
     tally: StepTally,
     context: ReconcileContext,
     look: () => Promise<LateCheck>,
-  ): Promise<void> {
+  ): Promise<LateCheck | null> {
     try {
       const run = await this.lock.run(item.orderId, look);
       if (run.busy) {
         tally.add('busy');
-        return;
+        return null;
       }
       await this.count(item, run.value, tally, context);
+      return run.value;
     } catch (error) {
       if (error instanceof OrderLockUnavailableError) throw error;
       tally.add('failed');
       this.logger.error(
         `transfer ${item.transferId}: late look failed: ${describeErrorForLog(error, 200)}`,
       );
+      return null;
     }
   }
 

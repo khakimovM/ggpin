@@ -1,29 +1,27 @@
-import { Address, type Transaction } from '@ton/core';
-import { FAKE_BOUNCE_COST_NANO } from '../fake-ton.gateway';
-import { checkBounceReturn, type BounceReturnEvidence } from '../ton-bounce-check';
+import { Address, beginCell } from '@ton/core';
+import { randomBytes } from 'node:crypto';
+import {
+  checkBounceReturn,
+  isRecordedReturn,
+  type BounceReturnEvidence,
+} from '../ton-bounce-check';
 import { txRef } from '../ton-tx-scan';
-import { ONE_TON, lateChain, type LateChain } from './ton-late-chain.fixtures';
+import {
+  RETURNED_NANO,
+  evidenceOf,
+  payout,
+  withInbound,
+  withTx,
+  type Bounced,
+} from './ton-bounce-check.fixtures';
+import { lateChain, type LateChain } from './ton-late-chain.fixtures';
 
-// S12 gate (Q-13): a recorded bounce is verified only when the primary source AND every expiry
-// witness (at least one) list, at the recorded (lt, hash), our wallet's receipt of the payee's
-// bounced message of the recorded amount, created after our payout. Anything else proves nothing.
+// S12 gate (Q-13), K4 review finding 1: a recorded bounce is verified only when the primary
+// source AND every expiry witness (at least one) list our payout, the payee's bounce of THAT
+// payout and our return of the recorded amount, as one chain. Anything else proves nothing.
 
 let chain: LateChain;
-let ours: Transaction;
-let returned: Transaction;
-
-function evidence(overrides: Partial<BounceReturnEvidence> = {}): BounceReturnEvidence {
-  return {
-    wallet: chain.wallet.address,
-    payee: chain.payee,
-    ourTxLt: ours.lt,
-    recorded: txRef(returned),
-    returnedNano: ONE_TON - FAKE_BOUNCE_COST_NANO,
-    primary: returned,
-    witnesses: [returned],
-    ...overrides,
-  };
-}
+let a: Bounced;
 
 const whyOf = (e: BounceReturnEvidence): string => {
   const check = checkBounceReturn(e);
@@ -33,50 +31,139 @@ const whyOf = (e: BounceReturnEvidence): string => {
 beforeEach(async () => {
   chain = lateChain();
   chain.gateway.destination(Address.parseRaw(chain.payee), 'BOUNCE');
-  await chain.pay();
-  const mine = chain.gateway.transactionsOf(chain.wallet.address);
-  const [payout, back] = mine.slice(-2);
-  if (payout === undefined || back === undefined) throw new Error('the bounce did not come back');
-  ours = payout;
-  returned = back;
+  a = await payout(chain, 'order A');
 });
 
 describe('checkBounceReturn', () => {
   it('proves it from the primary source and every witness, counting the witnesses', () => {
-    expect(checkBounceReturn(evidence({ witnesses: [returned, returned] }))).toEqual({
+    expect(checkBounceReturn(evidenceOf(chain, a, { witnesses: [a, a] }))).toEqual({
       kind: 'PROVEN',
       witnesses: 2,
     });
   });
 
+  it('an older fact without the payee transaction: proven by the bounced body echo', () => {
+    const at = { ...a, destination: null };
+    const e = evidenceOf(chain, a, { destination: null, primary: at, witnesses: [at] });
+    expect(whyOf(e)).toBe('PROVEN');
+  });
+
   it('NO_WITNESS: the primary source alone proves nothing', () => {
-    expect(whyOf(evidence({ witnesses: [] }))).toBe('NO_WITNESS');
+    expect(whyOf(evidenceOf(chain, a, { witnesses: [] }))).toBe('NO_WITNESS');
   });
 
-  it('NOT_FOUND: the primary source lists nothing, or another transaction, there', () => {
-    expect(whyOf(evidence({ primary: null }))).toBe('NOT_FOUND');
-    expect(whyOf(evidence({ primary: ours }))).toBe('NOT_FOUND');
+  it('NOT_FOUND: the primary source misses one of the three transactions, or lists another', () => {
+    for (const miss of [{ ours: null }, { destination: null }, { returned: null }]) {
+      expect(whyOf(evidenceOf(chain, a, { primary: { ...a, ...miss } }))).toBe('NOT_FOUND');
+    }
+    expect(whyOf(evidenceOf(chain, a, { primary: { ...a, returned: a.ours } }))).toBe('NOT_FOUND');
   });
 
-  it('WITNESS_NOT_FOUND: any witness without the very transaction (mutant: witnesses not read)', () => {
-    expect(whyOf(evidence({ witnesses: [null] }))).toBe('WITNESS_NOT_FOUND');
-    expect(whyOf(evidence({ witnesses: [returned, null] }))).toBe('WITNESS_NOT_FOUND');
-    expect(whyOf(evidence({ witnesses: [ours] }))).toBe('WITNESS_NOT_FOUND');
+  it('WITNESS_NOT_FOUND: any witness without the very transactions (mutant: witnesses not read)', () => {
+    const blind = { ours: null, destination: null, returned: null };
+    expect(whyOf(evidenceOf(chain, a, { witnesses: [blind] }))).toBe('WITNESS_NOT_FOUND');
+    expect(whyOf(evidenceOf(chain, a, { witnesses: [a, blind] }))).toBe('WITNESS_NOT_FOUND');
+    const other = { ...a, destination: a.returned };
+    expect(whyOf(evidenceOf(chain, a, { witnesses: [other] }))).toBe('WITNESS_NOT_FOUND');
   });
 
-  it('NOT_A_RETURN: the listed transaction is not the recorded bounce', () => {
-    // Our own payout transaction named as the return: no bounced inbound message.
-    expect(whyOf(evidence({ recorded: txRef(ours), primary: ours, witnesses: [ours] }))).toBe(
-      'NOT_A_RETURN',
+  it('WITNESS_DISAGREES: a witness lists the same refs with another content', () => {
+    const lying = { ...a, returned: withInbound(a.returned, { value: { coins: 1n } }) };
+    expect(txRef(lying.returned)).toEqual(txRef(a.returned));
+    expect(whyOf(evidenceOf(chain, a, { witnesses: [a, lying] }))).toBe('WITNESS_DISAGREES');
+    const processed = withTx(a.destination, { description: a.ours.description });
+    expect(whyOf(evidenceOf(chain, a, { witnesses: [{ ...a, destination: processed }] }))).toBe(
+      'WITNESS_DISAGREES',
     );
-    // Another amount than recorded, another payee, or a bounce from before our payout.
-    expect(whyOf(evidence({ returnedNano: ONE_TON }))).toBe('NOT_A_RETURN');
-    expect(whyOf(evidence({ payee: chain.wallet.rawAddress }))).toBe('NOT_A_RETURN');
-    expect(whyOf(evidence({ ourTxLt: returned.lt }))).toBe('NOT_A_RETURN');
   });
 
-  it('NOT_A_RETURN: another account than our hot wallet', () => {
-    const other = lateChain();
-    expect(whyOf(evidence({ wallet: other.wallet.address }))).toBe('NOT_A_RETURN');
+  it('NOT_A_RETURN: the primary itself lists the same refs with a content that does not hold', () => {
+    const changed = { ...a, returned: withInbound(a.returned, { bounced: false }) };
+    expect(whyOf(evidenceOf(chain, a, { primary: changed }))).toBe('NOT_A_RETURN');
+    // Our own payout named as the return: no bounced inbound message.
+    const self = { ...a, returned: a.ours };
+    const e = evidenceOf(chain, a, { recorded: txRef(a.ours), primary: self, witnesses: [self] });
+    expect(whyOf(e)).toBe('NOT_A_RETURN');
+    expect(whyOf(evidenceOf(chain, a, { returnedNano: RETURNED_NANO + 1n }))).toBe('NOT_A_RETURN');
+  });
+});
+
+describe('checkBounceReturn: two payouts of one amount to one payee (K4 review finding 1)', () => {
+  it('B was delivered; a stale primary recorded the return of A for B: never proven', async () => {
+    chain.gateway.destination(Address.parseRaw(chain.payee), 'PROCESS');
+    const b = await payout(chain, 'order B');
+    // The primary linked A's bounce and return to B's payout.
+    const e = (destination: Bounced['destination'] | null) => {
+      const at = { ours: b.ours, destination, returned: a.returned };
+      return evidenceOf(chain, a, {
+        our: txRef(b.ours),
+        destination: destination === null ? null : txRef(destination),
+        primary: at,
+        witnesses: [at],
+      });
+    };
+    expect(whyOf(e(a.destination))).toBe('NOT_A_RETURN');
+    // B's own destination transaction processed it: no bounce to bind.
+    expect(whyOf(e(b.destination))).toBe('NOT_A_RETURN');
+    // An older fact (no payee transaction): A's bounce echoes A's body, not B's.
+    expect(whyOf(e(null))).toBe('NOT_A_RETURN');
+    // A's own fact still verifies.
+    expect(whyOf(evidenceOf(chain, a))).toBe('PROVEN');
+  });
+
+  it('both bounced: each return binds to its own payout only', async () => {
+    const b = await payout(chain, 'order B');
+    expect(whyOf(evidenceOf(chain, b))).toBe('PROVEN');
+    const crossed = { ours: b.ours, destination: a.destination, returned: a.returned };
+    const e = evidenceOf(chain, a, { our: txRef(b.ours), primary: crossed, witnesses: [crossed] });
+    expect(whyOf(e)).toBe('NOT_A_RETURN');
+  });
+});
+
+describe('isRecordedReturn: one kill-test per condition', () => {
+  const base = () => evidenceOf(chain, a);
+
+  it('holds for the real return', () => {
+    expect(isRecordedReturn(a.returned, base())).toBe(true);
+  });
+
+  it('the transaction is not after our payout (tx.lt <= our lt)', () => {
+    expect(isRecordedReturn(withTx(a.returned, { lt: a.ours.lt }), base())).toBe(false);
+  });
+
+  it('the bounce was created before our payout (info.createdLt)', () => {
+    expect(isRecordedReturn(withInbound(a.returned, { createdLt: a.ours.lt }), base())).toBe(false);
+  });
+
+  it('another sender than the payee', () => {
+    const src = new Address(0, randomBytes(32));
+    expect(isRecordedReturn(withInbound(a.returned, { src }), base())).toBe(false);
+  });
+
+  it('another amount than recorded', () => {
+    const value = { coins: RETURNED_NANO - 1n };
+    expect(isRecordedReturn(withInbound(a.returned, { value }), base())).toBe(false);
+  });
+
+  it('not a bounced message', () => {
+    expect(isRecordedReturn(withInbound(a.returned, { bounced: false }), base())).toBe(false);
+  });
+
+  it('the wrong direction: to another account, another account, or an external inbound', () => {
+    const dest = new Address(0, randomBytes(32));
+    expect(isRecordedReturn(withInbound(a.returned, { dest }), base())).toBe(false);
+    expect(isRecordedReturn(withTx(a.returned, { address: 1n }), base())).toBe(false);
+    const external = withTx(a.returned, { inMessage: a.ours.inMessage });
+    expect(isRecordedReturn(external, base())).toBe(false);
+  });
+
+  it('an older fact: a bounced body that does not echo our payout is refused', () => {
+    const body = beginCell().storeUint(0xffffffff, 32).storeStringTail('order Z').endCell();
+    const inbound = a.returned.inMessage;
+    if (inbound === null || inbound === undefined) throw new Error('no inbound message');
+    const other = withTx(a.returned, { inMessage: { ...inbound, body } });
+    const at = { ...a, returned: other, destination: null };
+    const e = evidenceOf(chain, a, { destination: null, primary: at, witnesses: [at] });
+    expect(whyOf(e)).toBe('NOT_A_RETURN');
   });
 });

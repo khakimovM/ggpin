@@ -105,6 +105,9 @@ const FULFILLMENT_REFS: Readonly<Record<FulfillmentNotifyAlert, WorkerRefRule>> 
   // ton-notices (transferId), walletBlockedRef (`_wb_<n>`).
   tonWalletBlocked: of(`${ID}(?:_wb_${PERIOD})?`, 'tonTransfer'),
   tonWitnessConflict: row('tonTransfer'),
+  // ton-bounce-witness (transferId); late-facts.step bounceUnverifiedAlertRef: the hour of the look.
+  tonBounceWitnessDisagrees: row('tonTransfer'),
+  tonBounceUnverified: of(HOUR_PH, null),
   // ton-wallet-compromise (K8): `<transferId>_<attemptId>`, one per attempt the incident held.
   tonWalletCompromised: of(`${ID}(?:_${ID_ONLY})?`, 'tonTransfer'),
   // ton-late.service (transferId), ton-notices (`<transferId>_<attemptId|auditId>`).

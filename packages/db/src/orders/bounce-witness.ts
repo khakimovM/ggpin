@@ -4,8 +4,13 @@
 // transaction at its (lt, hash) on the primary AND on every expiry witness (at least one) and adds
 // `verifiedBy` to the very same fact. The owner's TON_BOUNCED refund is bound to a witnessed fact
 // only (review-proof-binding.ts; the API refuses earlier, before the OTP is asked). No column and
-// no migration: the fact lives in the attempt's JSON next to the bounce it verifies, and only the
-// worker writes `response.ton` (the API and the admin panel read it).
+// no migration: the fact lives in the attempt's JSON next to the bounce it verifies. Only worker
+// code writes `response.ton` (the API and the admin panel read it) - an APPLICATION rule, not a
+// database one: the `ggpin_api` role has UPDATE on FulfillmentAttempt (grants.sql), so a
+// compromised API process could write a `verifiedBy` itself. Residual risk (K4 review, finding 3);
+// a column-level grant is a separate owner decision. The witness also binds the bounce to OUR
+// payout through the payee's transaction (`destinationTxLt` / `destinationTxHash`, K4 review
+// finding 1); a fact written before that ref was recorded is bound by the bounced body.
 
 /** `ton.bounce.verifiedBy`: how many witnesses listed the return transaction, and which one. */
 export interface BounceWitnessing {
@@ -25,6 +30,12 @@ export interface RecordedBounce {
   readonly returnTxHash: string;
   readonly returnLt: string;
   readonly returnedNanoTon: string;
+  /**
+   * The payee's transaction that bounced our message (its lt / hash). Both null for a fact written
+   * before the lt was recorded (the witness then binds the bounce by its body).
+   */
+  readonly destinationTxHash: string | null;
+  readonly destinationTxLt: string | null;
   /** Null until the reconciler saw the return transaction on every source. */
   readonly verifiedBy: BounceWitnessing | null;
 }
@@ -56,6 +67,21 @@ function witnessingOf(value: unknown): BounceWitnessing | null {
 }
 
 /**
+ * The payee transaction's ref: both well formed, or neither present (an older fact keeps only the
+ * hash: no ref). A `destinationTxLt` that is malformed, or without a well-formed hash, makes the
+ * whole fact unreadable (undefined), never a weaker check.
+ */
+function destinationOf(
+  bounce: unknown,
+): { readonly hash: string | null; readonly lt: string | null } | undefined {
+  const lt = field(bounce, 'destinationTxLt');
+  const hash = text(bounce, 'destinationTxHash', HASH);
+  if (lt === undefined) return { hash, lt: null };
+  const readLt = text(bounce, 'destinationTxLt', DECIMAL);
+  return readLt === null || hash === null ? undefined : { hash, lt: readLt };
+}
+
+/**
  * The attempt's `ton.bounce` fact, read field by field (a malformed one is null). `verifiedBy` is
  * kept only when it is well formed AND names this very return transaction: a check of another
  * return transaction verifies nothing here.
@@ -76,12 +102,23 @@ export function recordedBounceOf(response: unknown): RecordedBounce | null {
   ) {
     return null;
   }
+  const destination = destinationOf(bounce);
+  if (destination === undefined) return null;
   const checked = witnessingOf(field(bounce, 'verifiedBy'));
   const verifiedBy =
     checked !== null && checked.returnTxHash === returnTxHash && checked.returnLt === returnLt
       ? checked
       : null;
-  return { txHash, txLt, returnTxHash, returnLt, returnedNanoTon, verifiedBy };
+  return {
+    txHash,
+    txLt,
+    returnTxHash,
+    returnLt,
+    returnedNanoTon,
+    destinationTxHash: destination.hash,
+    destinationTxLt: destination.lt,
+    verifiedBy,
+  };
 }
 
 /** The recorded bounce when at least one witness verified it; null otherwise (fail closed). */

@@ -31,8 +31,15 @@ describe('recordedBounceOf / witnessedBounceOf', () => {
       returnTxHash: H('b'),
       returnLt: '1006',
       returnedNanoTon: '995000000',
+      destinationTxHash: H('c'),
+      destinationTxLt: null,
       verifiedBy: VERIFIED,
     });
+  });
+
+  it('reads the payee transaction ref when the fact has it (K4 review finding 1)', () => {
+    const bounce = recordedBounceOf(responseOf({ ...BOUNCE, destinationTxLt: '1003' }));
+    expect(bounce).toMatchObject({ destinationTxHash: H('c'), destinationTxLt: '1003' });
   });
 
   it('a bounce no witness verified is recorded, not witnessed', () => {
@@ -60,6 +67,17 @@ describe('recordedBounceOf / witnessedBounceOf', () => {
     ['a time as a number', responseOf({ ...BOUNCE, returnLt: 1006, verifiedBy: VERIFIED })],
     ['a negative amount', responseOf({ ...BOUNCE, returnedNanoTon: '-1', verifiedBy: VERIFIED })],
     ['a bounce as an array', { ton: { bounce: [BOUNCE] } }],
+    // K4 review finding 1: a malformed payee ref is never read as an older fact (a weaker check).
+    ['a payee lt as a number', responseOf({ ...BOUNCE, destinationTxLt: 1003 })],
+    ['a null payee lt', responseOf({ ...BOUNCE, destinationTxLt: null })],
+    [
+      'a payee lt without its hash',
+      responseOf({ ...BOUNCE, destinationTxHash: undefined, destinationTxLt: '1003' }),
+    ],
+    [
+      'a payee lt with a bad hash',
+      responseOf({ ...BOUNCE, destinationTxHash: 'x', destinationTxLt: '1003' }),
+    ],
   ])('%s: no bounce at all', (_name, response) => {
     expect(recordedBounceOf(response)).toBeNull();
     expect(witnessedBounceOf(response)).toBeNull();

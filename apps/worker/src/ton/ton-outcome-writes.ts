@@ -227,6 +227,7 @@ export async function writeOutcome(
           returnLt: outcome.returnTx.lt.toString(),
           returnedNanoTon: outcome.returnTx.returnedNano.toString(),
           destinationTxHash: outcome.returnTx.destTxHash,
+          destinationTxLt: outcome.returnTx.destTxLt.toString(),
         },
       });
       return true;

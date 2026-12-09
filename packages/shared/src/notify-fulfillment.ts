@@ -29,6 +29,11 @@ export const FULFILLMENT_ALERT_PARAMS = {
   tonWalletBlocked: ['number', 'seqno', 'amount', 'ref'],
   tonWalletCompromised: ['ref'],
   tonWitnessConflict: ['number', 'seqno', 'ref'],
+  // K4 review finding 2: the transfer's order # (refId = the transfer).
+  tonBounceWitnessDisagrees: ['number', 'ref'],
+  // K4 review finding 2: grouped, no row: the hour (Tashkent) of the look, and the threshold in
+  // hours (BOUNCE_UNVERIFIED_ALERT_AFTER_MS), so the text and the check cannot drift apart.
+  tonBounceUnverified: ['hour', 'hours'],
   queueStuck: ['number', 'minutes', 'ref'],
   workerDown: ['minutes'],
   bankfeedDown: ['minutes'],
@@ -72,6 +77,8 @@ export const CRITICAL_OWNER_ALERTS: readonly OwnerAlertKind[] = Object.freeze([
   'tonBounced',
   'tonWalletBlocked',
   'tonWitnessConflict',
+  // K4 review finding 2: a witness contradicts a recorded bounce.
+  'tonBounceWitnessDisagrees',
   'tonWalletCompromised',
   'queueStuck',
   'workerDown',
