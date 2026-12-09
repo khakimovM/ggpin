@@ -194,6 +194,12 @@ yoki DNS-01 (Caddy plagini = yangi bog‘liqlik) — ega qarori.
 
 Har reliz uchun shu yerga yoziladi; bajarilgandan keyin ham o‘chirilmaydi (qaysi reliz nimani talab qilganini ko‘rish uchun).
 
+### WireGuard DNS — telefondan admin (2026-12-09)
+
+`deploy.sh` ning preflight qadami (`preflight.sh` → `preflight-dns.sh`) unbound’siz xostda **FAIL** beradi va deploy to‘xtaydi.
+Shu relizdan oldin VPS’da bir marta [vps/README-4.md](vps/README-4.md) 16-qadam (unbound faqat `10.66.0.1:53`, ufw `53 on wg0`)
+bajariladi. Caddyfile’dagi yangi telefon manzillari (`10.66.0.4`, `10.66.0.5`) shu reliz bilan keladi.
+
 ### 9-bosqich: SKU qatʼiy narxi (D-87)
 
 1. **Postgres huquqlari — `grants.sql`.** Migratsiya `20261208100000_p9_sku_fixed_price` va `ggpin_api` ga
