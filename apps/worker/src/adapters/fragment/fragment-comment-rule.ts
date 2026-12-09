@@ -3,14 +3,16 @@
 // (cli/fragment-record-ref.ts, whose import graph is held to Node built-ins and zod by
 // fragment-record-safety.spec.ts) read comments with this one rule.
 //
-// The owner's recording (2026-12-07) shows two forms:
-//   "50 Telegram Stars ??Ref#<ref>"            (summary.linkPayloads.starsGift)
-//   "Telegram Premium for 3 months ??Ref#<ref>" (summary.linkPayloads.premiumGift)
+// The owner's recordings (2026-12-07; records 3 and 4 on 2026-12-09) show two forms:
+//   "50 Telegram Stars ??Ref#<ref>", "1000 Telegram Stars ??Ref#<ref>" (linkPayloads.starsGift)
+//   "Telegram Premium for 3 months ??Ref#<ref>"                       (linkPayloads.premiumGift)
+//   "Telegram Premium for 6 months ??Ref#<ref>"   (record 4)
+//   "Telegram Premium for 1 year ??Ref#<ref>"     (12 months; record 3)
 // where `??` is a blank line and `<ref>` is Fragment's own reference, NOT the init's req_id. Two
 // levels (CR #1 / SA M-1): the OUTER form (the product wording, one gap, exactly one well-shaped
 // Ref, nothing else) decides whether the comment is known at all; null otherwise, and the adapter
-// latches. The count inside it depends on the ORDER (how Fragment writes "1000" or "12 months" is
-// not recorded), so a count that cannot be read is `units: null`: only that order is held.
+// latches. The count inside it depends on the ORDER, so a count that cannot be read is
+// `units: null`: only that order is held.
 
 /** The two Fragment products, as the shared FragmentProductKind names them (kept local: no import). */
 export type FragmentCommentProduct = 'STARS' | 'PREMIUM';
@@ -37,8 +39,16 @@ const PREMIUM_OUTER = new RegExp('^Telegram Premium for ' + PART + GAP + 'Ref#' 
  */
 const STARS_COUNT =
   /^(?:[1-9][0-9]{0,6}|[1-9][0-9]{0,2}(?:,[0-9]{3}){1,2}|[1-9][0-9]{0,2}(?: [0-9]{3}){1,2})$/;
-/** Months as recorded ("3 months"); 6 and 12 are guessed to read alike. */
-const PREMIUM_MONTHS = /^([1-9][0-9]{0,2}) months$/;
+/**
+ * The Premium terms, word for word, all three recorded: "3 months", "6 months" and "1 year"
+ * (= 12). Nothing else is read ("12 months", "1 years", "2 years", "1 month": no recording shows
+ * them), so such a comment holds only its order (`units: null`).
+ */
+const PREMIUM_TERMS: ReadonlyMap<string, number> = new Map([
+  ['3 months', 3],
+  ['6 months', 6],
+  ['1 year', 12],
+]);
 const REF_MARK = 'Ref#';
 
 /** A comment's text in one of the two recorded outer forms, read; null for anything else. */
@@ -54,9 +64,13 @@ export function readFragmentComment(text: string): FragmentComment | null {
   const premium = PREMIUM_OUTER.exec(text);
   if (premium !== null) {
     const [, part = '', ref = ''] = premium;
-    const months = PREMIUM_MONTHS.exec(part)?.[1];
-    const units = months === undefined ? null : Number.parseInt(months, 10);
-    return { product: 'PREMIUM', units, ref };
+    return { product: 'PREMIUM', units: PREMIUM_TERMS.get(part) ?? null, ref };
   }
+  return null;
+}
+
+/** How Fragment words a Premium term ("1 year" for 12); null for a term it is not known to sell. */
+export function premiumTermWording(months: number): string | null {
+  for (const [wording, term] of PREMIUM_TERMS) if (term === months) return wording;
   return null;
 }

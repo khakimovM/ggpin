@@ -1,4 +1,8 @@
 import { PREMIUM_MONTHS, RecipientCheckResultSchema } from '@repo/shared';
+import { Cell } from '@ton/core';
+import { z } from 'zod';
+import { commentText, fragmentComment } from '../../../ton/ton-comment';
+import { premiumTermWording } from '../../fragment/fragment-comment-rule';
 import type { PrepareContext } from '../../fulfillment-adapter';
 import { SIMULATED_PREMIUM_NANO_TON, SIMULATED_STAR_NANO_TON } from '../simulated-fragment-prices';
 import { SimulatedFragmentAdapter, simulatedFragmentCost } from '../simulated-fragment.adapter';
@@ -16,6 +20,7 @@ import {
 // Premium only; scenario GOT_PREMIUM refuses the recipient at prepare (Premium after the quote).
 
 const DRY = { NODE_ENV: 'test', FULFILLMENT_DRY_RUN: true };
+const PAYLOAD_OF = z.object({ ton: z.object({ payloadBoc: z.string() }) });
 const PREMIUM = { id: 'p-prem', slug: 'telegram-premium' };
 const STARS = { id: 'p-stars', slug: 'telegram-stars' };
 
@@ -77,6 +82,28 @@ describe('simulated Fragment: Premium prepare and quote', () => {
     expect(stars.status === 'READY' && stars.prepared.costMinor).toBe(
       SIMULATED_STAR_NANO_TON * 12n,
     );
+  });
+
+  // Records 3 and 4 (2026-12-09): the dry-run payload words each term like Fragment ("1 year" for
+  // 12), so the sign-time comment check reads the order's months back from it.
+  it.each([
+    [3, 'Telegram Premium for 3 months'],
+    [6, 'Telegram Premium for 6 months'],
+    [12, 'Telegram Premium for 1 year'],
+  ])('a %i-month payload is worded "%s" and reads back as its months', async (months, wording) => {
+    const ready = await fragment.prepare(
+      context(`o-w${String(months)}`, PREMIUM, { id: `w${String(months)}`, quantity: months }),
+    );
+    if (ready.status !== 'READY') throw new Error(`expected READY, got ${ready.status}`);
+    const boc = PAYLOAD_OF.parse(ready.prepared.request).ton.payloadBoc;
+    const payload = Cell.fromBase64(boc);
+    expect(commentText(payload)).toMatch(new RegExp(`^${wording} \\n\\nRef#simref-`));
+    expect(fragmentComment(payload)).toMatchObject({ product: 'PREMIUM', units: months });
+  });
+
+  it('every sold Premium term (PREMIUM_MONTHS) has a recorded Fragment wording', () => {
+    for (const months of PREMIUM_MONTHS) expect(premiumTermWording(months)).not.toBeNull();
+    expect(premiumTermWording(24)).toBeNull();
   });
 
   it('a Premium line outside 3/6/12 is REFUSED at prepare (HELD, never paid) and has no quote', async () => {

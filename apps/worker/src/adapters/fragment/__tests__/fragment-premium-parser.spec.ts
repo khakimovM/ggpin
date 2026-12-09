@@ -9,7 +9,15 @@ import {
   RECORDED_PREMIUM_PAYEE,
   RECORDED_PREMIUM_REQ_ID,
   RECORDED_PREMIUM_VALID_UNTIL,
+  RECORDED_PREMIUM_HALF_AMOUNT,
+  RECORDED_PREMIUM_HALF_AMOUNT_NANO,
+  RECORDED_PREMIUM_HALF_COMMENT,
+  RECORDED_PREMIUM_YEAR_AMOUNT,
+  RECORDED_PREMIUM_YEAR_AMOUNT_NANO,
+  RECORDED_PREMIUM_YEAR_COMMENT,
+  SYNTHETIC_HALF_REF,
   SYNTHETIC_PREMIUM_REF,
+  SYNTHETIC_YEAR_REF,
   giftPremiumLink,
   initGiftPremium,
   premiumComment,
@@ -138,9 +146,10 @@ describe('RECORDED_FRAGMENT_PARSER: Premium fail-closed (owner decisions 1 and 2
 describe('the recorded Premium comment (ton/ton-comment.ts reads it)', () => {
   const read = (text: string) => fragmentComment(Cell.fromBase64(commentBoc(text)));
 
-  // 3 months is recorded (2026-12-07); 6 and 12 are GUESSED to read alike (not recorded yet).
-  it.each([3, 6, 12])(
-    '"Telegram Premium for %i months" + a Fragment Ref (6, 12: guessed)',
+  // All three terms are recorded: 3 months (2026-12-07), 6 months (record 4) and 12 months as
+  // "1 year" (record 3), both on 2026-12-09.
+  it.each([3, 6, 12] as const)(
+    'a %i-month comment in the recorded wording + a Fragment Ref',
     (months) => {
       expect(read(premiumComment(months, SYNTHETIC_PREMIUM_REF))).toEqual({
         product: 'PREMIUM',
@@ -149,6 +158,20 @@ describe('the recorded Premium comment (ton/ton-comment.ts reads it)', () => {
       });
     },
   );
+
+  it.each([
+    ['record 3: "for 1 year"', RECORDED_PREMIUM_YEAR_COMMENT, 12, SYNTHETIC_YEAR_REF],
+    ['record 4: "for 6 months"', RECORDED_PREMIUM_HALF_COMMENT, 6, SYNTHETIC_HALF_REF],
+  ])('%s reads as its months', (_, text, months, ref) => {
+    expect(read(text)).toEqual({ product: 'PREMIUM', units: months, ref });
+  });
+
+  it.each([
+    ['record 3 (12 months)', RECORDED_PREMIUM_YEAR_AMOUNT, RECORDED_PREMIUM_YEAR_AMOUNT_NANO],
+    ['record 4 (6 months)', RECORDED_PREMIUM_HALF_AMOUNT, RECORDED_PREMIUM_HALF_AMOUNT_NANO],
+  ])('%s: the init amount is the link amount', (_, amount, nano) => {
+    expect(tonDecimalToNano(amount)).toBe(BigInt(nano));
+  });
 
   it.each([
     ['no Ref', 'Telegram Premium for 3 months'],
@@ -161,7 +184,11 @@ describe('the recorded Premium comment (ton/ton-comment.ts reads it)', () => {
 
   it.each([
     ['one month, singular', 'Telegram Premium for 1 month \n\nRef#SynthPremRef'],
-    ['for 1 year', 'Telegram Premium for 1 year \n\nRef#SynthPremRef'],
+    ['for 12 months (never recorded)', 'Telegram Premium for 12 months \n\nRef#SynthPremRef'],
+    ['for 2 years', 'Telegram Premium for 2 years \n\nRef#SynthPremRef'],
+    ['for 1 years', 'Telegram Premium for 1 years \n\nRef#SynthPremRef'],
+    ['for 1 (no unit)', 'Telegram Premium for 1 \n\nRef#SynthPremRef'],
+    ['for 6 month, singular', 'Telegram Premium for 6 month \n\nRef#SynthPremRef'],
   ])('%s: the outer form is known, the months unreadable (units null)', (_, text) => {
     expect(read(text)).toEqual({ product: 'PREMIUM', units: null, ref: SYNTHETIC_PREMIUM_REF });
   });

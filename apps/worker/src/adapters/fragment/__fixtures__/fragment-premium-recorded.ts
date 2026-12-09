@@ -79,10 +79,34 @@ export function giftPremiumLink(from: string, payload: string, address = RECORDE
 }
 
 /**
- * The payload comment in the recorded wording, naming `ref`: "Telegram Premium for <N> months",
- * a space, two characters the recorder shows as `??` (a blank line, per the owner's decoded
- * comment), then `Ref#<id>`. The recorded Ref was not the init's req_id (see the header).
+ * The payload comment in the recorded wording, naming `ref`: "Telegram Premium for <term>", a
+ * space, two characters the recorder shows as `??` (a blank line, per the owner's decoded
+ * comment), then `Ref#<id>`. The recorded Ref was not the init's req_id (see the header). The
+ * term is Fragment's own words, written out here (not taken from the rule under test), each one
+ * recorded: "3 months" (2026-12-07), "6 months" (record 4) and "1 year" for 12 (record 3).
  */
-export function premiumComment(months: number, ref: string): string {
-  return `Telegram Premium for ${String(months)} months \n\nRef#${ref}`;
+export function premiumComment(months: 3 | 6 | 12, ref: string): string {
+  const term = months === 12 ? '1 year' : `${String(months)} months`;
+  return `Telegram Premium for ${term} \n\nRef#${ref}`;
 }
+
+// Records 3 and 4 (fragment:record runs 2026-12-09T17-30-44-985Z and 2026-12-09T17-34-49-525Z,
+// format 7, gift 12 and 6 months, no TON sent; staged + sanitized, the raw files were never read).
+// Kept as recorded: the init amount, the link amount, validUntil (120 s after the run), the payee
+// (the same Premium address as 2026-12-07) and the comment form (summary.linkPayloads.premiumGift:
+// Ref length 9, mixed case, NOT the req_id). The Refs are SYNTHETIC (9 characters, mixed case).
+// In both runs a repeated Stars init got another Ref (refRepeat.sameRef false): fresh per init.
+
+/** Record 3, 12 months (63 bytes): `Telegram Premium for 1 year <LF><LF>Ref#<REF>`. */
+export const SYNTHETIC_YEAR_REF = 'SynYeaRf9';
+export const RECORDED_PREMIUM_YEAR_COMMENT = `Telegram Premium for 1 year \n\nRef#${SYNTHETIC_YEAR_REF}`;
+export const RECORDED_PREMIUM_YEAR_AMOUNT = '37.1';
+export const RECORDED_PREMIUM_YEAR_AMOUNT_NANO = '37100000000';
+export const RECORDED_PREMIUM_YEAR_VALID_UNTIL = 1_796_837_567;
+
+/** Record 4, 6 months (65 bytes): `Telegram Premium for 6 months <LF><LF>Ref#<REF>`. */
+export const SYNTHETIC_HALF_REF = 'SynHlfRf6';
+export const RECORDED_PREMIUM_HALF_COMMENT = `Telegram Premium for 6 months \n\nRef#${SYNTHETIC_HALF_REF}`;
+export const RECORDED_PREMIUM_HALF_AMOUNT = '20.54';
+export const RECORDED_PREMIUM_HALF_AMOUNT_NANO = '20540000000';
+export const RECORDED_PREMIUM_HALF_VALID_UNTIL = 1_796_837_811;
