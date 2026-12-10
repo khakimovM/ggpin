@@ -1,12 +1,13 @@
 import type { AdminPricePreviewResponse, SkuPriceSource } from '@repo/shared';
 
 export interface ShownPrice {
-  priceTiyin: string;
+  /** null: whether the shown price sells is not known from this answer (`tonLimitUnknown`). */
+  priceTiyin: string | null;
   source: SkuPriceSource;
   fixedPriceTiyin: string | null;
   /** null: the answer's margin is not the shown price's (a fixed price being removed). */
   marginTiyin: string | null;
-  /** The shown price sells: neither reason below holds. */
+  /** The shown price sells: none of the reasons below holds. */
   available: boolean;
   /** A FIXED price below `floorTiyin` (D-87): only this one asks the owner to confirm on save. */
   belowFloor: boolean;
@@ -17,6 +18,12 @@ export interface ShownPrice {
    * first; the limit shows once the fixed price is fixed.
    */
   overTonLimit: boolean;
+  /**
+   * A saved fixed price below its floor is being removed: the answer's `available: false` is the
+   * floor's, so it cannot say whether the cost is also over the TON limit. The formula side is
+   * then neither sellable nor unsellable as far as the panel knows, so no price is claimed.
+   */
+  tonLimitUnknown: boolean;
   belowMinMargin: boolean;
 }
 
@@ -35,15 +42,18 @@ export function shownPrice(preview: AdminPricePreviewResponse, clearsFixed: bool
   // The limit is the cost's, not the price's: it holds for the formula side as well.
   const overTonLimit = !preview.available && !belowFloor;
   if (clearsFixed) {
-    // A formula price is never below the floor (money-pricing `resolveSkuPrice`).
+    // A formula price is never below the floor (money-pricing `resolveSkuPrice`), but a saved
+    // fixed price below it hides the limit: `available: false` already, whatever the cost.
+    const tonLimitUnknown = belowFloor && !preview.available;
     return {
-      priceTiyin: preview.formulaPriceTiyin,
+      priceTiyin: tonLimitUnknown ? null : preview.formulaPriceTiyin,
       source: 'FORMULA',
       fixedPriceTiyin: null,
       marginTiyin: null,
-      available: !overTonLimit,
+      available: !overTonLimit && !tonLimitUnknown,
       belowFloor: false,
       overTonLimit,
+      tonLimitUnknown,
       belowMinMargin: false,
     };
   }
@@ -55,6 +65,7 @@ export function shownPrice(preview: AdminPricePreviewResponse, clearsFixed: bool
     available: preview.available,
     belowFloor,
     overTonLimit,
+    tonLimitUnknown: false,
     belowMinMargin: preview.belowMinMargin,
   };
 }
