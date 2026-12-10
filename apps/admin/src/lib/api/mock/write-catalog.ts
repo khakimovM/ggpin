@@ -20,6 +20,7 @@ import {
   packageQuantityInRange,
   premiumMonthsAllowed,
   type AdminProductDetailResponse,
+  ADMIN_SKU_PRICE_FIELDS,
 } from '@repo/shared';
 import {
   categoriesView,
@@ -31,7 +32,7 @@ import {
 import { mid } from './data-common';
 import type { Journal } from './mock-journal';
 import { fail, ok, type MockReply, type MockRoute } from './router';
-import { fieldError, writeRoute, type WriteContext } from './write-kit';
+import { checkCode, fieldError, writeRoute, type WriteContext } from './write-kit';
 
 type Sku = AdminProductDetailResponse['skus'][number];
 
@@ -40,7 +41,9 @@ const patch = (route: MockRoute): MockRoute => ({ ...route, method: 'PATCH' });
 /** The fields of `body` (minus the reason) whose value differs from `current`. */
 function changes(current: Record<string, unknown>, body: Record<string, unknown>) {
   return Object.fromEntries(
-    Object.entries(body).filter(([key, value]) => key !== 'reason' && current[key] !== value),
+    Object.entries(body).filter(
+      ([key, value]) => key !== 'reason' && key !== 'otp' && current[key] !== value,
+    ),
   );
 }
 
@@ -168,9 +171,15 @@ export const catalogWriteRoutes: readonly MockRoute[] = [
       const productId = context.params.id ?? '';
       const product = productDetailView(productId, context.journal);
       if (product === undefined) return fail('NOT_FOUND');
-      const { reason: _reason, ...fields } = context.body;
+      const { reason: _reason, otp: _otp, ...fields } = context.body;
       const badPrice = fixedPriceRule(fields.fixedPriceTiyin);
       if (badPrice !== null) return badPrice;
+      // K15 A-3 + SA M-2: every new package needs the code, bound to every field it sends.
+      const code = checkCode(context, {
+        required: true,
+        confirmation: { action: 'catalog.skuCreate', targetId: productId, ...fields },
+      });
+      if (code !== null) return code;
       const refused = packageRule(
         product,
         { id: null, quantity: fields.quantity, isActive: fields.isActive },
@@ -216,6 +225,24 @@ export const catalogWriteRoutes: readonly MockRoute[] = [
         if (owner.sku.fixedPriceTiyin !== null && 'quantity' in changed && !restated) {
           return fieldError('fixedPriceTiyin', 'REQUIRED');
         }
+        // K15 A-3: a price field that really changes needs the code, bound to the sent prices.
+        // A new size or supplier SKU of a fixed-price package also needs it (the API's rule).
+        const { markupBps, minMarginTiyin, fixedPriceTiyin, quantity, supplierSku } = context.body;
+        const resized =
+          owner.sku.fixedPriceTiyin !== null && ('quantity' in changed || 'supplierSku' in changed);
+        const code = checkCode(context, {
+          required: resized || ADMIN_SKU_PRICE_FIELDS.some((field) => field in changed),
+          confirmation: {
+            action: 'catalog.skuUpdate',
+            targetId: id,
+            ...(markupBps === undefined ? {} : { markupBps }),
+            ...(minMarginTiyin === undefined ? {} : { minMarginTiyin }),
+            ...(fixedPriceTiyin === undefined ? {} : { fixedPriceTiyin }),
+            ...(quantity === undefined ? {} : { quantity }),
+            ...(supplierSku === undefined ? {} : { supplierSku }),
+          },
+        });
+        if (code !== null) return code;
         const next = { ...owner.sku, ...changed };
         const refused = packageRule(owner.product, next, {
           quantity: 'quantity' in changed,

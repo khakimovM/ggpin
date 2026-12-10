@@ -24,8 +24,12 @@ import {
   AdminReasonBodyDto,
 } from '../write/admin-write.dto';
 import { AdminUserActionsService, type UserStateChange } from './admin-user-actions.service';
+import { AdminReasonOtpBodyDto } from './admin-user-unlock.dto';
 
 type StateAction = (actor: AdminActor, userId: string, reason: string) => Promise<UserStateChange>;
+
+/** The two state actions that always need the step-up code (K15 A-3). */
+type UnlockPermission = Extract<AdminPermission, 'users.unblock' | 'users.unfreeze'>;
 
 interface Call<B> {
   readonly principal: AdminPrincipal;
@@ -72,10 +76,10 @@ export class AdminUserActionsController {
     @IdempotencyKey() key: string,
     @RequestReceivedAt() receivedAtMs: number,
     @Param('id') id: string,
-    @Body() body: AdminReasonBodyDto,
+    @Body() body: AdminReasonOtpBodyDto,
   ): Promise<AdminUserStateResponse> {
     const call = { principal, ip, receivedAtMs, key, id, body };
-    return this.state(call, 'users.unblock', (a, u, r) => this.users.unblock(a, u, r));
+    return this.unlock(call, 'users.unblock', (a, u, r) => this.users.unblock(a, u, r));
   }
 
   @AdminAction('users.freeze')
@@ -102,10 +106,10 @@ export class AdminUserActionsController {
     @IdempotencyKey() key: string,
     @RequestReceivedAt() receivedAtMs: number,
     @Param('id') id: string,
-    @Body() body: AdminReasonBodyDto,
+    @Body() body: AdminReasonOtpBodyDto,
   ): Promise<AdminUserStateResponse> {
     const call = { principal, ip, receivedAtMs, key, id, body };
-    return this.state(call, 'users.unfreeze', (a, u, r) => this.users.unfreeze(a, u, r));
+    return this.unlock(call, 'users.unfreeze', (a, u, r) => this.users.unfreeze(a, u, r));
   }
 
   @AdminAction('users.sessionsRevoke')
@@ -223,6 +227,24 @@ export class AdminUserActionsController {
     return this.runner.run(
       {
         ...{ principal, ip, receivedAtMs, key, body, targetId: userId, permission },
+        replay: (row) => this.replays.userState(row),
+      },
+      (actor) => action(actor, userId, body.reason),
+    );
+  }
+
+  /** unblock / unfreeze: the code is bound to the action and the user (docs/04, K15 A-3). */
+  private unlock(
+    call: Call<AdminReasonOtpBodyDto>,
+    permission: UnlockPermission,
+    action: StateAction,
+  ): Promise<AdminUserStateResponse> {
+    const userId = adminResourceId(call.id);
+    const { principal, ip, receivedAtMs, key, body } = call;
+    return this.runner.run(
+      {
+        ...{ principal, ip, receivedAtMs, key, body, targetId: userId, permission, otp: body.otp },
+        confirmation: () => ({ action: permission, targetId: userId }),
         replay: (row) => this.replays.userState(row),
       },
       (actor) => action(actor, userId, body.reason),

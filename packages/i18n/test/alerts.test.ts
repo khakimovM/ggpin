@@ -65,10 +65,37 @@ describe('admin login texts (bot.admin.*, alerts.adminLogin; phase 9 S2)', () =>
       for (const key of ['alreadySent', 'denied', 'sessionEnded', 'linkExpired'] as const) {
         expect(placeholders(c.bot.admin[key]), key).toEqual([]);
       }
-      expect(placeholders(c.alerts.adminLogin)).toEqual(['device', 'ip', 'name', 'role', 'time']);
+      expect(placeholders(c.alerts.adminLogin)).toEqual([
+        'device',
+        'ip',
+        'name',
+        'role',
+        'telegramId',
+        'time',
+      ]);
       expect(c.alerts.adminLogin).not.toMatch(/\{\s*\w+\s*,/);
     },
   );
+
+  // K15 (admin on the public internet): security alerts carry only these values — never a code,
+  // nonce, token, full IP or raw user agent (the API masks them before rendering).
+  it.each(CATALOGS)('%s K15 admin security alerts take exactly the API values', (_l, c) => {
+    const who = ['name', 'role', 'telegramId', 'time'];
+    const expected: Record<string, string[]> = {
+      adminCodeExhausted: [...who, 'attempts', 'device', 'ip'],
+      adminLoginLocked: [...who, 'count', 'minutes'],
+      adminCodeQuota: who,
+      adminLoginFlood: ['count', 'max', 'time'],
+      adminSessionNewIp: [...who, 'device', 'ip', 'ipBefore'],
+      adminSessionUaChanged: [...who, 'device', 'deviceBefore', 'ip'],
+    };
+    const alerts = c.alerts as unknown as Record<string, string>;
+    for (const [key, names] of Object.entries(expected)) {
+      expect(placeholders(alerts[key] ?? ''), key).toEqual([...names].sort());
+      expect(alerts[key], key).not.toMatch(/\{\s*\w+\s*,/);
+    }
+    expect(placeholders(c.bot.admin.sessionNewIp)).toEqual(['brand', 'device', 'ip', 'time']);
+  });
 
   // 9B-M3 (Q8): the bot names a role in words; the panel keeps the enum (design).
   it.each(CATALOGS)('%s names every admin role, with no placeholder', (_l, c) => {

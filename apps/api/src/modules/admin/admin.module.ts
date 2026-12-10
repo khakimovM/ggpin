@@ -8,13 +8,20 @@ import { WalletModule } from '../wallet/wallet.module';
 import { PaymentsModule } from '../payments/payments.module';
 import { AdminAccountsService } from './admins/admin-accounts.service';
 import { AdminLifecycleService } from './admins/admin-lifecycle.service';
+import { AdminLoginUnlockService } from './admins/admin-login-unlock.service';
 import { AdminUsersRepository } from './admins/admin-users.repository';
 import { AdminAuthController } from './auth/admin-auth.controller';
+import { AdminLoginGuard } from './auth/admin-login-guard';
+import { AdminLoginLimits } from './auth/admin-login-limits.service';
+import { AdminLoginOpener } from './auth/admin-login-open.service';
+import { AdminLoginStartGate } from './auth/admin-login-start.gate';
 import { AdminLoginNoticeService } from './auth/admin-login-notice.service';
 import { AdminLoginOriginStore } from './auth/admin-login-origin.store';
+import { AdminSecurityAlertsService } from './auth/admin-security-alerts.service';
 import { AdminLoginRequestRepository } from './auth/admin-login-request.repository';
 import { AdminLoginService } from './auth/admin-login.service';
 import { AdminSessionRepository } from './auth/admin-session.repository';
+import { AdminSessionWatch } from './auth/admin-session-watch';
 import { AdminSessionService } from './auth/admin-session.service';
 import { AdminCsrfGuard } from './common/admin-csrf.guard';
 import { AdminFallbackController } from './common/admin-fallback.controller';
@@ -52,12 +59,19 @@ import { ADMIN_WRITE_CONTROLLERS, ADMIN_WRITE_PROVIDERS } from './write/admin-wr
     // resolves the same instances (the e2e suites drive the CLI against it).
     AdminAccountsService,
     AdminLifecycleService,
+    AdminLoginUnlockService,
     AdminUsersRepository,
     AdminSessionRepository,
     AdminSessionService,
     AdminLoginRequestRepository,
     AdminLoginOriginStore,
     AdminLoginNoticeService,
+    AdminLoginGuard,
+    AdminSecurityAlertsService,
+    AdminLoginLimits,
+    AdminLoginOpener,
+    AdminLoginStartGate,
+    AdminSessionWatch,
     AdminLoginService,
     AdminThrottle,
     AdminRequestGate,

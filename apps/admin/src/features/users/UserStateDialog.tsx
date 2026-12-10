@@ -6,8 +6,11 @@ import {
   revokeUserSessions,
   type UserStateAction,
 } from '../../lib/api/writes-users';
+import { requestConfirmation } from '../../lib/api/confirmations';
+import { ConfirmCodeStep } from '../common/ConfirmCodeStep';
 import { ReasonDialog } from '../common/ReasonDialog';
 import { useAdminAction } from '../common/use-admin-action';
+import { useCodeStep } from '../common/use-code-step';
 
 export type UserStateKind = UserStateAction | 'users.sessionsRevoke';
 
@@ -30,13 +33,16 @@ interface Props {
 
 /**
  * Block / unblock / freeze / unfreeze / end sessions (AdminOps.dc.html `block`, `freeze`,
- * `sessions`): a reason and nothing else; no code (docs/04, D-63). Ending web sessions is part
- * of a block (D-63 (9)), so its toast says how many ended.
+ * `sessions`): a reason; lifting a block or a freeze also needs the admin's step-up code (K15
+ * A-3, docs/04), bound to this user. Ending web sessions is part of a block (D-63 (9)), so its
+ * toast says how many ended.
  */
 export function UserStateDialog({ kind, user, name, open, onOpenChange }: Props) {
   const t = useTranslations();
   const act = useAdminAction();
   const look = LOOK[kind];
+  const unlock = kind === 'users.unblock' || kind === 'users.unfreeze';
+  const code = useCodeStep(unlock ? { action: kind, targetId: user.id } : null);
   const title = t(`admin.users.dialog.${look.dialog}.title`);
   const body =
     look.dialog === 'sessions'
@@ -53,19 +59,41 @@ export function UserStateDialog({ kind, user, name, open, onOpenChange }: Props)
       tone={look.tone}
       submitLabel={t(`admin.users.dialog.${look.dialog}.cta`)}
       actor={act.actor}
+      extraValid={!unlock || code.otp !== null}
       onOutcomeFound={(applied) => act.found(kind, applied)}
+      onRestart={code.reset}
       onSubmit={async ({ reason, idempotencyKey }) => {
-        const result =
-          kind === 'users.sessionsRevoke'
-            ? await revokeUserSessions(user.id, { reason }, idempotencyKey)
-            : await changeUserState(kind, user.id, { reason }, idempotencyKey);
-        const revoked = result.revokedSessions;
-        act.finished(
-          kind,
-          result,
-          revoked > 0 ? t('admin.users.result.revoked', { count: revoked }) : undefined,
-        );
+        try {
+          const result =
+            kind === 'users.sessionsRevoke'
+              ? await revokeUserSessions(user.id, { reason }, idempotencyKey)
+              : await changeUserState(
+                  kind,
+                  user.id,
+                  unlock && code.otp !== null ? { reason, otp: code.otp } : { reason },
+                  idempotencyKey,
+                );
+          const revoked = result.revokedSessions;
+          act.finished(
+            kind,
+            result,
+            revoked > 0 ? t('admin.users.result.revoked', { count: revoked }) : undefined,
+          );
+        } catch (error) {
+          code.refused(error);
+          throw error;
+        }
       }}
-    />
+    >
+      {unlock ? (
+        <ConfirmCodeStep
+          key={code.binding}
+          requestCode={() => requestConfirmation({ action: kind, targetId: user.id })}
+          onChange={code.setOtp}
+          problem={code.problem}
+          onCodeRequested={code.clearProblem}
+        />
+      ) : null}
+    </ReasonDialog>
   );
 }

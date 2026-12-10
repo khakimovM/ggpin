@@ -15,6 +15,7 @@ import { maskIp } from '../../auth/mask-ip';
 import { formatTime } from '../../auth/new-login-notice.service';
 import { TgOutboxEnqueuer } from '../../notifications/tg-outbox.enqueuer';
 import { UsersService } from '../../users/users.service';
+import { maskTelegramId } from '../admins/admin-allowlist';
 import { adminSessionEndCallbackData } from './admin-callbacks';
 
 const NO_VALUE = '–';
@@ -57,6 +58,8 @@ export class AdminLoginNoticeService {
           text: this.t('uz', 'alerts.adminLogin', {
             name: input.admin.name,
             role: adminRoleText('uz', input.admin.role),
+            // K15: the masked Telegram id (the catalog text adds "{telegramId}" when updated).
+            telegramId: maskTelegramId(input.admin.telegramId),
             ...this.facts(input, 'uz'),
           }),
         }),

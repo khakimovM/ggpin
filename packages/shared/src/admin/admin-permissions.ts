@@ -72,8 +72,10 @@ export const ADMIN_PERMISSIONS: Readonly<Record<AdminPermission, AdminPermission
       get('users/:id/referrals'),
       get('users/:id/sessions'),
     ),
-    // Field level: SUPPORT sees the phone masked (D-63 (3)).
-    'users.phoneFull': read(STAFF),
+    // Field level: SUPPORT sees the phone masked (D-63 (3)). A read that shows a full phone is
+    // audited (USER_PHONE_VIEW, one row per admin, user and Tashkent day) and alerts the owners
+    // (K15 A-3: a taken-over session that reads phones is seen).
+    'users.phoneFull': { ...read(STAFF), auditActions: ['USER_PHONE_VIEW'] },
     // What an adjustment would meet (sets, code, cap), before the OWNER sends it (I-5, S7a).
     'users.adjustPreview': read(OWNER, get('users/:id/adjust-preview')),
     'payments.read': read(
@@ -89,7 +91,9 @@ export const ADMIN_PERMISSIONS: Readonly<Record<AdminPermission, AdminPermission
     'payments.creditPreview': read(OWNER, get('payments/reviews/:id/credit-preview')),
     // Field level: the raw bank text, the balance after it and the channel are OWNER-only (D-63 (3),
     // SA-M5); others get `null` in those three fields.
-    'payments.bankMessageRaw': read(OWNER),
+    // A read that shows the raw text is audited (BANK_MESSAGE_RAW_VIEW, one row per admin, message
+    // and Tashkent day) and alerts the owners (K15 A-3).
+    'payments.bankMessageRaw': { ...read(OWNER), auditActions: ['BANK_MESSAGE_RAW_VIEW'] },
     'catalog.read': read(
       STAFF,
       get('categories'),
@@ -131,10 +135,11 @@ export const ADMIN_PERMISSIONS: Readonly<Record<AdminPermission, AdminPermission
     'orders.refund': write(OWNER, post('orders/:id/refund'), ['ORDER_REFUND'], ALWAYS),
     'users.note': write(ALL, post('users/:id/notes'), ['USER_NOTE']),
     'users.block': write(STAFF, post('users/:id/block'), ['USER_BLOCK']),
-    // OPERATOR only blocks; lifting a block is OWNER's, like unfreeze (D-65 D2).
-    'users.unblock': write(OWNER, post('users/:id/unblock'), ['USER_UNBLOCK']),
+    // OPERATOR only blocks; lifting a block is OWNER's, like unfreeze (D-65 D2). Lifting a block or
+    // a freeze always needs the code (K15 A-3): a taken-over session cannot reopen an account.
+    'users.unblock': write(OWNER, post('users/:id/unblock'), ['USER_UNBLOCK'], ALWAYS),
     'users.freeze': write(STAFF, post('users/:id/freeze'), ['USER_FREEZE']),
-    'users.unfreeze': write(OWNER, post('users/:id/unfreeze'), ['USER_UNFREEZE']),
+    'users.unfreeze': write(OWNER, post('users/:id/unfreeze'), ['USER_UNFREEZE'], ALWAYS),
     'users.sessionsRevoke': write(STAFF, post('users/:id/sessions/revoke'), [
       'USER_SESSIONS_REVOKE',
     ]),
@@ -170,8 +175,13 @@ export const ADMIN_PERMISSIONS: Readonly<Record<AdminPermission, AdminPermission
     'catalog.categoryUpdate': write(OWNER, patch('categories/:id'), ['CATEGORY_UPDATE']),
     'catalog.productUpdate': write(OWNER, patch('products/:id'), ['PRODUCT_UPDATE']),
     'catalog.productReorder': write(OWNER, post('products/reorder'), ['PRODUCT_REORDER']),
-    'catalog.skuCreate': write(OWNER, post('products/:id/skus'), ['SKU_CREATE']),
-    'catalog.skuUpdate': write(OWNER, patch('skus/:id'), ['SKU_UPDATE']),
+    // K15 A-3 + delta review SA M-2: every new package needs the code (a formula package at
+    // markup 0 / margin 0 is a price change too).
+    'catalog.skuCreate': write(OWNER, post('products/:id/skus'), ['SKU_CREATE'], ALWAYS),
+    // A change of a price field (markupBps, minMarginTiyin, fixedPriceTiyin), or of the quantity or
+    // supplier SKU of a package with a fixed price, needs the code; any other field does not
+    // (K15 A-3; the server compares under the product lock).
+    'catalog.skuUpdate': write(OWNER, patch('skus/:id'), ['SKU_UPDATE'], { otp: 'RULE' }),
     'catalog.routeUpdate': write(OWNER, patch('routes/:id'), ['ROUTE_UPDATE']),
     'fx.set': write(OWNER, post('fx'), ['FX_SET'], { otp: 'RULE' }),
     'admins.create': write(OWNER, post('admins'), ['ADMIN_CREATE'], ALWAYS),

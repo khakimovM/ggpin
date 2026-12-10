@@ -11,8 +11,6 @@ import {
 } from '@repo/shared';
 import { AppError } from '../../../common/exceptions/app-error';
 import { APP_CONFIG, type AppConfig } from '../../../config/config.module';
-import { deviceLabel } from '../../auth/device-label';
-import { maskIp } from '../../auth/mask-ip';
 import {
   publicLoginStatus,
   unclaimableReason,
@@ -28,6 +26,9 @@ import type {
 import { maskTelegramId, mayUsePanel } from '../admins/admin-allowlist';
 import { AdminUsersRepository } from '../admins/admin-users.repository';
 import { AdminThrottle, adminCodeRefusedLogKey } from '../common/admin-throttle';
+import { AdminLoginLimits } from './admin-login-limits.service';
+import { AdminLoginOpener } from './admin-login-open.service';
+import { AdminLoginStartGate } from './admin-login-start.gate';
 import { AdminLoginNoticeService } from './admin-login-notice.service';
 import { AdminLoginOriginStore, type AdminLoginOrigin } from './admin-login-origin.store';
 import { AdminLoginRequestRepository } from './admin-login-request.repository';
@@ -74,6 +75,9 @@ export class AdminLoginService {
     private readonly origins: AdminLoginOriginStore,
     private readonly notice: AdminLoginNoticeService,
     private readonly throttle: AdminThrottle,
+    private readonly limits: AdminLoginLimits,
+    private readonly opener: AdminLoginOpener,
+    private readonly startGate: AdminLoginStartGate,
     @Inject(APP_CONFIG)
     private readonly config: Pick<
       AppConfig,
@@ -85,6 +89,8 @@ export class AdminLoginService {
   }
 
   async start(now: Date, client: AdminClient): Promise<AdminLoginStartResponse> {
+    // Per-network budget, the global cap (oldest links evicted) and the row cleanup (K15).
+    await this.startGate.beforeStart(now, client.ip);
     const nonce = generateNonce();
     await this.requests.create({
       nonce,
@@ -113,6 +119,9 @@ export class AdminLoginService {
     // A cheap early answer; the decision itself is taken again under the row lock below.
     const found = await this.admins.findByTelegramId(telegramId);
     if (!mayUsePanel(this.config, found)) return this.refused(telegramId);
+    // Locked after too many wrong codes (K15): no new code until the window ends. Only a real
+    // admin gets here, so the "too many codes" answer tells an outsider nothing.
+    if (await this.limits.isLocked(telegramId)) return { ok: false, reason: 'rateLimited' };
 
     const code = generateOtpCode();
     const codeHash = hashOtpCode(this.pepper, nonce, code);
@@ -141,6 +150,7 @@ export class AdminLoginService {
       this.logger.warn(
         `security event=ADMIN_CODE_QUOTA_EXHAUSTED telegramId=${maskTelegramId(telegramId)}`,
       );
+      await this.afterCommit('code quota alert', () => this.limits.codeQuotaExhausted(found, now));
     }
     // Refused under the lock: exactly the early refusal (log line, `expired`, nothing written).
     if (result === 'notAdmin') return this.refused(telegramId);
@@ -199,12 +209,24 @@ export class AdminLoginService {
     if (attempt === null || attempt.codeHash === null || attempt.telegramId === null) {
       throw new AppError('CODE_EXPIRED');
     }
+    // Locked admin (K15): every code is dead, right or wrong, the one answer of a dead code.
+    if (await this.limits.isLocked(attempt.telegramId)) throw new AppError('CODE_EXPIRED');
     if (!otpCodeMatches(this.pepper, nonce, code, attempt.codeHash)) {
       if (attempt.attempts >= OTP_MAX_ATTEMPTS) {
         this.logger.warn(
           `security event=ADMIN_OTP_ATTEMPTS_EXHAUSTED loginRequestId=${attempt.id}`,
         );
       }
+      const { telegramId } = attempt;
+      await this.afterCommit('wrong code limits', () =>
+        this.limits.wrongCode({
+          loginRequestId: attempt.id,
+          telegramId,
+          attempts: attempt.attempts,
+          client: { ip: input.ip, userAgent: input.userAgent },
+          now,
+        }),
+      );
       throw new AppError('CODE_INVALID', {
         attemptsLeft: Math.max(0, OTP_MAX_ATTEMPTS - attempt.attempts),
       });
@@ -213,43 +235,12 @@ export class AdminLoginService {
     const found = await this.admins.findByTelegramId(attempt.telegramId);
     if (!mayUsePanel(this.config, found)) throw new AppError('CODE_EXPIRED');
 
-    const { session: opened, admin } = await this.requests.transaction(async (tx) => {
-      // S2R-2: the AdminUser row again, under FOR SHARE. A deactivation (or role change) that
-      // committed after the read above is seen here; one still running makes us wait for it; one
-      // that starts later waits for this commit and then ends the session opened here.
-      // I-2: FOR SHARE holds only while this transaction never writes the AdminUser row. If it
-      // ever does (a lastLoginAt, say), lock with FOR NO KEY UPDATE instead: two parallel logins
-      // would each hold the share lock and wait for the other to upgrade it, a deadlock.
-      const locked = await this.admins.lockForLogin(tx, found.id);
-      if (!mayUsePanel(this.config, locked)) throw new AppError('CODE_EXPIRED');
-      // The guarded UPDATE is the gate: of several parallel correct codes exactly one gets here.
-      if (!(await this.requests.markUsed(attempt.id, now, tx))) throw new AppError('CODE_EXPIRED');
-      const session = await this.sessions.open(
-        tx,
-        locked,
-        { ip: input.ip, userAgent: input.userAgent },
-        now,
-      );
-      if (!(await this.requests.linkSession(attempt.id, session.sessionId, tx))) {
-        throw new Error('admin login request lost its USED state inside the verify transaction');
-      }
-      await this.admins.createAudit(tx, {
-        actorType: 'ADMIN',
-        actorId: locked.id,
-        action: 'ADMIN_LOGIN',
-        targetType: 'AdminSession',
-        targetId: session.sessionId,
-        before: null,
-        after: {
-          role: locked.role,
-          device: deviceLabel(input.userAgent),
-          ipMasked: maskIp(input.ip),
-          expiresAt: session.expiresAt.toISOString(),
-        },
-        reason: null,
-        ip: input.ip,
-      });
-      return { session, admin: locked };
+    const { session: opened, admin } = await this.opener.open({
+      loginRequestId: attempt.id,
+      adminId: found.id,
+      ip: input.ip,
+      userAgent: input.userAgent,
+      now,
     });
     this.logger.log(`security event=ADMIN_LOGIN adminId=${admin.id} sessionId=${opened.sessionId}`);
     // After the commit and never fatal: the login already succeeded.
@@ -261,6 +252,15 @@ export class AdminLoginService {
       now,
     });
     return { admin, token: opened.token };
+  }
+
+  /** Limits and alerts after a counted write: logged, never the request's answer. */
+  private async afterCommit(what: string, run: () => Promise<void>): Promise<void> {
+    try {
+      await run();
+    } catch (error) {
+      this.logger.warn(`${what} failed: ${error instanceof Error ? error.name : 'unknown'}`);
+    }
   }
 
   // Anyone can send /start admin_<x> to the bot, so a warn per message would let an outsider

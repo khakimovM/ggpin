@@ -39,7 +39,7 @@ export function meFixture(role: AdminRole, now: Date): AdminMeResponse {
     permissions: permissionsFor(role),
     limits: { operatorRefundMaxTiyin: '50000000', confirmThresholdTiyin: '10000000' },
     session: {
-      expiresAt: new Date(now.getTime() + 8 * 3600_000).toISOString(),
+      expiresAt: new Date(now.getTime() + 4 * 3600_000).toISOString(),
       idleExpiresAt: new Date(now.getTime() + 3600_000).toISOString(),
     },
   });

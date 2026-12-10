@@ -44,7 +44,7 @@
 | Kurs/narx keskin o‘zgarishi                                                      | `maxCost` faqat yetkazib beruvchi tannarxining o‘sishidan (supplier-cost drift) himoya qiladi → HELD; **noto‘g‘ri FX kursidan himoya qilmaydi** (narx ham, `maxCost` ham bir xil kursdan hisoblanadi). Kurs xatosini hozir faqat worker'ning 10% sakrash himoyasi va yangilik muddati (30 daqiqa) cheklaydi; haqiqiy kurs manbasidan oldin mutlaq chegaralar va boshqa himoyalar majburiy (D-35). Eski kurs bilan kotirovka berilmaydi (istisno: uzoq kelajak sanali qator vaqti kelganda — D-35 (g)). Simulyator narxlari faqat `PRICING_ALLOW_SIMULATED=true` va production bo‘lmagan muhitda qabul qilinadi; production’da bu flag bilan API ishga tushmaydi |
 | initData soxtalashtirish                                                         | HMAC tekshiruvi, `auth_date` muddati, timingSafeEqual                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | OTP brute force                                                                  | 5 urinish, 3 daqiqa, rate limit, nonce bir martalik                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
-| Admin akkaunti o‘g‘irlanishi                                                     | allowlist + rol, qisqa sessiya, katta pul amallarida qo‘shimcha kod, audit, egaga har kirish haqida xabar                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| Admin akkaunti o‘g‘irlanishi                                                     | allowlist + rol, qisqa (4 soat) User-Agent’ga bog‘langan sessiya, login qulfi, katta pul amallarida qo‘shimcha kod, audit, egaga har kirish haqida xabar                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | API buzilishi → hamyon                                                           | sirlar faqat worker'da, worker'ning tashqi porti yo‘q, API env'da worker sirlari bo‘lsa ishga tushmaydi                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | Hot wallet to‘liq o‘g‘irlanishi                                                  | issiq hamyonda faqat 1–3 kunlik summa, kunlik limit, sovuq zaxira serverdan tashqarida                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | 24 so‘zli ibora telefon orqali sizishi (ega yoki sherik)                         | ibora faqat yuzma-yuz, qog‘ozda beriladi; telefonda ekran qulfi va Tonkeeper paroli; asosiy pul server kaliti yo‘q asosiy hamyonda; telefon yo‘qolsa yoki gumon bo‘lsa hamyon almashtiriladi (D-71)                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
@@ -160,6 +160,63 @@ production’da rol majburiy, `all` rad etiladi).
   9. **Review orqali kredit karta limitini chetlab o‘tadi — ataylab** (SA C2-3, round 6): `review:credit` (CLI, owner) bilan yozilgan
      `reviewId` li to‘lov karta chekida rad etilmaydi (owner qarori), faqat yig‘indiga qo‘shiladi. Karta chekining o‘zi faqat
      READ COMMITTED tranzaksiyada ishlaydi; REPEATABLE READ yoki SERIALIZABLE dagi avtomatik kredit GG006 bilan rad (SA C2-1 / C2-1r).
+
+## Admin panel internetda (K15, 2026-12-10)
+
+Ega qarori bilan panel VPN (WireGuard) ortidan chiqdi. Kirish qoidalari o‘zgarmadi (allowlist + `AdminUser.isActive` + bot
+kodi + rol + pul amallarida qo‘shimcha kod); VPN bergan qatlam o‘rniga quyidagilar qo‘shildi:
+
+- **Sessiya 4 soat mutlaq** (avval 8), 1 soat harakatsizlik (`ADMIN_SESSION_TTL_SEC`). DB `CHECK` 8 soatni shift sifatida saqlaydi.
+- **Sessiya User-Agent’ga bog‘langan.** Kirishdagi User-Agent (saqlangan ko‘rinishida) bilan har so‘rovdagisi solishtiriladi; farq
+  bo‘lsa sessiya darhol tugatiladi (`ADMIN_SESSION_REVOKE`, `source: userAgentChanged`), so‘rov odatdagi `404` oladi, egalarga
+  `adminSessionUaChanged` alerti (sessiya bo‘yicha bir marta). O‘g‘irlangan cookie boshqa brauzer yoki skriptdan ishlamaydi.
+  **Soxta signal bo‘lishi mumkin:** brauzer o‘zini yangilasa (versiya User-Agent’da), telefonda «Desktop site / Kompyuter
+  versiyasi» yoqilib-o‘chirilsa yoki kengaytma User-Agent’ni o‘zgartirsa, sessiya ham tugaydi va alert keladi — admin shunchaki
+  qayta kiradi. Bunday alertni ko‘rgan ega avval admindan so‘raydi; xuddi shu paytda boshqa IP yoki notanish qurilma bo‘lsa,
+  bu o‘g‘irlangan cookie belgisi.
+- **Yangi tarmoq.** So‘rov manzilining /24 (IPv4) yoki /48 (IPv6) prefiksi kirishdagidan farq qilsa sessiya qoladi (mobil tarmoq
+  o‘zgaradi), egalarga `adminSessionNewIp` va adminning o‘ziga sessiyani tugatish tugmali xabar boradi — sessiya + yangi prefiks
+  bo‘yicha bir marta (Redis `SET NX` + outbox job id).
+- **Login limitlari.** Per-IP: `start` 10/daq, `verify` 30/daq, `status` 300/daq (IPv6 per-IP — /64 bo‘yicha). `start` yana
+  tarmoq bo‘yicha: IPv4 /24 — 10/daq, IPv6 /48 — 10/daq va IPv6 /32 (bitta provayder bloki) — jami 30/daq. Global: ochiq
+  (`PENDING`) admin login so‘rovlari 200 ga yetsa `start` rad etilmaydi — eng eski ochiq havolalar `EXPIRED` qilinadi; hisob va
+  bekor qilish bitta tranzaksiyada `pg_advisory_xact_lock` ostida. Bot allaqachon kod yuborgan havola (`CODE_SENT`) bekor
+  qilinmaydi. Egalarga `adminLoginFlood` alerti 10 daqiqalik oynada bir marta.
+  **Qoldiq xavf (botnet):** `LoginRequest` da mijoz manzili saqlanmaydi, shuning uchun bekor qilish tarmoq bo‘yicha adolatli
+  emas — eng eskisi ketadi. Ko‘p turli tarmoqlardan (har biri limit ichida) hujum qiluvchi botnet minutiga 200 dan ko‘p havola
+  ochsa, haqiqiy adminning yangi havolasi bot uni ochishidan oldin bekor bo‘lishi mumkin. Admin yangi havola ochib, botdagi
+  tugmani darhol bosadi (bosilgan havola `CODE_SENT` bo‘ladi va endi bekor qilinmaydi); egalar alert oladi. Tarmoq bo‘yicha
+  adolatli bekor qilish uchun ustun (migratsiya) kerak — hozir qilinmadi.
+  Kod: 6 raqam, 3 daqiqa, 5 urinish, bir martalik,
+  `timingSafeEqual` bilan solishtiriladi; bot bitta akkauntga 10 daqiqada 5 kod. Bitta admin uchun 30 daqiqada barcha nonce’lar
+  bo‘yicha 10 noto‘g‘ri kod — kirish oyna oxirigacha yopiladi: ochiq kodlar `EXPIRED`, `verify` har kodga `CODE_EXPIRED`, bot
+  yangi kod bermaydi. Redis ishlamasa qulf qo‘llanmaydi (log), kod bo‘yicha 5 urinish (Postgres) baribir ishlaydi.
+  **Qulfdan chiqarish:** qulf 30 daqiqada o‘zi ochiladi; ega undan oldin serverda `admin:login-unlock <telegramId> --reason …
+--operator …` bilan ochishi mumkin (faqat mavjud admin akkaunti; `AuditLog` `ADMIN_UPDATE`, `before/after.loginFailures`).
+  Avval noto‘g‘ri kodlarni adminning o‘zi kiritganiga ishonch hosil qilinadi — aks holda bu hujum va qulf qolishi kerak.
+  Hujumchi qulfni ataylab qo‘yib adminni 30 daqiqa kirgizmasligi mumkin (bot kodini u ko‘rmaydi, faqat noto‘g‘ri kod yuboradi):
+  bu qabul qilingan qoldiq xavf, yechimi shu buyruq.
+- **Enumeratsiya yo‘q.** Admin bo‘lmagan, allowlist’da yo‘q yoki nofaol Telegram id kod olmaydi, so‘rov `PENDING` qoladi (bot:
+  «havola eskirgan»). Noma’lum nonce, kod berilmagan nonce, qulflangan admin kodi — hammasi bir xil `422 CODE_EXPIRED`.
+- **Egalarga alertlar** (tg-outbox, job id hodisani nomlaydi — takror so‘rov ikkinchi xabar bermaydi): har muvaffaqiyatli kirish
+  (`adminLogin`: ism, rol, maskalangan Telegram id, qurilma yorlig‘i, maskalangan IP, Toshkent vaqti), bitta kodning 5 urinishi
+  tugashi (`adminCodeExhausted`), admin qulflanishi (`adminLoginLocked`), ochiq havolalar chegarasiga yetish (`adminLoginFlood`), botning kod kvotasi tugashi (`adminCodeQuota`, oynada
+  bir marta). Alertlarda kod, nonce, token, initData, to‘liq IP va xom User-Agent hech qachon bo‘lmaydi.
+- **Ataylab `AuditLog` ga yozilmaydi** (SA L-4): qulf, kod urinishlari tugashi, yangi tarmoq, ochiq havolalar chegarasi va kod
+  kvotasi — bular xavfsizlik hodisalari, admin amali emas: ular `Security` log’ida (`event=…`) va egalar alertida qoladi.
+  Sessiyani tugatish (User-Agent o‘zgarishi) va `admin:login-unlock` esa `AuditLog` ga yoziladi.
+- **Shovqin qabul qilingan** (SA L-3): maxfiy maydonni o‘qish (to‘liq telefon, bank xabari xom matni) `AuditLog` ga yoziladi va
+  egalarga admin + obyekt + Toshkent kuni bo‘yicha bitta `adminAction` alerti boradi. Ko‘p obyektni ketma-ket o‘qish ko‘p alert
+  beradi (yig‘ma alert yo‘q); bu shovqin qabul qilingan — buzilgan sessiyaning ommaviy o‘qishi aynan shunday ko‘rinadi.
+- **Birinchi deploy** (SA L-5): 9-B dan oldin ochilgan sessiyalarda `userAgent = NULL`. User-Agent bog‘lanishi ularni birinchi
+  so‘rovda tugatadi va har biri uchun bitta `adminSessionUaChanged` alerti keladi — kutilgan, adminlar qayta kiradi.
+- **Uzoq muddat tugagan admin login qatorlari** (24 soatdan eski, sessiya ochmagan) `start` vaqtida, 10 daqiqada ko‘pi bilan bir
+  marta o‘chiriladi; `USED`/`DENIED` qatorlar qoladi.
+- **Cookie va CORS** VPN’ga tayanmagan: `__Host-adm_session` (production), `HttpOnly`, `Secure`, `SameSite=Strict`, `Path=/`,
+  `Domain` yo‘q; har yozuvda `X-CSRF-Token` va `Origin === ADMIN_URL`; `Sec-Fetch-*` tekshiruvi; admin CORS faqat `ADMIN_URL`;
+  `X-Forwarded-For` faqat `TRUST_PROXY` dagi proxy’dan qabul qilinadi.
+- **Hali yo‘q:** Telegram ichidan `/admin` Mini App kirishi (docs/09) kodda yo‘q — paydo bo‘lganda o‘sha alert va limitlar unga ham
+  ulanishi shart.
 
 ## Claude Code darajasidagi himoya (ishlab chiqish paytida)
 

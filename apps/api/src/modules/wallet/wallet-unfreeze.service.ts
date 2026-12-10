@@ -16,7 +16,12 @@ import { WalletRepository } from './wallet.repository';
 
 export const USER_UNFREEZE = 'USER_UNFREEZE';
 
-export type UnfreezeInput = { readonly userId: string; readonly reason: string } & ActorInput;
+export type UnfreezeInput = {
+  readonly userId: string;
+  readonly reason: string;
+  /** K15 A-3: the panel verified the admin's step-up code; recorded in the audit row. */
+  readonly otpVerified?: true;
+} & ActorInput;
 
 export interface Unfreeze {
   /** False when the user was not frozen: nothing written, no audit. */
@@ -65,7 +70,11 @@ export class WalletUnfreezeService {
         targetType: 'User',
         targetId: userId,
         before: { purchaseFrozen: true, balanceTiyin: balanceTiyin.toString() },
-        after: { purchaseFrozen: false, ...who },
+        after: {
+          purchaseFrozen: false,
+          ...who,
+          ...(input.otpVerified === true ? { otpVerified: true } : {}),
+        },
         reason,
       });
       return { applied: true, userId, auditId: audit.id, balanceTiyin };
