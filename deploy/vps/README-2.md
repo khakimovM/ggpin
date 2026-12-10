@@ -134,6 +134,8 @@ Avtomatik reboot **yoqilmaydi**: kernel yangilansa `preflight.sh` `reboot requir
 
 ## 11. Yakuniy tekshiruv va snapshot — 12-qadamdan keyin (`/opt/ggpin` va `compose.env` tayyor bo‘lgach)
 
+**Avval [README-4.md](README-4.md) 16-qadam** (WireGuard DNS, unbound): usiz preflight’ning «WireGuard DNS» bo‘limi FAIL beradi.
+
 ```bash
 sudo bash /opt/ggpin/vps/preflight.sh --before-pull | tee preflight-$(date -u +%F).txt   # yagona nusxa: 12-qadamdagi /opt/ggpin/vps
 ```
@@ -145,7 +147,7 @@ sudo bash /opt/ggpin/vps/preflight.sh --before-pull | tee preflight-$(date -u +%
   ishlab turishi shart; `--before-pull` bilan birga — exit 2). Qaysi konteyner ggpin’niki — loyiha nomidan qat’i nazar (`preflight-select.sh`).
 - Tekshiradi: OS; UTC/chrony; uid 0 faqat root, NOPASSWD yo‘q, konteyner uid’lari (10001–10006) xost akkaunti emas; `sshd -T` va har `AuthorizedKeysFile` (faqat
   ed25519); WireGuard va `/etc/wireguard` ruxsatlari; ufw (IPv6 ham; 80/443/51820 dan boshqa umumiy ALLOW, diapazon → FAIL); tinglayotgan
-  manzillar (IPv6 link-local hisobga olinmaydi); Docker; ggpin konteynerlari uid’i; secret fayllar; `compose.env` dagi har `*_IMAGE` da
+  manzillar (IPv6 link-local hisobga olinmaydi); WireGuard DNS (`preflight-dns.sh`, README-4 16-qadam); Docker; ggpin konteynerlari uid’i; secret fayllar; `compose.env` dagi har `*_IMAGE` da
   `@sha256:` bor; `PROXY_TLS` e-mail (`internal` emas) va `PROXY_ACME_CA` da staging yo‘q; har env faylda o‘z DB roli va Redis foydalanuvchisi, begona sir nomlari yo‘q, ACL lint (`preflight-access.sh`; `--expect-running` da verify-roles, ACL DRYRUN/LOG va Postgres logi — `preflight-live.sh`); worker rollari va har konteynerning secret nomlari
   (`preflight-roles.sh`, D-76/F-5); swap; core dump; sysctl;
   unattended-upgrades.
@@ -258,7 +260,7 @@ uid/gid’i (`/proc/<pid>/status`); secret fayllar: `0400`, login akkaunt emas, 
 Darhol, shu tartibda (boshqa sherik bajaradi):
 
 1. **WireGuard:** `/etc/wireguard/wg0.conf` dan uning `[Peer]` bo‘limini o‘chirish, `sudo systemctl restart wg-quick@wg0`, `sudo wg show` — peer yo‘q. Uning `/32` manzili `deploy/proxy/Caddyfile` dagi
-   `@not_vpn` dan ham olib tashlanadi va proxy qayta yaratiladi (`../proxy/README.md` §6).
+   `@not_vpn` dan ham olib tashlanadi va proxy qayta yaratiladi (`../proxy/README.md` §6) — telefon bo‘lsa avval [README-4.md](README-4.md) 18-qadam: yangi telefon o‘sha manzilni olsa, Caddyfile o‘zgarmaydi.
 2. **SSH:** `/home/<u>/.ssh/authorized_keys` ni bo‘shatish; chiqib ketgan bo‘lsa `AllowUsers` dan olib tashlash va `sudo usermod -L -e 1 <u>`.
 3. **sudo paroli:** qurilma yo‘qolgan bo‘lsa — yangi parol (`passwd <u>` + `passwd -e <u>`).
 4. **Hostinger:** uning panel kirishini o‘chirish, 2FA va parolni almashtirish (0b-qadam).

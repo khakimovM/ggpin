@@ -3,7 +3,7 @@
 #
 # Proves the bootstrap of deploy/vps/README.md + README-2.md: Ubuntu 24.04, UTC + chrony, accounts
 # and sudo, SSH ed25519 keys only and only through WireGuard (D-73 (10)), ufw (IPv4 + IPv6),
-# listeners; then (preflight-compose.sh) the compose project as compose renders it (images by digest,
+# listeners, WireGuard DNS (preflight-dns.sh); then (preflight-compose.sh) the compose project as compose renders it (images by digest,
 # users, secrets, env files, env names, host access); (preflight-runtime.sh) Docker, container uids, secret files,
 # the proxy's ACME settings, swap, core dumps, sysctl and unattended-upgrades; then
 # (preflight-access.sh) each env file's own DB role and Redis user, foreign secret names and the Redis
@@ -107,7 +107,7 @@ if [ "$(id -u)" -ne 0 ]; then
   exit 2
 fi
 HERE=$(cd "$(dirname "$0")" && pwd)
-for part in preflight-select.sh preflight-compose.sh preflight-facts.py preflight-envfacts.py preflight-runtime.sh preflight-access.sh preflight-roles.sh preflight-live.sh; do
+for part in preflight-select.sh preflight-dns.sh preflight-compose.sh preflight-facts.py preflight-envfacts.py preflight-runtime.sh preflight-access.sh preflight-roles.sh preflight-live.sh; do
   [ -r "$HERE/$part" ] || { echo "$part missing next to $0" >&2; exit 2; }
 done
 
@@ -274,10 +274,12 @@ if have ss; then
 fi
 
 # ---------------------------------------------------------------------------------------------
-# Docker, containers and secrets, swap, core dumps, sysctl, updates.
-# Which running containers are ggpin's (GGPIN_CONTAINERS), then their checks.
+# Which running containers are ggpin's (GGPIN_CONTAINERS), then Docker, secrets, swap, sysctl, updates.
 # shellcheck source-path=SCRIPTDIR source=preflight-select.sh
 . "$HERE/preflight-select.sh"
+# WireGuard DNS for the admin name (phones, README-4.md); needs env_value from preflight-select.sh.
+# shellcheck source-path=SCRIPTDIR source=preflight-dns.sh
+. "$HERE/preflight-dns.sh"
 # The compose project as compose renders it: users, images, secrets, env files, env names (round 4).
 # shellcheck source-path=SCRIPTDIR source=preflight-compose.sh
 . "$HERE/preflight-compose.sh"

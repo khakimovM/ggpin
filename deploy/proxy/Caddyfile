@@ -200,12 +200,13 @@ www.{$SITE_DOMAIN} {
 # --- admin SPA + admin API: WireGuard peers only (D-73 (10)) -------------------------------------
 {$ADMIN_DOMAIN} {
 	import common
-	# Exactly the two peers of deploy/vps/README.md step 4 (owner 10.66.0.2, partner 10.66.0.3), not
+	# Exactly the peers of deploy/vps/README.md step 4: owner computer 10.66.0.2, partner computer
+	# 10.66.0.3, owner phone 10.66.0.4, partner phone 10.66.0.5 (phones: README-4.md, 2026-12-09). Not
 	# the /24: the server's own 10.66.0.1 and any future peer stay out until added here on purpose
 	# (README step 4, new peer). NOT private_ranges either: that would also admit the 172.x Docker
 	# addresses of api/web/admin on the edge network. ACME challenges are answered before this route,
 	# so certificates still renew.
-	@not_vpn not remote_ip 10.66.0.2/32 10.66.0.3/32
+	@not_vpn not remote_ip 10.66.0.2/32 10.66.0.3/32 10.66.0.4/32 10.66.0.5/32
 	handle @not_vpn {
 		respond 404
 	}

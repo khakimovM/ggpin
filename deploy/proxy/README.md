@@ -12,7 +12,7 @@
 | Log                     | so‘rovning `Cookie`, `Authorization`, `X-Pay-Token`, `X-Telegram-Bot-Api-Secret-Token` sarlavhalari va javobning `Set-Cookie` i yozilmaydi; `uri`, `Referer`, `Location`, `X-Middleware-Rewrite` dan `t` parametri o‘chiriladi (docs/05 runbook 9). Caddy’ning xato log’lari va hech bir saytga mos kelmagan so‘rovlar (`log default`, masalan `Host: API.GGPIN.UZ`) ham xuddi shu filtrdan o‘tadi                                                                                                                                                                                                                                                                                                                                     |
 | Readiness               | `/api/v1/health/*` tashqaridan yopiq (404), faqat `/api/v1/health/live` ochiq                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | Telegram webhook        | `/api/v1/telegram/webhook` faqat `149.154.160.0/20` va `91.108.4.0/22` dan; secret token tekshiruvi API’da qoladi                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
-| Admin                   | faqat peer’lar `10.66.0.2/32` (ega), `10.66.0.3/32` (sherik) — `deploy/vps/README.md` 4-qadam; serverning `10.66.0.1` i, `/24` va `private_ranges` emas. SPA va admin API bitta origin’da: `admin` nomida `/api/v1/admin` va `/api/v1/admin/*` → api (faqat peer’lardan), boshqa `/api` — 404 (§6)                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| Admin                   | faqat peer’lar `10.66.0.2/32`, `10.66.0.3/32` (ega va sherik kompyuteri), `10.66.0.4/32`, `10.66.0.5/32` (ega va sherik telefoni) — `deploy/vps/README.md` 4-qadam, README-4; serverning `10.66.0.1` i, `/24` va `private_ranges` emas. SPA va admin API bitta origin’da: `admin` nomida `/api/v1/admin` va `/api/v1/admin/*` → api (faqat peer’lardan), boshqa `/api` — 404 (§6)                                                                                                                                                                                                                                                                                                                                                      |
 | Admin API ochiq nomda   | `api` nomida `/api[/vN]/` dan keyingi segmenti `admin` bilan **boshlanadigan** har yo‘l 404 (terminator yo‘q: xavfsizlik API `%3F`/`%23`/`%00` ni qanday ochishiga bog‘liq emas; ochiq route’larda bunday birinchi segment yo‘q). Ikki marta tekshiriladi: to‘liq decode qilingan, tozalangan yo‘lda (`//` birlashgan, `/./`, `/../` yechilgan) va to‘liq decode qilingan, tozalanmagan yo‘lda — Caddy shuni tekshiradi, Fastify esa uning qism-to‘plamini ochadi (`/api/v1/admin/../catalog` Fastify’da admin route’iga tushadi). Ikkalasida ham katta-kichik harf farqsiz. Id’si `admin…` bilan boshlanadigan ochiq yo‘llar (`/api/v1/orders/adminq3…`, nonce `ADMIN…`) upstream’ga o‘tadi. Regressiya: `admin-prefix-test.sh` (§10) |
 | Dot-segment             | `api` nomida `.` yoki `..` segmentli yo‘l (`%2e` ham) — 404, admin tekshiruviga qo‘shimcha (SA F-4)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | `X-Forwarded-For`       | mijozdan kelgani e’tiborsiz (`trusted_proxies` yo‘q); API faqat proxy’ning edge manzilidan kelgan XFF ga ishonadi (`TRUST_PROXY`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
@@ -76,7 +76,8 @@ Staging bilan boshlash Let’s Encrypt’ning production limitlariga (bir domeng
 
 ## 6. Admin’ga kirish (WireGuard)
 
-Admin vhost faqat ikki peer’dan (`10.66.0.2` ega, `10.66.0.3` sherik) kelgan so‘rovni o‘tkazadi; boshqalarga — 404, `/api` ham.
+Admin vhost faqat to‘rt peer’dan (`10.66.0.2` ega va `10.66.0.3` sherik kompyuteri, `10.66.0.4` ega va `10.66.0.5` sherik telefoni)
+kelgan so‘rovni o‘tkazadi; boshqalarga — 404, `/api` ham.
 SPA admin API’ni **o‘z origin’ida** chaqiradi: `https://admin.ggpin.uz/api/v1/admin/...` → proxy → `api:5000`. Shuning uchun admin API’ga
 ochiq IP’dan yo‘l yo‘q, API va audit log’dagi `ip` — peer’ning WG manzili. Yig‘ish va sozlash bir-biriga mos bo‘lishi shart:
 
@@ -91,9 +92,14 @@ Brauzer `admin.ggpin.uz` ni **10.66.0.1** ga (tunnel ichiga) yuborishi kerak,
 ochiq IP’ga emas:
 
 - kompyuterda: `hosts` fayliga `10.66.0.1 admin.ggpin.uz` (Windows: `C:\Windows\System32\drivers\etc\hosts`);
-- telefonda `hosts` yo‘q — ochiq savol (§9).
+- telefonda `hosts` yo‘q (ega qarori 2026-12-09: telefondan ham) — WireGuard ichidagi DNS: VPS’da unbound faqat `10.66.0.1:53` da
+  (udp+tcp, ufw faqat `wg0`), `admin.ggpin.uz` → `10.66.0.1` (AAAA bo‘sh), boshqa nomlar xost resolver’iga uzatiladi; telefon
+  ilovasida `DNS = 10.66.0.1`, `AllowedIPs = 10.66.0.1/32`. O‘rnatish, telefon peer’i, tekshiruv va yo‘qolgan telefon:
+  [../vps/README-4.md](../vps/README-4.md) 15–18-qadamlar.
 
-Tekshiruv: VPN yoqilgan holda `https://admin.ggpin.uz` ochiladi; VPN o‘chirilganda (ochiq IP orqali) — 404.
+Tekshiruv: VPN yoqilgan holda `https://admin.ggpin.uz` ochiladi (kompyuter ham, telefon ham); VPN o‘chirilganda (ochiq IP orqali) — 404.
+Allowlist regressiyasi (faqat lokal kompyuterda, VPS’da emas): `bash deploy/proxy/admin-vpn-test.sh` (Docker, lokal image’lar; `.2–.5` o‘tadi, `.1`, `.6` va boshqalar — 404;
+kutilgan `SUMMARY fail=0`).
 
 ## 7. VPS’dagi tekshiruvlar (S3 dan keyin, tashqi kompyuterdan)
 
@@ -134,8 +140,8 @@ himoyasi qoladi.
 
 ## 9. Ochiq savollar va keyingi ishlar
 
-- **Telefondan admin:** `hosts` yo‘q. Variantlar: WireGuard ichida kichik DNS (masalan dnsmasq, faqat `wg0` da) yoki admin faqat kompyuterdan.
-  Ega qarori.
+- **Telefondan admin — hal qilindi (ega qarori 2026-12-09):** WireGuard ichidagi DNS (unbound, faqat `10.66.0.1:53`), telefon peer’lari
+  `10.66.0.4`/`10.66.0.5` (§6, `../vps/README-4.md`). Qolgan kamchilik: VPN yoniq telefonning DNS so‘rovlari VPS orqali o‘tadi.
 - **SSR rate limit (SA N-7):** web’ning server tomonidagi so‘rovlari proxy’dan o‘tmaydi, `api:5000` ga to‘g‘ridan-to‘g‘ri boradi — API hammasini
   web konteynerining bitta manzili bilan sanaydi. Proxy darajasida hal bo‘lmaydi (p11-plan’ga taklif yozilgan).
 - **Admin CSP (M-1/F18):** haqiqiy p9 bundle bilan qayta tekshiriladi; proxy CSP qo‘shmaydi.

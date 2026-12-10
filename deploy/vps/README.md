@@ -144,8 +144,9 @@ sudo passwd -l root        # root paroli bloklanadi
 
 ## 4. WireGuard (D-73 (10)): SSH va admin panel faqat VPN orqali
 
-Manzillar: server `10.66.0.1/24`, ega `10.66.0.2`, sherik `10.66.0.3`; UDP `51820`. Har peer IP’si bitta odamning bitta kalitiga tegishli —
-shuning uchun auditdagi `ip` (WG manzili) odamni aniq ko‘rsatadi.
+Manzillar: server `10.66.0.1/24`, ega kompyuteri `10.66.0.2`, sherik kompyuteri `10.66.0.3`, ega telefoni `10.66.0.4`, sherik telefoni
+`10.66.0.5`; UDP `51820`. Har peer IP’si bitta odamning bitta qurilmasi kaliti — shuning uchun auditdagi `ip` (WG manzili) odamni va
+qurilmani aniq ko‘rsatadi. Telefonlar va ular uchun WireGuard ichidagi DNS (unbound, faqat `10.66.0.1:53`): [README-4.md](README-4.md).
 
 ```bash
 sudo apt-get install -y wireguard-tools
@@ -183,7 +184,7 @@ sudo wg show
 Mijoz (har qurilmada): `Address = 10.66.0.2/32`, `[Peer] PublicKey = <server public key>`, `Endpoint = <VPS_IP>:51820`,
 `AllowedIPs = 10.66.0.1/32` (faqat server trafigi VPN’dan o‘tadi), `PersistentKeepalive = 25`.
 
-**Yangi peer (qurilma) qo‘shish:** keyingi bo‘sh manzil (`10.66.0.4`, ...), `wg0.conf` ga `[Peer]` + `AllowedIPs = 10.66.0.N/32`,
+Telefonda bundan tashqari `DNS = 10.66.0.1` (README-4 17-qadam). **Yangi peer (qurilma) qo‘shish:** keyingi bo‘sh manzil (`10.66.0.6`, ...), `wg0.conf` ga `[Peer]` + `AllowedIPs = 10.66.0.N/32`,
 `sudo systemctl restart wg-quick@wg0`. **Caddyfile’ga ham qo‘shing:** `deploy/proxy/Caddyfile` dagi `@not_vpn not remote_ip` qatoriga
 `10.66.0.N/32`, keyin proxy qayta yaratiladi (`../proxy/README.md` §6) — aks holda admin panel yangi qurilmaga 404 beradi. Serverning o‘z
 manzili `10.66.0.1` u yerga hech qachon yozilmaydi.
@@ -255,6 +256,8 @@ sudo ufw allow 80/tcp
 sudo ufw allow 443/tcp
 sudo ufw allow 51820/udp
 sudo ufw allow in on wg0 to any port 22 proto tcp
+sudo ufw allow in on wg0 to any port 53 proto udp   # WireGuard ichidagi DNS (telefonlar, README-4.md); panelda 53 ochilmaydi
+sudo ufw allow in on wg0 to any port 53 proto tcp
 sudo ufw enable
 sudo ufw status verbose
 ```
@@ -277,4 +280,5 @@ ssh <owner>@<VPS_IPv4>                  # ulanmaydi (timeout)
 
 S3 (Caddy) dan keyin 80/443 — `open` (tcp; 443/udp yopiq qoladi). Proxy tekshiruvlari: [../proxy/README.md](../proxy/README.md). VPN yoqilganda `ssh <owner>@10.66.0.1` ishlaydi. Shundan keyin root sessiyasini yopsa bo‘ladi.
 
-Davomi: [README-2.md](README-2.md) — Docker, vaqt, swap/core dump, yangilanishlar, preflight, konteyner uid’lari, qurilma yo‘qolsa, E8.
+Davomi: [README-2.md](README-2.md) — Docker, vaqt, swap/core dump, yangilanishlar, preflight, konteyner uid’lari, qurilma yo‘qolsa, E8;
+[README-4.md](README-4.md) — WireGuard DNS va telefondan admin.
