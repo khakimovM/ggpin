@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { seedMock } from './support/mock';
+import { seedMock, typeStepUpCode } from './support/mock';
 import {
   JOURNAL,
   REASON,
@@ -25,6 +25,9 @@ test('an unknown block locks the unblock until its void (SA L-2)', async ({ page
     page.getByText(/Audit yozuvi: Foydalanuvchi bloklandi · a[0-9a-f]{31}/),
   ).toBeVisible();
   await expect(dialog).toBeVisible();
+  // Unlocked, but lifting a block needs the step-up code too (K15 A-3): disabled until typed.
+  await expect(dialog.getByRole('button', { name: 'Blokdan chiqarish' })).toBeDisabled();
+  await typeStepUpCode(page, dialog);
   await expect(dialog.getByRole('button', { name: 'Blokdan chiqarish' })).toBeEnabled();
   const journal = await page.evaluate((key) => window.sessionStorage.getItem(key), JOURNAL);
   expect(journal?.match(/"USER_UNBLOCK"/g) ?? []).toHaveLength(0);
@@ -34,6 +37,8 @@ test('a voided opposite says so and unlocks (N-3)', async ({ page }) => {
   await seedMock(page, { signedIn: true, role: 'OWNER' });
   const dialog = await oppositeVoided(page);
   await dialog.getByRole('textbox', { name: /Sabab/ }).fill(REASON);
+  await expect(dialog.getByRole('button', { name: 'Blokdan chiqarish' })).toBeDisabled();
+  await typeStepUpCode(page, dialog);
   await expect(dialog.getByRole('button', { name: 'Blokdan chiqarish' })).toBeEnabled();
 });
 

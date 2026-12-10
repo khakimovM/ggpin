@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
-import { chooseTheme, seedMock, shotPath, type ThemeName } from './support/mock';
+import { chooseTheme, seedMock, shotPath, typeStepUpCode, type ThemeName } from './support/mock';
 
 // S8b: the catalog editor on the mock API (plan §6.2). Writes go through the S7b dialog frame.
 const REASON = 'Katalogni yangilash: S8b tekshiruvi';
@@ -95,6 +95,7 @@ test('SKU dialog: percent to bps, live price, quantity warning', async ({ page }
   await dialog.getByRole('textbox', { name: 'Miqdor' }).fill('120');
   await expect(dialog.getByText(/Miqdor o‘zgarmoqda/)).toBeVisible();
   await dialog.getByRole('textbox', { name: /Sabab/ }).fill(REASON);
+  await typeStepUpCode(page, dialog);
   await dialog.getByRole('button', { name: 'Saqlash' }).click();
   await expect(dialog).toBeHidden();
   expect((await journal(page)).catalog.skus.mksku000002).toEqual({
@@ -116,6 +117,7 @@ test('a duplicate package is named, not "unknown"', async ({ page }) => {
   await dialog.getByRole('textbox', { name: 'Ustama' }).fill('10');
   await dialog.getByRole('textbox', { name: 'Min marja' }).fill('1 000');
   await dialog.getByRole('textbox', { name: /Sabab/ }).fill(REASON);
+  await typeStepUpCode(page, dialog);
   await dialog.getByRole('button', { name: 'Qo‘shish' }).click();
   await expect(dialog.getByText('Shu miqdorli faol paket allaqachon bor')).toBeVisible();
   await expect(dialog).toBeVisible();
@@ -133,6 +135,7 @@ test('fixed price: set one, it is sent in tiyin and marked in the table', async 
   await expect(dialog.getByText('Minimal marjadan yuqori')).toBeVisible();
   await expect(dialog.getByRole('checkbox', { name: /Bilaman/ })).toHaveCount(0);
   await dialog.getByRole('textbox', { name: /Sabab/ }).fill(REASON);
+  await typeStepUpCode(page, dialog);
   await dialog.getByRole('button', { name: 'Saqlash' }).click();
   await expect(dialog).toBeHidden();
   expect((await journal(page)).catalog.skus.mksku000022).toEqual({ fixedPriceTiyin: '8000000' });
@@ -152,6 +155,7 @@ test('fixed price: clearing the field sends null and the formula prices it again
   await field.fill('');
   await expect(dialog.getByText('formula', { exact: true })).toBeVisible();
   await dialog.getByRole('textbox', { name: /Sabab/ }).fill(REASON);
+  await typeStepUpCode(page, dialog);
   await dialog.getByRole('button', { name: 'Saqlash' }).click();
   await expect(dialog).toBeHidden();
   expect((await journal(page)).catalog.skus.mksku000021).toEqual({ fixedPriceTiyin: null });
@@ -174,6 +178,9 @@ test('fixed price below the floor: red warning, saved only after the tick', asyn
   const tick = dialog.getByRole('checkbox', { name: 'Bilaman, paket hozircha sotilmaydi' });
   await expect(save).toBeDisabled();
   await tick.check();
+  // Ticked, still disabled: the price change needs the step-up code (K15 A-3).
+  await expect(save).toBeDisabled();
+  await typeStepUpCode(page, dialog);
   await expect(save).toBeEnabled();
   await page.screenshot({
     path: shotPath(`s6-fixprice-sku-dialog-${testInfo.project.name}-light`),
