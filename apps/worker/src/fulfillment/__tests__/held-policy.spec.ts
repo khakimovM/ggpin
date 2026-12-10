@@ -9,7 +9,9 @@ import {
 import { noticeJob } from '../../ton/ton-notices';
 import type { HoldError } from '../../ton/ton-sign-guards';
 import {
+  K8_LOCK_BUSY_HOLD_NOTE,
   NOT_SENT_HOLD_NOTE,
+  notSentHoldNote,
   holdNotices,
   isCoreHold,
   noPurchaseNotice,
@@ -27,7 +29,17 @@ describe('held policy: which hold, which alert id', () => {
     expect(isCoreHold(coreHoldNote('PRICE_ABOVE_MAX', 'cost above maxCost'))).toBe(true);
     expect(isCoreHold('ton: refused before signing')).toBe(false);
     expect(isCoreHold(NOT_SENT_HOLD_NOTE)).toBe(false);
+    expect(isCoreHold(K8_LOCK_BUSY_HOLD_NOTE)).toBe(false);
     expect(isCoreHold(null)).toBe(false);
+  });
+
+  it('K8 SA L1: a not-sent hold names a busy K8 lock; every other reason the generic note', () => {
+    expect(notSentHoldNote('K8_LOCK_BUSY')).toBe(K8_LOCK_BUSY_HOLD_NOTE);
+    expect(K8_LOCK_BUSY_HOLD_NOTE).toContain('K8_LOCK_BUSY');
+    for (const reason of ['WALLET_BUSY', 'WALLET_NOT_READY', 'CLOCK_SKEW', 'GATEWAY'] as const) {
+      expect(notSentHoldNote(reason)).toBe(NOT_SENT_HOLD_NOTE);
+    }
+    expect(isAttemptHoldError('TON_NOT_SENT_K8_LOCK_BUSY')).toBe(true);
   });
 
   it('attempt hold errors: S5 refusals and TON_NOT_SENT_*, never TON_EXPIRED or NOT_SENT', () => {

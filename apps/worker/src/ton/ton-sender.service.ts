@@ -263,6 +263,8 @@ export class TonSenderService {
         return this.stopped(request, result.reason);
       case 'BUSY':
         return { status: 'NOT_SENT', reason: 'WALLET_BUSY' };
+      case 'K8_LOCK_BUSY': // the repository logged it; the job retries (K8 SA L1: its own reason)
+        return { status: 'NOT_SENT', reason: 'K8_LOCK_BUSY' };
       case 'SKEWED':
         this.logger.error(`order ${orderId}: nothing signed, database clock ahead of the chain`);
         return { status: 'NOT_SENT', reason: 'CLOCK_SKEW' };

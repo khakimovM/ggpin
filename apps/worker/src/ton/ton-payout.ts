@@ -38,10 +38,12 @@ export interface TonPayRequest {
  * already own a transfer signed by an earlier call (a lock held by a dead worker): a retry then
  * follows that transfer (review m1). LINK_EXPIRED (S8 round 2): the message could land after the
  * payee's deadline, so it was not signed; the attempt's payment link is dead and only a new
- * prepare (a new attempt) can pay (fulfill-ton.runner.ts).
+ * prepare (a new attempt) can pay (fulfill-ton.runner.ts). K8_LOCK_BUSY (K8 SA L1): the K8
+ * incident lock (ton-wallet-compromise.ts) stayed held EXCLUSIVE past COMPROMISE_LOCK_WAIT_MS
+ * (55P03); kept apart from WALLET_BUSY so a hold after the last retry names its own cause.
  */
 export type TonNotSentReason =
-  'WALLET_BUSY' | 'WALLET_NOT_READY' | 'CLOCK_SKEW' | 'GATEWAY' | 'LINK_EXPIRED';
+  'WALLET_BUSY' | 'WALLET_NOT_READY' | 'CLOCK_SKEW' | 'GATEWAY' | 'LINK_EXPIRED' | 'K8_LOCK_BUSY';
 
 /**
  * Nothing was signed or written because the order or the attempt is no longer the one the job

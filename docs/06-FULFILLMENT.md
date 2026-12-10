@@ -582,11 +582,13 @@ bo‘lgan hodisa ochiq qoladi). Doimiylar: `packages/shared/src/orders/wallet-ro
   qulfdan oldin `set_config('lock_timeout', '5000ms', true)` qiladi (faqat shu tranzaksiya uchun; oldingi qiymat `current_setting` bilan
   o‘qiladi va qulf olingandan keyin darhol qaytariladi — keyingi so‘rovlar, masalan hamyon to‘sig‘i ortidagi `TonTransfer` insert'i,
   avvalgidek kutadi). 5 s ichida qulf olinmasa (masalan, buzilgan runtime rol sessiya darajasida `pg_advisory_lock` bilan exclusive
-  ushlab tursa) Postgres `55P03` beradi, tranzaksiya rollback bo‘ladi, **hech narsa imzolanmaydi** va `signAndStore` `BUSY` qaytaradi
-  (sender: `NOT_SENT WALLET_BUSY`, job backoff bilan qayta urinadi; oxirgi urinishda ham transfer bo‘lmasa buyurtma `HELD`
-  `ADAPTER_ERROR` + egaga `held`). Imzo tranzaksiyasining klient taymeri 15 s (`SIGN_TX`, `ton-wallet-compromise.ts`): 5 s kutish
-  muddatidan katta, shuning uchun kutishni `55P03` tugatadi, `P2028` emas. Isbot: `ton-sign-lock-timeout.spec.ts` (55P03 → BUSY) va
-  `ton-sign-lock-timeout.e2e-spec.ts` (boshqa sessiya exclusive ushlaydi → ~5 s da `WALLET_BUSY`, transfer va `sendBoc` yo‘q; qo‘yib
+  ushlab tursa) Postgres `55P03` beradi, tranzaksiya rollback bo‘ladi, **hech narsa imzolanmaydi** va `signAndStore` `K8_LOCK_BUSY` qaytaradi
+  (sender: `NOT_SENT K8_LOCK_BUSY` — oddiy `WALLET_BUSY` dan ataylab ajratilgan, SA L1 2026-12-10; job backoff bilan qayta urinadi;
+  oxirgi urinishda ham transfer bo‘lmasa buyurtma `HELD` `ADAPTER_ERROR` + egaga `held`, urinish xatosi `TON_NOT_SENT_K8_LOCK_BUSY`,
+  HELD hodisasi izohi `ton: not sent through the last retry (K8_LOCK_BUSY: wallet incident lock held elsewhere)` — admin buyurtma
+  tarixida sabab ko‘rinadi). Xato tasnifi `ton-sign-errors.ts` da. Imzo tranzaksiyasining klient taymeri 15 s (`SIGN_TX`, `ton-wallet-compromise.ts`): 5 s kutish
+  muddatidan katta, shuning uchun kutishni `55P03` tugatadi, `P2028` emas. Isbot: `ton-sign-lock-timeout.spec.ts` (55P03 → K8_LOCK_BUSY) va
+  `ton-sign-lock-timeout.e2e-spec.ts` (boshqa sessiya exclusive ushlaydi → ~5 s da `K8_LOCK_BUSY`, transfer va `sendBoc` yo‘q; qo‘yib
   yuborilgach o‘sha buyurtma DELIVERED). **Exclusive tomon (`needs-review-resolve.ts`) ga `lock_timeout` qo‘yilmadi — ataylab:** uni
   faqat egasining `order:resolve` CLI'si (api jarayoni) chaqiradi va api sessiyasida `statement_timeout = 20 s` bor
   (`API_SESSION_TIMEOUTS`, production boot'da tekshiriladi) — kutish 20 s bilan chegaralangan, oshsa `57014`, hech narsa yozilmaydi.
