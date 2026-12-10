@@ -15,7 +15,9 @@ export const ADMIN_LOGIN_FAILURE_LOCK = { max: 10, windowSec: 1_800 } as const;
  * Open (PENDING, unexpired) admin login requests at once, from everybody. Past it `start` expires
  * the oldest open links (never refuses: a flood must not lock the admins out) and alerts the owners.
  */
-export const ADMIN_LOGIN_OPEN_MAX = 200;
+// SA L-7: high enough that a real admin's link outlives a flood the network budgets let through
+// (an open link lives LOGIN_NONCE_TTL_SEC, 10 minutes), low enough to bound the table.
+export const ADMIN_LOGIN_OPEN_MAX = 5000;
 
 /** Expired admin login rows are deleted after this long (their audit value is gone by then). */
 export const ADMIN_LOGIN_ROW_RETENTION_SEC = 86_400;

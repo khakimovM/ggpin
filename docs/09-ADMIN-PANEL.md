@@ -20,7 +20,7 @@ Interfeys tili — o‘zbekcha.
   foydalanilsa sessiya qoladi, egalarga va adminga xabar boradi.
 - Panel internetdan ochiq (VPN yo‘q, 2026-12-10). Har muvaffaqiyatli kirish, bitta kodning 5 urinishi tugashi, admin
   qulflanishi (30 daqiqada 10 noto‘g‘ri kod → kirish oyna oxirigacha yopiladi) va kod kvotasi tugashi haqida egalarga xabar
-  (outbox, bir hodisa — bir xabar). `start` tarmoq bo‘yicha (IPv4 /24 va IPv6 /48 — 10/daq, IPv6 /32 — 30/daq); ochiq login so‘rovlari jami 200 ga yetsa eng eskilari bekor qilinadi (rad etilmaydi) va egalarga alert. Batafsil: docs/10.
+  (outbox, bir hodisa — bir xabar). `start` tarmoq bo‘yicha (IPv4 /24 va IPv6 /48 — 10/daq, IPv6 /32 — 30/daq); ochiq login so‘rovlari jami 5000 ga yetsa eng eskilari bekor qilinadi (rad etilmaydi) va egalarga alert. Batafsil: docs/10.
 - Ruxsatsiz → 404. Har bir o‘zgartiruvchi amal → `AuditLog` (kim, nima, oldin/keyin, sabab, IP).
 - Pul amallari (qaytarish, balans tuzatish, qo‘lda "yetkazildi"): sabab majburiy; summa
   `ADMIN_CONFIRM_THRESHOLD_TIYIN` dan katta bo‘lsa — botga kelgan tasdiq kodi so‘raladi.

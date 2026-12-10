@@ -181,14 +181,17 @@ kodi + rol + pul amallarida qo‘shimcha kod); VPN bergan qatlam o‘rniga quyid
   bo‘yicha bir marta (Redis `SET NX` + outbox job id).
 - **Login limitlari.** Per-IP: `start` 10/daq, `verify` 30/daq, `status` 300/daq (IPv6 per-IP — /64 bo‘yicha). `start` yana
   tarmoq bo‘yicha: IPv4 /24 — 10/daq, IPv6 /48 — 10/daq va IPv6 /32 (bitta provayder bloki) — jami 30/daq. Global: ochiq
-  (`PENDING`) admin login so‘rovlari 200 ga yetsa `start` rad etilmaydi — eng eski ochiq havolalar `EXPIRED` qilinadi; hisob va
+  (`PENDING`) admin login so‘rovlari 5000 ga yetsa `start` rad etilmaydi — eng eski ochiq havolalar `EXPIRED` qilinadi; hisob va
   bekor qilish bitta tranzaksiyada `pg_advisory_xact_lock` ostida. Bot allaqachon kod yuborgan havola (`CODE_SENT`) bekor
   qilinmaydi. Egalarga `adminLoginFlood` alerti 10 daqiqalik oynada bir marta.
   **Qoldiq xavf (botnet):** `LoginRequest` da mijoz manzili saqlanmaydi, shuning uchun bekor qilish tarmoq bo‘yicha adolatli
-  emas — eng eskisi ketadi. Ko‘p turli tarmoqlardan (har biri limit ichida) hujum qiluvchi botnet minutiga 200 dan ko‘p havola
+  emas — eng eskisi ketadi. Ko‘p turli tarmoqlardan (har biri limit ichida) hujum qiluvchi botnet 10 daqiqada (havola umri) 5000 dan ko‘p havola
   ochsa, haqiqiy adminning yangi havolasi bot uni ochishidan oldin bekor bo‘lishi mumkin. Admin yangi havola ochib, botdagi
   tugmani darhol bosadi (bosilgan havola `CODE_SENT` bo‘ladi va endi bekor qilinmaydi); egalar alert oladi. Tarmoq bo‘yicha
   adolatli bekor qilish uchun ustun (migratsiya) kerak — hozir qilinmadi.
+  **Qoldiq xavf (umumiy tarmoq):** tarmoq budjeti tarmoqqa tegishli, adminga emas: adminning mobil operatori /32 ichida yoki
+  o‘sha CGNAT /24 ortida turgan hujumchi budjetni to‘ldirib, adminning `start` iga `429` berdirishi mumkin (oyna 1 daqiqa).
+  Yechim — boshqa tarmoqdan kirish (Wi-Fi yoki boshqa operator).
   Kod: 6 raqam, 3 daqiqa, 5 urinish, bir martalik,
   `timingSafeEqual` bilan solishtiriladi; bot bitta akkauntga 10 daqiqada 5 kod. Bitta admin uchun 30 daqiqada barcha nonce’lar
   bo‘yicha 10 noto‘g‘ri kod — kirish oyna oxirigacha yopiladi: ochiq kodlar `EXPIRED`, `verify` har kodga `CODE_EXPIRED`, bot
@@ -197,7 +200,8 @@ kodi + rol + pul amallarida qo‘shimcha kod); VPN bergan qatlam o‘rniga quyid
 --operator …` bilan ochishi mumkin (faqat mavjud admin akkaunti; `AuditLog` `ADMIN_UPDATE`, `before/after.loginFailures`).
   Avval noto‘g‘ri kodlarni adminning o‘zi kiritganiga ishonch hosil qilinadi — aks holda bu hujum va qulf qolishi kerak.
   Hujumchi qulfni ataylab qo‘yib adminni 30 daqiqa kirgizmasligi mumkin (bot kodini u ko‘rmaydi, faqat noto‘g‘ri kod yuboradi):
-  bu qabul qilingan qoldiq xavf, yechimi shu buyruq.
+  bu qabul qilingan qoldiq xavf, yechimi shu buyruq. Redis kaliti o‘chirilib (`GETDEL`), keyin DB commit muvaffaqiyatsiz bo‘lsa,
+  qulf ochilgan, lekin audit qatori yo‘q bo‘lib qoladi (ega xatoni ko‘radi; qayta ishga tushirish hech narsa topmaydi).
 - **Enumeratsiya yo‘q.** Admin bo‘lmagan, allowlist’da yo‘q yoki nofaol Telegram id kod olmaydi, so‘rov `PENDING` qoladi (bot:
   «havola eskirgan»). Noma’lum nonce, kod berilmagan nonce, qulflangan admin kodi — hammasi bir xil `422 CODE_EXPIRED`.
 - **Egalarga alertlar** (tg-outbox, job id hodisani nomlaydi — takror so‘rov ikkinchi xabar bermaydi): har muvaffaqiyatli kirish

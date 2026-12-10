@@ -50,9 +50,11 @@ describe('start budgets: exact keys (K15 delta review)', () => {
     ['203.0.113.77', ['rl:adm:start:203.0.113.0/24']],
     ['203.0.113.1', ['rl:adm:start:203.0.113.0/24']],
     ['::ffff:203.0.113.9', ['rl:adm:start:203.0.113.0/24']],
-    ['2001:db8:1:2:aaaa::1', ['rl:adm:start:2001:db8:1::/48', 'rl:adm:start:2001:db8::/32']],
-    ['2001:db8:1:ffff::9', ['rl:adm:start:2001:db8:1::/48', 'rl:adm:start:2001:db8::/32']],
-    ['2001:db8:2::1', ['rl:adm:start:2001:db8:2::/48', 'rl:adm:start:2001:db8::/32']],
+    ['2001:db8:1:2:aaaa::1', ['rl:adm:start:2001:db8:1::/48', 'rl:adm:start32:2001:db8::/32']],
+    ['2001:db8:1:ffff::9', ['rl:adm:start:2001:db8:1::/48', 'rl:adm:start32:2001:db8::/32']],
+    ['2001:db8:2::1', ['rl:adm:start:2001:db8:2::/48', 'rl:adm:start32:2001:db8::/32']],
+    // normalizeIp leaves loopback unmasked: two distinct keys, never one key counted twice.
+    ['::1', ['rl:adm:start:::1', 'rl:adm:start32:::1']],
   ])('%s -> %j', (ip, keys) => {
     expect(adminLoginStartNetworkKeys(ip)).toEqual(keys);
   });
@@ -81,7 +83,7 @@ describe('AdminLoginStartGate', () => {
     await s.gate.beforeStart(NOW, '2001:db8:1:2::5');
     expect(s.counter.hit.mock.calls).toEqual([
       ['rl:adm:start:2001:db8:1::/48', 60],
-      ['rl:adm:start:2001:db8::/32', 60],
+      ['rl:adm:start32:2001:db8::/32', 60],
     ]);
     const agg = setup();
     agg.counter.hit

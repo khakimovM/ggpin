@@ -9,10 +9,10 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { requestConfirmation } from '../../../lib/api/confirmations';
 import { ApiError } from '../../../lib/api/errors';
-import { productDetailFixture } from '../../../lib/api/mock/fixtures-catalog';
 import { createSku, updateSku } from '../../../lib/api/writes-catalog';
 import { asOwner, typeCode } from '../../admins/__tests__/admins-kit';
 import { SkuEditDialog } from '../SkuEditDialog';
+import { openNew, pubg } from './sku-price-code.kit';
 import { skuCreateConfirmation, skuUpdateConfirmation } from '../sku-price-confirmation';
 
 const api = vi.hoisted(() => ({ getPricePreview: vi.fn() }));
@@ -28,16 +28,6 @@ vi.mock('../../../lib/api/writes-catalog', async (original) => ({
 vi.mock('../../../lib/api/confirmations', () => ({ requestConfirmation: vi.fn() }));
 
 const REASON = 'Narxni egasi bilan kelishdik';
-
-function pubg() {
-  const product = productDetailFixture('mkprod000003');
-  const fixed = product?.skus[0];
-  const formula = product?.skus[1];
-  if (product === undefined || fixed === undefined || formula === undefined) {
-    throw new Error('fixture');
-  }
-  return { product, fixed, formula };
-}
 
 beforeEach(() => {
   api.getPricePreview.mockRejectedValue(new Error('no preview in this test'));
@@ -227,10 +217,7 @@ describe('SKU dialog: the code step', { timeout: 30_000 }, () => {
   it('a new package with a fixed price asks for the code bound to it; the POST carries it', async () => {
     const user = userEvent.setup();
     const { product, fixed } = pubg();
-    asOwner(<SkuEditDialog product={product} sku={null} open onOpenChange={() => {}} />);
-    const dialog = screen.getByRole('dialog', { name: 'Yangi SKU' });
-    const type = (name: string | RegExp, value: string) =>
-      fireEvent.change(within(dialog).getByRole('textbox', { name }), { target: { value } });
+    const { dialog, type } = openNew(product);
     type(/Sabab/, REASON);
     type('Nomi (uz)', '75 UC');
     type('Nomi (ru)', '75 UC');
@@ -274,10 +261,7 @@ describe('SKU dialog: the code step', { timeout: 30_000 }, () => {
   it('a new formula package (no fixed price) asks for the code too (SA M-2)', async () => {
     const user = userEvent.setup();
     const { product, formula } = pubg();
-    asOwner(<SkuEditDialog product={product} sku={null} open onOpenChange={() => {}} />);
-    const dialog = screen.getByRole('dialog', { name: 'Yangi SKU' });
-    const type = (name: string | RegExp, value: string) =>
-      fireEvent.change(within(dialog).getByRole('textbox', { name }), { target: { value } });
+    const { dialog, type } = openNew(product);
     type(/Sabab/, REASON);
     type('Nomi (uz)', '80 UC');
     type('Nomi (ru)', '80 UC');

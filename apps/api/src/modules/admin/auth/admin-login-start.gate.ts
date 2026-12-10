@@ -33,7 +33,9 @@ export const ADMIN_LOGIN_FLOOD_ALERT_WINDOW_SEC = 600;
 /**
  * The start budgets of a client address. IPv4 (IPv4-mapped IPv6 included): its /24. IPv6: its /48
  * and its /32. normalizeIp returns IPv6 already masked WITH the suffix (`2001:db8:1::/48`) and
- * IPv4 bare, so the IPv4 /24 suffix is added here and the IPv6 one is not.
+ * IPv4 bare, so the IPv4 /24 suffix is added here and the IPv6 one is not. The /32 budget has its
+ * own key prefix: normalizeIp leaves some addresses unmasked (`::1` stays `::1` at /48 and /32),
+ * and one shared key would count such a start twice in one window.
  */
 export function startBudgets(ip: string): NetworkBudget[] {
   const v4 = normalizeIp(ip, 128);
@@ -43,7 +45,7 @@ export function startBudgets(ip: string): NetworkBudget[] {
   }
   return [
     { key: `rl:adm:start:${normalizeIp(ip, 48)}`, limit: ADMIN_LOGIN_START_NETWORK_LIMIT },
-    { key: `rl:adm:start:${normalizeIp(ip, 32)}`, limit: ADMIN_LOGIN_START_V6_AGGREGATE_LIMIT },
+    { key: `rl:adm:start32:${normalizeIp(ip, 32)}`, limit: ADMIN_LOGIN_START_V6_AGGREGATE_LIMIT },
   ];
 }
 

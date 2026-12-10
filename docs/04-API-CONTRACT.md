@@ -1535,7 +1535,7 @@ va h.k.). Admin yo‘llarida `403` yo‘q.
   `ADMIN_LOGOUT`.
 - Limitlar: `start` 10/daqiqa/IP, `verify` 30/daqiqa/IP, `status` 300/daqiqa/IP; bot bitta akkauntga 10 daqiqada 5 kod.
   K15 (2026-12-10): `start` yana tarmoq bo‘yicha: IPv4 /24 va IPv6 /48 — 10/daqiqa, IPv6 /32 — jami 30/daqiqa; oshsa — o‘sha `429 RATE_LIMITED` +
-  `Retry-After`. Bir vaqtda ochiq (`PENDING`) admin login so‘rovlari jami 200 ga yetsa, `start` rad etilmaydi: eng eski
+  `Retry-After`. Bir vaqtda ochiq (`PENDING`) admin login so‘rovlari jami 5000 ga yetsa, `start` rad etilmaydi: eng eski
   ochiq so‘rovlar `EXPIRED` qilinadi (ularning `status`i `EXPIRED` bo‘ladi; bot kod yuborgan `CODE_SENT` so‘rov qoladi) va egalarga oynada bir marta alert. Bitta admin uchun 30 daqiqada 10 ta noto‘g‘ri kod (barcha nonce’lar bo‘yicha) —
   kirish shu oyna oxirigacha yopiladi: ochiq kodlar `EXPIRED`, `verify` har qanday kodga `422 CODE_EXPIRED`, bot yangi
   kod bermaydi; egalarga ogohlantirish. Ega qulfni oldinroq `admin:login-unlock` CLI buyrug‘i bilan ochishi mumkin (docs/10). Javob shakllari o‘zgarmaydi.

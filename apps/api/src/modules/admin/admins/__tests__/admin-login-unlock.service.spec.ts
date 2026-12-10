@@ -5,16 +5,33 @@ import type { AdminUsersRepository } from '../admin-users.repository';
 const ACTOR = { operator: 'aziz', ip: '203.0.113.9', osUser: 'root' };
 const INPUT = { telegramId: '700100200', reason: 'my own typos, verified', actor: ACTOR };
 
-function setup(opts: { admin?: boolean; count?: number; dropped?: number; redisDown?: boolean }) {
+interface Opts {
+  admin?: boolean;
+  count?: number;
+  dropped?: number;
+  redisDown?: boolean;
+  clearFails?: boolean;
+}
+
+function setup(opts: Opts) {
   const order: string[] = [];
   const tx = { tx: true };
+  // A transaction stand-in: audit rows are staged and kept only when the callback resolves.
+  const committed: string[] = [];
+  let staged: string[] = [];
   const repo = {
-    transaction: jest.fn(<T>(fn: (db: unknown) => Promise<T>) => fn(tx)),
+    transaction: jest.fn(async <T>(fn: (db: unknown) => Promise<T>) => {
+      staged = [];
+      const result = await fn(tx);
+      committed.push(...staged);
+      return result;
+    }),
     findByTelegramId: jest.fn(() =>
       Promise.resolve(opts.admin === false ? null : { id: 'adm1', telegramId: 700100200n }),
     ),
     createAudit: jest.fn(() => {
       order.push('audit');
+      staged.push('aud1');
       return Promise.resolve('aud1');
     }),
   };
@@ -26,6 +43,7 @@ function setup(opts: { admin?: boolean; count?: number; dropped?: number; redisD
     ),
     clearFailures: jest.fn(() => {
       order.push('clear');
+      if (opts.clearFails === true) return Promise.reject(new Error('redis gone'));
       return Promise.resolve(opts.dropped ?? opts.count ?? 0);
     }),
   };
@@ -33,7 +51,7 @@ function setup(opts: { admin?: boolean; count?: number; dropped?: number; redisD
     repo as unknown as AdminUsersRepository,
     guard as unknown as AdminLoginGuard,
   );
-  return { service, repo, guard, order, tx };
+  return { service, repo, guard, order, tx, committed };
 }
 
 describe('AdminLoginUnlockService (K15 SA L-1)', () => {
@@ -46,6 +64,7 @@ describe('AdminLoginUnlockService (K15 SA L-1)', () => {
       auditId: 'aud1',
     });
     expect(s.order).toEqual(['audit', 'clear']);
+    expect(s.committed).toEqual(['aud1']);
     expect(s.guard.failureCount).toHaveBeenCalledWith(700100200n);
     expect(s.repo.createAudit).toHaveBeenCalledWith(s.tx, {
       actorType: 'CLI',
@@ -58,6 +77,13 @@ describe('AdminLoginUnlockService (K15 SA L-1)', () => {
       reason: INPUT.reason,
       ip: '203.0.113.9',
     });
+  });
+
+  it('the delete fails: the unlock throws and its audit row is rolled back', async () => {
+    const s = setup({ count: 10, clearFails: true });
+    await expect(s.service.unlock(INPUT)).rejects.toThrow('redis gone');
+    expect(s.order).toEqual(['audit', 'clear']);
+    expect(s.committed).toEqual([]);
   });
 
   it('some failures but no lock yet: cleared and audited, wasLocked false', async () => {
