@@ -99,6 +99,10 @@ else echo 'STOP: block 1 or block 1b (RESTORE-RECONCILE.md) did not pass'; fi
 --proof '{"kind":"MANUAL","evidence":"<supplier> order <ref> delivered","reason":"…"}' --reason …
 --operator …`; not delivered: the MANUAL refund above. Block 4 refuses while a supplier route is
     active: a supplier order lost with the restore is not reconciled by block 3 yet.
+  - `order:resolve` fails with SQLSTATE `57014` (statement timeout: the api session's 20 s
+    `statement_timeout`, docs/06 K8, SA I1): «57014 (statement timeout) → hech narsa yozilmagan,
+    qayta ishga tushiring» — its transaction rolled back, nothing was written; run the same command
+    again (`O order:show <id>` first if in doubt: the status is unchanged).
 
 ## 4. Open again (last, after RESTORE-RECONCILE.md)
 
