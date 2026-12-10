@@ -81,6 +81,26 @@ describe('bot: closed beta note', () => {
       expect(texts(h)).toContain(ru.bot.lang.changed);
     });
 
+    it('B-L1: replaying the old first-choice button does not repeat the note', async () => {
+      const h = createHarness({ config: CLOSED });
+      await h.send(textUpdate({ id: NEW }, '/start'));
+      await h.send(callbackUpdate({ id: NEW }, 'lang:first:uz'));
+      await h.send(callbackUpdate({ id: NEW }, 'lang:first:ru'));
+      expect(texts(h).filter((t) => t === note.uz || t === note.ru)).toEqual([note.uz]);
+      // The replay still changes the language like a normal choice.
+      expect(texts(h)).toContain(ru.bot.lang.changed);
+      expect(h.store.get(BigInt(NEW))?.locale).toBe('ru');
+    });
+
+    it('B-L1: a normal change before any first press does not use up the first one', async () => {
+      const h = createHarness({ config: CLOSED });
+      await h.send(textUpdate({ id: NEW }, '/start'));
+      await h.send(callbackUpdate({ id: NEW }, 'lang:ru'));
+      expect(texts(h)).not.toContain(note.ru);
+      await h.send(callbackUpdate({ id: NEW }, 'lang:first:uz'));
+      expect(texts(h)).toContain(note.uz);
+    });
+
     it('the first /start picker says its choice is the first one', async () => {
       const h = createHarness({ config: CLOSED });
       await h.send(textUpdate({ id: NEW }, '/start'));

@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import {
+  DERIVED_FX_SOURCE_PATTERN,
   DERIVED_FX_SOURCE_PREFIX,
   LIVE_FX_SOURCES,
   MANUAL_FX_SOURCE,
@@ -23,9 +24,6 @@ export interface StoredCost {
   readonly costMinor: bigint;
   readonly createdAt: Date;
 }
-
-// The exact shape of a derived source (price-sources.ts DERIVED_SOURCE), as a POSIX regex.
-const DERIVED_SOURCE_PATTERN = '^derived:[A-Za-z0-9_-]+\\*[A-Za-z0-9_-]+$';
 
 function distinct(rows: readonly StoredFxRate[]): StoredFxRate[] {
   return rows.filter((row, at) => rows.findIndex((r) => r.id === row.id) === at);
@@ -150,7 +148,7 @@ export class LivePriceRepository {
         JOIN "FxRate" b ON b."pair" = 'USDT_UZS'
           AND b."source" IN (${LIVE_FX_SOURCES.USDT_UZS}, ${manual})
           AND b."id" = split_part(substr(d."source", length(${prefix}) + 1), '*', 2)
-        WHERE d."pair" = 'TON_UZS' AND d."source" ~ ${DERIVED_SOURCE_PATTERN}
+        WHERE d."pair" = 'TON_UZS' AND d."source" ~ ${DERIVED_FX_SOURCE_PATTERN}
           AND d."createdAt" >= ${since} AND d."createdAt" <= ${until}
         ORDER BY d."createdAt" DESC, d."id" DESC`;
     return rows.flatMap((row) => {
