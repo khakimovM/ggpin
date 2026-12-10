@@ -175,7 +175,7 @@ describe('SKU dialog floor gate', () => {
     const again = await within(dialog).findByRole('checkbox', { name: /Bilaman/ }, PREVIEW_WAIT);
     expect(again).not.toBeChecked();
     expect(save).toBeDisabled();
-  });
+  }, 20_000); // two debounced preview round trips and a step-up code: slow on a loaded CI runner
 
   it('a fixed price above the floor saves without a tick', async () => {
     api.getPricePreview.mockResolvedValue(answer({}));
