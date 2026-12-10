@@ -138,7 +138,7 @@ describe('admin rate limits (real app)', () => {
   const t = useAdminE2e();
   const retryAfter = (res: Res): number => Number(res.headers['retry-after']);
 
-  it('POST /start: 10 a minute per IP', async () => {
+  it('POST /start: 10 a minute per IP and per /24 network (K15)', async () => {
     const ip = t.nextIp();
     for (let i = 0; i < 10; i += 1) {
       const res = await t.request('POST', `${ADMIN_BASE}/start`, t.spa(), ip, {});
@@ -148,9 +148,17 @@ describe('admin rate limits (real app)', () => {
     const over = await t.request('POST', `${ADMIN_BASE}/start`, t.spa(), ip, {});
     expect(over.statusCode).toBe(429);
     expect(retryAfter(over)).toBeGreaterThan(0);
-    expect(
-      (await t.request('POST', `${ADMIN_BASE}/start`, t.spa(), t.nextIp(), {})).statusCode,
-    ).toBe(200);
+    // Another address of the same /24 shares the network budget (K15 review: one network cannot
+    // fill the open-link table from many addresses); another /24 has its own.
+    const [a, b, , d] = ip.split('.');
+    const sameNetwork = ip.replace(/\.\d+$/, d === '9' ? '.8' : '.9');
+    const shared = await t.request('POST', `${ADMIN_BASE}/start`, t.spa(), sameNetwork, {});
+    expect(shared.statusCode).toBe(429);
+    expect(retryAfter(shared)).toBeGreaterThan(0);
+    const otherNetwork = `${a ?? '10'}.${b ?? '0'}.198.${d ?? '1'}`;
+    const fresh = await t.request('POST', `${ADMIN_BASE}/start`, t.spa(), otherNetwork, {});
+    expect(fresh.statusCode).toBe(200);
+    t.trackNonce(fresh.json<{ data: { nonce: string } }>().data.nonce);
   });
 
   it('POST /verify: 30 a minute per IP; GET /status: 300 a minute per IP', async () => {
@@ -263,7 +271,7 @@ describe.each(['production', 'development', 'test'] as const)('admin cookie (%s)
     const [nameValue = '', ...attrs] = (cookies[0] ?? '').split('; ');
     const name = nodeEnv === 'production' ? '__Host-adm_session' : 'adm_session';
     expect(nameValue.startsWith(`${name}=`)).toBe(true);
-    const expected = ['HttpOnly', 'Max-Age=28800', 'Path=/', 'SameSite=Strict'];
+    const expected = ['HttpOnly', 'Max-Age=14400', 'Path=/', 'SameSite=Strict'];
     if (nodeEnv !== 'development') expected.push('Secure');
     expect(attrs.sort()).toEqual(expected.sort());
     expect((await t.request('GET', ME, t.spa({ cookie }))).statusCode).toBe(200);

@@ -9,7 +9,7 @@ import { adminWriteKit, dataOf, errorOf, type Session } from './admin-write.e2e-
 // the new field), set and clear with null, one adminAction alert per change, the no-op.
 const t = useAdminE2e();
 const kit = adminWriteKit(t);
-const cat = catalogKit(t);
+const cat = catalogKit(t, kit);
 const A = '/api/v1/admin';
 
 describe('admin catalog writes: fixed package price (D-87)', () => {

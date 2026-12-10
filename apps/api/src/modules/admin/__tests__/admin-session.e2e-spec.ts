@@ -38,12 +38,12 @@ describe('admin sessions (real app)', () => {
     expect((await me(cookie)).statusCode).toBe(404);
   });
 
-  it('dies 8 hours after login however busy it is', async () => {
+  it('dies 4 hours after login however busy it is (ADMIN_SESSION_TTL_SEC)', async () => {
     const admin = await t.newAdmin('OPERATOR');
     const { cookie } = await t.login(admin);
     const loginAt = t.clock.now().getTime();
-    // Used every 50 minutes (under the idle hour) up to 7.5 hours after login.
-    for (let i = 0; i < 9; i += 1) {
+    // Used every 50 minutes (under the idle hour) up to 3h20m after login.
+    for (let i = 0; i < 4; i += 1) {
       t.clock.advanceSec(3_000);
       expect((await me(cookie)).statusCode).toBe(200);
     }
@@ -255,6 +255,8 @@ describe('owner CLI: admin accounts (same app)', () => {
       data: {
         adminId: admin.id,
         tokenHash: hashAdminToken(token),
+        // The User-Agent light-my-request sends: the session is bound to it (K15 A-2).
+        userAgent: 'lightMyRequest',
         createdAt,
         lastUsedAt: createdAt,
         expiresAt: new Date(createdAt.getTime() + ADMIN_SESSION_TTL_SEC * 1000),

@@ -1216,7 +1216,9 @@
         "reviewAcceptChain": "Zanjir uzilishi qabul qilindi",
         "cardRetireDrained": "Karta bo‘shatilib chiqarildi",
         "paymentReconcile": "To‘lov solishtirildi",
-        "idempotencyVoid": "Amal kaliti bekor qilindi"
+        "idempotencyVoid": "Amal kaliti bekor qilindi",
+        "userPhoneView": "Telefon raqami to‘liq ko‘rildi",
+        "bankMessageRawView": "Bank xabarining xom matni ko‘rildi"
       }
     }
   }

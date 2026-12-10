@@ -15,8 +15,8 @@ describe('roles and session', () => {
     expect(['access_token', 'refresh_token']).not.toContain(a.ADMIN_SESSION_COOKIE_NAME);
   });
 
-  it('keeps 8 h absolute and 1 h idle, and lets the panel give only OPERATOR or SUPPORT', () => {
-    expect(a.ADMIN_SESSION_TTL_SEC).toBe(8 * 3600);
+  it('keeps 4 h absolute and 1 h idle, and lets the panel give only OPERATOR or SUPPORT', () => {
+    expect(a.ADMIN_SESSION_TTL_SEC).toBe(4 * 3600);
     expect(a.ADMIN_SESSION_IDLE_SEC).toBe(3600);
     expect(a.ADMIN_SESSION_CLOCK_SKEW_SEC).toBe(300);
     expect(ok(a.PanelAssignableRoleSchema, 'OWNER')).toBe(false);

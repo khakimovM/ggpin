@@ -172,7 +172,12 @@ describe('matcher: a hand credit after the request blocks the automatic credit (
     const s = await scenario('PENDING');
     // The message is stuck (no outcome); after messageStuck the owner pays the user by hand.
     await adjustByHand(s.user.id, s.message.amountTiyin ?? 0n);
-    const later = new Date(Date.now() + OUTCOME_SETTLE_MS + MINUTE);
+    // The sweep is global and takes only the ORPHAN_BATCH newest undecided messages stored before
+    // `now - OUTCOME_SETTLE_MS`. This message is stored 14:55 min ago, so with `Date.now() + ...`
+    // every undecided row the earlier suites stored since then (nothing consumes their jobs in
+    // e2e) ranked ahead of it, and past 100 of them it fell out of the batch (the CI flake).
+    // Settled exactly 1 ms ago: nothing stored after it is in the window, so it is the newest.
+    const later = new Date(s.message.createdAt.getTime() + OUTCOME_SETTLE_MS + 1);
     await w.expire.run(later);
     const job = await w.bankMessages.getJob(bankMessageJobId(s.message.id));
     const data = bankMessageJobSchema.parse(job?.data);

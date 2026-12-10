@@ -8,6 +8,8 @@ import { QueueModule } from '../infra/queue/queue.module';
 import { RedisModule } from '../infra/redis/redis.module';
 import { AdminAccountsService } from '../modules/admin/admins/admin-accounts.service';
 import { AdminLifecycleService } from '../modules/admin/admins/admin-lifecycle.service';
+import { AdminLoginUnlockService } from '../modules/admin/admins/admin-login-unlock.service';
+import { AdminLoginGuard } from '../modules/admin/auth/admin-login-guard';
 import { AdminUsersRepository } from '../modules/admin/admins/admin-users.repository';
 import { AdminLoginRequestRepository } from '../modules/admin/auth/admin-login-request.repository';
 import { AdminSessionRepository } from '../modules/admin/auth/admin-session.repository';
@@ -78,7 +80,9 @@ export class OpsCliModule {
         CLI_CHANNEL_PROVIDER,
         AdminAccountsService,
         AdminLifecycleService,
+        AdminLoginGuard,
         AdminLoginRequestRepository,
+        AdminLoginUnlockService,
         AdminSessionRepository,
         AdminUsersRepository,
         BetaStatsRepository,

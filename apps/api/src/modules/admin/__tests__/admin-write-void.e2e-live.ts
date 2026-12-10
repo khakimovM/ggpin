@@ -61,6 +61,17 @@ export function voidLiveCalls(
   const userCall =
     (change: { isBlocked?: boolean; purchaseFrozen?: boolean } = {}): LiveBuilder =>
     async () => ({ targets: { userId: await user(change) }, body: { reason: REASON } });
+  // K15 A-3: unblock and unfreeze always carry the code.
+  const unlockCall =
+    (
+      action: 'users.unblock' | 'users.unfreeze',
+      change: { isBlocked?: boolean; purchaseFrozen?: boolean },
+    ): LiveBuilder =>
+    async (who) => {
+      const userId = await user(change);
+      const otp = await kit.code(who, { action, targetId: userId });
+      return { targets: { userId }, body: { reason: REASON, otp } };
+    };
   const cardCall =
     (body: object): LiveBuilder =>
     async () => ({
@@ -83,9 +94,9 @@ export function voidLiveCalls(
   const calls: Partial<Record<AdminKeyedWritePermission, LiveBuilder>> = {
     'users.note': async () => ({ targets: { userId: await user() }, body: { text: 'void live' } }),
     'users.block': userCall(),
-    'users.unblock': userCall({ isBlocked: true }),
+    'users.unblock': unlockCall('users.unblock', { isBlocked: true }),
     'users.freeze': userCall(),
-    'users.unfreeze': userCall({ purchaseFrozen: true }),
+    'users.unfreeze': unlockCall('users.unfreeze', { purchaseFrozen: true }),
     'users.sessionsRevoke': userCall(),
     'users.adjustWallet': async () => {
       const userId = await user();
@@ -163,7 +174,23 @@ export function voidLiveCalls(
         db().product.findMany({ select: { id: true, sort: true }, orderBy: { id: 'asc' } });
       return { targets: rows, body: { productIds: ids }, extra };
     },
-    'catalog.skuCreate': catalogCall(() => packageBody()),
+    // K15 A-3 + SA M-2: every new package carries the code, bound to the whole body.
+    'catalog.skuCreate': async (who) => {
+      const targets = await catalog.product();
+      const body = packageBody();
+      const otp = await kit.code(who, {
+        action: 'catalog.skuCreate',
+        targetId: targets.productId,
+        labelUz: '75 ta',
+        labelRu: '75 шт',
+        quantity: 75,
+        markupBps: 1200,
+        minMarginTiyin: '0',
+        isActive: true,
+        sort: 3,
+      });
+      return { targets, body: { ...body, otp } };
+    },
     'catalog.skuUpdate': catalogCall(() => ({ labelUz: `ACW paket ${tag()}` })),
     'catalog.routeUpdate': catalogCall(() => ({ priority: 7 })),
     'admins.create': async (who) => {

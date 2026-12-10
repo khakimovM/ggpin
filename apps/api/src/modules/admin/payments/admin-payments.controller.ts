@@ -1,4 +1,4 @@
-import { Get, Param, Query } from '@nestjs/common';
+import { Get, Ip, Param, Query } from '@nestjs/common';
 import type {
   AdminBankMessageResponse,
   AdminCardListResponse,
@@ -23,6 +23,7 @@ import {
   AdminReviewListQueryDto,
 } from '../read/admin-read.dto';
 import { adminReadView, adminResourceId } from '../read/admin-read-view';
+import { AdminSensitiveReads } from '../read/admin-sensitive-reads';
 import { AdminPaymentsReadService } from './admin-payments-read.service';
 
 type Page<T> = Promise<WithMeta<readonly T[]>>;
@@ -32,7 +33,10 @@ type Page<T> = Promise<WithMeta<readonly T[]>>;
 // view); the credit preview is OWNER's (AdminGuard: `payments.creditPreview`).
 @AdminController('payments')
 export class AdminPaymentsController {
-  constructor(private readonly payments: AdminPaymentsReadService) {}
+  constructor(
+    private readonly payments: AdminPaymentsReadService,
+    private readonly sensitive: AdminSensitiveReads,
+  ) {}
 
   @AdminAction('payments.read')
   @Get('intents')
@@ -54,11 +58,18 @@ export class AdminPaymentsController {
 
   @AdminAction('payments.read')
   @Get('reviews/:id')
-  review(
+  async review(
     @CurrentAdmin() principal: AdminPrincipal,
+    @Ip() ip: string,
     @Param('id') id: string,
   ): Promise<AdminReviewDetailResponse> {
-    return this.payments.review(adminResourceId(id), adminReadView(principal.admin.role));
+    const view = adminReadView(principal.admin.role);
+    const review = await this.payments.review(adminResourceId(id), view);
+    // K15 A-3: the OWNER-only raw fields (text, balance, channel) are audited (once a day per
+    // admin and message) and alerted, before the answer leaves.
+    if (view.bankMessageRaw)
+      await this.sensitive.bankRawShown(principal, ip, review.bankMessage.id);
+    return review;
   }
 
   @AdminAction('payments.creditPreview')
@@ -72,11 +83,15 @@ export class AdminPaymentsController {
 
   @AdminAction('payments.read')
   @Get('bank-messages/:id')
-  bankMessage(
+  async bankMessage(
     @CurrentAdmin() principal: AdminPrincipal,
+    @Ip() ip: string,
     @Param('id') id: string,
   ): Promise<AdminBankMessageResponse> {
-    return this.payments.bankMessage(adminResourceId(id), adminReadView(principal.admin.role));
+    const view = adminReadView(principal.admin.role);
+    const message = await this.payments.bankMessage(adminResourceId(id), view);
+    if (view.bankMessageRaw) await this.sensitive.bankRawShown(principal, ip, message.id);
+    return message;
   }
 
   @AdminAction('payments.read')

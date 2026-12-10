@@ -1225,7 +1225,8 @@
       "alreadySent": "✅ Admin paneli uchun kod allaqachon yuborilgan. Yuqoridagi xabarni tekshiring.",
       "denied": "🚫 Admin paneliga kirish bekor qilindi. Kod endi ishlamaydi.",
       "newLogin": "🛡 {brand} admin paneliga yangi kirish\n\nQurilma: {device}\nIP: {ip}\nVaqt: {time}\n\nBu siz bo‘lmasangiz, pastdagi tugmani bosing: sessiya darhol yopiladi.",
-      "sessionEnded": "🚫 Admin sessiyasi yopildi. Bu qurilma paneldan chiqarildi."
+      "sessionEnded": "🚫 Admin sessiyasi yopildi. Bu qurilma paneldan chiqarildi.",
+      "sessionNewIp": "🌐 {brand} admin panelidagi sessiyangiz yangi tarmoqdan ishlatildi.\nQurilma: {device}\nIP: {ip}\nVaqt: {time}\nBu siz bo‘lmasangiz, pastdagi tugma bilan sessiyani tugating."
     },
     "errors": {
       "blocked": "Hisobingiz bloklangan. Yordam xizmatiga murojaat qiling."
@@ -1374,7 +1375,16 @@
         "adminRole": "Yangi rol: {role}",
         "adminName": "Yangi ism: {name}",
         "adminDeactivate": "Admin faolsizlantiriladi, sessiyalari yopiladi",
-        "adminReactivate": "Admin qayta faollashtiriladi"
+        "adminReactivate": "Admin qayta faollashtiriladi",
+        "sku": {
+          "quantity": "Miqdor: {value}",
+          "supplierSku": "Taʼminotchi SKU: {value}",
+          "markup": "Ustama: {value}%",
+          "minMargin": "Minimal marja: {value}",
+          "fixedPrice": "Qatʼiy narx: {value}",
+          "active": "Paket darhol faol",
+          "inactive": "Paket nofaol yaratiladi"
+        }
       },
       "action": {
         "orders": {
@@ -1384,7 +1394,9 @@
           "refund": "Buyurtma pulini qaytarish"
         },
         "users": {
-          "adjustWallet": "Hamyon balansini tuzatish"
+          "adjustWallet": "Hamyon balansini tuzatish",
+          "unblock": "Foydalanuvchini blokdan chiqarish",
+          "unfreeze": "Xarid muzlatishini ochish"
         },
         "payments": {
           "reviewCredit": "Tekshiruvdagi to‘lovni hamyonga yozish",
@@ -1405,6 +1417,10 @@
         },
         "sessions": {
           "revoke": "Sessiyani yopish"
+        },
+        "catalog": {
+          "skuCreate": "Yangi paket qo‘shish",
+          "skuUpdate": "Paket narxi yoki o‘lchamini o‘zgartirish"
         }
       }
     },
@@ -1424,7 +1440,7 @@
       "DAILY_LIMIT": "barcha akkaunt: kuniga {cap}",
       "NEW_ACCOUNT_DAILY_LIMIT": "yangi akkaunt: kuniga {cap}"
     },
-    "adminLogin": "🛡 Admin paneliga kirish: {name} ({role})\nQurilma: {device}\nIP: {ip}\nVaqt: {time}",
+    "adminLogin": "🛡 Admin paneliga kirish: {name} ({role})\nTelegram ID: {telegramId}\nQurilma: {device}\nIP: {ip}\nVaqt: {time}",
     "adminRole": {
       "OWNER": "Ega",
       "OPERATOR": "Operator",
@@ -1471,6 +1487,12 @@
     },
     "price": {
       "sourceRefused": "⚠️ Narx manbai rad etildi: {scope}, sabab {cause}. Yangi kurs yoki tannarx yozilmadi; oxirgisi 30 daqiqadan eskirsa kotirovkalar to‘xtaydi. Worker loglarini va docs/06 «Jonli narx manbalari» runbookʼini tekshiring (NOREF: fx:set bilan kursni tasdiqlang)."
-    }
+    },
+    "adminCodeExhausted": "⚠️ Admin kirish kodi {attempts} marta noto‘g‘ri kiritildi va yaroqsiz bo‘ldi: {name} ({role}), Telegram ID {telegramId}\nQurilma: {device}\nIP: {ip}\nVaqt: {time}",
+    "adminLoginLocked": "🔒 Admin kirishi yopildi: {name} ({role}), Telegram ID {telegramId}. {count} ta noto‘g‘ri kod — {minutes} daqiqa yangi kod berilmaydi, ochiq kodlar bekor qilindi. Kodlarni admin o‘zi xato kiritgan bo‘lsa, ega serverda admin:login-unlock buyrug‘i bilan oldinroq ochishi mumkin.\nVaqt: {time}",
+    "adminCodeQuota": "⚠️ Admin uchun kirish kodlari limiti tugadi: {name} ({role}), Telegram ID {telegramId}. Kimdir kirish havolalarini tez-tez ochmoqda.\nVaqt: {time}",
+    "adminLoginFlood": "🌊 Admin kirish sahifasiga hujum: bir vaqtda {count} ta ochiq kirish havolasi (chegara {max}). Eng eski havolalar bekor qilinmoqda; admin havolasi ham bekor bo‘lsa, yangisini ochib, botdagi tugmani tezroq bossin. Bu oynada boshqa xabar kelmaydi.\nVaqt: {time}",
+    "adminSessionNewIp": "🌐 Admin sessiyasi yangi tarmoqdan ishlatildi: {name} ({role}), Telegram ID {telegramId}\nKirishdagi IP: {ipBefore}\nHozirgi IP: {ip}\nQurilma: {device}\nVaqt: {time}\nSessiya ochiq qoldi.",
+    "adminSessionUaChanged": "🛑 Admin sessiyasi boshqa brauzerdan ishlatildi va tugatildi: {name} ({role}), Telegram ID {telegramId}\nKirishdagi qurilma: {deviceBefore}\nHozirgi qurilma: {device}\nIP: {ip}\nVaqt: {time}"
   }
 }

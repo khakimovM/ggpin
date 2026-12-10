@@ -1,4 +1,16 @@
 import { randomBytes, randomUUID } from 'node:crypto';
+import {
+  AdminConfirmationBodySchema,
+  AdminSkuCreateBodySchema,
+  AdminSkuUpdateBodySchema,
+  type AdminConfirmationBody,
+  type AdminOtpAnswer,
+} from '@repo/shared';
+import {
+  skuBoundAsked,
+  skuCreateBound,
+  skuUpdateNeedsCode,
+} from '../catalog/admin-catalog-sku-step-up';
 import type { AdminE2e, Res } from './admin-e2e.api';
 import type { Session } from './admin-write.e2e-kit';
 
@@ -51,7 +63,15 @@ export interface ProductOptions {
 }
 
 /** Call once per suite file, after `useAdminE2e()` (its app boots first). */
-export function catalogKit(t: AdminE2e) {
+/** The write kit's code helper (`POST /admin/confirmations` + the code from the bot message). */
+export interface CatalogCodes {
+  code(who: Session, body: AdminConfirmationBody): Promise<AdminOtpAnswer>;
+}
+
+const SKU_PATH = /^skus\/([^/]+)$/;
+const NEW_SKU_PATH = /^products\/([^/]+)\/skus$/;
+
+export function catalogKit(t: AdminE2e, codes?: CatalogCodes) {
   const tag = () => randomBytes(5).toString('hex');
   beforeAll(() => purgeCatalogRows(t.db()));
   // The harness runs closers before it deletes the users a quote references.
@@ -118,15 +138,67 @@ export function catalogKit(t: AdminE2e) {
       body,
     );
 
-  const patch = (who: Session, path: string, body: object, key?: string | null) =>
-    send(who, 'PATCH', path, body, key);
-  const post = (who: Session, path: string, body: object, key?: string | null) =>
-    send(who, 'POST', path, body, key);
+  /** The code for a confirmation body, or the body as it is when none is issued (any refusal). */
+  const askCode = async (who: Session, raw: object, body: object): Promise<object> => {
+    const confirmation = AdminConfirmationBodySchema.safeParse(raw);
+    if (codes === undefined || !confirmation.success) return body;
+    try {
+      return { ...body, otp: await codes.code(who, confirmation.data) };
+    } catch {
+      return body;
+    }
+  };
+
+  /**
+   * K15 A-3: a package write that needs the owner's step-up code gets it first, decided with the
+   * API's own rule on the row as stored now (a PATCH: a real price change, or a new size / supplier
+   * SKU of a fixed-price package; a new package: a fixed price). Anything else (no change, a bad
+   * shape, an unknown SKU) goes as it is and meets the route's own answer, without spending the
+   * session's per-minute write budget on a doomed code request. The suites about the code itself
+   * (admin-step-up-a3.e2e-spec.ts) call `send` without this.
+   */
+  const withCode = async (
+    who: Session,
+    method: 'PATCH' | 'POST',
+    path: string,
+    body: object,
+  ): Promise<object> => {
+    if (codes === undefined || 'otp' in body) return body;
+    const skuId = method === 'PATCH' ? SKU_PATH.exec(path)?.[1] : undefined;
+    if (skuId !== undefined) {
+      const asked = AdminSkuUpdateBodySchema.safeParse(body);
+      if (!asked.success) return body;
+      const row = await t.db().sku.findUnique({
+        where: { id: skuId },
+        select: {
+          markupBps: true,
+          minMarginTiyin: true,
+          fixedPriceTiyin: true,
+          quantity: true,
+          supplierSku: true,
+        },
+      });
+      if (row === null || !skuUpdateNeedsCode(row, asked.data)) return body;
+      const bound = skuBoundAsked(asked.data);
+      return askCode(who, { action: 'catalog.skuUpdate', targetId: skuId, ...bound }, body);
+    }
+    const productId = method === 'POST' ? NEW_SKU_PATH.exec(path)?.[1] : undefined;
+    const created = AdminSkuCreateBodySchema.safeParse(body);
+    // Every new package needs the code (SA M-2); a body the schema refuses goes as it is.
+    if (productId === undefined || !created.success) return body;
+    const bound = skuCreateBound(created.data);
+    return askCode(who, { action: 'catalog.skuCreate', targetId: productId, ...bound }, body);
+  };
+
+  const patch = async (who: Session, path: string, body: object, key?: string | null) =>
+    send(who, 'PATCH', path, await withCode(who, 'PATCH', path, body), key);
+  const post = async (who: Session, path: string, body: object, key?: string | null) =>
+    send(who, 'POST', path, await withCode(who, 'POST', path, body), key);
 
   const audits = (action: string, targetId: string) =>
     t.db().auditLog.findMany({ where: { action, targetId }, orderBy: { createdAt: 'asc' } });
 
-  return { category, product, patch, post, audits };
+  return { category, product, patch, post, send, audits };
 }
 
 /** A valid new-package body; override what the case needs. */

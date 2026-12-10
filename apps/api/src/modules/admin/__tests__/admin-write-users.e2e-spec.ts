@@ -115,7 +115,12 @@ describe('admin user actions (S6)', () => {
     expect(dataOf(twice)).toMatchObject({ purchaseFrozen: true, applied: false, auditId: null });
     expect((await kit.post(operator, `users/${userId}/unfreeze`, REASON)).statusCode).toBe(404);
     expect((await kit.post(operator, `users/${userId}/unblock`, REASON)).statusCode).toBe(404);
-    const unfreeze = await kit.post(owner, `users/${userId}/unfreeze`, REASON);
+    // K15 A-3: lifting a freeze or a block always needs the owner's step-up code.
+    const unfreezeOtp = await kit.code(owner, { action: 'users.unfreeze', targetId: userId });
+    const unfreeze = await kit.post(owner, `users/${userId}/unfreeze`, {
+      ...REASON,
+      otp: unfreezeOtp,
+    });
     expect(dataOf(unfreeze)).toMatchObject({ purchaseFrozen: false, applied: true });
     const row = await t.db().auditLog.findUniqueOrThrow({
       where: { id: dataOf<{ auditId: string }>(unfreeze).auditId },
@@ -125,7 +130,9 @@ describe('admin user actions (S6)', () => {
       actorId: owner.admin.id,
       action: 'USER_UNFREEZE',
     });
-    expect((await kit.post(owner, `users/${userId}/unblock`, REASON)).json()).toMatchObject({
+    const unblockOtp = await kit.code(owner, { action: 'users.unblock', targetId: userId });
+    const noop = await kit.post(owner, `users/${userId}/unblock`, { ...REASON, otp: unblockOtp });
+    expect(noop.json()).toMatchObject({
       data: { isBlocked: false, applied: false, auditId: null },
     });
   });

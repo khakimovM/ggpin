@@ -1,10 +1,23 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { getQueueToken } from '@nestjs/bullmq';
-import { AdminSkuResponseSchema, CSRF_HEADER, QUEUES, adminSessionCookieName } from '@repo/shared';
+import {
+  AdminSkuResponseSchema,
+  CSRF_HEADER,
+  QUEUES,
+  adminSessionCookieName,
+  tashkentDayKey,
+  type AdminOtpAnswer,
+} from '@repo/shared';
 import type { Queue } from 'bullmq';
 import { nextTestTelegramId } from '../../../apps/api/src/config/__tests__/test-telegram-id';
 import { maskTelegramId } from '../../../apps/api/src/modules/admin/admins/admin-allowlist';
+import { codeIn } from '../../../apps/api/src/common/admin/owner-otp/__tests__/owner-otp.testing';
 import { AdminLoginService } from '../../../apps/api/src/modules/admin/auth/admin-login.service';
+import {
+  adminOtpJobId,
+  adminOtpKey,
+  adminOtpQuotaKey,
+} from '../../../apps/api/src/modules/admin/confirm/admin-otp.keys';
 import {
   adminAnonymousLimitKey,
   adminCodeRefusedLogKey,
@@ -33,6 +46,8 @@ export function flowOwner(e2e: PaymentsE2e, telegramId: bigint) {
   const nonces = new Set<string>();
   let adminId: string | null = null;
   let cookie: string | null = null;
+  const challenges = new Set<string>();
+  const outbox = () => e2e.app().get<Queue>(getQueueToken(QUEUES.TG_OUTBOX));
 
   const nextIp = (): string => {
     ipSeq += 1;
@@ -85,14 +100,42 @@ export function flowOwner(e2e: PaymentsE2e, telegramId: bigint) {
     cookie = `${name}=${value}`;
   }
 
+  /**
+   * K15 A-3: a price change needs the owner's step-up code, as the SPA gets it: `POST
+   * /admin/confirmations` with the same price field, then the code from the bot message (the
+   * outbox job). No code when the server says the price does not change (OTP_NOT_REQUIRED).
+   */
+  async function priceCode(
+    skuId: string,
+    fixedPriceTiyin: string | null,
+  ): Promise<AdminOtpAnswer | null> {
+    if (cookie === null) throw new Error('the owner is not signed in');
+    const res = await inject('POST', `${ADMIN_API}/confirmations`, spa({ cookie }), {
+      action: 'catalog.skuUpdate',
+      targetId: skuId,
+      fixedPriceTiyin,
+    });
+    if (res.statusCode === 400) return null;
+    expect(res.statusCode).toBe(201);
+    const { challengeId } = res.json<{ data: { challengeId: string } }>().data;
+    challenges.add(challengeId);
+    const job = await outbox().getJob(adminOtpJobId(challengeId));
+    const data: unknown = job?.data;
+    const text = typeof data === 'object' && data !== null && 'text' in data ? data.text : '';
+    await job?.remove();
+    return { challengeId, code: codeIn(typeof text === 'string' ? text : '') };
+  }
+
   /** `PATCH /admin/skus/:id { fixedPriceTiyin }` as the owner: 200 and the parsed answer. */
   async function setFixedPrice(skuId: string, fixed: bigint | null): Promise<AdminSkuResponse> {
     if (cookie === null) throw new Error('the owner is not signed in');
+    const fixedPriceTiyin = fixed === null ? null : fixed.toString();
+    const otp = await priceCode(skuId, fixedPriceTiyin);
     const res = await inject(
       'PATCH',
       `${ADMIN_API}/skus/${skuId}`,
       spa({ cookie, 'idempotency-key': randomUUID() }),
-      { fixedPriceTiyin: fixed === null ? null : fixed.toString() },
+      { fixedPriceTiyin, ...(otp === null ? {} : { otp }) },
     );
     expect(res.statusCode).toBe(200);
     const answer = AdminSkuResponseSchema.parse(res.json<{ data: unknown }>().data);
@@ -113,9 +156,17 @@ export function flowOwner(e2e: PaymentsE2e, telegramId: bigint) {
     if (adminId === null) return;
     const db = e2e.db();
     const sessions = await db.adminSession.findMany({ where: { adminId }, select: { id: true } });
-    const outbox = e2e.app().get<Queue>(getQueueToken(QUEUES.TG_OUTBOX));
-    for (const { id } of sessions) await outbox.remove(`adminlogin-${id}`).catch(() => 0);
+    for (const { id } of sessions)
+      await outbox()
+        .remove(`adminlogin-${id}`)
+        .catch(() => 0);
+    for (const id of challenges)
+      await outbox()
+        .remove(adminOtpJobId(id))
+        .catch(() => 0);
     const keys = [
+      ...[...challenges].map(adminOtpKey),
+      adminOtpQuotaKey(adminId, tashkentDayKey(new Date())),
       ...[...ips].map(adminAnonymousLimitKey),
       ...sessions.flatMap(({ id }) => [adminSessionLimitKey(id), adminWriteLimitKey(id)]),
       ...[...nonces].map((n) => `adm:login-origin:${createHash('sha256').update(n).digest('hex')}`),

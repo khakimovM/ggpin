@@ -1,9 +1,9 @@
-# ggpin reverse proxy (P11-S3, D-73 (4) Caddy, (10) admin only through WireGuard). Owner runbook:
+# ggpin reverse proxy (P11-S3, D-73 (4) Caddy; admin public since D-98). Owner runbook:
 # deploy/proxy/README.md. Domains and the TLS issuer come from the environment (compose.prod.yml), so
 # the brand domain lives in /etc/ggpin/compose.env, not here:
 #   SITE_DOMAIN   e.g. ggpin.uz      (web; www.<SITE_DOMAIN> redirects to it)
 #   API_DOMAIN    e.g. api.ggpin.uz  (api, without the admin API)
-#   ADMIN_DOMAIN  e.g. admin.ggpin.uz (admin SPA + the admin API under /api, WireGuard peers only)
+#   ADMIN_DOMAIN  e.g. admin.ggpin.uz (admin SPA + the admin API under /api; public, path allowlist)
 #   PROXY_TLS     the ACME account e-mail in production; "internal" only for a local test
 #   PROXY_ACME_CA ACME directory (Let's Encrypt production by default; staging for the first try)
 #
@@ -159,7 +159,7 @@ www.{$SITE_DOMAIN} {
 		respond 404
 	}
 
-	# The admin API is served only on the admin name, behind WireGuard (D-73 (10), S3-1). Closed here:
+	# The admin API is served only on the admin name (S3-1), never here. Closed here:
 	# every path whose segment after /api[/vN] STARTS with "admin" (no terminator, so nothing depends
 	# on what the API decodes after it: %3F, %23, %00). No public route has such a first segment; a
 	# public id that starts with "admin" (/api/v1/orders/adminq3...) still passes. Case-insensitive,
@@ -197,49 +197,53 @@ www.{$SITE_DOMAIN} {
 	}
 }
 
-# --- admin SPA + admin API: WireGuard peers only (D-73 (10)) -------------------------------------
+# --- admin SPA + admin API: public, path allowlist only (D-98) -----------------------------------
 {$ADMIN_DOMAIN} {
 	import common
-	# Exactly the peers of deploy/vps/README.md step 4: owner computer 10.66.0.2, partner computer
-	# 10.66.0.3, owner phone 10.66.0.4, partner phone 10.66.0.5 (phones: README-4.md, 2026-12-09). Not
-	# the /24: the server's own 10.66.0.1 and any future peer stay out until added here on purpose
-	# (README step 4, new peer). NOT private_ranges either: that would also admit the 172.x Docker
-	# addresses of api/web/admin on the edge network. ACME challenges are answered before this route,
-	# so certificates still renew.
-	@not_vpn not remote_ip 10.66.0.2/32 10.66.0.3/32 10.66.0.4/32 10.66.0.5/32
-	handle @not_vpn {
+	# Reachable from any address; WireGuard guards SSH only. The protection is the API's own: Telegram
+	# login only for ADMIN_TELEGRAM_IDS + an active AdminUser, short sessions, login alerts and rate
+	# limits keyed on the client address Caddy writes into X-Forwarded-For (TRUST_PROXY). This vhost
+	# narrows WHAT the admin name serves: the admin API, the liveness probe and the SPA, nothing else.
+	# The handles below are mutually exclusive and tried in the order written (named matchers).
+
+	# Dot segments (also as %2e) never occur in a SPA or admin API path (as on the api name, F-4).
+	@dot_seg vars_regexp dot_seg {http.request.uri.path} (^|/)\.{1,2}(/|$)
+	handle @dot_seg {
 		respond 404
 	}
-	# Everything below runs only for a peer: the catch-all handle sorts after @not_vpn, and the three
-	# inner matchers are disjoint, so their order does not matter.
+	# The admin image's own container healthcheck (apps/admin/docker/Caddyfile) is not for the internet.
+	@static_health path /healthz /healthz/*
+	handle @static_health {
+		respond 404
+	}
+
+	# The SPA calls the admin API on its own origin (VITE_API_URL=https://<ADMIN_DOMAIN>/api/v1).
+	# Checked twice: `path` on the cleaned path, and the decoded path BEFORE cleaning (the raw path is
+	# what the API routes on) must carry the same prefix in lower case. The rest of /api (readiness,
+	# orders, payments, the webhook, any other letter case) is 404 on this name.
+	@admin_api {
+		path /api/v1/admin /api/v1/admin/* /api/v1/health/live
+		vars_regexp admin_raw {http.request.uri.path} ^/api/v1/(admin(/|$)|health/live$)
+	}
+	handle @admin_api {
+		request_body {
+			max_size 1MB
+		}
+		reverse_proxy api:5000 {
+			import upstream_timeouts
+		}
+	}
+	@other_api path /api /api/*
+	handle @other_api {
+		respond 404
+	}
+	# Static files; the SPA never POSTs to them.
 	handle {
-		# The SPA calls the admin API on its own origin (VITE_API_URL=https://<ADMIN_DOMAIN>/api/v1),
-		# so those requests come from the peer's WireGuard address, never from a public IP. Only the
-		# admin API and the liveness probe; the rest of /api (readiness included) is 404 here.
-		@admin_api path /api/v1/admin /api/v1/admin/* /api/v1/health/live
-		handle @admin_api {
-			request_body {
-				max_size 1MB
-			}
-			reverse_proxy api:5000 {
-				import upstream_timeouts
-			}
+		request_body {
+			max_size 64KB
 		}
-		@other_api {
-			path /api /api/*
-			not path /api/v1/admin /api/v1/admin/* /api/v1/health/live
-		}
-		handle @other_api {
-			respond 404
-		}
-		# Static files; the SPA never POSTs to them.
-		handle {
-			request_body {
-				max_size 64KB
-			}
-			reverse_proxy admin:8080 {
-				import upstream_timeouts
-			}
+		reverse_proxy admin:8080 {
+			import upstream_timeouts
 		}
 	}
 }

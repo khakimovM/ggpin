@@ -1,5 +1,6 @@
 import type { AdminUser } from '@repo/db';
 import { AUDIT_EXPORT_COLUMNS } from '@repo/shared';
+import type { ReviewEffects } from '../../../payments/review-effects';
 import type { AdminPrincipal } from '../../common/admin-request';
 import type { AdminThrottle } from '../../common/admin-throttle';
 import { AdminAuditService } from '../admin-audit.service';
@@ -42,7 +43,15 @@ function service(rows: AuditRowSource[]) {
       return Promise.resolve();
     },
   } as unknown as AdminThrottle;
-  return { svc: new AdminAuditService(repo, throttle), calls, recorded, counted };
+  const alerted: string[] = [];
+  const effects = {
+    adminAction: (auditId: string) => {
+      alerted.push(auditId);
+      return Promise.resolve(true);
+    },
+  } as unknown as ReviewEffects;
+  const svc = new AdminAuditService(repo, throttle, effects);
+  return { svc, calls, recorded, counted, alerted };
 }
 
 const principal = (role: AdminUser['role']): AdminPrincipal =>
@@ -65,6 +74,12 @@ describe('AdminAuditService.export', () => {
     const lines = csv.split('\r\n');
     expect(lines[0]).toBe(AUDIT_EXPORT_COLUMNS.map((column) => `"${column}"`).join(','));
     expect(lines).toHaveLength(4); // header, two rows, trailing empty
+  });
+
+  it('announces every export to the owners through the adminAction alert (K15 A-3)', async () => {
+    const { svc, alerted } = service([row(1)]);
+    await read(await svc.export(principal('OWNER'), '10.0.0.1', { limit: 10 }));
+    expect(alerted).toEqual(['audit1']);
   });
 
   it('neutralises formula cells and never writes a secret', async () => {

@@ -39,6 +39,8 @@ export function ownerActor(): AdminActor {
     permission: 'catalog.skuUpdate',
     request: { auditId: IDS.audit, requestHash: 'h'.repeat(64) },
     deadline: OPEN_DEADLINE,
+    // K15 A-3: a SKU price change needs a verified step-up code; the fake verifies any.
+    stepUp: { verify: () => Promise.resolve() },
   };
 }
 
