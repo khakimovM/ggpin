@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { BRAND } from '@repo/shared';
 import { INTENT_ID } from '../fixtures/payments';
 import { tgPressMain } from '../fixtures/telegram';
 import { shot } from '../pay/pay-support';
@@ -28,7 +29,7 @@ test.describe('an unfinished request', () => {
       await expect(sheet).toContainText(/\d+:\d\d/);
       const notes = sheet.getByRole('note');
       for (const key of ['exact', 'cardChanges', 'own', 'noCancelled'] as const) {
-        await expect(notes).toContainText(tgTopup(lang).notes[key]);
+        await expect(notes).toContainText(tgTopup(lang).notes[key].replace('{brand}', BRAND.name));
       }
       expect(await axeViolations(page)).toEqual([]);
       await shot(page, testInfo, `tg-topup-pending-${lang}-light`);
@@ -93,7 +94,9 @@ test.describe('waiting', () => {
         // The transfer notes, in a note block beside the amount (docs/04 "Frontend talablari" 7).
         const notes = main(page).getByRole('note');
         for (const key of ['exact', 'cardChanges', 'own', 'noCancelled'] as const) {
-          await expect(notes).toContainText(tgTopup(lang).notes[key]);
+          await expect(notes).toContainText(
+            tgTopup(lang).notes[key].replace('{brand}', BRAND.name),
+          );
         }
         await expect(page.locator('body')).not.toContainText('9860');
         expect(await overflow(page)).toBeLessThanOrEqual(0);

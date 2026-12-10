@@ -144,7 +144,7 @@ test.describe('the token in the address', () => {
   test('a token the server does not know (404) is the same screen', async ({ page }) => {
     await openPay(page, { payments: { payView: 'notFound' } });
     await expect(main(page)).toContainText(t('uz').invalid.title);
-    await expect(main(page)).toContainText(t('uz').invalid.body);
+    await expect(main(page)).toContainText(t('uz').invalid.body.replace('{brand}', BRAND.name));
   });
 });
 
@@ -211,7 +211,7 @@ test.describe('waiting for the money', () => {
   }) => {
     await openPay(page, { payments: { ownerHint: null } });
     await expect(page.getByTestId('pay-owner')).toHaveCount(0);
-    await expect(main(page)).toContainText(t('uz').foreign);
+    await expect(main(page)).toContainText(t('uz').foreign.replace('{brand}', BRAND.name));
   });
 
   test('copy buttons copy the digits and say what they copied (a toast and the button)', async ({
