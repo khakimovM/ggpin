@@ -2,6 +2,7 @@
 
 import { Icon } from '@repo/ui';
 import { ShieldAlert, UserRound } from 'lucide-react';
+import { BRAND } from '@repo/shared';
 import { useTranslations } from 'next-intl';
 
 /**
@@ -27,7 +28,9 @@ export function PayOwnerNote({ ownerHint }: { ownerHint: string | null }) {
             {t('owner', { hint: ownerHint })}
           </span>
         )}
-        <span className="text-sm leading-5 font-semibold text-pretty">{t('foreign')}</span>
+        <span className="text-sm leading-5 font-semibold text-pretty">
+          {t('foreign', { brand: BRAND.name })}
+        </span>
       </div>
     </section>
   );

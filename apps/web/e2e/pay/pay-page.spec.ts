@@ -1,3 +1,4 @@
+import { BRAND } from '@repo/shared';
 import { expect, test } from '@playwright/test';
 import { INTENT_ID, PAY_TOKEN } from '../fixtures/payments';
 import { axeViolations, overflow } from '../tg/support';
@@ -169,7 +170,7 @@ test.describe('waiting for the money', () => {
         await expect(page.getByTestId('pay-card-holder')).toHaveText('ALISHER K.');
         // Whose account it tops up, and that it is only for one's own (D-37 (7)).
         await expect(page.getByTestId('pay-owner')).toContainText('S***r');
-        await expect(main(page)).toContainText(t(lang).foreign);
+        await expect(main(page)).toContainText(t(lang).foreign.replace('{brand}', BRAND.name));
         await expect(main(page)).toContainText(t(lang).cardChanges);
         await expect(main(page)).toContainText(t(lang).noCancelled);
         await expect(main(page)).toContainText(t(lang).warn);

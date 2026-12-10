@@ -16,23 +16,16 @@ function strings(catalog: unknown, prefix = ''): [string, string][] {
   );
 }
 
-/**
- * Texts the web app renders without a `brand` value today (apps/web PayOwnerNote, PayFinal,
- * TopupNotes). Each moves to `{brand}` together with its web caller; until then the list may
- * only shrink.
- */
-const WEB_PENDING = ['pay.foreign', 'pay.invalid.body', 'tg.topup.notes.own'];
-
 describe('the brand in the catalogs', () => {
   it.each([
     ['uz', uz],
     ['ru', ru],
     ['admin.uz', admin],
-  ] as const)('%s never types the brand in (only the listed web texts, for now)', (_n, catalog) => {
+  ] as const)('%s never types the brand in', (_n, catalog) => {
     const typed = strings(catalog)
       .filter(([, text]) => text.toLowerCase().includes(BRAND.name))
       .map(([key]) => key);
-    expect(typed.filter((key) => !WEB_PENDING.includes(key))).toEqual([]);
+    expect(typed).toEqual([]);
   });
 
   it('the closed beta note names the brand through {brand} in both languages', () => {
