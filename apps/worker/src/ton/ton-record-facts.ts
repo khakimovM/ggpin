@@ -10,7 +10,8 @@ import { hashHex, rawAddress } from './ton-address';
 import type { TonAccountState } from './ton-gateway';
 
 // What `ton:selftest --record` keeps of a transaction (S12, plan Q-15): the fields the classifier,
-// TON_BOUNCE_FEE_MAX_NANO, destGraceSec and the fake chain are to be settled against - fees,
+// TON_BOUNCE_FEE_MAX_NANO, destGraceSec and the fake chain are checked against (settled from the
+// 2026-12-10 run; ton-selftest-recorded-chain.spec.ts compares the fake chain with it) - fees,
 // `now` (the chain timestamp), `aborted`, the compute / action / bounce phases, the messages'
 // values and bounce flags. Parsed locally from the BOC the gateway returned (@ton/core), because
 // toncenter's JSON does not carry `aborted` or the phases. Addresses and hashes are written raw

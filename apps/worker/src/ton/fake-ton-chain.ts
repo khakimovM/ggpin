@@ -8,23 +8,35 @@ import {
   loadTransaction,
   storeMessage,
   storeTransaction,
+  type AccountStatus,
   type Address,
   type DictionaryValue,
   type Message,
   type MessageRelaxed,
   type Transaction,
+  type TransactionComputePhase,
   type TransactionDescriptionGeneric,
 } from '@ton/core';
 
 // Builders of REAL @ton/core transactions for the fake chain (dev dry run and tests). Every
 // transaction is serialized with `storeTransaction` and read back with `loadTransaction`, so the
 // classifier sees exactly what it would get from toncenter's BOCs: real cells, real hashes. The
-// numbers (fees, sizes) are plausible placeholders, not recorded values.
+// fees are the ones the owner's testnet record shows (`ton:selftest --record`, 2026-12-10, S12;
+// __fixtures__/ton-selftest-2026-12-10/chain.json): sizes and the other numbers are placeholders.
 
 const OP_SIGNED_EXTERNAL = 0x7369676e;
 const SIGNATURE_BITS = 512;
-export const FAKE_TX_FEE_NANO = 2_000_000n;
-export const FAKE_FWD_FEE_NANO = 400_000n;
+/** Our W5R1 transaction for one plain send (step C: `totalFeesNano`). */
+export const FAKE_TX_FEE_NANO = 474_958n;
+/** Its compute phase (step C: `gasFees`, `gasUsed`, `vmSteps`). */
+const SEND_GAS = { fees: 329_268n, used: 4_939n, steps: 143 } as const;
+/** `forwardFee` of an internal message without a StateInit (steps C and the bounce). */
+export const FAKE_FWD_FEE_NANO = 44_446n;
+/** The sender's share of the forward fee (step C: `totalActionFees`; the bounce: `messageFees`). */
+export const FAKE_ACTION_FEE_NANO = 22_221n;
+/** A wallet's compute phase for an inbound internal message (the return of C, B's subwallet). */
+export const FAKE_RECEIVE_FEE_NANO = 51_868n;
+const RECEIVE_GAS = { fees: FAKE_RECEIVE_FEE_NANO, used: 778n, steps: 23 } as const;
 
 const MESSAGE_VALUE: DictionaryValue<Message> = {
   serialize: (message, builder) => {
@@ -91,6 +103,8 @@ interface TxShape {
   readonly fee: bigint;
   readonly description: TransactionDescriptionGeneric;
   readonly deploy?: boolean;
+  /** The account's status before and after (default: active, or uninitialized when deploying). */
+  readonly statuses?: readonly [AccountStatus, AccountStatus];
 }
 
 /** Serializes and reads back: the result has the real `raw` cell and `hash()`. */
@@ -105,8 +119,8 @@ export function buildTx(shape: TxShape): Transaction {
     prevTransactionLt: shape.prev?.lt ?? 0n,
     now: shape.now,
     outMessagesCount: shape.outMessages.length,
-    oldStatus: shape.deploy === true ? 'uninitialized' : 'active',
-    endStatus: 'active',
+    oldStatus: shape.statuses?.[0] ?? (shape.deploy === true ? 'uninitialized' : 'active'),
+    endStatus: shape.statuses?.[1] ?? 'active',
     inMessage: shape.inMessage,
     outMessages,
     totalFees: { coins: shape.fee },
@@ -120,49 +134,71 @@ export function buildTx(shape: TxShape): Transaction {
 
 export interface PhaseOptions {
   readonly computeOk?: boolean;
+  /**
+   * 'skipped': the account has no code (the recorded abort of an empty account: compute
+   * `skipped`/`no-state`, no action phase). 'receive': a wallet taking an inbound internal
+   * message. 'send' (default): our wallet's signed send.
+   */
+  readonly compute?: 'send' | 'receive' | 'skipped';
   readonly totalActions?: number;
   readonly skippedActions?: number;
   readonly aborted?: boolean;
   readonly bounce?: 'ok' | 'no-funds' | null;
+  /** The recorded chain runs the credit phase first unless the inbound message is bounceable. */
+  readonly creditFirst?: boolean;
+  /** The value the credit phase credited (an inbound internal message). */
+  readonly creditNano?: bigint;
 }
 
-/** A generic description with a VM compute phase and (when it ran) an action phase. */
-export function genericDescription(options: PhaseOptions = {}): TransactionDescriptionGeneric {
+function computePhaseOf(options: PhaseOptions): TransactionComputePhase {
+  if (options.compute === 'skipped') return { type: 'skipped', reason: 'no-state' };
   const computeOk = options.computeOk ?? true;
+  const gas = options.compute === 'receive' ? RECEIVE_GAS : SEND_GAS;
+  return {
+    type: 'vm',
+    success: computeOk,
+    messageStateUsed: false,
+    accountActivated: false,
+    gasFees: gas.fees,
+    gasUsed: gas.used,
+    gasLimit: 1_000_000n,
+    mode: 0,
+    exitCode: computeOk ? 0 : 35,
+    vmSteps: gas.steps,
+    vmInitStateHash: 0n,
+    vmFinalStateHash: 0n,
+  };
+}
+
+/** A generic description: compute phase, then (when the compute phase succeeded) the action phase. */
+export function genericDescription(options: PhaseOptions = {}): TransactionDescriptionGeneric {
+  const ran = options.compute !== 'skipped' && (options.computeOk ?? true);
   const totalActions = options.totalActions ?? 0;
   const skipped = options.skippedActions ?? 0;
+  const created = totalActions - skipped;
   const size = { cells: 1n, bits: 700n };
   return {
     type: 'generic',
-    creditFirst: true,
+    creditFirst: options.creditFirst ?? true,
     storagePhase: { storageFeesCollected: 0n, statusChange: 'unchanged' },
-    computePhase: {
-      type: 'vm',
-      success: computeOk,
-      messageStateUsed: false,
-      accountActivated: false,
-      gasFees: FAKE_TX_FEE_NANO,
-      gasUsed: 4_000n,
-      gasLimit: 1_000_000n,
-      mode: 0,
-      exitCode: computeOk ? 0 : 35,
-      vmSteps: 100,
-      vmInitStateHash: 0n,
-      vmFinalStateHash: 0n,
-    },
-    actionPhase: computeOk
+    creditPhase:
+      options.creditNano === undefined ? null : { credit: { coins: options.creditNano } },
+    computePhase: computePhaseOf(options),
+    actionPhase: ran
       ? {
           success: true,
           valid: true,
           noFunds: false,
           statusChange: 'unchanged',
-          totalFwdFees: FAKE_FWD_FEE_NANO,
-          totalActionFees: FAKE_FWD_FEE_NANO / 2n,
+          // Recorded: with no message created both fees are absent (null), not zero.
+          totalFwdFees:
+            created > 0 ? BigInt(created) * (FAKE_FWD_FEE_NANO + FAKE_ACTION_FEE_NANO) : null,
+          totalActionFees: created > 0 ? BigInt(created) * FAKE_ACTION_FEE_NANO : null,
           resultCode: 0,
           totalActions,
           specActions: 0,
           skippedActions: skipped,
-          messagesCreated: totalActions - skipped,
+          messagesCreated: created,
           actionListHash: 0n,
           totalMessageSize: size,
         }
@@ -172,11 +208,15 @@ export function genericDescription(options: PhaseOptions = {}): TransactionDescr
         ? {
             type: 'ok',
             messageSize: size,
-            messageFees: FAKE_FWD_FEE_NANO,
+            messageFees: FAKE_ACTION_FEE_NANO,
             forwardFees: FAKE_FWD_FEE_NANO,
           }
         : options.bounce === 'no-funds'
-          ? { type: 'no-funds', messageSize: size, requiredForwardFees: FAKE_FWD_FEE_NANO }
+          ? {
+              type: 'no-funds',
+              messageSize: size,
+              requiredForwardFees: FAKE_FWD_FEE_NANO + FAKE_ACTION_FEE_NANO,
+            }
           : null,
     aborted: options.aborted ?? false,
     destroyed: false,
