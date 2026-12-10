@@ -30,8 +30,13 @@ export function registerLang(bot: TelegramBot, deps: BotDeps): void {
       });
       // A new user's first /start ends here (language picker), not in sendWelcome: the closed
       // beta note must reach them too (D-73 (12)). Only after that first choice (the picker of
-      // the first /start): a later /lang change is not a reason to repeat it (K9).
-      if (choice.first && betaClosedFor(deps.config, ctx.user.telegramId)) {
+      // the first /start): a later /lang change is not a reason to repeat it (K9), nor is a
+      // replay of the old button (B-L1: claim is true once per account).
+      if (
+        choice.first &&
+        betaClosedFor(deps.config, ctx.user.telegramId) &&
+        (await deps.firstChoice.claim(ctx.user.telegramId))
+      ) {
         await ctx.reply(betaClosedText(ctx), { parse_mode: 'HTML' });
       }
       if (ctx.chat !== undefined) await deps.menu.setForChat(ctx.chat.id, ctx.locale);

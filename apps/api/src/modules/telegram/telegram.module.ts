@@ -7,6 +7,7 @@ import { BotHandlersService } from './bot-handlers.service';
 import { BotLifecycleService } from './bot-lifecycle.service';
 import { BotSetupService } from './bot-setup.service';
 import { botProvider } from './bot.provider';
+import { FirstChoiceStore } from './first-choice-store';
 import { LoginContactStore } from './login-contact-store';
 import { TelegramWebhookController } from './telegram-webhook.controller';
 
@@ -16,6 +17,7 @@ import { TelegramWebhookController } from './telegram-webhook.controller';
   providers: [
     botProvider,
     LoginContactStore,
+    FirstChoiceStore,
     BotSetupService,
     BotHandlersService,
     BotLifecycleService,

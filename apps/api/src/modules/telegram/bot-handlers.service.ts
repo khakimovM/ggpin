@@ -9,6 +9,7 @@ import { UsersService } from '../users/users.service';
 import { BotSetupService } from './bot-setup.service';
 import { BOT, type TelegramBot } from './bot.provider';
 import { installHandlers } from './install-handlers';
+import { FirstChoiceStore } from './first-choice-store';
 import { LoginContactStore } from './login-contact-store';
 
 // Registers handlers in onModuleInit, i.e. before BotLifecycleService (onApplicationBootstrap)
@@ -27,6 +28,7 @@ export class BotHandlersService implements OnModuleInit {
     private readonly adminLogin: AdminLoginService,
     private readonly adminSessions: AdminSessionService,
     private readonly loginContact: LoginContactStore,
+    private readonly firstChoice: FirstChoiceStore,
     private readonly setup: BotSetupService,
   ) {}
 
@@ -38,6 +40,7 @@ export class BotHandlersService implements OnModuleInit {
       adminLogin: this.adminLogin,
       adminSessions: this.adminSessions,
       loginContact: this.loginContact,
+      firstChoice: this.firstChoice,
       clock: this.clock,
       // Only what the bot needs: AppConfig holds every secret.
       config: {
