@@ -20,7 +20,7 @@ jobs:
         options: >-
           --health-cmd "pg_isready -U ggpin" --health-interval 5s --health-retries 10
       redis:
-        image: redis:7-alpine
+        image: redis:7.4.12-alpine
         ports: ['6379:6379']
     env:
       DATABASE_URL: postgresql://ggpin:ggpin@localhost:5432/ggpin_test
@@ -93,7 +93,7 @@ jobs:
         options: >-
           --health-cmd "pg_isready -U ggpin" --health-interval 5s --health-retries 10
       redis:
-        image: redis:7-alpine
+        image: redis:7.4.12-alpine
         ports: ['6379:6379']
         options: >-
           --health-cmd "redis-cli ping" --health-interval 5s --health-retries 10

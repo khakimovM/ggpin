@@ -127,8 +127,10 @@ production’da rol majburiy, `all` rad etiladi).
   har env faylda o‘z foydalanuvchisi) — `deploy/vps/README-3.md`. Runtime’ni superuser yoki egaga qaytarish taqiqlangan (qaytarishda ham).
 - **F-6 dan keyin ham qolgan xavf (Q8, qabul qilingan):** buzilgan `bankfeed` baribir `TOPUP` yozadi — bu uning o‘z vazifasi, uni faqat
   guard’lar, karta cheki va limitlar cheklaydi (pastdagi 1-band); buzilgan `worker` mavjud `PAID` buyurtmalar uchun limit ichida TON
-  chiqaradi (2-band). Redis: har rol Redis’ni yuklab qo‘yishi mumkin (Lua, xotira, ulanishlar), `EVAL` hamma rolda (Redis 7.4.9 Lua CVE’lari
-  launch oldidan qayta ko‘riladi), producer rate cap yo‘q, `ops` `ACL LOG RESET` bilan izni o‘chira oladi, BullMQ yangilanishida parent va
+  chiqaradi (2-band). Redis: har rol Redis’ni yuklab qo‘yishi mumkin (Lua, xotira, ulanishlar), `EVAL` hamma rolda (Redis 7.4.12 ga ko‘tarildi:
+  7.4.9 dan keyingi ma’lum tuzatishlar — client eviction’dagi blocked-client UAF, `SORT`/`GEORADIUS`/`XREAD`/`XREADGROUP` orqali ACL
+  kalit-ruxsat aylanib o‘tishi, noto‘g‘ri arity’li `EVAL` da ACL kalit tekshiruvining OOB o‘qishi, RDB `SLOT_INFO` — yopildi; manba: Redis
+  7.4 release notes, 7.4.10–7.4.12; Lua/`EVAL` orqali kelajakdagi xatolar xavfi qabul qilingan, har Redis patch’ida qayta ko‘riladi), producer rate cap yo‘q, `ops` `ACL LOG RESET` bilan izni o‘chira oladi, BullMQ yangilanishida parent va
   dependency kalitlari qayta tekshiriladi; Redis AUTH va scram urinishlarni sekinlashtirmaydi (himoya — 256-bit parollar, ichki tarmoq,
   preflight log skani).
 - **P11-S6 DB rollaridan keyin qolgan xavflar** (security audit, S6-C, 2026-11-29; qaror D-77). Rollar, RLS va Migratsiya 12 triggerlari
