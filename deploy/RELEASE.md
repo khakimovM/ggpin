@@ -194,11 +194,42 @@ yoki DNS-01 (Caddy plagini = yangi bog‘liqlik) — ega qarori.
 
 Har reliz uchun shu yerga yoziladi; bajarilgandan keyin ham o‘chirilmaydi (qaysi reliz nimani talab qilganini ko‘rish uchun).
 
-### WireGuard DNS — telefondan admin (2026-12-09)
+### Admin panel ochiq internetda (2026-12-10, D-98)
 
-`deploy.sh` ning preflight qadami (`preflight.sh` → `preflight-dns.sh`) unbound’siz xostda **FAIL** beradi va deploy to‘xtaydi.
-Shu relizdan oldin VPS’da bir marta [vps/README-4.md](vps/README-4.md) 16-qadam (unbound faqat `10.66.0.1:53`, ufw `53 on wg0`)
-bajariladi. Caddyfile’dagi yangi telefon manzillari (`10.66.0.4`, `10.66.0.5`) shu reliz bilan keladi.
+Admin vhost endi WireGuard manzillarini tekshirmaydi: panel istalgan qurilmadan ochiladi, proxy faqat yo‘llarni cheklaydi
+([proxy/README.md](proxy/README.md) §6). Preflight’da unbound tekshiruvi yo‘q (`preflight-dns.sh` olib tashlandi).
+
+**Reliz sharti:** `fix/admin-public` faqat `fix/admin-login-alert` bilan **bitta relizda** (yoki undan keyin) chiqadi — panel
+alertsiz va limitsiz bir kun ham ochiq turmaydi. Ikkalasi bir reliz SHA’sida bo‘lmasa, deploy qilinmaydi.
+
+Relizdan **oldin**, bir marta:
+
+1. Har admin akkauntida Telegram 2FA — [vps/README-4.md](vps/README-4.md) 16-qadam (yo‘q bo‘lsa — `admin:deactivate`, 2FA’gacha).
+2. Kompyuterlardagi `hosts` faylidan `10.66.0.1 admin.ggpin.uz` qatori o‘chiriladi; telefonlardagi WireGuard profili kerak emas.
+
+Deploydan **keyin** (smoke’dan so‘ng, VPN o‘chiq qurilmadan) — o‘tmasa panel ochiq qolmaydi, §4 (Rollback) tartibida qaytariladi:
+
+1. Admin panelga kiring → egaga **admin login alerti** keladi (kim, vaqt, IP). Kelmasa — to‘xtang.
+2. Login sahifasida bot kodini **5 marta xato** kiriting → o‘sha kod yaroqsiz bo‘ladi va egaga «kod tugadi» alerti keladi (yangi kod so‘rash mumkin). Lockout (30 daqiqada 10 xato) relizda sinalmaydi — o‘zingizni 30 daqiqaga panelsiz qoldirmang.
+3. `curl -s -o /dev/null -w '%{http_code}\n' https://admin.ggpin.uz/api/v1/orders` → `404`; `.../healthz` → `404`.
+
+2026-12-09 dagi unbound (WireGuard DNS) VPS’ga o‘rnatilgan bo‘lsa — olib tashlanadi (preflight qoldiqni WARN qiladi):
+
+```bash
+sudo systemctl disable --now unbound
+sudo apt-get purge -y unbound && sudo rm -f /etc/unbound/unbound.conf.d/ggpin-wg.conf
+sudo systemctl unmask unbound-resolvconf.service
+sudo ufw delete allow in on wg0 to any port 53 proto udp
+sudo ufw delete allow in on wg0 to any port 53 proto tcp
+sudo ss -H -ltnup | grep -E ':53[[:space:]]'       # faqat 127.0.0.53 / 127.0.0.54 (systemd-resolved)
+sudo ufw status | grep -E '^53' || echo "53 qoidasi yo‘q"
+```
+
+Telefon peer’lari (`10.66.0.4`, `10.66.0.5`) `wg0.conf` ga qo‘shilgan bo‘lsa — o‘chiriladi va `sudo systemctl restart wg-quick@wg0`.
+
+### WireGuard DNS — telefondan admin (2026-12-09) — bekor qilingan
+
+D-98 bilan bekor qilindi (yuqoridagi bo‘lim): unbound talab qilinmaydi, telefon manzillari Caddyfile’dan olindi.
 
 ### 9-bosqich: SKU qatʼiy narxi (D-87)
 

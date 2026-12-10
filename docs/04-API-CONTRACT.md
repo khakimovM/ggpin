@@ -1267,7 +1267,7 @@ o‘xshash harflar (`А`, `С`, `О` …) lotinchaga almashtiriladi. Generatsiya
   olmaydi; SPA har doim `fetch` — `cors` rejimi). So‘rovda `Sec-Fetch-Site` bo‘lsa (ya’ni brauzer), `Origin` ham majburiy
   va `ADMIN_URL` ga teng bo‘lishi shart — aks holda `404` (S2-5); ikkala sarlavha ham yo‘q bo‘lsa (CLI, curl) bu qoida
   qo‘llanmaydi. **Bir origin (P11-S3, D-73 (10)).** Production’da admin API ochiq `api.ggpin.uz` da yo‘q (proxy `404`
-  beradi), u faqat SPA’ning o‘z origin’ida — `https://admin.ggpin.uz/api/v1/admin/*` (faqat WireGuard) — beriladi; SPA
+  beradi), u faqat SPA’ning o‘z origin’ida — `https://admin.ggpin.uz/api/v1/admin/*` (ochiq nom, proxy’da faqat admin yo‘llari; D-98) — beriladi; SPA
   `VITE_API_URL=https://admin.ggpin.uz/api/v1` bilan yig‘iladi. Brauzer bir origin’dagi `GET`/`HEAD` da `Origin`
   yubormaydi, shuning uchun S2-5 dan bitta istisno bor: `Origin`’siz o‘qish faqat quyidagilarning **hammasi** bajarilsa
   o‘tadi — metod `GET` yoki `HEAD`; `Sec-Fetch-Site` aynan `same-origin`; `Sec-Fetch-Mode` aynan `cors` yoki

@@ -2,7 +2,7 @@
 # ggpin admin image (apps/admin: React + Vite SPA) — static files behind a minimal Caddy server.
 # Build context = repo root. VITE_* values are inlined into the bundle at BUILD time, so staging and
 # production are separate builds. The SPA calls the admin API on its OWN origin: the reverse proxy
-# sends /api/v1/admin/* of the admin name to the API, behind WireGuard (deploy/proxy/Caddyfile, S3-1):
+# sends /api/v1/admin/* of the admin name to the API, nothing else of /api (deploy/proxy/Caddyfile, S3-1, D-98):
 #   docker build -f apps/admin/Dockerfile -t ggpin-admin \
 #     --build-arg VITE_API_URL=https://admin.ggpin.uz/api/v1 --build-arg VITE_ENV_LABEL=PRODUCTION .
 # No VITE_* value is a secret (every value reaches the browser).

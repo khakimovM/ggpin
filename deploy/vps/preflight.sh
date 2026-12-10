@@ -3,7 +3,7 @@
 #
 # Proves the bootstrap of deploy/vps/README.md + README-2.md: Ubuntu 24.04, UTC + chrony, accounts
 # and sudo, SSH ed25519 keys only and only through WireGuard (D-73 (10)), ufw (IPv4 + IPv6),
-# listeners, WireGuard DNS (preflight-dns.sh); then (preflight-compose.sh) the compose project as compose renders it (images by digest,
+# listeners (a leftover resolver on the WireGuard address is a WARN); then (preflight-compose.sh) the compose project as compose renders it (images by digest,
 # users, secrets, env files, env names, host access); (preflight-runtime.sh) Docker, container uids, secret files,
 # the proxy's ACME settings, swap, core dumps, sysctl and unattended-upgrades; then
 # (preflight-access.sh) each env file's own DB role and Redis user, foreign secret names and the Redis
@@ -107,7 +107,7 @@ if [ "$(id -u)" -ne 0 ]; then
   exit 2
 fi
 HERE=$(cd "$(dirname "$0")" && pwd)
-for part in preflight-select.sh preflight-dns.sh preflight-compose.sh preflight-facts.py preflight-envfacts.py preflight-runtime.sh preflight-access.sh preflight-roles.sh preflight-witness.sh preflight-live.sh; do
+for part in preflight-select.sh preflight-compose.sh preflight-facts.py preflight-envfacts.py preflight-runtime.sh preflight-access.sh preflight-roles.sh preflight-witness.sh preflight-live.sh; do
   [ -r "$HERE/$part" ] || { echo "$part missing next to $0" >&2; exit 2; }
 done
 
@@ -209,7 +209,7 @@ fi
 systemctl is-enabled --quiet ssh.socket 2>/dev/null && warn "ssh.socket activation enabled: ListenAddress/Port in sshd_config are ignored (README step 5)"
 
 # ---------------------------------------------------------------------------------------------
-section "WireGuard ($WG_IF): SSH and admin only through the VPN (D-73 (10))"
+section "WireGuard ($WG_IF): SSH only through the VPN (D-73 (10); the admin panel is public since D-98)"
 if have wg; then
   if wg show interfaces 2>/dev/null | tr ' ' '\n' | grep -qx "$WG_IF"; then
     pass "$WG_IF up, $(wg show "$WG_IF" peers 2>/dev/null | grep -c .) peer(s)"
@@ -252,6 +252,8 @@ EOF
     case "$seen" in *" $p"*) pass "$p allowed" ;; *) fail "$p not allowed" ;; esac
   done
   if printf '%s\n' "$rules" | grep -q -E "^22(/tcp)? on $WG_IF .*ALLOW"; then pass "SSH allowed only on $WG_IF"; else warn "no SSH rule on $WG_IF (lockout risk)"; fi
+  # Leftover of the withdrawn phone resolver (2026-12-09; admin public since D-98): harmless on wg, not needed.
+  printf '%s\n' "$rules" | grep -q -E "^53(/(udp|tcp))? on ${WG_IF}[[:space:]]" && warn "ufw still allows 53 on $WG_IF: leftover of the withdrawn WireGuard DNS (RELEASE.md §8)"
 else
   fail "ufw not installed"
 fi
@@ -271,15 +273,13 @@ if have ss; then
     | grep -v -E '^(0\.0\.0\.0|\*|\[::\]|\[::1\]|\[fe[89ab][0-9a-f]:[0-9a-f:]*\]|127\.[0-9.]+|'"${WG_ADDR//./\\.}"')$' \
     | sort -u | tr '\n' ' ')
   if [ -z "$odd" ]; then pass "no listener on a specific non-loopback, non-VPN address"; else fail "listeners on specific addresses: $odd"; fi
+  printf '%s\n' "$addrs" | grep -q -x -E "${WG_ADDR//./\\.}:53" && warn "something listens on $WG_ADDR:53: leftover of the withdrawn WireGuard DNS (RELEASE.md §8)"
 fi
 
 # ---------------------------------------------------------------------------------------------
 # Which running containers are ggpin's (GGPIN_CONTAINERS), then Docker, secrets, swap, sysctl, updates.
 # shellcheck source-path=SCRIPTDIR source=preflight-select.sh
 . "$HERE/preflight-select.sh"
-# WireGuard DNS for the admin name (phones, README-4.md); needs env_value from preflight-select.sh.
-# shellcheck source-path=SCRIPTDIR source=preflight-dns.sh
-. "$HERE/preflight-dns.sh"
 # The compose project as compose renders it: users, images, secrets, env files, env names (round 4).
 # shellcheck source-path=SCRIPTDIR source=preflight-compose.sh
 . "$HERE/preflight-compose.sh"

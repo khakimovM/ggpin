@@ -16,7 +16,7 @@ function urlOf(value: string | undefined): URL | null {
  *     page could call admin routes with the admin Origin;
  *   - different from the API's own public origin (TELEGRAM_WEBHOOK_URL): the panel is a separate
  *     site; the P11-S3 proxy (`deploy/proxy/Caddyfile` on `feat/p11-launch`) serves the admin API
- *     on the panel's own origin (admin.ggpin.uz/api/v1/admin/*, WireGuard only) and never on
+ *     on the panel's own origin (admin.ggpin.uz/api/v1/admin/*, public name, admin paths only: D-98) and never on
  *     api.ggpin.uz, so a page on the public API name is never ADMIN_URL's origin
  *     (AdminCsrfGuard's same-origin read also checks Host);
  *   - a subdomain of the brand's domain (admin.ggpin.uz), the host the bot's code message names.
