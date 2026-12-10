@@ -132,6 +132,8 @@ describe('SKU table', () => {
 });
 
 describe('SKU dialog floor gate', () => {
+  const PREVIEW_WAIT = { timeout: 3000 };
+
   function openDialog() {
     const product = pubg();
     const sku = product.skus[1];
@@ -150,9 +152,13 @@ describe('SKU dialog floor gate', () => {
     fireEvent.change(within(dialog).getByRole('textbox', { name: 'Qatʼiy narx' }), {
       target: { value: '1 000' },
     });
-    const tick = await within(dialog).findByRole('checkbox', {
-      name: 'Bilaman, paket hozircha sotilmaydi',
-    });
+    // The preview waits for the 300 ms debounce and a query; the default 1 s findBy wait was
+    // too short on a loaded CI runner.
+    const tick = await within(dialog).findByRole(
+      'checkbox',
+      { name: 'Bilaman, paket hozircha sotilmaydi' },
+      PREVIEW_WAIT,
+    );
     const save = within(dialog).getByRole('button', { name: 'Saqlash' });
     expect(save).toBeDisabled();
     fireEvent.click(tick);
@@ -166,7 +172,7 @@ describe('SKU dialog floor gate', () => {
       target: { value: '900' },
     });
     expect(save).toBeDisabled();
-    const again = await within(dialog).findByRole('checkbox', { name: /Bilaman/ });
+    const again = await within(dialog).findByRole('checkbox', { name: /Bilaman/ }, PREVIEW_WAIT);
     expect(again).not.toBeChecked();
     expect(save).toBeDisabled();
   });
