@@ -126,7 +126,13 @@ describe('bank-feed listener parts (real Postgres + Redis)', () => {
   it('poll: one row per message (update + poll + restart), in id order, from the stored cursor', async () => {
     const card = await createCard(t.db);
     const repo = w.moduleRef.get(ListenerRepository);
-    const base = ((await repo.cursor('UZCARD_BOT')) ?? 0n) + 1_000n;
+    // The cursor must exist BEFORE the messages are put: with none (a fresh test DB, or this file
+    // run before any suite that ingests UZCARD_BOT, jest's order varies with its timing cache) the
+    // poll's first start begins at the chat's NEWEST id (D-52 M2) and correctly ingests nothing
+    // older, which is what made this test fail with no rows. GREATEST: an existing cursor stays.
+    const start = (await repo.cursor('UZCARD_BOT')) ?? 0n;
+    await repo.initCursor('UZCARD_BOT', start);
+    const base = start + 1_000n;
     const ids = [base + 3n, base + 1n, base + 2n];
     w.client.clear();
     for (const id of ids) w.client.put('UZCARD_BOT', message(id, card.last4));

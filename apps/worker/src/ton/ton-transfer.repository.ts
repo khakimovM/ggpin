@@ -1,14 +1,13 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import type { Prisma, TonTransferStatus, Tx } from '@repo/db';
 import { checkTonLimits, type TonLimits } from '@repo/shared';
-import { isUniqueViolation } from '../bank-feed/prisma-errors';
 import { PrismaService } from '../infra/prisma/prisma.service';
 import { latestHeldAtMs } from './held-at';
 import { tonHoldOf, type TonHold } from './ton-hold-of';
-import { isGuardRefusal, isLockNotAvailable, isOrderPayloadDuplicate } from './ton-db-errors';
 import { assertSignedPayload, orderSignRefusal } from './ton-order-sign-checks';
 import type { TonNetwork } from './ton-mnemonic';
 import type { TonHoldReason, TonStopReason } from './ton-payout';
+import { signErrorResult } from './ton-sign-errors';
 import {
   databaseLagSec,
   earlierLivePayout,
@@ -115,6 +114,8 @@ export type StoreResult =
   | { readonly kind: 'LINK_EXPIRED' }
   /** Another order's live transfer carries this payload: the unique index refused it (SA M-2). */
   | { readonly kind: 'DUPLICATE_PAYLOAD' }
+  /** K8 SA L1: the K8 incident lock stayed busy past its wait (55P03): nothing signed. */
+  | { readonly kind: 'K8_LOCK_BUSY' }
   /** K8: an open SENT_ELSEWHERE incident (ton-wallet-compromise.ts); an ORDER payout is HELD. */
   | Compromised;
 
@@ -201,18 +202,13 @@ export class TonTransferRepository {
     try {
       return await this.prisma.client.$transaction((tx) => this.storeIn(tx, request), SIGN_TX);
     } catch (error) {
-      // The payload is another order's live transfer (the signed message was rolled back unsent).
-      if (isOrderPayloadDuplicate(error)) return { kind: 'DUPLICATE_PAYLOAD' };
-      // Another message of the wallet is unresolved, or the seqno is taken: the DB fence held.
-      if (isUniqueViolation(error)) return { kind: 'BUSY' };
-      // The order or the attempt moved between our checks and the insert (the guard re-checks).
-      if (isGuardRefusal(error)) return { kind: 'STOPPED', reason: 'GUARD_REFUSED' };
-      // K8 L-a: the incident lock held EXCLUSIVE elsewhere past the wait: unsigned, the job retries.
-      if (isLockNotAvailable(error)) {
+      // Known "nothing signed" answers (ton-sign-errors.ts); anything else is thrown.
+      const known = signErrorResult(error);
+      if (known === null) throw error;
+      if (known.kind === 'K8_LOCK_BUSY') {
         this.logger.warn(`nothing signed: no K8 lock within ${String(COMPROMISE_LOCK_WAIT_MS)} ms`);
-        return { kind: 'BUSY' };
       }
-      throw error;
+      return known;
     }
   }
 

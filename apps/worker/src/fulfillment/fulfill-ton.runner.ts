@@ -7,13 +7,13 @@ import {
 import { Cell } from '@ton/core';
 import { FRAGMENT_ADAPTER } from '../pricing-sync/cost-sources/cost-source';
 import { fragmentReqIdOf } from '../ton/ton-duplicate-payload';
-import type { TonPayRequest, TonPayResult } from '../ton/ton-payout';
+import type { TonNotSentReason, TonPayRequest, TonPayResult } from '../ton/ton-payout';
 import { AttemptsRepository, type AttemptRow, type FailHoldResult } from './attempts.repository';
 import { RetryLaterError, tonInstructionOf } from './fulfill-steps';
 import { FULFILL_ADAPTERS, TON_PAYER, type AdapterRegistry, type TonPayer } from './fulfill-tokens';
 import { FulfillReviewer } from './fulfill-review';
 import { FulfillmentNotifier } from './fulfillment-notifier';
-import { NOT_SENT_HOLD_NOTE, heldAtOrNow, holdNotices } from './held-policy';
+import { heldAtOrNow, holdNotices, notSentHoldNote } from './held-policy';
 import { OrderStateRepository } from './order-state.repository';
 
 /** What the core does after a step: stop, or make the next attempt (the last one was proven not sent). */
@@ -148,7 +148,7 @@ export class FulfillTonRunner {
   private async holdNotSent(
     orderId: string,
     attempt: AttemptRow,
-    reason: string,
+    reason: TonNotSentReason,
     holdReason: Extract<OrderStatusReason, 'ADAPTER_ERROR' | 'NO_ADAPTER'>,
   ): Promise<RunStep> {
     let result: FailHoldResult;
@@ -158,7 +158,7 @@ export class FulfillTonRunner {
         attempt.id,
         `${TON_NOT_SENT_ERROR_PREFIX}${reason}`,
         holdReason,
-        NOT_SENT_HOLD_NOTE,
+        notSentHoldNote(reason),
       );
     } catch (error) {
       // CR m1: a late fact appeared on an earlier payout meanwhile; the HELD was refused

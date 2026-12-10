@@ -6,7 +6,7 @@ import { SIGN_TX } from '../ton-wallet-compromise';
 
 // K8 security audit L-a: the signing transaction waits for the K8 shared advisory lock at most
 // COMPROMISE_LOCK_WAIT_MS; past it Postgres fails the lock statement with 55P03. The repository
-// answers BUSY (the sender's WALLET_BUSY: nothing signed, the job retries), never signs, and any
+// answers K8_LOCK_BUSY (the sender's NOT_SENT K8_LOCK_BUSY, SA L1: nothing signed, the job retries), never signs, and any
 // other database error still propagates. The real wait on Postgres: ton-sign-lock-timeout.e2e-spec.ts.
 
 /** The shape Prisma 7 with the pg driver adapter throws for a server error (recorded in the api). */
@@ -84,10 +84,10 @@ describe('signAndStore: the K8 lock not had in time (L-a)', () => {
     jest.restoreAllMocks();
   });
 
-  it('55P03 on the shared lock: BUSY, nothing signed, the signing timer above the wait', async () => {
+  it('55P03 on the shared lock: K8_LOCK_BUSY, nothing signed, the signing timer above the wait', async () => {
     const { repository, options, tx } = fakeDb(adapterError('55P03'));
     const { request, signed } = selftest();
-    await expect(repository.signAndStore(request)).resolves.toEqual({ kind: 'BUSY' });
+    await expect(repository.signAndStore(request)).resolves.toEqual({ kind: 'K8_LOCK_BUSY' });
     expect(signed()).toBe(0);
     expect(tx.$executeRaw).toHaveBeenCalledTimes(1);
     expect(options).toEqual([SIGN_TX]);
