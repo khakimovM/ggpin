@@ -60,7 +60,7 @@ export class PriceBookService {
         'fixed price is below its floor (cost + rewards + network fee + minimum margin)',
       );
     }
-    if (!quoteCostWithinTonLimit(input, this.checkoutMaxTonNano)) {
+    if (!this.withinCheckoutTonLimit(input)) {
       throw this.unavailable(request, 'TON cost is above CHECKOUT_MAX_TON_NANO');
     }
     try {
@@ -94,9 +94,21 @@ export class PriceBookService {
   }
 
   /**
-   * The stored inputs and the resolved price of one selection, WITHOUT the loss refusal (the
-   * admin preview shows a fixed price below the floor as `available: false`). Missing, stale or
-   * inconsistent inputs are still PRICE_UNAVAILABLE.
+   * K7: false when the cost is a TON payout above CHECKOUT_MAX_TON_NANO. The quote refuses such a
+   * selection and the catalog shows it without a price; the admin preview shows its numbers with
+   * `available: false`, like a fixed price below its floor.
+   */
+  withinCheckoutTonLimit(cost: {
+    readonly costCurrency: string;
+    readonly costMinor: bigint;
+  }): boolean {
+    return quoteCostWithinTonLimit(cost, this.checkoutMaxTonNano);
+  }
+
+  /**
+   * The stored inputs and the resolved price of one selection, WITHOUT the loss refusal and the
+   * checkout TON limit (the admin preview shows such a selection as `available: false`). Missing,
+   * stale or inconsistent inputs are still PRICE_UNAVAILABLE.
    */
   async evaluateUnchecked(request: PriceRequest): Promise<PriceEvaluation> {
     const { product, pricingSku, sku, quantity, now } = request;
@@ -202,7 +214,7 @@ export class PriceBookService {
       const resolved = resolveSkuPrice(input);
       if (resolved.belowFloor) return null;
       // The quote refuses it too (K7): the catalog never shows a price it cannot sell.
-      return quoteCostWithinTonLimit(input, this.checkoutMaxTonNano) ? resolved.priceTiyin : null;
+      return this.withinCheckoutTonLimit(input) ? resolved.priceTiyin : null;
     } catch (error) {
       if (error instanceof MoneyError) return null;
       throw error;
