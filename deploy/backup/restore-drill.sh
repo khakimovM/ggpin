@@ -30,7 +30,7 @@ umask 077
 for v in $(compgen -e | grep -E '^(DOCKER|COMPOSE)_'); do unset "$v"; done
 
 POSTGRES_IMAGE=${POSTGRES_IMAGE:-postgres:16.15-alpine@sha256:cf78e76683b9ca8c5733cbbdce6c9262b45b6767934dd0a95e671f9a0fc20685}
-REDIS_IMAGE=${REDIS_IMAGE:-redis:7.4.9-alpine@sha256:6ab0b6e7381779332f97b8ca76193e45b0756f38d4c0dcda72dbb3c32061ab99}
+REDIS_IMAGE=${REDIS_IMAGE:-redis:7.4.12-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe}
 : "${MIGRATE_IMAGE:?set MIGRATE_IMAGE (the deployed migrate image digest)}"
 : "${API_IMAGE:?set API_IMAGE (the deployed api image digest)}"
 HERE=$(cd "$(dirname "$0")" && pwd)
