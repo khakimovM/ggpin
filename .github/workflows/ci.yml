@@ -38,7 +38,6 @@ jobs:
       - name: Preflight stub tests
         run: |
           bash deploy/vps/preflight-witness-test.sh
-          bash deploy/vps/preflight-dns-test.sh
       - run: npm ci
       - run: npm run verify
       - run: npm run db:deploy

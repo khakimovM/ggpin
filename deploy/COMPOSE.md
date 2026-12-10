@@ -37,7 +37,7 @@ $C up -d  # stop if /etc/<project>/restore-quarantine exists
   path between services. postgres, redis, web, admin and migrate are not on it.
 - Only the proxy publishes ports (Docker-published ports bypass ufw: `deploy/vps/README.md` step 6):
   80/tcp and 443/tcp on IPv4, and a plain `up -d` starts it (no profile since P11-S3). Its rules (TLS,
-  log redaction, closed readiness, Telegram-only webhook, WireGuard-only admin, no XFF trust), the
+  log redaction, closed readiness, Telegram-only webhook, admin path allowlist, no XFF trust), the
   non-root setup and the HTTP/3 decision: `deploy/proxy/README.md`.
 - web's server-side calls go to `api:5000` over edge, not through the proxy, so the API sees the web
   container's address for all of them (one rate-limit bucket, SA N-7). Not solved here: p11-plan.
@@ -52,7 +52,8 @@ $C up -d  # stop if /etc/<project>/restore-quarantine exists
   `required: false` (review K4): a crashed or unhealthy admin container must not keep the store and the
   API offline; the admin name then answers 502 (S3 test 3) and the other names keep working.
 - The admin SPA and the admin API share one origin (`https://<ADMIN_DOMAIN>`, `/api/v1/admin/*` proxied
-  to `api:5000`), so the admin API is reachable only from WireGuard peers; the public API name refuses
+  to `api:5000`); the admin name is public (D-98) but serves only the SPA, the admin API and the
+  liveness probe (other `/api` paths 404); the public API name refuses
   every `admin` path (S3-1). Hence `ADMIN_API_ORIGIN` = the admin name (`deploy/env/compose.env.example`).
 
 ## Roles: worker and bankfeed (D-76)

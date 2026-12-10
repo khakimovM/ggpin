@@ -103,7 +103,7 @@ services:
 
   # ---------------------------------------------------------------------------------------------
   # Admin SPA (static Caddy, uid 65532, :8080). ADMIN_API_ORIGIN = the admin name itself (CSP
-  # connect-src; the SPA calls /api on its own origin). VPN-only: deploy/proxy/Caddyfile.
+  # connect-src; the SPA calls /api on its own origin). Public, path allowlist: deploy/proxy/Caddyfile.
   # ---------------------------------------------------------------------------------------------
   admin:
     <<: *hardened

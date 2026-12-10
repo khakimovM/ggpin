@@ -1,6 +1,9 @@
 # 09 — Admin panel
 
 Alohida ilova: `apps/admin` (React + Vite), alohida subdomen (`admin.<domen>`), API: `/api/v1/admin/*`.
+Tarmoq: panel ochiq internetdan ochiladi (VPN talab qilinmaydi, D-98); proxy admin nomida faqat SPA va admin API’ni
+beradi. Shuning uchun har admin Telegram akkauntida ikki bosqichli tekshiruv (2FA) majburiy — ID `ADMIN_TELEGRAM_IDS` ga faqat shundan
+keyin qo‘shiladi; shubhali kirish xabarida tartib — `deploy/vps/README-4.md` 16–17-qadamlar.
 Interfeys tili — o‘zbekcha.
 
 ## Kirish va rollar
