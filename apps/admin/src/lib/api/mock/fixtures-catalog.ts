@@ -189,7 +189,9 @@ export function pricePreviewFixture(skuId: string): AdminPricePreviewResponse {
     formulaPriceTiyin: low ? '3514000' : '3644000',
     floorTiyin: '3554000',
     priceSource: 'FORMULA',
-    available: !low,
+    // Below the minimum margin is a warning, not unsellable: a FORMULA price is never below its
+    // floor, and 0.742 TON is far under the checkout TON limit (K7), so the API says available.
+    available: true,
   });
 }
 export const SETTINGS = AdminSettingsResponseSchema.parse({
