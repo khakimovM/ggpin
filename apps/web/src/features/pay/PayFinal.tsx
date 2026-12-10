@@ -1,5 +1,6 @@
 'use client';
 
+import { BRAND } from '@repo/shared';
 import { Icon } from '@repo/ui';
 import { Check, CircleX, Info, Link2Off, TimerOff } from 'lucide-react';
 import { useTranslations } from 'next-intl';
@@ -46,7 +47,7 @@ export function PayFinal({
     kind === 'expired'
       ? [t('expired.body')]
       : kind === 'invalid'
-        ? [t('invalid.body'), t('invalid.hint'), t('paidHelp')]
+        ? [t('invalid.body', { brand: BRAND.name }), t('invalid.hint'), t('paidHelp')]
         : kind === 'cancelled'
           ? [t('paidHelp')]
           : kind === 'done'

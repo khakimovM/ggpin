@@ -2,6 +2,7 @@
 
 import { Icon } from '@repo/ui';
 import { TriangleAlert } from 'lucide-react';
+import { BRAND } from '@repo/shared';
 import { useTranslations } from 'next-intl';
 
 /**
@@ -17,7 +18,7 @@ export function TopupNotes() {
       <ul className="m-0 flex list-none flex-col gap-1.5 p-0 text-sm leading-5 font-semibold text-pretty">
         <li>{t('exact')}</li>
         <li>{t('cardChanges')}</li>
-        <li>{t('own')}</li>
+        <li>{t('own', { brand: BRAND.name })}</li>
         <li>{t('noCancelled')}</li>
       </ul>
     </section>

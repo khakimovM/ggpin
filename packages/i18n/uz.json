@@ -1043,7 +1043,7 @@
     "cardChanges": "Karta raqami har safar boshqacha bo‘lishi mumkin: eski kartaga o‘tkazmang.",
     "noCancelled": "Bekor qilingan to‘lovga pul o‘tkazmang.",
     "owner": "Hisob: {hint}",
-    "foreign": "Bu havola faqat o‘z ggpin hisobingizni to‘ldirish uchun. Boshqa odam yuborgan bo‘lsa, to‘lamang.",
+    "foreign": "Bu havola faqat o‘z {brand} hisobingizni to‘ldirish uchun. Boshqa odam yuborgan bo‘lsa, to‘lamang.",
     "waiting": "To‘lov kutilmoqda…",
     "netError": "Ulanishda xatolik",
     "retry": "Qayta urinish",
@@ -1061,7 +1061,7 @@
     },
     "invalid": {
       "title": "Havola eskirgan yoki noto‘g‘ri",
-      "body": "Yangi to‘lovni ggpin ichidan boshlang.",
+      "body": "Yangi to‘lovni {brand} ichidan boshlang.",
       "hint": "Mini Appʼda «Sahifani qayta ochish» tugmasini bosing."
     },
     "paidHelp": "Agar pulni allaqachon o‘tkazgan bo‘lsangiz, yordamga yozing.",
@@ -1114,7 +1114,7 @@
       "notes": {
         "exact": "Aynan shu summani o‘tkazing.",
         "cardChanges": "Karta raqami har safar boshqacha bo‘lishi mumkin: eski kartaga o‘tkazmang.",
-        "own": "Faqat o‘z ggpin hisobingiz uchun.",
+        "own": "Faqat o‘z {brand} hisobingiz uchun.",
         "noCancelled": "Bekor qilingan so‘rovga pul o‘tkazmang."
       },
       "pill": "To‘lov kutilmoqda · {amount} · {time}",

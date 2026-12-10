@@ -1,3 +1,4 @@
+import { BRAND } from '@repo/shared';
 import { expect, test } from '@playwright/test';
 import { INTENT_ID } from '../fixtures/payments';
 import { axeViolations, overflow } from '../tg/support';
@@ -37,7 +38,7 @@ test.describe('the ends', () => {
       test(`${lang} / ${scheme}: a link that is no longer valid`, async ({ page }, testInfo) => {
         await openPay(page, { lang, scheme, payments: { payView: 'notFound' } });
         await expect(page.locator('[data-final="invalid"]')).toBeVisible();
-        await expect(main(page)).toContainText(t(lang).invalid.body);
+        await expect(main(page)).toContainText(t(lang).invalid.body.replace('{brand}', BRAND.name));
         expect(await overflow(page)).toBeLessThanOrEqual(0);
         expect(await axeViolations(page)).toEqual([]);
         await shot(page, testInfo, `pay-invalid-${lang}-${scheme}`);
