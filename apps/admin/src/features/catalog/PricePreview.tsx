@@ -101,7 +101,11 @@ export function PricePreview({ productId, skuId, draft, clearsFixed = false }: P
                         : 'admin.catalog.preview.source.formula',
                     )}
                   </Tag>
-                  <MoneyCell tiyin={shown.priceTiyin} className="text-sm font-extrabold" />
+                  {shown.priceTiyin === null ? (
+                    '—'
+                  ) : (
+                    <MoneyCell tiyin={shown.priceTiyin} className="text-sm font-extrabold" />
+                  )}
                 </span>
               ),
             },
@@ -125,6 +129,10 @@ export function PricePreview({ productId, skuId, draft, clearsFixed = false }: P
           <p role="alert" className={ALERT}>
             <TriangleAlert size={14} aria-hidden="true" className="flex-none" />
             {t('admin.catalog.preview.overTonLimit')}
+          </p>
+        ) : shown.tonLimitUnknown ? (
+          <p className="m-0 rounded-[10px] bg-warning-soft px-3 py-2 text-xs leading-4 font-bold text-warning-text">
+            {t('admin.catalog.preview.tonLimitUnknown')}
           </p>
         ) : shown.belowMinMargin ? (
           <p role="alert" className={ALERT}>

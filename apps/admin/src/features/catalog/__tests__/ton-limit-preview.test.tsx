@@ -95,8 +95,14 @@ describe('shownPrice: which reason an unavailable answer has', () => {
     expect(shownPrice(preview, clearsFixed)).toMatchObject(expected);
   });
 
-  it('a fixed price below its floor that is removed: the formula side is sellable', () => {
-    expect(shownPrice(FIXED_BELOW, true)).toMatchObject({ available: true, overTonLimit: false });
+  it('a fixed price below its floor that is removed: the limit is unknown, no price claimed', () => {
+    // `available: false` is the floor's here: it cannot tell whether the cost is over the limit.
+    expect(shownPrice(FIXED_BELOW, true)).toMatchObject({
+      available: false,
+      overTonLimit: false,
+      tonLimitUnknown: true,
+      priceTiyin: null,
+    });
   });
 });
 
