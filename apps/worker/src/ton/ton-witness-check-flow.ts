@@ -4,6 +4,7 @@ import { loadTonWitnessCheckEnv, type WitnessCheckEnv } from '../config/ton-witn
 import { TonWitnessKey, type TonWitnessConfig } from '../config/ton-witness-env';
 import type { WitnessFetch } from './tonapi-witness';
 import { MasterchainHeadSchema } from './tonapi-schemas';
+import { isFetchTimeout } from './fetch-timeout';
 
 // `ton:witness-check` (SA L-3, p11 audit 2026-12-07): proves that a tonapi key works BEFORE it
 // replaces the live one (SECRETS-TONAPI.md 3b) and before the old key is revoked (4). One GET of
@@ -55,7 +56,7 @@ export async function runWitnessCheck(options: WitnessCheckOptions): Promise<Wit
       signal: AbortSignal.timeout(options.timeoutMs ?? DEFAULT_TIMEOUT_MS),
     });
   } catch (error) {
-    return result(null, isTimeout(error) ? 'TIMEOUT' : 'NETWORK');
+    return result(null, isFetchTimeout(error) ? 'TIMEOUT' : 'NETWORK');
   }
   const status = response.status;
   if (status !== 200) {
@@ -175,11 +176,7 @@ async function boundedText(response: Response): Promise<string | { verdict: Witn
       chunks.push(value);
     }
   } catch (error) {
-    return { verdict: isTimeout(error) ? 'TIMEOUT' : 'NETWORK' };
+    return { verdict: isFetchTimeout(error) ? 'TIMEOUT' : 'NETWORK' };
   }
   return Buffer.concat(chunks).toString('utf8');
-}
-
-function isTimeout(error: unknown): boolean {
-  return error instanceof Error && (error.name === 'TimeoutError' || error.name === 'AbortError');
 }

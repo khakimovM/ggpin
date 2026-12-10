@@ -9,6 +9,7 @@ import {
   type TxPage,
 } from './ton-gateway';
 import { MasterchainHeadSchema, RawAccountSchema, TransactionsSchema } from './tonapi-schemas';
+import { isFetchTimeout } from './fetch-timeout';
 
 // The D-60 (2) second chain source (owner 2026-12-02, Q-6): tonapi over plain fetch (no new
 // dependency), read ONLY by the EXPIRED proof (TonChainReader.witnessVerdict) and its kin. It never
@@ -153,7 +154,7 @@ export class TonapiWitness implements TonChainWitness {
         signal: AbortSignal.timeout(this.timeoutMs),
       });
     } catch (error) {
-      throw new TonGatewayError(op, isTimeout(error) ? 'TIMEOUT' : 'NETWORK');
+      throw new TonGatewayError(op, isFetchTimeout(error) ? 'TIMEOUT' : 'NETWORK');
     }
     if (response.status !== 200) {
       await response.body?.cancel().catch(() => undefined);
@@ -190,7 +191,7 @@ export class TonapiWitness implements TonChainWitness {
       }
     } catch (error) {
       if (error instanceof TonGatewayError) throw error;
-      throw new TonGatewayError(op, isTimeout(error) ? 'TIMEOUT' : 'NETWORK');
+      throw new TonGatewayError(op, isFetchTimeout(error) ? 'TIMEOUT' : 'NETWORK');
     }
     return Buffer.concat(chunks).toString('utf8');
   }
@@ -198,10 +199,6 @@ export class TonapiWitness implements TonChainWitness {
 
 function malformed(op: TonGatewayOperation): TonGatewayError {
   return new TonGatewayError(op, 'MALFORMED');
-}
-
-function isTimeout(error: unknown): boolean {
-  return error instanceof Error && (error.name === 'TimeoutError' || error.name === 'AbortError');
 }
 
 /** tonapi's status in the gateway's terms; `nonexist` (never our hot wallet) is unusable. */

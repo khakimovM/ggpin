@@ -167,6 +167,9 @@ export async function resolveNeedsReviewAt(
   // K8 (security audit L-2): a SENT_ELSEWHERE incident is written under the EXCLUSIVE advisory
   // lock the worker's signing transaction takes SHARED before its incident check: a signature in
   // flight commits first, a later one waits for this commit and then sees the incident.
+  // No lock_timeout here, on purpose (K8 L-a): while this waits, new shared requests queue behind it
+  // (no new signature until the incident is written); the one caller, the owner CLI in the api, is
+  // bounded by its statement_timeout (20 s). The signing side bounds its own wait (5 s, then BUSY).
   if (binding.securityAlert === 'tonWalletCompromised') {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${TON_COMPROMISE_LOCK_KEY}, 0))`;
   }
