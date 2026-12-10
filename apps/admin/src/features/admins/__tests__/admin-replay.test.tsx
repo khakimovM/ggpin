@@ -74,13 +74,17 @@ async function submitChange(
   return view;
 }
 
+// No timer between user-event actions (`delay: null`): each default 0 ms delay is a macrotask
+// hop, and under the parallel turbo run those hops alone pushed the dialog cases past 5 s.
+const fastUser = () => userEvent.setup({ delay: null });
+
 const keyOf = (call: number) => vi.mocked(updateAdmin).mock.calls[call]?.[2];
 
 // The first case walks a dialog through four full submits (reason, code, send); under the
 // parallel turbo run that exceeded the 5 s default, so this block gets its own budget.
 describe('CR-S9b-1: a replay of an old key is not reported as done', { timeout: 30_000 }, () => {
   it('unknown deactivation locks the reactivation (SA L-2); its void, then new keys only', async () => {
-    const user = userEvent.setup();
+    const user = fastUser();
     const target = { ...OPERATOR_ROW, id: 'mkadm000201' };
     vi.mocked(updateAdmin).mockRejectedValueOnce(lost());
     const first = await submitChange(user, target, 'deactivate');
@@ -117,7 +121,7 @@ describe('CR-S9b-1: a replay of an old key is not reported as done', { timeout: 
   });
 
   it('a replay whose state still holds says "replayed", not the warning', async () => {
-    const user = userEvent.setup();
+    const user = fastUser();
     const target = { ...OPERATOR_ROW, id: 'mkadm000204' };
     vi.mocked(updateAdmin).mockResolvedValueOnce(result({ ...target, isActive: false }, false));
     vi.mocked(listAdmins).mockResolvedValue([{ ...target, isActive: false }]);
@@ -127,7 +131,7 @@ describe('CR-S9b-1: a replay of an old key is not reported as done', { timeout: 
   });
 
   it('end all sessions replayed: no old count; sessions open now → the warning', async () => {
-    const user = userEvent.setup();
+    const user = fastUser();
     vi.mocked(requestConfirmation).mockResolvedValue({ challengeId: 'ch_ra', expiresInSec: 180 });
     vi.mocked(revokeAdminSessions).mockResolvedValue({
       revokedSessions: 3,
@@ -158,7 +162,7 @@ describe('CR-S9b-2: registry targets and outcome look-ups', () => {
   });
 
   it('an unknown deactivation leaves the change dialog clean and voids with the admin id', async () => {
-    const user = userEvent.setup();
+    const user = fastUser();
     const target = { ...OPERATOR_ROW, id: 'mkadm000202' };
     vi.mocked(updateAdmin).mockRejectedValueOnce(lost());
     vi.mocked(voidWriteKey).mockRejectedValueOnce(lost());
@@ -175,7 +179,7 @@ describe('CR-S9b-2: registry targets and outcome look-ups', () => {
   it.each(['5550000003', '  5550000003 '])(
     'an unknown add locks its fields (SA-I2) and voids with the trimmed Telegram ID (%j, CR-1)',
     async (typed) => {
-      const user = userEvent.setup();
+      const user = fastUser();
       vi.mocked(requestConfirmation).mockResolvedValue({
         challengeId: 'ch_add',
         expiresInSec: 180,
@@ -207,7 +211,7 @@ describe('CR-S9b-2: registry targets and outcome look-ups', () => {
   );
 
   it('the add dialog stays locked while its request is out, also when reopened (RC-I1)', async () => {
-    const user = userEvent.setup();
+    const user = fastUser();
     vi.mocked(requestConfirmation).mockResolvedValue({ challengeId: 'ch_add2', expiresInSec: 180 });
     vi.mocked(createAdmin).mockReturnValue(new Promise(() => undefined));
     const first = asOwner(<AddAdminDialog open onOpenChange={vi.fn()} onCreated={vi.fn()} />);
@@ -226,7 +230,7 @@ describe('CR-S9b-2: registry targets and outcome look-ups', () => {
 
 describe('CR-S9b-3: ending all own sessions from the OWNER row', () => {
   it('currentRevoked → the panel drops the session and goes to /login', async () => {
-    const user = userEvent.setup();
+    const user = fastUser();
     const owner = adminAt(0);
     vi.mocked(requestConfirmation).mockResolvedValue({ challengeId: 'ch_own', expiresInSec: 180 });
     vi.mocked(revokeAdminSessions).mockResolvedValue({

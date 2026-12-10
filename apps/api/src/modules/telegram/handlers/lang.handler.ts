@@ -1,4 +1,4 @@
-import { betaClosedFor } from '../beta-note';
+import { betaClosedFor, betaClosedText } from '../beta-note';
 import type { BotDeps } from '../bot-deps';
 import type { TelegramBot } from '../bot.provider';
 import { languageKeyboard, parseLangCallback, startKeyboard } from '../keyboards';
@@ -29,9 +29,10 @@ export function registerLang(bot: TelegramBot, deps: BotDeps): void {
         reply_markup: startKeyboard(ctx, deps.config),
       });
       // A new user's first /start ends here (language picker), not in sendWelcome: the closed
-      // beta note must reach them too (D-73 (12)).
-      if (betaClosedFor(deps.config, ctx.user.telegramId)) {
-        await ctx.reply(ctx.t('bot.beta.closed'), { parse_mode: 'HTML' });
+      // beta note must reach them too (D-73 (12)). Only after that first choice (the picker of
+      // the first /start): a later /lang change is not a reason to repeat it (K9).
+      if (choice.first && betaClosedFor(deps.config, ctx.user.telegramId)) {
+        await ctx.reply(betaClosedText(ctx), { parse_mode: 'HTML' });
       }
       if (ctx.chat !== undefined) await deps.menu.setForChat(ctx.chat.id, ctx.locale);
     } finally {

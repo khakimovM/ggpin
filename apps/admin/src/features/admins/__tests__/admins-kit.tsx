@@ -30,10 +30,16 @@ export function asOwner(ui: ReactNode, without: readonly AdminPermission[] = [])
   );
 }
 
+/**
+ * The code arrives as ONE paste into the focused first box (OtpInput's paste path, as an OS
+ * autofill would), not six key presses: each press re-rendered the whole dialog, which pushed
+ * these cases past the 5 s default under the parallel turbo run. Per-key typing is OtpInput's own
+ * test's business.
+ */
 export async function typeCode(user: ReturnType<typeof userEvent.setup>) {
   await user.click(screen.getByRole('button', { name: 'Kodni olish' }));
   expect(await screen.findByText(/amal qiladi/)).toBeInTheDocument();
-  await user.keyboard('123456');
+  await user.paste('123456');
 }
 
 export function result(admin: AdminAccount, applied = true) {

@@ -9,7 +9,14 @@ export const SIMULATOR_SOURCE = 'simulator';
 export const DERIVED_FX_SOURCE_PREFIX = 'derived:';
 const DERIVED_PREFIX = DERIVED_FX_SOURCE_PREFIX;
 const FX_RATE_ID = /^[A-Za-z0-9_-]+$/;
-const DERIVED_SOURCE = /^derived:([A-Za-z0-9_-]+)\*([A-Za-z0-9_-]+)$/;
+/**
+ * The whole derived source, anchored, with the two parent ids as groups 1 and 2. Written so that
+ * JavaScript and PostgreSQL (`~`, `regexp_match`) read it the same way: the API's SQL matches
+ * derived rows with this very string, so `derived:a*b*c` never passes there as `a*b` (K1 CR I-1)
+ * while `parseDerivedFxSource` refuses it here.
+ */
+export const DERIVED_FX_SOURCE_PATTERN = '^derived:([A-Za-z0-9_-]+)\\*([A-Za-z0-9_-]+)$';
+const DERIVED_SOURCE = new RegExp(DERIVED_FX_SOURCE_PATTERN);
 
 /**
  * `source` of a derived TON_UZS row: the ids of the TON_USDT and USDT_UZS rows it was computed
