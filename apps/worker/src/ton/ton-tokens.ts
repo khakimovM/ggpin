@@ -37,7 +37,7 @@ export interface TonTiming {
   /**
    * Chain seconds after OUR transaction during which a destination transaction that is not visible
    * yet is waited for; past it the payout counts as delivered (D-56 (5), Q6). A later bounce is the
-   * reconciler's (CONFIRMED -> BOUNCED). S9 fixture bilan aniqlanadi: the real index delay.
+   * reconciler's (CONFIRMED -> BOUNCED). Settled by the S12 testnet record (DEFAULT_DEST_GRACE_SEC).
    */
   readonly destGraceSec: number;
   /** TON_CONFIRM_TIMEOUT_MS: from the transfer's creation to NEEDS_REVIEW (docs/06: 5 minutes). */
@@ -51,8 +51,11 @@ export interface TonTiming {
 }
 
 export const DEFAULT_POLL_MS = 3_000;
-// TODO(S12, Q-15): settle from the owner's `ton:selftest --record` run (how long after our
-// transaction findResultTx still answered "not found": http.json / chain.json timings); docs/06.
+// Settled by the owner's testnet record (S12, 2026-12-10, docs/06): in B and C the destination's
+// transaction had the same `now` as ours and findResultTx found it on its FIRST look, 3 chain
+// seconds after our transaction (one poll); no "not found" was ever answered. 20 s is more than
+// six times that. A testnet within one shard is the fast case; a mainnet payee in another shard
+// takes a few blocks more, which the grace still covers, and a late bounce is the reconciler's.
 export const DEFAULT_DEST_GRACE_SEC = 20;
 export const DEFAULT_LOCK_TTL_MS = 120_000;
 // Review m5: chain time, our clock and the database clock must agree closely before anything is

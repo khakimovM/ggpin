@@ -1,0 +1,48 @@
+{
+  "tool": "ton-selftest",
+  "format": 2,
+  "network": "testnet",
+  "recordedAt": "2026-12-10T08:25:17.263Z",
+  "finished": true,
+  "ok": true,
+  "steps": [
+    {
+      "step": "NOT_FOUND_PROBE",
+      "transferId": null,
+      "status": null,
+      "ok": false,
+      "note": "the \"not found\" answer is NOT recognised (HTTP): see http.json"
+    },
+    {
+      "step": "EXPIRED_PROOF",
+      "ok": true,
+      "transferId": "r7whxoaijr9a6x56ga88sgx2",
+      "status": "EXPIRED",
+      "note": "the late message (refused by sendBoc) was never accepted: EXPIRED is proven"
+    },
+    {
+      "step": "TRANSFER",
+      "ok": true,
+      "transferId": "hic627fbmi7gomoj9tlvr4vp",
+      "status": "CONFIRMED",
+      "note": "found by its normalized hash, CONFIRMED, seqno moved by exactly one"
+    },
+    {
+      "step": "BOUNCE",
+      "ok": true,
+      "transferId": "rtgnbia0mkgg6w9g4me1hwd0",
+      "status": "BOUNCED",
+      "note": "aborted at the empty account and the value came back: BOUNCED (fees in chain.json)"
+    }
+  ],
+  "counts": {
+    "http": 100,
+    "chain": 100
+  },
+  "settles": [
+    "TON_BOUNCE_FEE_MAX_NANO (shared review-proof.ts): the BOUNCE step in chain.json",
+    "destGraceSec (worker ton-tokens.ts DEFAULT_DEST_GRACE_SEC): findResultTx timing",
+    "isToncenterNotFound (worker toncenter.gateway.ts): the real not-found answers of B and C",
+    "fake chain shapes (fake-ton-chain.ts fees, fake-ton-state.ts bounce, unknownCursor)"
+  ]
+}

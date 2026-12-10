@@ -5,8 +5,9 @@ import { txRef } from './ton-tx-scan';
 
 // Facts read from @ton/core `Transaction` objects (types: TransactionDescriptionGeneric with its
 // compute / action / bounce phases, CommonMessageInfoInternal). Only fields those types define are
-// used; how a REAL Fragment payment or bounce fills them is "S9 fixture bilan aniqlanadi" (plan
-// S1 criteria: the bounce classifier and TON_BOUNCE_FEE_MAX_NANO are settled with recorded data).
+// used. A real bounce at an empty account and a real plain payout fill them as the owner's testnet
+// record shows (S12, 2026-12-10; ton-selftest-recorded-chain.spec.ts); a real Fragment payment is
+// not recorded yet.
 
 export interface OutMessageFacts {
   readonly dest: string;

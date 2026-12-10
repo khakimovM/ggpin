@@ -116,6 +116,13 @@ describe('TON_BOUNCED (owner decision A1, D-59)', () => {
     expect(TON_BOUNCE_FEE_MAX_NANO).toBeGreaterThan(0n);
     expect(TON_BOUNCE_FEE_MAX_NANO).toBeLessThan(1_000_000_000n);
   });
+
+  it('the fee ceiling stays far above the bounce cost of the testnet record (S12)', () => {
+    // 2026-12-10 testnet, step C: 10_000_000 sent, 9_933_333 returned (docs/06 S12). The ceiling
+    // never falls below that and keeps a wide margin for other prices and payees.
+    const recorded = 10_000_000n - 9_933_333n;
+    expect(TON_BOUNCE_FEE_MAX_NANO).toBeGreaterThanOrEqual(100n * recorded);
+  });
 });
 
 describe('TON_NOT_DEBITED (owner decision A2, D-59)', () => {
