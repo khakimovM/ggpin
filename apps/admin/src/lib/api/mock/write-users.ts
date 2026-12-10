@@ -8,6 +8,7 @@ import {
   AdminNoteBodySchema,
   AdminNoteResponseSchema,
   AdminReasonBodySchema,
+  AdminReasonOtpBodySchema,
   AdminUserSessionsRevokeResponseSchema,
   AdminUserStateResponseSchema,
 } from '@repo/shared';
@@ -35,14 +36,25 @@ function stateRoute(
 ): MockRoute {
   const field = path === 'block' || path === 'unblock' ? 'isBlocked' : 'purchaseFrozen';
   const wanted = path === 'block' || path === 'freeze';
+  // K15 A-3: lifting a block or a freeze always needs the code (the API's matrix ALWAYS).
+  const unlock = permission === 'users.unblock' || permission === 'users.unfreeze';
   return writeRoute({
     pattern: `/admin/users/:id/${path}`,
     permission,
-    body: AdminReasonBodySchema,
+    // One body type for the four (the SPA sends otp only on unblock / unfreeze).
+    body: AdminReasonOtpBodySchema,
     response: AdminUserStateResponseSchema,
-    run: ({ params, body, journal, audit, auditId }) => {
+    run: (context) => {
+      const { params, body, journal, audit, auditId } = context;
       const user = userOf(params.id);
       if (user === undefined) return fail('NOT_FOUND');
+      if (unlock) {
+        const refused = checkCode(context, {
+          required: true,
+          confirmation: { action: permission, targetId: user.id },
+        });
+        if (refused !== null) return refused;
+      }
       const now = { ...userView(user), ...journal.users[user.id] };
       if (now[field] === wanted) {
         return ok({

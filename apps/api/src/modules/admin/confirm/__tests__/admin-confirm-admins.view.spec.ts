@@ -9,6 +9,8 @@ import type { AdminSessionRepository } from '../../auth/admin-session.repository
 import type { AdminPrincipal } from '../../common/admin-request';
 import type { AdminPaymentsReadService } from '../../payments/admin-payments-read.service';
 import { AdminConfirmAdminsView } from '../admin-confirm-admins.view';
+import type { AdminCatalogWriteRepository } from '../../catalog/admin-catalog-write.repository';
+import type { AdminUserActionsRepository } from '../../users/admin-user-actions.repository';
 import { AdminConfirmService } from '../admin-confirm.service';
 import type { AdminOtpIssuer } from '../admin-otp.issuer';
 
@@ -44,6 +46,8 @@ function setup(found: AdminUser | null = OPERATOR, role: AdminUser['role'] = 'OW
     config,
     { now: () => NOW },
     view,
+    {} as AdminUserActionsRepository,
+    {} as AdminCatalogWriteRepository,
   );
   const principal = {
     sessionId: 's1',

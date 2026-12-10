@@ -28,6 +28,8 @@ export const ADMIN_AUDIT_ACTIONS = [
   'USER_UNFREEZE',
   'USER_SESSIONS_REVOKE',
   'WALLET_ADJUST',
+  // a full phone shown to an admin (K15 A-3: a GET writes it, one row per admin, user and day)
+  'USER_PHONE_VIEW',
   // payments and receiving cards
   'REVIEW_CREDIT',
   'PAYMENT_REVERSE',
@@ -36,6 +38,8 @@ export const ADMIN_AUDIT_ACTIONS = [
   'CARD_LIMIT',
   'CARD_RETIRE',
   'CARD_RETIRE_EMERGENCY',
+  // a bank message's raw text shown to an admin (K15 A-3: one row per admin, message and day)
+  'BANK_MESSAGE_RAW_VIEW',
   // catalog
   'CATEGORY_UPDATE',
   'PRODUCT_UPDATE',

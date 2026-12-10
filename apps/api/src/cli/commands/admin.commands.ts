@@ -4,6 +4,7 @@ import {
   AdminLifecycleService,
   type AdminChangeResult,
 } from '../../modules/admin/admins/admin-lifecycle.service';
+import { AdminLoginUnlockService } from '../../modules/admin/admins/admin-login-unlock.service';
 import {
   ACTOR_OPTIONS,
   ACTOR_USAGE,
@@ -170,4 +171,33 @@ const setRole: CliCommand = {
   },
 };
 
-export const ADMIN_COMMANDS: readonly CliCommand[] = [add, list, deactivate, reactivate, setRole];
+const loginUnlock: CliCommand = {
+  name: 'admin:login-unlock',
+  summary: "clear an admin's wrong-login-code lock before its 30 minutes run out (K15)",
+  usage:
+    `admin:login-unlock <telegramId> ${ACTOR_USAGE}` +
+    "   (the reason is 10-500 characters; first make sure the wrong codes were the admin's own)",
+  async run(ctx, argv) {
+    const p = parse(argv, { ...ACTOR_OPTIONS }, 1);
+    const { reason, actor } = actorOf(ctx, p);
+    const result = await ctx.app
+      .get(AdminLoginUnlockService)
+      .unlock({ telegramId: positional(p, 0), reason, actor });
+    report(ctx, {
+      applied: result.auditId !== null,
+      admin: result.adminId,
+      failures: result.failures,
+      wasLocked: result.wasLocked,
+      audit: result.auditId,
+    });
+  },
+};
+
+export const ADMIN_COMMANDS: readonly CliCommand[] = [
+  add,
+  list,
+  deactivate,
+  reactivate,
+  setRole,
+  loginUnlock,
+];

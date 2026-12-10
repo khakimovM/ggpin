@@ -13,8 +13,14 @@ Interfeys tili — o‘zbekcha.
 
 - Kirish: `/login` → "Telegram orqali kirish" → bot `admin_<nonce>` → **faqat** `ADMIN_TELEGRAM_IDS`
   dagi va `AdminUser.isActive` bo‘lgan ID'ga kod keladi. Boshqalarga bot "havola eskirgan" deydi.
-- Telegram ichidan: `/admin` buyrug‘i → Mini App sifatida panel (initData + allowlist).
-- Sessiya: 8 soat mutlaq, 1 soat harakatsizlik; har so‘rovda allowlist qayta tekshiriladi.
+- Telegram ichidan: `/admin` buyrug‘i → Mini App sifatida panel (initData + allowlist). _Hali amalga oshirilmagan_ (2026-12-10):
+  qo‘shilganda kirish alerti va login limitlari (docs/10 «Admin panel internetda») unga ham ulanadi.
+- Sessiya: 4 soat mutlaq (K15, 2026-12-10; avval 8), 1 soat harakatsizlik; har so‘rovda allowlist qayta tekshiriladi.
+  Sessiya kirishdagi User-Agent’ga bog‘langan (boshqasi → sessiya tugaydi + egalarga alert); boshqa tarmoqdan (/24, /48)
+  foydalanilsa sessiya qoladi, egalarga va adminga xabar boradi.
+- Panel internetdan ochiq (VPN yo‘q, 2026-12-10). Har muvaffaqiyatli kirish, bitta kodning 5 urinishi tugashi, admin
+  qulflanishi (30 daqiqada 10 noto‘g‘ri kod → kirish oyna oxirigacha yopiladi) va kod kvotasi tugashi haqida egalarga xabar
+  (outbox, bir hodisa — bir xabar). `start` tarmoq bo‘yicha (IPv4 /24 va IPv6 /48 — 10/daq, IPv6 /32 — 30/daq); ochiq login so‘rovlari jami 5000 ga yetsa eng eskilari bekor qilinadi (rad etilmaydi) va egalarga alert. Batafsil: docs/10.
 - Ruxsatsiz → 404. Har bir o‘zgartiruvchi amal → `AuditLog` (kim, nima, oldin/keyin, sabab, IP).
 - Pul amallari (qaytarish, balans tuzatish, qo‘lda "yetkazildi"): sabab majburiy; summa
   `ADMIN_CONFIRM_THRESHOLD_TIYIN` dan katta bo‘lsa — botga kelgan tasdiq kodi so‘raladi.
@@ -47,6 +53,10 @@ Interfeys tili — o‘zbekcha.
 - Tafsilot: buyurtmalar, ledger, to‘lovlar, referal daraxti, keshbek, bonus kodlar.
 - Amallar: bloklash/blokdan chiqarish, xaridni muzlatish/ochish, balansni tuzatish (OWNER, sabab bilan),
   sessiyalarni tugatish, botdan shaxsiy xabar.
+- Blokdan chiqarish va muzlatishni ochish (faqat OWNER) — har doim botga kelgan tasdiq kodi bilan, kod shu foydalanuvchiga
+  bog‘langan (K15 A-3). To‘liq telefon raqamini ochish (OWNER, OPERATOR) egalarga xabar beradi va audit’ga yoziladi —
+  bir admin, bir foydalanuvchi, bir kun uchun bitta xabar (Redis vaqtincha ishlamasa, keyingi ochishda xabar qayta
+  navbatga qo‘yiladi).
 
 ### 4. Katalog
 
@@ -55,10 +65,16 @@ Interfeys tili — o‘zbekcha.
   ustama %, min marja, qat’iy narx), mahsulot → adapter marshrutlari (ustuvorlik, yoqish/o‘chirish).
 - Narx oldindan ko‘rish: joriy tannarx, kurs, ustama → yakuniy narx; formula narxi, pastki chegara (tannarx + mukofotlar + tarmoq to‘lovi + min marja)
   va narx manbai (qat’iy / formula) ham ko‘rinadi.
-- Qat’iy narx (D-87, faqat OWNER, kodsiz): paketga butun so‘mdagi narx (1 so‘m..100 mln so‘m); bo‘sh — formula ishlaydi.
+- Qat’iy narx (D-87, faqat OWNER): paketga butun so‘mdagi narx (1 so‘m..100 mln so‘m); bo‘sh — formula ishlaydi.
   Pastki chegaradan past narx ham saqlanadi, lekin panel ogohlantiradi va do‘kon bu paketni sotmaydi (katalogda narx yo‘q,
   kotirovka 503). O‘zgarish egalarga `adminAction` alerti bilan boradi. Qat’iy narxi bor paketning miqdori o‘zgarsa,
   dialog narxni yangi miqdor uchun qayta tasdiqlashni so‘raydi (yoki maydon bo‘shatiladi).
+- Paket narxini o‘zgartirish (ustama, min marja yoki qat’iy narx saqlangan qiymatdan farq qilsa), qat’iy narxli paketning
+  miqdori yoki ta’minotchi SKU’sini o‘zgartirish va har qanday yangi paket qo‘shish (formula paketi ham, K15 SA M-2) —
+  botga kelgan tasdiq kodi bilan, kod aynan yuborilgan maydonlarga bog‘langan (yangi paketda — barcha maydonlarga), bot
+  xabarida mahsulot va paket nomi, ustama foizda (K15 A-3). Nom, tartib, formula paketining miqdori
+  yoki o‘sha narxni qayta yuborish — kodsiz. Server baribir kod so‘rasa (sahifadagi paket eskirgan), dialog kod bosqichini
+  ochadi.
 - Voucher ombori: import (CSV, shifrlanadi), qoldiq, holatlar.
 
 ### 5. Narx va sozlamalar
@@ -108,6 +124,8 @@ SPA S12).
 ### 9. Audit log
 
 - Barcha admin amallari: vaqt, admin, amal, obyekt, oldin/keyin, sabab, IP. Faqat o‘qish, eksport CSV.
+- Har CSV eksporti egalarga xabar beradi (K15 A-3). Bank xabarining xom matnini ko‘rish (OWNER) ham audit’ga yoziladi va
+  egalarga xabar boradi (bir admin, bir xabar, bir kun uchun bitta).
 
 ### 10. Adminlar (faqat OWNER)
 

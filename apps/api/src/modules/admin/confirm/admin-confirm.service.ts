@@ -18,7 +18,10 @@ import { ReviewCreditService } from '../../payments/review-credit.service';
 import { adjustBindingFlags, refuseUnconfirmedSets } from '../../wallet/wallet-admin.input';
 import { WalletAdminService } from '../../wallet/wallet-admin.service';
 import type { AdminPrincipal } from '../common/admin-request';
+import { AdminSkuStepUpView } from '../catalog/admin-catalog-sku-step-up';
+import { AdminCatalogWriteRepository } from '../catalog/admin-catalog-write.repository';
 import { AdminPaymentsReadService } from '../payments/admin-payments-read.service';
+import { AdminUserActionsRepository } from '../users/admin-user-actions.repository';
 import { adminWriteError } from '../write/admin-write-error';
 import { AdminConfirmAdminsView, isAdminsConfirmation } from './admin-confirm-admins.view';
 import { AdminOtpIssuer, type AdminOtpSubjectRef } from './admin-otp.issuer';
@@ -46,6 +49,8 @@ interface ServerView {
  */
 @Injectable()
 export class AdminConfirmService {
+  private readonly skus: AdminSkuStepUpView;
+
   constructor(
     private readonly issuer: AdminOtpIssuer,
     private readonly wallet: WalletAdminService,
@@ -55,7 +60,11 @@ export class AdminConfirmService {
     @Inject(APP_CONFIG) private readonly config: Pick<AppConfig, 'ADMIN_CONFIRM_THRESHOLD_TIYIN'>,
     @Inject(CLOCK) private readonly clock: Clock,
     private readonly admins: AdminConfirmAdminsView,
-  ) {}
+    private readonly userActions: AdminUserActionsRepository,
+    catalog: AdminCatalogWriteRepository,
+  ) {
+    this.skus = new AdminSkuStepUpView(catalog);
+  }
 
   async create(
     principal: AdminPrincipal,
@@ -182,6 +191,28 @@ export class AdminConfirmService {
           flags: [],
           subject: { amount, card: cardRef(card) },
         };
+      }
+      case 'users.unblock':
+      case 'users.unfreeze': {
+        // K15 A-3: always the code; an unknown user gets none (the action's own 404).
+        const flags = await this.userActions.flags(this.userActions.client(), body.targetId);
+        if (flags === null) throw new AppError('NOT_FOUND');
+        return { otp: { thresholdTiyin }, flags: [], subject: { userId: body.targetId } };
+      }
+      case 'catalog.skuUpdate': {
+        // K15 A-3: only when a price changes, or the size or supplier SKU of a fixed-price
+        // package (NOT_REQUIRED otherwise, nothing sent).
+        const { needsCode, sku } = await this.skus.update(body.targetId, body);
+        return {
+          otp: { thresholdTiyin, ruleRequiresCode: needsCode },
+          flags: [],
+          subject: { sku },
+        };
+      }
+      case 'catalog.skuCreate': {
+        // K15 A-3 + SA M-2: every new package; the product must exist.
+        const sku = await this.skus.create(body.targetId, body);
+        return { otp: { thresholdTiyin }, flags: [], subject: { sku } };
       }
       default:
         // Not served in this slice: the same 404 as the action's own (absent) route.

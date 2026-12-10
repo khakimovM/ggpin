@@ -1,15 +1,18 @@
 import type { AdminPricePreviewResponse } from '@repo/shared';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
 import { MemoryRouter } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AdminContext } from '../../../app/admin-context';
+import { requestConfirmation } from '../../../lib/api/confirmations';
 import { meFixture } from '../../../lib/api/mock/fixtures';
 import { productDetailFixture } from '../../../lib/api/mock/fixtures-catalog';
 import { renderAdmin } from '../../../test/render';
 import { PricePreview } from '../PricePreview';
 import { SkuEditDialog } from '../SkuEditDialog';
 import { shownPrice } from '../price-preview-shown';
+import { typeCode } from '../../admins/__tests__/admins-kit';
 
 // K7: a TON cost above CHECKOUT_MAX_TON_NANO is never sold; the API previews its numbers with
 // `available: false`, the one flag it also uses for a fixed price below its floor (docs/04). The
@@ -20,6 +23,8 @@ vi.mock('../../../lib/api/reads', async (original) => ({
   ...(await original<typeof import('../../../lib/api/reads')>()),
   getPricePreview: api.getPricePreview,
 }));
+
+vi.mock('../../../lib/api/confirmations', () => ({ requestConfirmation: vi.fn() }));
 
 const LIMIT_TEXT = /TON tannarxi bitta buyurtma chegarasidan/;
 const FLOOR_TEXT = /Qatʼiy narx zarar chegarasidan past/;
@@ -118,6 +123,8 @@ describe('PricePreview over the checkout TON limit', () => {
 
 describe('SKU dialog over the checkout TON limit', () => {
   it('a typed fixed price saves without the floor tick (no edit lifts the limit)', async () => {
+    const user = userEvent.setup();
+    vi.mocked(requestConfirmation).mockResolvedValue({ challengeId: 'ch_ton', expiresInSec: 180 });
     api.getPricePreview.mockResolvedValue(FIXED_OVER);
     const product = productDetailFixture('mkprod000003');
     const sku = product?.skus[1];
@@ -131,6 +138,8 @@ describe('SKU dialog over the checkout TON limit', () => {
       target: { value: '50 000' },
     });
     const save = within(dialog).getByRole('button', { name: 'Saqlash' });
+    // A new fixed price is a price change: the step-up code first (K15 A-3), never the floor tick.
+    await typeCode(user);
     await waitFor(() => expect(save).toBeEnabled());
     expect(within(dialog).queryByRole('checkbox', { name: /Bilaman/ })).toBeNull();
     expect(await within(dialog).findByRole('alert')).toHaveTextContent(LIMIT_TEXT);

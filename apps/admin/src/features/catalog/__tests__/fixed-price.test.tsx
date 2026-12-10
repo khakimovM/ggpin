@@ -1,13 +1,16 @@
 import type { AdminPricePreviewResponse, AdminRole } from '@repo/shared';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
 import { MemoryRouter } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AdminContext } from '../../../app/admin-context';
+import { requestConfirmation } from '../../../lib/api/confirmations';
 import { ApiError } from '../../../lib/api/errors';
 import { meFixture } from '../../../lib/api/mock/fixtures';
 import { productDetailFixture } from '../../../lib/api/mock/fixtures-catalog';
 import { renderAdmin } from '../../../test/render';
+import { typeCode } from '../../admins/__tests__/admins-kit';
 import { PricePreview } from '../PricePreview';
 import { SkuEditDialog } from '../SkuEditDialog';
 import { SkuTable } from '../SkuTable';
@@ -22,7 +25,11 @@ vi.mock('../../../lib/api/reads', async (original) => ({
   getPricePreview: api.getPricePreview,
 }));
 
+vi.mock('../../../lib/api/confirmations', () => ({ requestConfirmation: vi.fn() }));
+
 const REASON = 'Qatʼiy narxni sinash uchun sabab';
+/** K15 A-3: a changed price field also needs the owner's step-up code before saving. */
+const withCode = () => typeCode(userEvent.setup());
 
 function pubg() {
   const found = productDetailFixture('mkprod000003');
@@ -67,6 +74,8 @@ function withRole(role: AdminRole, ui: ReactNode) {
 
 beforeEach(() => {
   api.getPricePreview.mockReset();
+  vi.mocked(requestConfirmation).mockReset();
+  vi.mocked(requestConfirmation).mockResolvedValue({ challengeId: 'ch_fp', expiresInSec: 180 });
 });
 
 describe('PricePreview with a fixed price', () => {
@@ -147,6 +156,8 @@ describe('SKU dialog floor gate', () => {
     const save = within(dialog).getByRole('button', { name: 'Saqlash' });
     expect(save).toBeDisabled();
     fireEvent.click(tick);
+    expect(save).toBeDisabled();
+    await withCode();
     expect(save).toBeEnabled();
     // The proposed price was asked for, in tiyin.
     expect(api.getPricePreview.mock.calls.at(-1)?.[3]).toMatchObject({ fixedPriceTiyin: '100000' });
@@ -167,6 +178,7 @@ describe('SKU dialog floor gate', () => {
       target: { value: '15 000' },
     });
     const save = within(dialog).getByRole('button', { name: 'Saqlash' });
+    await withCode();
     await waitFor(() => expect(save).toBeEnabled());
     expect(within(dialog).queryByRole('checkbox', { name: /Bilaman/ })).toBeNull();
   });
@@ -190,6 +202,7 @@ describe('SKU dialog floor gate', () => {
       target: { value: '15 000' },
     });
     const save = within(dialog).getByRole('button', { name: 'Saqlash' });
+    await withCode();
     await waitFor(() => expect(save).toBeEnabled());
   });
 
@@ -224,7 +237,7 @@ describe('SA L-2: a new size of a fixed-price package', () => {
     expect(cleared.body).toMatchObject({ quantity: 75, fixedPriceTiyin: null });
   });
 
-  it('saves only after the owner confirms the price for the new size; clearing it needs no tick', () => {
+  it('saves only after the owner confirms the price for the new size; clearing it needs no tick', async () => {
     const { product, sku } = fixedSku();
     withRole('OWNER', <SkuEditDialog product={product} sku={sku} open onOpenChange={() => {}} />);
     const dialog = screen.getByRole('dialog', { name: 'SKUʼni tahrirlash' });
@@ -238,6 +251,16 @@ describe('SA L-2: a new size of a fixed-price package', () => {
     const tick = within(dialog).getByRole('checkbox', { name: /Miqdor o‘zgardi: qatʼiy narx/ });
     expect(save).toBeDisabled();
     fireEvent.click(tick);
+    // A new size of a fixed-price package also needs the code (K15 A-3, review fix 2): the tick
+    // alone does not save; the code (bound to the size and the restated price) does.
+    expect(save).toBeDisabled();
+    await withCode();
+    expect(requestConfirmation).toHaveBeenCalledWith({
+      action: 'catalog.skuUpdate',
+      targetId: sku.id,
+      quantity: 75,
+      fixedPriceTiyin: sku.fixedPriceTiyin,
+    });
     expect(save).toBeEnabled();
     // Another size asks again.
     fireEvent.change(within(dialog).getByRole('textbox', { name: 'Miqdor' }), {
@@ -249,6 +272,9 @@ describe('SA L-2: a new size of a fixed-price package', () => {
       target: { value: '' },
     });
     expect(within(dialog).queryByRole('checkbox', { name: /Miqdor o‘zgardi/ })).toBeNull();
+    // Removing the fixed price is a price change: it needs the code (K15 A-3), no tick.
+    expect(save).toBeDisabled();
+    await withCode();
     expect(save).toBeEnabled();
   });
 });

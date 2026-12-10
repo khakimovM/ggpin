@@ -4,12 +4,17 @@ import { useState, type ComponentProps } from 'react';
 import { useTranslations } from 'use-intl';
 import { isApiError, NotSentError } from '../../lib/api/errors';
 import { formatTiyin } from '../../lib/format';
+import { requestConfirmation } from '../../lib/api/confirmations';
 import { createSku, updateSku } from '../../lib/api/writes-catalog';
 import { pendingFields, type ActionFields } from '../../lib/idempotency';
 import { useDebounced } from '../../lib/use-debounced';
 import { CheckField } from '../common/CheckField';
+import { ConfirmCodeStep } from '../common/ConfirmCodeStep';
 import { ReasonDialog } from '../common/ReasonDialog';
 import { useAdminAction } from '../common/use-admin-action';
+import { useCodeStep } from '../common/use-code-step';
+import { actionFieldCode } from '../common/action-error-text';
+import { skuCreateConfirmation, skuUpdateConfirmation } from './sku-price-confirmation';
 import { FormField } from './FormField';
 import { PricePreview } from './PricePreview';
 import { shownPrice } from './price-preview-shown';
@@ -88,6 +93,18 @@ function SkuEditOpen({ product, sku, onOpenChange }: Props) {
   const change = sku === null ? null : skuUpdateChange(sku, draft);
   const createBody = sku === null ? skuCreateBody(draft) : null;
   const valid = sku === null ? createBody !== null : change?.body != null;
+  // K15 A-3: a changed price field needs the step-up code, bound to the prices sent.
+  // CR fix 8: the API said OTP_REQUIRED though this page saw no need (a stale package): ask.
+  const [forceCode, setForceCode] = useState(false);
+  const priceConfirmation =
+    sku === null
+      ? createBody === null
+        ? null
+        : skuCreateConfirmation(product.id, createBody)
+      : change?.body == null
+        ? null
+        : skuUpdateConfirmation(sku, change.body, forceCode);
+  const code = useCodeStep(priceConfirmation);
   const typedMarkup = percentToBps(draft.markup);
   const typedMargin = minMarginToTiyin(draft.minMargin);
   const fixedParse = fixedPriceToTiyin(draft.fixedPrice);
@@ -163,20 +180,30 @@ function SkuEditOpen({ product, sku, onOpenChange }: Props) {
       icon={sku === null ? PackagePlus : Pencil}
       submitLabel={t(`admin.catalog.sku.dialog.${look}.cta`)}
       actor={act.actor}
-      extraValid={valid && !floorBlocked && !sizeBlocked}
+      extraValid={
+        valid && !floorBlocked && !sizeBlocked && (priceConfirmation === null || code.otp !== null)
+      }
       fields={{ ...draft }}
       onOutcomeFound={(applied) => act.found(kind, applied)}
+      onRestart={code.reset}
       onSubmit={async ({ reason, idempotencyKey }) => {
-        if (sku === null) {
-          if (createBody === null) throw new NotSentError();
-          act.finished(
-            kind,
-            await createSku(product.id, { ...createBody, reason }, idempotencyKey),
-          );
-          return;
+        const otp = priceConfirmation === null ? null : code.otp;
+        const withOtp = otp === null ? {} : { otp };
+        try {
+          if (sku === null) {
+            if (createBody === null) throw new NotSentError();
+            const body = { ...createBody, reason, ...withOtp };
+            act.finished(kind, await createSku(product.id, body, idempotencyKey));
+            return;
+          }
+          if (change?.body == null) throw new NotSentError();
+          const body = { ...change.body, reason, ...withOtp };
+          act.finished(kind, await updateSku(sku.id, body, idempotencyKey));
+        } catch (error) {
+          code.refused(error);
+          if (actionFieldCode(error) === 'OTP_REQUIRED') setForceCode(true);
+          throw error;
         }
-        if (change?.body == null) throw new NotSentError();
-        act.finished(kind, await updateSku(sku.id, { ...change.body, reason }, idempotencyKey));
       }}
     >
       <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
@@ -252,6 +279,15 @@ function SkuEditOpen({ product, sku, onOpenChange }: Props) {
           onChange={(value) => setAckedFor(value ? ackKey : null)}
         />
       ) : null}
+      {priceConfirmation === null ? null : (
+        <ConfirmCodeStep
+          key={code.binding}
+          requestCode={() => requestConfirmation(priceConfirmation)}
+          onChange={code.setOtp}
+          problem={code.problem}
+          onCodeRequested={code.clearProblem}
+        />
+      )}
     </ReasonDialog>
   );
 }

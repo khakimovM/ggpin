@@ -179,6 +179,17 @@ export type AdminIdParams = z.infer<typeof AdminIdParamsSchema>;
 export const AdminReasonBodySchema = z.strictObject({ reason: AdminReasonSchema });
 export type AdminReasonBody = z.infer<typeof AdminReasonBodySchema>;
 
+/**
+ * Body of a reason-only action that always needs the step-up code (unblock, unfreeze; K15 A-3).
+ * `otp` is optional in the shape so a request without it gets the step-up answer
+ * (`400 fields[{ path: "otp", code: "OTP_REQUIRED" }]`) the panel asks for the code on.
+ */
+export const AdminReasonOtpBodySchema = z.strictObject({
+  reason: AdminReasonSchema,
+  otp: AdminOtpAnswerSchema.optional(),
+});
+export type AdminReasonOtpBody = z.infer<typeof AdminReasonOtpBodySchema>;
+
 /** Body of an add-a-note action. */
 export const AdminNoteBodySchema = z.strictObject({ text: AdminNoteTextSchema });
 export type AdminNoteBody = z.infer<typeof AdminNoteBodySchema>;

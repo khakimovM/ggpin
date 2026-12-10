@@ -37,6 +37,8 @@ import { AdminUsersController } from '../users/admin-users.controller';
 import { AdminUsersReadRepository } from '../users/admin-users-read.repository';
 import { AdminUsersReadService } from '../users/admin-users-read.service';
 import { AdminBalancesRepository } from './admin-balances.repository';
+import { AdminSensitiveReadRepository } from './admin-sensitive-read.repository';
+import { AdminSensitiveReads } from './admin-sensitive-reads';
 
 // The read side of the admin panel (phase 9 S4). AdminModule spreads these in (with WalletModule
 // for the balance cache and PricingModule for the price preview), so they share its guards,
@@ -56,6 +58,9 @@ export const ADMIN_READ_CONTROLLERS: Type[] = [
 
 export const ADMIN_READ_PROVIDERS: Provider[] = [
   AdminBalancesRepository,
+  // K15 A-3: full phone / raw bank text reads, audited and alerted.
+  AdminSensitiveReadRepository,
+  AdminSensitiveReads,
   AdminOrderRowsRepository,
   AdminOrdersReadRepository,
   AdminReviewQueueRepository,

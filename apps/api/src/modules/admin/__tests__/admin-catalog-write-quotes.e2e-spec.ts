@@ -16,7 +16,7 @@ import { adminWriteKit, dataOf, errorOf, type Session } from './admin-write.e2e-
 // package has no price until the worker syncs its cost (503 PRICE_UNAVAILABLE, fail closed).
 const t = useAdminE2e();
 const kit = adminWriteKit(t);
-const cat = catalogKit(t);
+const cat = catalogKit(t, kit);
 const A = '/api/v1/admin';
 
 describe('admin catalog writes vs quotes and the price preview (S8a)', () => {

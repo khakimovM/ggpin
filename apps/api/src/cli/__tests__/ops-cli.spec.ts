@@ -30,6 +30,7 @@ describe('owner CLI (no database)', () => {
       'admin:deactivate',
       'admin:reactivate',
       'admin:set-role',
+      'admin:login-unlock',
       'order:list',
       'order:show',
       'order:retry',
@@ -53,7 +54,8 @@ describe('owner CLI (no database)', () => {
     // + order:retry, order:resolve, ton:hint, fx:set (phase 5)
     // + order:quarantine-after-restore, order:deliver-after-restore (owner 2026-12-04)
     // + ton:wallet-rotated (K8)
-    expect(changing.length).toBe(23);
+    // + admin:login-unlock (K15 SA L-1)
+    expect(changing.length).toBe(24);
     for (const command of changing) {
       const positional = command.usage.startsWith(`${command.name} <`)
         ? ['cm0000000000000000000000']

@@ -1,4 +1,4 @@
-import { Get, Param, Query } from '@nestjs/common';
+import { Get, Ip, Param, Query } from '@nestjs/common';
 import type {
   AdminAdjustPreview,
   AdminOrderRow,
@@ -21,6 +21,7 @@ import {
   AdminUserTabQueryDto,
 } from '../read/admin-read.dto';
 import { adminReadView, adminResourceId } from '../read/admin-read-view';
+import { AdminSensitiveReads } from '../read/admin-sensitive-reads';
 import { AdminAdjustPreviewService } from './admin-adjust-preview.service';
 import { AdminUsersReadService } from './admin-users-read.service';
 
@@ -34,6 +35,7 @@ export class AdminUsersController {
   constructor(
     private readonly users: AdminUsersReadService,
     private readonly adjust: AdminAdjustPreviewService,
+    private readonly sensitive: AdminSensitiveReads,
   ) {}
 
   @AdminAction('users.read')
@@ -44,11 +46,18 @@ export class AdminUsersController {
 
   @AdminAction('users.read')
   @Get(':id')
-  detail(
+  async detail(
     @CurrentAdmin() principal: AdminPrincipal,
+    @Ip() ip: string,
     @Param('id') id: string,
   ): Promise<AdminUserDetailResponse> {
-    return this.users.detail(adminResourceId(id), adminReadView(principal.admin.role));
+    const view = adminReadView(principal.admin.role);
+    const user = await this.users.detail(adminResourceId(id), view);
+    // K15 A-3: a full phone is audited (once a day per admin and user) and alerts the owners,
+    // before the answer leaves.
+    if (view.phoneFull && user.phone !== null)
+      await this.sensitive.phoneShown(principal, ip, user.id);
+    return user;
   }
 
   @AdminAction('users.read')

@@ -14,7 +14,7 @@ import { adminWriteKit, dataOf, errorOf, type Session } from './admin-write.e2e-
 // shape refusals (400) of the shared schemas.
 const t = useAdminE2e();
 const kit = adminWriteKit(t);
-const cat = catalogKit(t);
+const cat = catalogKit(t, kit);
 
 describe('admin catalog writes (S8a)', () => {
   let owner: Session;

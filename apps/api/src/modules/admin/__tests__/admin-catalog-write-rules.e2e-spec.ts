@@ -12,7 +12,7 @@ import { adminWriteKit, dataOf, errorOf, type Session } from './admin-write.e2e-
 // the reorder's full set, and the lock mode (FOR NO KEY UPDATE: foreign-key inserts go on).
 const t = useAdminE2e();
 const kit = adminWriteKit(t);
-const cat = catalogKit(t);
+const cat = catalogKit(t, kit);
 
 const fields = (res: Res): unknown => errorOf(res).details;
 /** The reorder body is at most 500 ids (AdminProductReorderBodySchema). */

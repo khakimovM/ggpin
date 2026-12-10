@@ -15,10 +15,12 @@ export const PanelAssignableRoleSchema = z.enum(PANEL_ASSIGNABLE_ROLES);
 export type PanelAssignableRole = z.infer<typeof PanelAssignableRoleSchema>;
 
 /**
- * Absolute session life: 8 hours from login (`AdminSession.expiresAt`). A constant, not env:
- * a longer admin session is a policy change, not a deployment knob (D-63 (9)).
+ * Absolute session life: 4 hours from login (`AdminSession.expiresAt`). A constant, not env:
+ * a longer admin session is a policy change, not a deployment knob (D-63 (9)). Cut from 8 h when
+ * the panel became reachable from the internet (K15 A-2, 2026-12-10): a stolen cookie lives half
+ * as long. The database CHECK (AdminSession_lifetime_check) still caps it at 8 h: a ceiling only.
  */
-export const ADMIN_SESSION_TTL_SEC = 28_800;
+export const ADMIN_SESSION_TTL_SEC = 14_400;
 
 /**
  * How far in the future a session row's createdAt / lastUsedAt may lie and still count as live

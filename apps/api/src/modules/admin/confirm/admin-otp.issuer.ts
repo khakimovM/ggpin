@@ -27,6 +27,8 @@ export interface AdminOtpSubjectRef {
   readonly card?: AdminConfirmSubject['card'];
   /** An admin-management target (S9a), as the server read it; masked in the message. */
   readonly admin?: AdminConfirmSubject['admin'];
+  /** A package write (K15 A-3): product and package names as the server read them. */
+  readonly sku?: AdminConfirmSubject['sku'];
 }
 
 export interface AdminOtpIssue {
@@ -104,6 +106,7 @@ export class AdminOtpIssuer {
       ...(ref.amount === undefined ? {} : { amount: ref.amount }),
       ...(ref.card === undefined ? {} : { card: ref.card }),
       ...(ref.admin === undefined ? {} : { admin: ref.admin }),
+      ...(ref.sku === undefined ? {} : { sku: ref.sku }),
       ...(user === null ? {} : { user: { username: user.username, telegramId: user.telegramId } }),
     };
   }

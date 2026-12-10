@@ -9,6 +9,7 @@ import {
   type AdminAdjustWalletBody,
   type AdminNoteBody,
   type AdminReasonBody,
+  type AdminReasonOtpBody,
 } from '@repo/shared';
 import { apiFetch } from './client';
 
@@ -26,7 +27,8 @@ export type UserStateAction = keyof typeof USER_STATE_ACTIONS;
 export const changeUserState = (
   action: UserStateAction,
   userId: string,
-  body: AdminReasonBody,
+  // K15 A-3: unblock / unfreeze carry the step-up code; block / freeze send none.
+  body: AdminReasonOtpBody,
   idempotencyKey: string,
 ) =>
   apiFetch(

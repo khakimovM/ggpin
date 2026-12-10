@@ -19,6 +19,13 @@ import {
   adminCreditTargetShape,
   isOneCreditTarget,
 } from './admin-payments-schemas';
+import {
+  AdminMinMarginTiyinSchema,
+  AdminSkuCreateBodySchema,
+  AdminSkuQuantitySchema,
+  AdminSupplierSkuSchema,
+  MarkupBpsSchema,
+} from './admin-catalog-schemas';
 import { AdminTxHashSchema } from './admin-orders-schemas';
 import { AdminResolveProofSchema } from './admin-resolve-proof-schemas';
 import { AdminConfirmSetSchema } from './admin-users-schemas';
@@ -127,6 +134,41 @@ export const AdminConfirmationBodySchema = z.discriminatedUnion('action', [
     }),
   targetOnly('admins.sessionsRevoke'),
   targetOnly('sessions.revoke'),
+  // K15 A-3: lifting a block or a purchase freeze, always the code.
+  targetOnly('users.unblock'),
+  targetOnly('users.unfreeze'),
+  // K15 A-3: a SKU edit that changes a price field, or the quantity / supplier SKU of a package
+  // with a fixed price. The code binds those fields exactly as the PATCH sends them (an absent
+  // field stays absent; `null` removes the fixed price), so a code for one price or size cannot
+  // save another. Labels, tab, sort and isActive need no code and are not bound.
+  z
+    .strictObject({
+      action: z.literal('catalog.skuUpdate'),
+      targetId: ResourceIdSchema,
+      markupBps: MarkupBpsSchema.optional(),
+      minMarginTiyin: AdminMinMarginTiyinSchema.optional(),
+      fixedPriceTiyin: TiyinStringSchema.nullable().optional(),
+      quantity: AdminSkuQuantitySchema.optional(),
+      supplierSku: AdminSupplierSkuSchema.optional(),
+    })
+    .refine(
+      (b) =>
+        b.markupBps !== undefined ||
+        b.minMarginTiyin !== undefined ||
+        b.fixedPriceTiyin !== undefined ||
+        b.quantity !== undefined ||
+        b.supplierSku !== undefined,
+      { message: 'no bound field', path: [] },
+    ),
+  // K15 A-3 + delta review SA M-2: EVERY new package needs the code (targetId: the product), not
+  // only one with a fixed price: a formula package with markup 0 / margin 0 next to a deactivated
+  // old one would otherwise reprice a product without it. Bound: every field the create sends
+  // (the POST body without reason and otp), exactly as sent.
+  z.strictObject({
+    action: z.literal('catalog.skuCreate'),
+    targetId: ResourceIdSchema,
+    ...AdminSkuCreateBodySchema.omit({ reason: true, otp: true }).shape,
+  }),
 ]);
 export type AdminConfirmationBody = z.infer<typeof AdminConfirmationBodySchema>;
 
