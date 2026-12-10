@@ -14,6 +14,12 @@ import {
   LOGOUT,
 } from './auth-otp.helpers';
 
+// Request ids (UUIDs) and timestamps are random hex/digits: a 6-digit OTP such as 000000 can occur
+// inside one by chance (seen in CI), so they are masked before looking for secrets.
+const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g;
+const ISO_TIME = /\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z/g;
+const scrubbed = (text: string): string => text.replace(UUID, '<uuid>').replace(ISO_TIME, '<time>');
+
 // One app for the file: nestjs-pino keeps a process-wide root logger, so the capture stream is
 // fixed when the app is built.
 describe('auth secrets never reach the logs (real pipeline, real Postgres)', () => {
@@ -57,7 +63,7 @@ describe('auth secrets never reach the logs (real pipeline, real Postgres)', () 
       cookieValue(rotated, 'refresh_token'),
       cookieValue(rotated, ACCESS_COOKIE_NAME),
     ]) {
-      expect(output).not.toContain(secret);
+      expect(scrubbed(output)).not.toContain(secret);
     }
   });
 
@@ -108,7 +114,7 @@ describe('auth secrets never reach the logs (real pipeline, real Postgres)', () 
     );
     expect(output).toContain('"level":"warn"');
     for (const secret of [code, wrong, nonce, early, login.nonce, second.refresh, second.access]) {
-      expect(output).not.toContain(secret);
+      expect(scrubbed(output)).not.toContain(secret);
     }
   });
 });
