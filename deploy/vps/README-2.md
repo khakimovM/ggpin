@@ -60,7 +60,7 @@ sudo --preserve-env=SSH_CONNECTION docker compose -p ggpin --env-file /etc/ggpin
   exec -e SSH_CONNECTION -e SUDO_USER api node dist/cli/ops-cli.js <buyruq>
 ```
 
-(S2/S5 da wrapper skript beriladi.) **Qaysi maydonga ishonish mumkin (SA I-3):** `SUDO_USER` ni `sudo` o‘zi qo‘yadi; `SSH_CONNECTION`
+(S2/S5 da wrapper skript beriladi.) `order:resolve` SQLSTATE `57014` bilan yiqilsa (K8 SA I1): «57014 (statement timeout) → hech narsa yozilmagan, qayta ishga tushiring». **Qaysi maydonga ishonish mumkin (SA I-3):** `SUDO_USER` ni `sudo` o‘zi qo‘yadi; `SSH_CONNECTION`
 dagi manzil — WireGuard peer IP’si (10.66.0.x), u bitta odamning bitta kalitiga bog‘langan (4-qadam). `--operator`, `--reason` esa
 operator o‘zi yozadi — tekshiruvda ularni `auth.log` (kim, qaysi kalit fingerprint, qachon) bilan solishtiring; ishonchli manba — `auth.log`.
 
@@ -149,7 +149,7 @@ sudo bash /opt/ggpin/vps/preflight.sh --before-pull | tee preflight-$(date -u +%
   ed25519); WireGuard va `/etc/wireguard` ruxsatlari; ufw (IPv6 ham; 80/443/51820 dan boshqa umumiy ALLOW, diapazon → FAIL); tinglayotgan
   manzillar (IPv6 link-local hisobga olinmaydi); WireGuard DNS (`preflight-dns.sh`, README-4 16-qadam); Docker; ggpin konteynerlari uid’i; secret fayllar; `compose.env` dagi har `*_IMAGE` da
   `@sha256:` bor; `PROXY_TLS` e-mail (`internal` emas) va `PROXY_ACME_CA` da staging yo‘q; har env faylda o‘z DB roli va Redis foydalanuvchisi, begona sir nomlari yo‘q, ACL lint (`preflight-access.sh`; `--expect-running` da verify-roles, ACL DRYRUN/LOG va Postgres logi — `preflight-live.sh`); worker rollari va har konteynerning secret nomlari
-  (`preflight-roles.sh`, D-76/F-5); swap; core dump; sysctl;
+  (`preflight-roles.sh`, D-76/F-5); jonli worker’da tonapi kaliti placeholder emas (`preflight-witness.sh`, SA L-1); swap; core dump; sysctl;
   unattended-upgrades.
 
 Natija fayli va 6-qadamdagi `nmap` chiqishlari — S4 dalili. Shundan keyin (hali sir va ma’lumot yo‘q) panelda **snapshot**.

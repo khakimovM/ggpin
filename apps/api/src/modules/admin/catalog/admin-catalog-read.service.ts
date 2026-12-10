@@ -71,6 +71,10 @@ export class AdminCatalogReadService {
    * quote prices with (`evaluateUnchecked().input`), so they are the quote's own. A fixed price below its floor (cost +
    * worst-case rewards + network fee + minimum margin) is NOT refused here (D-87 (6)): the numbers
    * come back with `available: false`, the answer a quote would give is 503 PRICE_UNAVAILABLE.
+   * The same holds for a TON cost above CHECKOUT_MAX_TON_NANO (K7): the store shows no price for
+   * it and the quote refuses it, so the preview says `available: false` too, whatever the price.
+   * The panel tells the two apart by the numbers: only a FIXED price below `floorTiyin` is the
+   * floor's reason (docs/04 «Preview’da qat’iy narx»).
    */
   async pricePreview(
     productId: string,
@@ -117,7 +121,7 @@ export class AdminCatalogReadService {
       formulaPriceTiyin: preview.formulaPriceTiyin.toString(),
       floorTiyin: preview.floorTiyin.toString(),
       priceSource: preview.source,
-      available: !preview.belowFloor,
+      available: !preview.belowFloor && this.priceBook.withinCheckoutTonLimit(input),
     };
   }
 

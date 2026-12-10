@@ -205,7 +205,7 @@ role line's `~`/`%R~`/selector/`&` tokens differ from the map by even one token 
 
 Rules shared by api, worker and bankfeed, and why:
 
-- `+@all -@dangerous -@admin -@pubsub`: data commands only. `@dangerous` (Redis 7.4.9 `ACL CAT`)
+- `+@all -@dangerous -@admin -@pubsub`: data commands only. `@dangerous` (Redis 7.4.12 `ACL CAT`)
   holds `KEYS`, `FLUSHALL`, `FLUSHDB`, `CONFIG`, `DEBUG`, `MONITOR`, `SHUTDOWN`, `ACL *`, `CLIENT LIST`,
   `CLIENT KILL`, `CLIENT PAUSE`, `SORT`, `SWAPDB`, `MIGRATE`, `RESTORE`, replication. No channels
   (`resetchannels`, no `&`).
@@ -219,7 +219,7 @@ Rules shared by api, worker and bankfeed, and why:
   on `NOSCRIPT`, falls back to `EVAL` (proved by the role suites with an empty `ACL LOG`). `EVAL`/`EVALSHA` stay: BullMQ and our locks/counters are Lua,
   and every `redis.call` inside a script is checked against the same key patterns. A key named in
   `KEYS` is refused before the script runs (`NOPERM`, `context=toplevel`); a key the script builds itself
-  fails as `ERR ACL failure in script: No permissions to access a key` (Redis 7.4.9, `context=lua`).
+  fails as `ERR ACL failure in script: No permissions to access a key` (Redis 7.4.12, `context=lua`).
 - `-select -move -copy` and `databases 1` (redis.conf): only DB 0 exists and no role can switch, move or
   copy into another DB, so nothing can be hidden from the other roles' patterns in DB 1–15. ioredis sends
   `SELECT` only for a non-zero `db`, and every prod `REDIS_URL` has no `/<db>`. The e2e suites' DB numbers

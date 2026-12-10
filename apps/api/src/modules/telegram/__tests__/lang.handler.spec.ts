@@ -28,6 +28,17 @@ describe('/lang', () => {
     expect(h.callsOf('answerCallbackQuery')).toHaveLength(2);
   });
 
+  it('the first-choice callback (K9) sets the locale too; its malformed forms change nothing', async () => {
+    const h = createHarness({ users: [makeUser(BigInt(ID), { locale: 'uz' })] });
+    for (const data of ['lang:first:en', 'lang:first:', 'lang:first:first:ru', 'lang:firstru']) {
+      await h.send(callbackUpdate({ id: ID }, data));
+    }
+    expect(h.store.get(BigInt(ID))?.locale).toBe('uz');
+    expect(h.callsOf('sendMessage')).toHaveLength(0);
+    await h.send(callbackUpdate({ id: ID }, 'lang:first:ru'));
+    expect(h.store.get(BigInt(ID))?.locale).toBe('ru');
+  });
+
   it('the language button opens the picker', async () => {
     const h = createHarness({ users: [makeUser(BigInt(ID))] });
     await h.send(callbackUpdate({ id: ID }, 'lang:menu'));

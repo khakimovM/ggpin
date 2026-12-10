@@ -1,7 +1,9 @@
+import { isAttemptHoldError } from '@repo/shared';
 import type { TonPayRequest, TonPayResult } from '../../ton/ton-payout';
 import type { TonPayer } from '../fulfill-tokens';
 import { attemptsOf, ledgerOf, orderRow } from './fulfill-e2e.fixtures';
 import { useFulfillE2e } from './fulfill-e2e.harness';
+import { K8_LOCK_BUSY_HOLD_NOTE, NOT_SENT_HOLD_NOTE } from '../held-policy';
 import { heldAlertJob } from './held-alert.fixtures';
 
 // What the core decides from each pay() result the chain cannot easily be scripted into (the TON
@@ -92,6 +94,37 @@ describe('fulfill-order: the core after each TON payout result', () => {
     expect(payer.calls).toHaveLength(calls);
     expect(await t.hasJob(alert)).toBe(true);
     expect(await attemptsOf(t.db, fixture.orderId)).toHaveLength(1);
+  });
+
+  it('K8 SA L1: NOT_SENT K8_LOCK_BUSY through the last retry is HELD with its own cause', async () => {
+    const payer = new ScriptedPayer(() =>
+      Promise.resolve({ status: 'NOT_SENT', reason: 'K8_LOCK_BUSY' }),
+    );
+    const main = await t.boot({ payer });
+    const fixture = await t.order();
+    await expect(main.service.run(fixture.orderId, { finalAttempt: false })).rejects.toThrow(
+      'TON K8_LOCK_BUSY',
+    );
+    await expect(main.service.run(fixture.orderId, { finalAttempt: true })).resolves.toBe('DONE');
+    const attempts = await attemptsOf(t.db, fixture.orderId);
+    expect(attempts).toHaveLength(1);
+    const [attempt] = attempts;
+    expect(attempt).toEqual(
+      expect.objectContaining({ status: 'FAILED', error: 'TON_NOT_SENT_K8_LOCK_BUSY' }),
+    );
+    expect(await orderRow(t.db, fixture.orderId)).toEqual(
+      expect.objectContaining({ status: 'HELD', statusReason: 'ADAPTER_ERROR' }),
+    );
+    const held = await t.db.orderEvent.findMany({
+      where: { orderId: fixture.orderId, to: 'HELD' },
+      select: { note: true },
+    });
+    expect(held).toEqual([{ note: K8_LOCK_BUSY_HOLD_NOTE }]);
+    expect(K8_LOCK_BUSY_HOLD_NOTE).not.toBe(NOT_SENT_HOLD_NOTE);
+    // Nothing was signed: a hold error, never counted against MAX_SEND_ATTEMPTS.
+    expect(isAttemptHoldError(attempt?.error ?? null)).toBe(true);
+    const alert = await heldAlertJob(t.db, fixture.orderId, 'ADAPTER_ERROR');
+    expect(await t.hasJob(alert)).toBe(true);
   });
 
   it('STOPPED because the order left PROCESSING: nothing more is done', async () => {

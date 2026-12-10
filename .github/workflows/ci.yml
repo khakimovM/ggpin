@@ -20,7 +20,7 @@ jobs:
         options: >-
           --health-cmd "pg_isready -U ggpin" --health-interval 5s --health-retries 10
       redis:
-        image: redis:7-alpine
+        image: redis:7.4.12-alpine
         ports: ['6379:6379']
     env:
       DATABASE_URL: postgresql://ggpin:ggpin@localhost:5432/ggpin_test
@@ -34,6 +34,11 @@ jobs:
       # only, so it runs before npm ci and fails in seconds.
       - name: Deploy env names check
         run: node deploy/vps/env-names-check.mjs
+      # Preflight regression tests: bash + coreutils stubs only, no host, no network (SA L-1).
+      - name: Preflight stub tests
+        run: |
+          bash deploy/vps/preflight-witness-test.sh
+          bash deploy/vps/preflight-dns-test.sh
       - run: npm ci
       - run: npm run verify
       - run: npm run db:deploy
@@ -88,7 +93,7 @@ jobs:
         options: >-
           --health-cmd "pg_isready -U ggpin" --health-interval 5s --health-retries 10
       redis:
-        image: redis:7-alpine
+        image: redis:7.4.12-alpine
         ports: ['6379:6379']
         options: >-
           --health-cmd "redis-cli ping" --health-interval 5s --health-retries 10

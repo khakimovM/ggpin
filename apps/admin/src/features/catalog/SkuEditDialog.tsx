@@ -130,7 +130,9 @@ function SkuEditOpen({ product, sku, onOpenChange }: Props) {
   const settled =
     markupBps === typedMarkup && minMarginTiyin === typedMargin && fixedPriceTiyin === typedFixed;
   const checksFloor = previewSkuId !== null && typeof typedFixed === 'string';
-  const belowFloor = preview.data !== undefined && !shownPrice(preview.data, clearsFixed).available;
+  // Only the floor asks for the tick: the TON limit (K7) is the cost's, no edit here changes it,
+  // and the panel already says so.
+  const belowFloor = preview.data !== undefined && shownPrice(preview.data, clearsFixed).belowFloor;
   // The tick holds for the fixed price and margin it was given for: a new one asks again.
   const ackKey = `${typedFixed ?? ''}|${typedMargin ?? ''}`;
   const [ackedFor, setAckedFor] = useState<string | null>(null);

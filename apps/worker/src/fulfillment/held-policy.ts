@@ -1,5 +1,6 @@
 import { CORE_HOLD_NOTE_PREFIX, type OrderStatusReason } from '@repo/shared';
 import { heldNotices, type TonNotice } from '../ton/ton-notices';
+import type { TonNotSentReason } from '../ton/ton-payout';
 
 export { heldAtOrNow } from '../ton/held-at';
 
@@ -37,6 +38,20 @@ export { heldAtOrNow } from '../ton/held-at';
 
 /** The note of the core's attempt hold after the wallet stayed unusable through the last retry. */
 export const NOT_SENT_HOLD_NOTE = 'ton: not sent through the last retry';
+
+/**
+ * K8 SA L1: the same hold when the K8 incident lock (ton-wallet-compromise.ts) stayed busy through
+ * the last retry (55P03 on every try). Its own note, so the review queue and the order's history
+ * name the cause (the attempt's error is `TON_NOT_SENT_K8_LOCK_BUSY`): someone holds the wallet
+ * incident lock EXCLUSIVE (an owner incident resolve or rotation), not an ordinary busy wallet.
+ */
+export const K8_LOCK_BUSY_HOLD_NOTE =
+  'ton: not sent through the last retry (K8_LOCK_BUSY: wallet incident lock held elsewhere)';
+
+/** The note of a not-sent hold for the TON module's reason (TonNotSentReason). */
+export function notSentHoldNote(reason: TonNotSentReason): string {
+  return reason === 'K8_LOCK_BUSY' ? K8_LOCK_BUSY_HOLD_NOTE : NOT_SENT_HOLD_NOTE;
+}
 
 export function isCoreHold(note: string | null): boolean {
   return note !== null && note.startsWith(CORE_HOLD_NOTE_PREFIX);

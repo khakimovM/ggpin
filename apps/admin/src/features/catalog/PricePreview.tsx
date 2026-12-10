@@ -116,10 +116,15 @@ export function PricePreview({ productId, skuId, draft, clearsFixed = false }: P
                 ]),
           ]}
         />
-        {!shown.available && fixed ? (
+        {shown.belowFloor ? (
           <p role="alert" className={ALERT}>
             <TriangleAlert size={14} aria-hidden="true" className="flex-none" />
             {t('admin.catalog.preview.fixedBelowFloor')}
+          </p>
+        ) : shown.overTonLimit ? (
+          <p role="alert" className={ALERT}>
+            <TriangleAlert size={14} aria-hidden="true" className="flex-none" />
+            {t('admin.catalog.preview.overTonLimit')}
           </p>
         ) : shown.belowMinMargin ? (
           <p role="alert" className={ALERT}>

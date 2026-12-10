@@ -610,7 +610,8 @@ yozilmaydi, rad etilgan so‘rov foydalanuvchi bo‘yicha limitlarga (buyurtma 1
 umumiy IP throttler (global, hamma yo‘lda) esa avvalgidek ishlaydi va uni ham sanaydi. `POST /payments/intents/:id/pay-link` ham darvoza ostida
 (fail-closed: eski so‘rovga yangi to‘lov havolasi berilmaydi); `…/cancel` ochiq qoladi (band summani bo‘shatish uchun). Katalog, kotirovka, qabul qiluvchi tekshiruvi, login, o‘qish yo‘llari va admin yo‘llari
 darvozaga kirmaydi. `BETA_MODE=open` — darvoza yo‘q (dev va test’da standart; production’da qiymat majburiy, `closed` + bo‘sh ro‘yxat bilan
-API ishga tushmaydi). Klient matni — `errors.BETA_CLOSED`; bot `/shop` va bosh menyuda `bot.beta.closed` ni ko‘rsatadi (katalog tugmasi qoladi).
+API ishga tushmaydi). Klient matni — `errors.BETA_CLOSED`; bot `/shop` va bosh menyuda, shuningdek yangi foydalanuvchining birinchi til
+tanlovidan keyin (keyingi `/lang` o‘zgarishlarida takrorlanmaydi) `bot.beta.closed` ni ko‘rsatadi (katalog tugmasi qoladi).
 
 «10 buyurtma/daqiqa» — o‘ylab topilmagan: manba `.claude/rules/10-backend-nestjs.md` («order create 10/min/user»).
 
@@ -1903,7 +1904,9 @@ priority, isEnabled, health: "OK" | "DEGRADED" | "DOWN" | "UNKNOWN", healthCheck
   Javob qo‘shimchalari: `fixedPriceTiyin` — amaldagi paket qat’iy narxi yoki `null` (erkin miqdorda ham paket narxi,
   masshtablanmagan); `formulaPriceTiyin` — formula narxi; `floorTiyin` — qat’iy narxning pastki chegarasi (tannarx + mukofotlar + tarmoq to‘lovi + minimal marja; formula narxi
   unga tortilmaydi); `priceSource`:
-  `"FIXED"` | `"FORMULA"`; `available: false` — qat’iy narx `floorTiyin` dan past, kotirovka hozir 503 beradi. Zararli narxda preview
+  `"FIXED"` | `"FORMULA"`; `available: false` — qat’iy narx `floorTiyin` dan past yoki TON tannarxi `CHECKOUT_MAX_TON_NANO` dan yuqori (K7:
+  do‘kon narx ko‘rsatmaydi), kotirovka hozir 503 beradi. Sababni panel raqamlardan ajratadi: `FIXED` narx `floorTiyin` dan past bo‘lsa —
+  chegara, aks holda — TON limiti. Zararli narxda preview
   503 emas: raqamlar `available: false` bilan `200` da qaytadi (tannarx yoki kurs yo‘q/eski bo‘lsa — avvalgidek 503).
 - Yo‘q: yangi mahsulot, `inputSchema`, `deliveryType`, voucherlar (G-bosqichlar).
 

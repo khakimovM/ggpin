@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import type { Prisma } from '@repo/db';
 import {
-  DERIVED_FX_SOURCE_PREFIX,
+  DERIVED_FX_SOURCE_PATTERN,
   LIVE_FX_SOURCES,
   MANUAL_FX_SOURCE,
   type FxPair,
@@ -73,21 +73,30 @@ export class FxAdminRepository {
    * class (`derived:<TON_USDT id>*<USDT_UZS id>`): each parent is the owner's row or the live row
    * of its pair, and at least one is the owner's (K1 decision 1c: `fx:set` derives from one
    * manual pair and the other pair's newest trusted row).
+   *
+   * The source must match `DERIVED_FX_SOURCE_PATTERN` whole, the same anchored pattern as
+   * `parseDerivedFxSource` (K1 CR I-1): a prefix test with `split_part` would also read
+   * `derived:<a>*<b>*junk` as the pair `<a>*<b>`. `regexp_match` gives NULL for any other text,
+   * and a NULL id joins nothing.
    */
   async manualDerivedExtremes(db: Db, since: Date, notAfter: Date): Promise<FxRow[]> {
-    const prefix = DERIVED_FX_SOURCE_PREFIX;
     const rows = await db.$queryRaw<FxRow[]>`
-      WITH "d" AS (
-        SELECT d."id", d."pair", d."rate", d."source", d."createdAt" FROM "FxRate" d
+      WITH "p" AS (
+        SELECT c."id", c."pair", c."rate", c."source", c."createdAt",
+          regexp_match(c."source", ${DERIVED_FX_SOURCE_PATTERN}) AS "parents"
+        FROM "FxRate" c
+        WHERE c."pair" = 'TON_UZS'
+          AND c."createdAt" >= ${since} AND c."createdAt" <= ${notAfter}
+      ), "d" AS (
+        SELECT p."id", p."pair", p."rate", p."source", p."createdAt" FROM "p"
         JOIN "FxRate" a ON a."pair" = 'TON_USDT'
           AND a."source" IN (${MANUAL_FX_SOURCE}, ${LIVE_FX_SOURCES.TON_USDT})
-          AND a."id" = split_part(substr(d."source", length(${prefix}) + 1), '*', 1)
+          AND a."id" = p."parents"[1]
         JOIN "FxRate" b ON b."pair" = 'USDT_UZS'
           AND b."source" IN (${MANUAL_FX_SOURCE}, ${LIVE_FX_SOURCES.USDT_UZS})
-          AND b."id" = split_part(substr(d."source", length(${prefix}) + 1), '*', 2)
-        WHERE d."pair" = 'TON_UZS' AND starts_with(d."source", ${prefix})
+          AND b."id" = p."parents"[2]
+        WHERE p."parents" IS NOT NULL
           AND (a."source" = ${MANUAL_FX_SOURCE} OR b."source" = ${MANUAL_FX_SOURCE})
-          AND d."createdAt" >= ${since} AND d."createdAt" <= ${notAfter}
       )
       (SELECT * FROM "d" ORDER BY "rate"::numeric DESC, "id" ASC LIMIT 1)
       UNION ALL

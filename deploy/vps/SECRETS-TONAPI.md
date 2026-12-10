@@ -131,6 +131,12 @@ sudo stat -c '%n %a %u:%g %s' "$W/ton_witness_api_key"      # 400 10003:10003, h
   (`tonapi-witness.ts`) va `EXPIRED` isbotlanmaydi — o‘tkazma qayta yuborilmaydi ham, qaytarilmaydi ham (D-60 (2), xavfsiz tomon).
   Noto‘g‘ri kalitni ushlash har yugurishdagi negative control bilan tasdiqlanadi; shuning uchun 3b majburiy.
 - Qolib ketgan `.ton_witness_api_key.*` faylini `preflight.sh` FAIL deb ko‘rsatadi (SA F-2).
+- `preflight.sh` jonli fayldagi kalitni xuddi boot kabi tekshiradi (`preflight-witness.sh`, SA L-1). Worker faqat `worker.env` dagi
+  har bir izohsiz `FULFILLMENT_DRY_RUN` qatori aynan `FULFILLMENT_DRY_RUN=true` bo‘lsa dry-run hisoblanadi; boshqa har qanday holat
+  (`false`, yo‘q, bo‘sh, `export …`, `… = …`, `${…}`) — jonli qoida. Jonli qoidada placeholder (`change-me*`, `<...>`), bo‘sh, yo‘q,
+  ruxsat etilmagan bayt (NUL, UTF-8 ham) yoki 32 dan qisqa — **FAIL** (qiymat chiqmaydi, `bash -x` da ham). Dry-run’da placeholder —
+  PASS, lekin «jonli rejimdan oldin almashtiring» deb yoziladi. Regressiya testi (CI’da ham): `bash deploy/vps/preflight-witness-test.sh`
+  (tarmoqsiz, `SUMMARY fail=0`). Preflight faqat **shaklni** ko‘radi; kalit ishlashini faqat 3b isbotlaydi.
 - `cat`, `echo`, `nano` bilan kalitni ko‘rish yoki yozish — **yo‘q** (SECRETS.md 0-bo‘lim 1-band).
 
 ## 4. Almashtirish (rotation)

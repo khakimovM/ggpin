@@ -7,8 +7,8 @@
 # users, secrets, env files, env names, host access); (preflight-runtime.sh) Docker, container uids, secret files,
 # the proxy's ACME settings, swap, core dumps, sysctl and unattended-upgrades; then
 # (preflight-access.sh) each env file's own DB role and Redis user, foreign secret names and the Redis
-# ACL lint (P11-S5, S6-F); then (preflight-roles.sh) the worker roles (D-76) and each container's
-# secret names (F-5); last (preflight-live.sh) each running container's environment names and, with
+# ACL lint (P11-S5, S6-F); then (preflight-roles.sh) worker roles (D-76), container secret names (F-5)
+# and the tonapi key (preflight-witness.sh); last (preflight-live.sh) running env names and, with
 # --expect-running, verify-roles, the ACL DRYRUN matrix, the ACL LOG and the Postgres log. The
 # running containers checked are chosen in preflight-select.sh (any project name or compose file).
 #
@@ -107,7 +107,7 @@ if [ "$(id -u)" -ne 0 ]; then
   exit 2
 fi
 HERE=$(cd "$(dirname "$0")" && pwd)
-for part in preflight-select.sh preflight-dns.sh preflight-compose.sh preflight-facts.py preflight-envfacts.py preflight-runtime.sh preflight-access.sh preflight-roles.sh preflight-live.sh; do
+for part in preflight-select.sh preflight-dns.sh preflight-compose.sh preflight-facts.py preflight-envfacts.py preflight-runtime.sh preflight-access.sh preflight-roles.sh preflight-witness.sh preflight-live.sh; do
   [ -r "$HERE/$part" ] || { echo "$part missing next to $0" >&2; exit 2; }
 done
 

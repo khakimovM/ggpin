@@ -69,3 +69,8 @@ EOF2
 $GGPIN_CONTAINERS
 EOF
 fi
+
+# SA L-1: a worker that is not plainly dry-run (worker.env lacks a clean =true line) with the tonapi
+# placeholder is a FAIL.
+# shellcheck source-path=SCRIPTDIR source=preflight-witness.sh
+. "$HERE/preflight-witness.sh"
