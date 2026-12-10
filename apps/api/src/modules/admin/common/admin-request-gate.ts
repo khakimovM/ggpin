@@ -6,7 +6,12 @@ import { APP_CONFIG, type AppConfig } from '../../../config/config.module';
 import { cookieValues } from '../../auth/cookie-header';
 import { AdminSessionService } from '../auth/admin-session.service';
 import { adminRequestAllowed } from './admin-csrf.guard';
-import { isWriteMethod, type AdminPrincipal, type AdminRequest } from './admin-request';
+import {
+  isWriteMethod,
+  singleHeader,
+  type AdminPrincipal,
+  type AdminRequest,
+} from './admin-request';
 import { AdminThrottle } from './admin-throttle';
 
 /**
@@ -35,7 +40,14 @@ export class AdminRequestGate {
    */
   async principal(request: AdminRequest): Promise<AdminPrincipal | null> {
     const token = this.readToken(request);
-    return token === null ? null : this.sessions.authenticate(token, this.clock.now());
+    if (token === null) return null;
+    const userAgent = singleHeader(request, 'user-agent');
+    // A repeated User-Agent is no browser's: no session (the same 404 as every refusal).
+    if (userAgent === null) return null;
+    return this.sessions.authenticate(token, this.clock.now(), {
+      ip: request.ip,
+      userAgent: userAgent ?? null,
+    });
   }
 
   /**

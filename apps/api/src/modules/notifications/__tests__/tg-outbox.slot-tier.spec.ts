@@ -40,9 +40,18 @@ function setup(turn: number, gate: 'OK' | null) {
   return { consumer, redisEval, pttl, set, zrem, hdel, send, moveToDelayed, job };
 }
 
-function delayedBy(t: ReturnType<typeof setup>, before: number): number {
+// The consumer reads the real clock somewhere between `before` and `after`; a slow CI runner
+// may spend tens of ms in between, so the upper bound is measured from `after`.
+function expectDelayed(
+  t: ReturnType<typeof setup>,
+  before: number,
+  min: number,
+  max: number,
+): void {
+  const after = Date.now();
   const [until] = t.moveToDelayed.mock.calls[0] as [number];
-  return until - before;
+  expect(until - before).toBeGreaterThanOrEqual(min);
+  expect(until - after).toBeLessThan(max);
 }
 
 describe('tg-outbox: a job and its chat slot', () => {
@@ -59,8 +68,7 @@ describe('tg-outbox: a job and its chat slot', () => {
     ).rejects.toBeInstanceOf(DelayedError);
     expect(t.redisEval).not.toHaveBeenCalled();
     expect(t.pttl).toHaveBeenCalledWith(GATE);
-    expect(delayedBy(t, before)).toBeGreaterThanOrEqual(640);
-    expect(delayedBy(t, before)).toBeLessThan(700);
+    expectDelayed(t, before, 640, 700);
   });
 
   it.each([TG_OUTBOX_PRIORITY.workerCritical, TG_OUTBOX_PRIORITY.normal])(
@@ -75,8 +83,7 @@ describe('tg-outbox: a job and its chat slot', () => {
       expect(call).toContain('alert-x');
       expect(t.set).not.toHaveBeenCalled();
       expect(t.zrem).not.toHaveBeenCalled();
-      expect(delayedBy(t, before)).toBeGreaterThanOrEqual(2_300);
-      expect(delayedBy(t, before)).toBeLessThan(2_350);
+      expectDelayed(t, before, 2_300, 2_350);
     },
   );
 
@@ -85,8 +92,7 @@ describe('tg-outbox: a job and its chat slot', () => {
     const before = Date.now();
     const job = t.job(TG_OUTBOX_PRIORITY.normal);
     await expect(t.consumer.handle(job, 'tok')).rejects.toBeInstanceOf(DelayedError);
-    expect(delayedBy(t, before)).toBeGreaterThanOrEqual(640 + SLOT_RETRY_OFFSET_MS);
-    expect(delayedBy(t, before)).toBeLessThan(700 + SLOT_RETRY_OFFSET_MS);
+    expectDelayed(t, before, 640 + SLOT_RETRY_OFFSET_MS, 700 + SLOT_RETRY_OFFSET_MS);
     // It keeps its slot, so nobody behind it overtakes it.
     expect(t.zrem).not.toHaveBeenCalled();
   });

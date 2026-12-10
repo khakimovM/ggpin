@@ -10,6 +10,7 @@ import { mayUsePanel } from '../admins/admin-allowlist';
 import { AdminUsersRepository } from '../admins/admin-users.repository';
 import type { AdminPrincipal } from '../common/admin-request';
 import { AdminSessionRepository } from './admin-session.repository';
+import { AdminSessionWatch } from './admin-session-watch';
 
 const MS = 1000;
 /** `lastUsedAt` is written at most once per this many ms per session. */
@@ -55,7 +56,7 @@ export function hashAdminToken(token: string): string {
 
 /**
  * Inside its absolute life (adminSessionWithinLife: not revoked, before expiresAt and
- * createdAt + 8 h, no date past the clock skew; SA F-1 / F-1a) and used within the idle limit.
+ * createdAt + 4 h, no date past the clock skew; SA F-1 / F-1a) and used within the idle limit.
  */
 export function isSessionLive(
   row: Pick<AdminSession, 'revokedAt' | 'expiresAt' | 'lastUsedAt' | 'createdAt'>,
@@ -76,6 +77,12 @@ export interface OpenedSession {
   readonly expiresAt: Date;
 }
 
+/** The request presenting the cookie (the address AuditLog keeps, the raw User-Agent header). */
+export interface AdminSessionClient {
+  readonly ip: string | null;
+  readonly userAgent: string | null;
+}
+
 /** How the bot's "this was not me" under a new-login message ended. */
 export type BotSessionEnd = 'ended' | 'alreadyEnded';
 
@@ -86,6 +93,7 @@ export class AdminSessionService {
   constructor(
     private readonly repo: AdminSessionRepository,
     private readonly admins: AdminUsersRepository,
+    private readonly watch: AdminSessionWatch,
     @Inject(APP_CONFIG) private readonly config: Pick<AppConfig, 'ADMIN_TELEGRAM_IDS'>,
   ) {}
 
@@ -93,12 +101,25 @@ export class AdminSessionService {
    * For AdminGuard, on every request. null for every refusal alike (unknown token, revoked,
    * expired, idle, inactive admin, Telegram id no longer allowlisted): the caller answers 404.
    * The admin row comes with the session from the same read, so role and isActive are current.
+   * K15 A-2: the session is bound to its login User-Agent (another one ends it, audited, owners
+   * told) and watched for a new network (owners and the admin told, the session stays).
    */
-  async authenticate(token: string, now: Date): Promise<AdminPrincipal | null> {
+  async authenticate(
+    token: string,
+    now: Date,
+    client: AdminSessionClient,
+  ): Promise<AdminPrincipal | null> {
     if (!TOKEN_SHAPE.test(token)) return null;
     const row = await this.repo.findByTokenHash(hashAdminToken(token));
     if (row === null || !isSessionLive(row, now)) return null;
     if (!mayUsePanel(this.config, row.admin)) return null;
+    if (this.watch.userAgentChanged(row, storedAdminUserAgent(client.userAgent))) {
+      // Only the first request that ends it alerts; a parallel one finds it already revoked.
+      const ended = await this.endInTransaction(row.id, row.adminId, now, 'userAgentChanged');
+      if (ended === 'ended') await this.watch.uaChanged(row, client, now);
+      return null;
+    }
+    await this.watch.checkAddress(row, client, now);
 
     let lastUsedAt = row.lastUsedAt;
     const staleBefore = new Date(now.getTime() - ADMIN_TOUCH_EVERY_MS);

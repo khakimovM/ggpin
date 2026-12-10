@@ -32,6 +32,12 @@ export interface PendingLoginStore {
   take(telegramId: bigint): Promise<string | null>;
 }
 
+/** Lets the first-language-choice button count once per account (a replay is a normal change). */
+export interface FirstChoiceGate {
+  /** Atomically true for the first caller of an account, false for every later one. */
+  claim(telegramId: bigint): Promise<boolean>;
+}
+
 // Everything the handlers may use. Handlers get domain services only: no Prisma, no money.
 export interface BotDeps {
   readonly users: Pick<
@@ -43,6 +49,7 @@ export interface BotDeps {
   readonly adminLogin: Pick<AdminLoginService, 'issueCode' | 'deny' | 'releaseCode'>;
   readonly adminSessions: Pick<AdminSessionService, 'endFromBot'>;
   readonly loginContact: PendingLoginStore;
+  readonly firstChoice: FirstChoiceGate;
   readonly clock: Clock;
   readonly config: BotConfig;
   readonly menu: ChatMenu;

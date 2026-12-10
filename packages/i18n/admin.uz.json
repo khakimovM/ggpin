@@ -792,6 +792,7 @@
           "formula": "formula"
         },
         "fixedBelowFloor": "Qatʼiy narx zarar chegarasidan past: tannarx tushmaguncha paket sotilmaydi (katalogda narxsiz turadi).",
+        "overTonLimit": "TON tannarxi bitta buyurtma chegarasidan (CHECKOUT_MAX_TON_NANO) yuqori: paket sotilmaydi (katalogda narxsiz turadi, kotirovka berilmaydi).",
         "aboveMin": "Minimal marjadan yuqori",
         "belowMin": "Marja minimaldan past",
         "live": "Jonli narx · saqlanmagan qiymatlar bilan",
@@ -1215,7 +1216,9 @@
         "reviewAcceptChain": "Zanjir uzilishi qabul qilindi",
         "cardRetireDrained": "Karta bo‘shatilib chiqarildi",
         "paymentReconcile": "To‘lov solishtirildi",
-        "idempotencyVoid": "Amal kaliti bekor qilindi"
+        "idempotencyVoid": "Amal kaliti bekor qilindi",
+        "userPhoneView": "Telefon raqami to‘liq ko‘rildi",
+        "bankMessageRawView": "Bank xabarining xom matni ko‘rildi"
       }
     }
   }

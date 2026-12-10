@@ -19,7 +19,7 @@ import { adminWriteKit, dataOf, errorOf, type Session } from './admin-write.e2e-
 // of 0.02 USDT per unit: 50 units cost 1 250 000 tiyin, 77 units 1 925 000.
 const t = useAdminE2e();
 const kit = adminWriteKit(t);
-const cat = catalogKit(t);
+const cat = catalogKit(t, kit);
 const A = '/api/v1/admin';
 
 describe('fixed package price: quotes, catalog and preview (D-87)', () => {

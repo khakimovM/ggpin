@@ -191,5 +191,5 @@ bitta qator: uni repo’da tuzatib, A-6 yoki B-3 orqali qo‘llang.
 - `ggpin_owner` data tarmoqlaridan parol bilan kira oladi (`samenet`, SA L-3): parol 256 bit; `/32` yoki NOLOGIN oynasi — keyingi bo‘lak.
 - Parollar konteyner env’ida (`docker inspect`, `/proc/<pid>/environ`) root uchun ko‘rinadi; scram va Redis AUTH urinishlarni sekinlashtirmaydi —
   himoya: 256-bit parol, ichki tarmoq, preflight’ning log skani.
-- Har rol Redis’ni yuklab qo‘yishi mumkin (Lua, xotira, ulanishlar); `EVAL` hamma rolda — Redis 7.4.9 Lua CVE’lari launch oldidan qayta
-  ko‘riladi; `ops` `ACL LOG RESET` qila oladi (iz o‘chirish); BullMQ yangilanishida parent/dependency kalitlari qayta tekshiriladi.
+- Har rol Redis’ni yuklab qo‘yishi mumkin (Lua, xotira, ulanishlar); `EVAL` hamma rolda — Redis 7.4.12 (7.4.9 dan keyingi ma’lum
+  tuzatishlar yopilgan; `EVAL` qoldiq xavfi qabul qilingan, har Redis patch’ida qayta ko‘riladi; `docs/10-SECURITY.md`); `ops` `ACL LOG RESET` qila oladi (iz o‘chirish); BullMQ yangilanishida parent/dependency kalitlari qayta tekshiriladi.

@@ -1,4 +1,6 @@
+import { BRAND } from '@repo/shared';
 import { isBetaAllowed, type BetaMode } from '../../config/beta-env';
+import type { BotContext } from './bot-context';
 
 /** The closed beta settings the bot reads (D-73 (12)); unset = open, like the API gate. */
 export interface BotBetaConfig {
@@ -19,4 +21,12 @@ export function betaClosedFor(config: BotBetaConfig, telegramId: bigint): boolea
     },
     telegramId,
   );
+}
+
+/**
+ * The closed beta note in the user's language. The brand comes from the one place it is written
+ * (`BRAND`, D-10), never from the catalog text.
+ */
+export function betaClosedText(ctx: Pick<BotContext, 't'>): string {
+  return ctx.t('bot.beta.closed', { brand: BRAND.name });
 }

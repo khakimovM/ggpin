@@ -8,6 +8,7 @@ import { SKU_PRICE_SOURCES } from '../money-pricing';
 import { SignedTiyinStringSchema, TiyinStringSchema } from '../money-schemas';
 import { ADMIN_MAX_MIN_MARGIN_TIYIN } from './admin-catalog-rules';
 import {
+  AdminOtpAnswerSchema,
   AdminReasonSchema,
   IsoDateTimeSchema,
   MinorUnitsStringSchema,
@@ -157,8 +158,9 @@ export const AdminPricePreviewResponseSchema = z.strictObject({
 });
 export type AdminPricePreviewResponse = z.infer<typeof AdminPricePreviewResponseSchema>;
 
+// `reason` and a step-up answer (`otp`, a SKU's price fields, K15 A-3) are not changes.
 const hasChange = (body: Record<string, unknown>): boolean =>
-  Object.keys(body).some((key) => key !== 'reason');
+  Object.keys(body).some((key) => key !== 'reason' && key !== 'otp');
 const NO_CHANGE = { message: 'nothing to change', path: [] };
 
 /** Catalog writes: `reason` is optional (10..500 when given); at least one field must change. */
@@ -203,12 +205,17 @@ export const AdminProductReorderBodySchema = z.strictObject({
 });
 export type AdminProductReorderBody = z.infer<typeof AdminProductReorderBodySchema>;
 
+/** A package's size (units, stars, months...). */
+export const AdminSkuQuantitySchema = z.number().int().min(1).max(1_000_000_000);
+/** The supplier's own id of the package; null: none. */
+export const AdminSupplierSkuSchema = adminSingleLine(128).nullable();
+
 const skuFields = {
   tab: adminSingleLine(64).nullable().optional(),
   labelUz: NameSchema,
   labelRu: NameSchema,
-  quantity: z.number().int().min(1).max(1_000_000_000),
-  supplierSku: adminSingleLine(128).nullable().optional(),
+  quantity: AdminSkuQuantitySchema,
+  supplierSku: AdminSupplierSkuSchema.optional(),
   markupBps: MarkupBpsSchema,
   minMarginTiyin: AdminMinMarginTiyinSchema,
   // D-87: the tiyin string shape only; the bounds (positive, whole so‘m, at most 100 mln so‘m:
@@ -222,6 +229,8 @@ const skuFields = {
 export const AdminSkuCreateBodySchema = z.strictObject({
   ...skuFields,
   reason: AdminReasonSchema.optional(),
+  /** The step-up answer: every new package needs it (K15 A-3 + SA M-2, matrix ALWAYS). */
+  otp: AdminOtpAnswerSchema.optional(),
 });
 export type AdminSkuCreateBody = z.infer<typeof AdminSkuCreateBodySchema>;
 
@@ -239,6 +248,12 @@ export const AdminSkuUpdateBodySchema = z
     isActive: z.boolean().optional(),
     sort: SortSchema.optional(),
     reason: AdminReasonSchema.optional(),
+    /**
+     * The step-up answer (K15 A-3, matrix RULE): needed when a price field really changes, or the
+     * quantity or supplier SKU of a package WITH a fixed price changes (the price then sells
+     * another thing).
+     */
+    otp: AdminOtpAnswerSchema.optional(),
   })
   .refine(hasChange, NO_CHANGE);
 export type AdminSkuUpdateBody = z.infer<typeof AdminSkuUpdateBodySchema>;

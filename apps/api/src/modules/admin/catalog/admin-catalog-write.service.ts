@@ -22,6 +22,7 @@ import {
   type CatalogRecord,
 } from './admin-catalog-write.diff';
 import { ReviewEffects } from '../../payments/review-effects';
+import * as skuCode from './admin-catalog-sku-step-up';
 import {
   AdminCatalogWriteRepository,
   type CatalogAudit,
@@ -149,11 +150,14 @@ export class AdminCatalogWriteService {
     const minMarginTiyin = BigInt(body.minMarginTiyin);
     const fixedPriceTiyin = optionalTiyin(body.fixedPriceTiyin) ?? null;
     checkPricingFields({ markupBps: body.markupBps, minMarginTiyin, fixedPriceTiyin });
+    const otpVerified = await skuCode.verifySkuCode(actor); // K15 A-3 + SA M-2: always the code
     return this.write(actor, body.reason, async (tx, audit): Promise<CatalogResults['sku']> => {
+      // An unknown product is 404 before the code is asked for (as the PATCH's unknown SKU).
       const product = await this.lockProduct(tx, productId);
+      skuCode.requireSkuCode(actor, true, otpVerified);
       const next = { skuId: null, quantity: body.quantity, isActive: body.isActive };
       await checkPackageRules(tx, this.repo, product, next, { quantity: true, isActive: true });
-      const { reason: _reason, ...fields } = body;
+      const { reason: _reason, otp: _otp, ...fields } = body;
       const sku = await this.repo.createSku(tx, productId, {
         ...fields,
         tab: fields.tab ?? null,
@@ -161,7 +165,7 @@ export class AdminCatalogWriteService {
         minMarginTiyin,
         fixedPriceTiyin,
       });
-      const after = { skuId: sku.id, ...skuFields(sku) };
+      const after = { skuId: sku.id, ...skuFields(sku), ...skuCode.otpAudit(otpVerified) };
       await audit(
         { before: {}, after: auditJson(after) },
         { action: 'SKU_CREATE', targetType: 'Product', targetId: productId },
@@ -175,13 +179,16 @@ export class AdminCatalogWriteService {
       body.minMarginTiyin === undefined ? undefined : BigInt(body.minMarginTiyin);
     const fixedPriceTiyin = optionalTiyin(body.fixedPriceTiyin);
     checkPricingFields({ markupBps: body.markupBps, minMarginTiyin, fixedPriceTiyin });
+    const otpVerified = await skuCode.verifySkuCode(actor); // K15 A-3: the code first
     return this.write(actor, body.reason, async (tx, audit): Promise<CatalogResults['sku']> => {
       const productId = await this.repo.skuProductId(tx, skuId);
       if (productId === null) throw new AppError('NOT_FOUND');
       const product = await this.lockProduct(tx, productId);
       const current = await this.repo.sku(tx, productId, skuId);
       if (current === null) throw new AppError('NOT_FOUND');
-      const { reason: _reason, ...asked } = body;
+      const { reason: _reason, otp: _otp, ...asked } = body;
+      // The code rule (K15 A-3, matrix RULE) is decided on the row read under the product lock.
+      skuCode.requireSkuCode(actor, skuCode.skuUpdateNeedsCode(current, body), otpVerified);
       const diff = catalogDiff(skuFields(current), { ...asked, minMarginTiyin, fixedPriceTiyin });
       if (diff.changed) {
         const next = {
@@ -197,7 +204,7 @@ export class AdminCatalogWriteService {
         );
         await checkPackageRules(tx, this.repo, product, next, touched);
         await this.repo.updateSku(tx, skuId, diff.data);
-        const after = { ...diff.after, ...confirmed };
+        const after = { ...diff.after, ...confirmed, ...skuCode.otpAudit(otpVerified) };
         await audit(
           { ...diff, after },
           { action: 'SKU_UPDATE', targetType: 'Sku', targetId: skuId },

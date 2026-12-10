@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  DERIVED_FX_SOURCE_PATTERN,
   SIMULATOR_SOURCE,
   derivedFxSource,
   isDerivedFxSource,
@@ -48,5 +49,16 @@ describe('price source labels', () => {
     'simulator',
   ])('rejects the malformed source %j', (source) => {
     expect(parseDerivedFxSource(source)).toBeNull();
+    expect(new RegExp(DERIVED_FX_SOURCE_PATTERN).test(source)).toBe(false);
+  });
+
+  it('the SQL pattern (K1 CR I-1) is the parser: anchored, the two ids as groups 1 and 2', () => {
+    const source = derivedFxSource('ckx12-ab_C', 'ckx34-de_F');
+    expect(new RegExp(DERIVED_FX_SOURCE_PATTERN).exec(source)?.slice(1)).toEqual([
+      'ckx12-ab_C',
+      'ckx34-de_F',
+    ]);
+    // PostgreSQL-safe: no lookarounds or \d / \w shorthands, the hyphen last in its bracket.
+    expect(DERIVED_FX_SOURCE_PATTERN).toBe('^derived:([A-Za-z0-9_-]+)\\*([A-Za-z0-9_-]+)$');
   });
 });

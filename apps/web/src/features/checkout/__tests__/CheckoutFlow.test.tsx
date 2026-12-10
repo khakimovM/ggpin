@@ -1,3 +1,5 @@
+import ru from '@repo/i18n/ru.json';
+import uz from '@repo/i18n/uz.json';
 import type { OrderDto } from '@repo/shared';
 import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -187,8 +189,9 @@ describe('every answer has its screen', () => {
   });
 
   it.each([
-    ['uz', /yopiq beta rejimida/],
-    ['ru', /закрытой беты/],
+    // The catalog text itself (K9 reworded it): the alert shows exactly errors.BETA_CLOSED.
+    ['uz', uz.errors.BETA_CLOSED],
+    ['ru', ru.errors.BETA_CLOSED],
   ] as const)(
     '403 BETA_CLOSED (%s): the closed-beta message in the alert',
     async (locale, text) => {

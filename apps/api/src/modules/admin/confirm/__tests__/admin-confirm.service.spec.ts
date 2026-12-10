@@ -9,6 +9,8 @@ import { openOrdersSetHash, type OpenOrder } from '../../../wallet/wallet-open-o
 import type { AdminPrincipal } from '../../common/admin-request';
 import type { AdminPaymentsReadService } from '../../payments/admin-payments-read.service';
 import type { AdminConfirmAdminsView } from '../admin-confirm-admins.view';
+import type { AdminCatalogWriteRepository } from '../../catalog/admin-catalog-write.repository';
+import type { AdminUserActionsRepository } from '../../users/admin-user-actions.repository';
 import { AdminConfirmService } from '../admin-confirm.service';
 import type { AdminOtpIssuer } from '../admin-otp.issuer';
 
@@ -44,6 +46,8 @@ function setup() {
     { ADMIN_CONFIRM_THRESHOLD_TIYIN: 100_000_000n },
     clock,
     {} as AdminConfirmAdminsView,
+    {} as AdminUserActionsRepository,
+    {} as AdminCatalogWriteRepository,
   );
   const principal = {
     sessionId: 's1',

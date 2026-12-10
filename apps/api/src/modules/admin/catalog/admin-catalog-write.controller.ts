@@ -18,6 +18,7 @@ import {
   AdminSkuCreateBodyDto,
   AdminSkuUpdateBodyDto,
 } from './admin-catalog-write.dto';
+import { skuBoundAsked, skuCreateBound } from './admin-catalog-sku-step-up';
 import { AdminCatalogWriteReplays } from './admin-catalog-write.replays';
 import type { CatalogResults } from './admin-catalog-write.results';
 import { AdminCatalogWriteService } from './admin-catalog-write.service';
@@ -37,7 +38,7 @@ const REORDER_TARGET = 'products';
 
 // The catalog writes (docs/04 «Katalog», D-63 (8)): OWNER only (matrix `catalog.*`), each on
 // AdminWriteRunner (Idempotency-Key replay before any check) and one service transaction. No
-// step-up code (docs/04 matrix: «Katalog yozuvi — kod yo‘q»). Two path roots and `skus` /
+// step-up code (docs/04 matrix: «Katalog yozuvi — kod yo‘q»), except a SKU price change (K15 A-3). Two path roots and `skus` /
 // `routes`, so the class sits on the admin segment itself, like the catalog reads.
 @AdminController('')
 export class AdminCatalogWriteController {
@@ -116,9 +117,14 @@ export class AdminCatalogWriteController {
     @Body() body: AdminSkuCreateBodyDto,
   ): Promise<CatalogResults['sku']> {
     const targetId = adminResourceId(id);
-    return this.run(
-      { principal, ip, receivedAtMs, key, targetId, body, permission: 'catalog.skuCreate' },
-      (row) => this.replays.skuCreate(row),
+    // K15 A-3 + SA M-2: every new package needs the code, bound to every create field.
+    return this.runner.run(
+      {
+        ...{ principal, ip, receivedAtMs, key, targetId, body, permission: 'catalog.skuCreate' },
+        otp: body.otp,
+        confirmation: () => ({ action: 'catalog.skuCreate', targetId, ...skuCreateBound(body) }),
+        replay: (row) => this.replays.skuCreate(row),
+      },
       (actor) => this.catalog.createSku(actor, targetId, body),
     );
   }
@@ -134,9 +140,15 @@ export class AdminCatalogWriteController {
     @Body() body: AdminSkuUpdateBodyDto,
   ): Promise<CatalogResults['sku']> {
     const targetId = adminResourceId(id);
-    return this.run(
-      { principal, ip, receivedAtMs, key, targetId, body, permission: 'catalog.skuUpdate' },
-      (row) => this.replays.skuUpdate(row),
+    // K15 A-3: a price change (or a new size of a fixed price) needs the code, bound to the price,
+    // quantity and supplier SKU fields as this PATCH sends them.
+    return this.runner.run(
+      {
+        ...{ principal, ip, receivedAtMs, key, targetId, body, permission: 'catalog.skuUpdate' },
+        otp: body.otp,
+        confirmation: () => ({ action: 'catalog.skuUpdate', targetId, ...skuBoundAsked(body) }),
+        replay: (row) => this.replays.skuUpdate(row),
+      },
       (actor) => this.catalog.updateSku(actor, targetId, body),
     );
   }

@@ -22,11 +22,11 @@ exports[`/start a user created by this /start gets the bilingual language picker
         "inline_keyboard": [
           [
             {
-              "callback_data": "lang:uz",
+              "callback_data": "lang:first:uz",
               "text": "🇺🇿 O‘zbekcha",
             },
             {
-              "callback_data": "lang:ru",
+              "callback_data": "lang:first:ru",
               "text": "🇷🇺 Русский",
             },
           ],

@@ -610,7 +610,8 @@ yozilmaydi, rad etilgan so‘rov foydalanuvchi bo‘yicha limitlarga (buyurtma 1
 umumiy IP throttler (global, hamma yo‘lda) esa avvalgidek ishlaydi va uni ham sanaydi. `POST /payments/intents/:id/pay-link` ham darvoza ostida
 (fail-closed: eski so‘rovga yangi to‘lov havolasi berilmaydi); `…/cancel` ochiq qoladi (band summani bo‘shatish uchun). Katalog, kotirovka, qabul qiluvchi tekshiruvi, login, o‘qish yo‘llari va admin yo‘llari
 darvozaga kirmaydi. `BETA_MODE=open` — darvoza yo‘q (dev va test’da standart; production’da qiymat majburiy, `closed` + bo‘sh ro‘yxat bilan
-API ishga tushmaydi). Klient matni — `errors.BETA_CLOSED`; bot `/shop` va bosh menyuda `bot.beta.closed` ni ko‘rsatadi (katalog tugmasi qoladi).
+API ishga tushmaydi). Klient matni — `errors.BETA_CLOSED`; bot `/shop` va bosh menyuda, shuningdek yangi foydalanuvchining birinchi til
+tanlovidan keyin (keyingi `/lang` o‘zgarishlarida takrorlanmaydi) `bot.beta.closed` ni ko‘rsatadi (katalog tugmasi qoladi).
 
 «10 buyurtma/daqiqa» — o‘ylab topilmagan: manba `.claude/rules/10-backend-nestjs.md` («order create 10/min/user»).
 
@@ -1243,8 +1244,11 @@ o‘xshash harflar (`А`, `С`, `О` …) lotinchaga almashtiriladi. Generatsiya
   `500` ga olib boradigan sana yo‘q).
 - **Sessiya.** Login (`/admin/auth/*`) dan keyin bitta cookie: production’da `__Host-adm_session`, development/test’da
   `adm_session` (`adminSessionCookieName`); `HttpOnly`, `Secure` (development’dan tashqari), `SameSite=Strict`, `Path=/`,
-  `Domain` yo‘q. Qiymati 256 bit tasodifiy token, DB’da faqat `sha256` (`AdminSession.tokenHash`). Muddat: 8 soat mutlaq,
-  1 soat harakatsizlik (`ADMIN_SESSION_TTL_SEC`, `ADMIN_SESSION_IDLE_SEC`; env emas). Foydalanuvchi cookie’lari va Mini App
+  `Domain` yo‘q. Qiymati 256 bit tasodifiy token, DB’da faqat `sha256` (`AdminSession.tokenHash`). Muddat: 4 soat mutlaq
+  (K15, 2026-12-10; avval 8), 1 soat harakatsizlik (`ADMIN_SESSION_TTL_SEC`, `ADMIN_SESSION_IDLE_SEC`; env emas). Sessiya
+  kirishdagi User-Agent’ga bog‘langan: boshqa User-Agent bilan kelgan so‘rov sessiyani tugatadi (`ADMIN_SESSION_REVOKE`,
+  `source: userAgentChanged`) va odatdagi `404` oladi; boshqa tarmoqdan (IPv4 /24, IPv6 /48) kelgan so‘rov o‘tadi,
+  egalarga va adminga ogohlantirish boradi. Foydalanuvchi cookie’lari va Mini App
   Bearer token admin yo‘lida hech narsa bermaydi; admin cookie foydalanuvchi yo‘lida — `401 UNAUTHORIZED`.
 - **Tekshiruv tartibi** (login yo‘llaridan tashqari har so‘rovda): (1) CORS/Origin, (2) **AdminGuard** — sessiya (bekor
   qilinmagan, muddati va harakatsizlik) → `AdminUser.isActive` → `telegramId ∈ ADMIN_TELEGRAM_IDS` (config’dan, har safar)
@@ -1365,7 +1369,7 @@ emas, faqat UX):
 | NEEDS_REVIEW resolve                                                     | yo‘q                     | yo‘q                                         | ha               | isbot turi talab qilsa yoki chegaradan katta                          |
 | DELIVERED→REFUNDED (to‘liq/qisman)                                       | yo‘q                     | yo‘q                                         | ha               | **har doim** (D-65 D1)                                                |
 | Bloklash, xaridni muzlatish, sessiyalarni tugatish                       | yo‘q                     | ha                                           | ha               | —                                                                     |
-| Blokni ochish (D-65 D2), muzlatishni ochish                              | yo‘q                     | yo‘q                                         | ha               | —                                                                     |
+| Blokni ochish (D-65 D2), muzlatishni ochish                              | yo‘q                     | yo‘q                                         | ha               | **har doim** (K15 A-3)                                                |
 | Balans tuzatish                                                          | yo‘q                     | yo‘q                                         | ha               | kirim — har doim; chiqim — chegaradan katta yoki kodsiz budjet tugasa |
 | P2P review credit                                                        | yo‘q                     | yo‘q                                         | ha               | **har doim** (D-66)                                                   |
 | To‘ldirishni qaytarish (reverse)                                         | yo‘q                     | yo‘q                                         | ha               | chegaradan katta yoki kodsiz budjet tugasa                            |
@@ -1373,7 +1377,7 @@ emas, faqat UX):
 | Karta: limitni pasaytirish                                               | yo‘q                     | yo‘q                                         | ha               | **har doim** (2026-11-18)                                             |
 | Karta: retire (oddiy va favqulodda)                                      | yo‘q                     | yo‘q                                         | ha               | **har doim** (2026-11-18)                                             |
 | Karta: davom (resume)                                                    | yo‘q                     | yo‘q                                         | ha               | SECURITY pauzani ochishda (D-65 D3)                                   |
-| Katalog yozuvi                                                           | yo‘q                     | yo‘q                                         | ha               | —                                                                     |
+| Katalog yozuvi                                                           | yo‘q                     | yo‘q                                         | ha               | yangi paket — har doim; paket narxi yoki qat’iy narxli paket o‘lchami |
 | Qo‘lda kurs                                                              | yo‘q                     | yo‘q                                         | ha               | sakrash qoidasi (D-56 (3))                                            |
 | Adminlar (qo‘shish, o‘zgartirish, sessiyalar)                            | yo‘q                     | yo‘q                                         | ha               | har doim                                                              |
 | Navbat job retry (`notify`, `tg-outbox`)                                 | yo‘q                     | yo‘q                                         | ha               | —                                                                     |
@@ -1381,6 +1385,22 @@ emas, faqat UX):
 
 «Chegara» — `ADMIN_CONFIRM_THRESHOLD_TIYIN` (summa moduli bo‘yicha; chegaraning o‘zida kod so‘ralmaydi); «limit» —
 `ADMIN_OPERATOR_REFUND_MAX_TIYIN`. OPERATOR limitdan oshsa yoki rol yetmasa — `404`, hech narsa yozilmaydi.
+
+**K15 A-3 (panel internetdan ochiq).** Paket yozuviga kod kerak (server o‘z o‘qigan qator bilan solishtiradi):
+`PATCH /admin/skus/:id` da `markupBps`, `minMarginTiyin` yoki `fixedPriceTiyin` saqlangan qiymatdan farq qilsa; qat’iy
+narxi bor paketda `quantity` yoki `supplierSku` o‘zgarsa (o‘sha narx boshqa narsani sotardi; yangi miqdor uchun qat’iy
+narxni takrorlash ham shu yerga kiradi) — kod yuborilgan `markupBps`, `minMarginTiyin`, `fixedPriceTiyin`, `quantity`,
+`supplierSku` ga bog‘lanadi. `POST /admin/products/:id/skus` — **har doim** (K15 delta review SA M-2: ustama 0 / marja 0
+formula paketi va eski paketni o‘chirish narxni kodsiz o‘zgartirardi); kod so‘rov tanasining `reason` va `otp` dan
+boshqa barcha maydoniga aynan yuborilganidek bog‘lanadi. Formula paketining o‘lchami, nom, tartib, mahsulot va route
+yozuvlari — kodsiz. Kod xabarida obyekt — mahsulot va paket nomi, maydonlar admin tilida (ustama foizda). Kodsiz, lekin ega xabari bilan:
+telefonni to‘liq ko‘rish (`users.phoneFull`, `GET /admin/users/:id` da telefon bor bo‘lsa) va bank xabarining xom
+maydonlari (`payments.bankMessageRaw`, review detali va `GET /admin/payments/bank-messages/:id`) — har biri `AuditLog`
+qatorini yozadi (`USER_PHONE_VIEW` / `BANK_MESSAGE_RAW_VIEW`, bir admin, bir nishon, bir Toshkent kuni uchun bitta qator,
+id deterministik); egalarga `adminAction` ogohlantirishi har o‘qishda o‘sha id bilan navbatga qo‘yiladi (notify job id
+bo‘yicha 30 kun dedupe — kuniga bitta xabar; birinchi o‘qishda Redis ishlamagan bo‘lsa keyingisi qayta qo‘yadi); audit yozuvi
+muvaffaqiyatsiz bo‘lsa o‘qish ham `500`. Audit CSV eksporti (`GET`, kod tanada yuborilmaydi) — har eksport egalarga
+`adminAction` ogohlantirishi; uning kodi uchun yangi shartnoma elementi kerak (ochiq savol).
 
 **Kodsiz budjet (SA-S6-3, ega qarori 2026-11-18).** O‘g‘irlangan panel sessiyasi kodsiz amallarni cheksiz takrorlay
 olmasligi uchun: bir admin, bir Toshkent kuni ichida kodsiz bajarilgan chiqim (manfiy balans tuzatish) va reverse’lar
@@ -1514,6 +1534,11 @@ va h.k.). Admin yo‘llarida `403` yo‘q.
   qatori va xabar: adminning o‘ziga (sessiyani yopish tugmasi bilan) va barcha `OWNER_ALERT_CHAT_ID` ga. `logout` —
   `ADMIN_LOGOUT`.
 - Limitlar: `start` 10/daqiqa/IP, `verify` 30/daqiqa/IP, `status` 300/daqiqa/IP; bot bitta akkauntga 10 daqiqada 5 kod.
+  K15 (2026-12-10): `start` yana tarmoq bo‘yicha: IPv4 /24 va IPv6 /48 — 10/daqiqa, IPv6 /32 — jami 30/daqiqa; oshsa — o‘sha `429 RATE_LIMITED` +
+  `Retry-After`. Bir vaqtda ochiq (`PENDING`) admin login so‘rovlari jami 5000 ga yetsa, `start` rad etilmaydi: eng eski
+  ochiq so‘rovlar `EXPIRED` qilinadi (ularning `status`i `EXPIRED` bo‘ladi; bot kod yuborgan `CODE_SENT` so‘rov qoladi) va egalarga oynada bir marta alert. Bitta admin uchun 30 daqiqada 10 ta noto‘g‘ri kod (barcha nonce’lar bo‘yicha) —
+  kirish shu oyna oxirigacha yopiladi: ochiq kodlar `EXPIRED`, `verify` har qanday kodga `422 CODE_EXPIRED`, bot yangi
+  kod bermaydi; egalarga ogohlantirish. Ega qulfni oldinroq `admin:login-unlock` CLI buyrug‘i bilan ochishi mumkin (docs/10). Javob shakllari o‘zgarmaydi.
 - `admin` = `{ id, name, role: "OWNER" | "OPERATOR" | "SUPPORT", telegramIdMasked }`.
 
 ```json
@@ -1555,20 +1580,23 @@ qaytadi (kunlik kod limiti behuda ketmaydi; ega qarori 2026-11-22). Amal qulf os
 narsani o‘zgartirmaydi, tasdiqlangan amal esa o‘z audit qatorida `otpVerified` ni yozadi. Body — `action` bo‘yicha (`AdminConfirmationBodySchema`), amal o‘zi yuboradigan maydonlar
 bilan; har maydon binding’ga kiradi:
 
-| `action`                                                    | Maydonlar (hammasi binding’da)                                                                                                                               |
-| ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `orders.cancel`, `orders.failAndRefund`, `payments.reverse` | `targetId`, `amountTiyin` (musbat)                                                                                                                           |
-| `orders.refund`                                             | `targetId`, `amountTiyin` (musbat; FULL — buyurtmaning to‘liq summasi, PARTIAL — qisman summa), `mode` (`FULL` \| `PARTIAL`), `returnTxHash?` (N3)           |
-| `orders.resolve`                                            | `targetId`, `amountTiyin` (buyurtma jami), `outcome`, `proof`, `deliveredOutsideSystem`, `reason` (p5 `proofDigest` uni o‘z ichiga oladi)                    |
-| `payments.reviewCredit`                                     | `targetId` (review), `amountTiyin`, `userId` yoki `intentId` (bittasi), `confirmOverride`, `bankVerified`                                                    |
-| `users.adjustWallet`                                        | `targetId` (user), `amountTiyin` (ishorali, 0 emas), `confirmOverrideSet?`, `confirmOpenOrdersSet?`, `idempotencyKey` (= amal so‘rovidagi `Idempotency-Key`) |
-| `cards.resume`                                              | `targetId` (karta), `confirmOverride`, `confirmSecurityPause`                                                                                                |
-| `cards.retire`                                              | `targetId` (karta), `emergency`                                                                                                                              |
-| `cards.limit`                                               | `targetId` (karta), `receiveLimitTiyin`, `monthlyLimitTiyin?`                                                                                                |
-| `fx.set`                                                    | `pair` (`USDT_UZS` \| `TON_USDT`) va `rate` — ikkalasi bog‘lanadi                                                                                            |
-| `admins.create`                                             | `telegramId`, `name`, `role` (`OPERATOR` \| `SUPPORT`)                                                                                                       |
-| `admins.update`                                             | `targetId` va o‘zgaradigan har maydon (`name?`, `role?`, `isActive?`; kamida bittasi)                                                                        |
-| `admins.sessionsRevoke`, `sessions.revoke`                  | `targetId`                                                                                                                                                   |
+| `action`                                                    | Maydonlar (hammasi binding’da)                                                                                                                                                                                                                |
+| ----------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `orders.cancel`, `orders.failAndRefund`, `payments.reverse` | `targetId`, `amountTiyin` (musbat)                                                                                                                                                                                                            |
+| `orders.refund`                                             | `targetId`, `amountTiyin` (musbat; FULL — buyurtmaning to‘liq summasi, PARTIAL — qisman summa), `mode` (`FULL` \| `PARTIAL`), `returnTxHash?` (N3)                                                                                            |
+| `orders.resolve`                                            | `targetId`, `amountTiyin` (buyurtma jami), `outcome`, `proof`, `deliveredOutsideSystem`, `reason` (p5 `proofDigest` uni o‘z ichiga oladi)                                                                                                     |
+| `payments.reviewCredit`                                     | `targetId` (review), `amountTiyin`, `userId` yoki `intentId` (bittasi), `confirmOverride`, `bankVerified`                                                                                                                                     |
+| `users.adjustWallet`                                        | `targetId` (user), `amountTiyin` (ishorali, 0 emas), `confirmOverrideSet?`, `confirmOpenOrdersSet?`, `idempotencyKey` (= amal so‘rovidagi `Idempotency-Key`)                                                                                  |
+| `cards.resume`                                              | `targetId` (karta), `confirmOverride`, `confirmSecurityPause`                                                                                                                                                                                 |
+| `cards.retire`                                              | `targetId` (karta), `emergency`                                                                                                                                                                                                               |
+| `cards.limit`                                               | `targetId` (karta), `receiveLimitTiyin`, `monthlyLimitTiyin?`                                                                                                                                                                                 |
+| `fx.set`                                                    | `pair` (`USDT_UZS` \| `TON_USDT`) va `rate` — ikkalasi bog‘lanadi                                                                                                                                                                             |
+| `admins.create`                                             | `telegramId`, `name`, `role` (`OPERATOR` \| `SUPPORT`)                                                                                                                                                                                        |
+| `admins.update`                                             | `targetId` va o‘zgaradigan har maydon (`name?`, `role?`, `isActive?`; kamida bittasi)                                                                                                                                                         |
+| `admins.sessionsRevoke`, `sessions.revoke`                  | `targetId`                                                                                                                                                                                                                                    |
+| `users.unblock`, `users.unfreeze`                           | `targetId` (user; noma’lum — `404`)                                                                                                                                                                                                           |
+| `catalog.skuUpdate`                                         | `targetId` (paket) va PATCH yuboradigan `markupBps?`, `minMarginTiyin?`, `fixedPriceTiyin?`, `quantity?`, `supplierSku?` (kamida bittasi); kod qoidasi qo‘llanmasa `OTP_NOT_REQUIRED`                                                         |
+| `catalog.skuCreate`                                         | `targetId` (mahsulot) va POST tanasining `reason`/`otp` dan boshqa hamma maydoni (`tab?`, `labelUz`, `labelRu`, `quantity`, `supplierSku?`, `markupBps`, `minMarginTiyin`, `fixedPriceTiyin?`, `isActive`, `sort`); noma’lum mahsulot — `404` |
 
 Javob: `{ challengeId, expiresInSec }` — `challengeId` 128 bit (32 hex) brauzerga qaytadi (D-46 dagi «faqat CLI
 xotirasida» qoidasining HTTP varianti): yolg‘iz o‘zi yetmaydi, kod, o‘sha sessiya va o‘sha binding kerak. Xatolar: `404`,
@@ -1749,9 +1777,9 @@ validUntil, extMsgHash, txHash|null, txLt|null, explorerUrl|null, confirmedAt, c
 | GET   | `/admin/users/:id/referrals`       | hamma     | `?page&limit` → `[{ id, username, createdAt }]`                                                   |
 | GET   | `/admin/users/:id/sessions`        | hamma     | `?page&limit` → `[{ id, userAgent, ipMasked, createdAt, expiresAt, revokedAt }]`                  |
 | POST  | `/admin/users/:id/block`           | OPERATOR+ | `{ reason }` → `AdminUserState`                                                                   |
-| POST  | `/admin/users/:id/unblock`         | OWNER     | `{ reason }` → `AdminUserState` (D-65 D2)                                                         |
+| POST  | `/admin/users/:id/unblock`         | OWNER     | `{ reason, otp? }` → `AdminUserState` (D-65 D2; kod har doim, K15 A-3)                            |
 | POST  | `/admin/users/:id/freeze`          | OPERATOR+ | `{ reason }` → `AdminUserState`                                                                   |
-| POST  | `/admin/users/:id/unfreeze`        | OWNER     | `{ reason }` → `AdminUserState`                                                                   |
+| POST  | `/admin/users/:id/unfreeze`        | OWNER     | `{ reason, otp? }` → `AdminUserState` (kod har doim, K15 A-3)                                     |
 | POST  | `/admin/users/:id/sessions/revoke` | OPERATOR+ | `{ reason }` → `{ userId, revokedSessions, auditId, applied }`                                    |
 | GET   | `/admin/users/:id/adjust-preview`  | OWNER     | `?amountTiyin` → `AdminAdjustPreview`                                                             |
 | POST  | `/admin/users/:id/adjust-wallet`   | OWNER     | `{ amountTiyin, reason, confirmOverrideSet?, confirmOpenOrdersSet?, confirmAmountTiyin?, otp? }`  |
@@ -1836,8 +1864,8 @@ auditId|null, applied }`. Servislar ega CLI’siniki (D-46), amal nomlari bir xi
 | PATCH | `/admin/categories/:id`             | OWNER     | `{ nameUz?, nameRu?, sort?, reason? }` → `{ category, auditId \| null, applied }`                                                                                                                                                                                     |
 | PATCH | `/admin/products/:id`               | OWNER     | `{ nameUz?, nameRu?, descriptionUz?, descriptionRu?, helpUz?, helpRu?, regionBadge?, imageUrl?, isActive?, isFeatured?, sort?, reason? }` → `{ product, auditId \| null, applied }`                                                                                   |
 | POST  | `/admin/products/reorder`           | OWNER     | `{ productIds: [...] }` (har biri bir marta, tartib = indeks) → `{ products: [{ id, sort }], auditId \| null, applied }`                                                                                                                                              |
-| POST  | `/admin/products/:id/skus`          | OWNER     | `{ tab?, labelUz, labelRu, quantity, supplierSku?, markupBps, minMarginTiyin, fixedPriceTiyin?, isActive, sort, reason? }` → `{ sku, auditId \| null, applied }`                                                                                                      |
-| PATCH | `/admin/skus/:id`                   | OWNER     | yuqoridagilarning ixtiyoriy qismi → `{ sku, auditId \| null, applied }`                                                                                                                                                                                               |
+| POST  | `/admin/products/:id/skus`          | OWNER     | `{ tab?, labelUz, labelRu, quantity, supplierSku?, markupBps, minMarginTiyin, fixedPriceTiyin?, isActive, sort, reason?, otp? }` (`otp` — har doim, K15 A-3 + SA M-2) → `{ sku, auditId \| null, applied }`                                                           |
+| PATCH | `/admin/skus/:id`                   | OWNER     | yuqoridagilarning ixtiyoriy qismi + `otp?` (narx yoki qat’iy narxli paket o‘lchami o‘zgarsa, K15 A-3) → `{ sku, auditId \| null, applied }`                                                                                                                           |
 | PATCH | `/admin/routes/:id`                 | OWNER     | `{ priority?, isEnabled?, reason? }` → `{ route, auditId \| null, applied }`                                                                                                                                                                                          |
 
 - SKU: `{ id, tab, labelUz, labelRu, quantity, supplierSku, markupBps, minMarginTiyin, fixedPriceTiyin, isActive, sort }`; route: `{ id, adapter,
@@ -1876,7 +1904,9 @@ priority, isEnabled, health: "OK" | "DEGRADED" | "DOWN" | "UNKNOWN", healthCheck
   Javob qo‘shimchalari: `fixedPriceTiyin` — amaldagi paket qat’iy narxi yoki `null` (erkin miqdorda ham paket narxi,
   masshtablanmagan); `formulaPriceTiyin` — formula narxi; `floorTiyin` — qat’iy narxning pastki chegarasi (tannarx + mukofotlar + tarmoq to‘lovi + minimal marja; formula narxi
   unga tortilmaydi); `priceSource`:
-  `"FIXED"` | `"FORMULA"`; `available: false` — qat’iy narx `floorTiyin` dan past, kotirovka hozir 503 beradi. Zararli narxda preview
+  `"FIXED"` | `"FORMULA"`; `available: false` — qat’iy narx `floorTiyin` dan past yoki TON tannarxi `CHECKOUT_MAX_TON_NANO` dan yuqori (K7:
+  do‘kon narx ko‘rsatmaydi), kotirovka hozir 503 beradi. Sababni panel raqamlardan ajratadi: `FIXED` narx `floorTiyin` dan past bo‘lsa —
+  chegara, aks holda — TON limiti. Zararli narxda preview
   503 emas: raqamlar `available: false` bilan `200` da qaytadi (tannarx yoki kurs yo‘q/eski bo‘lsa — avvalgidek 503).
 - Yo‘q: yangi mahsulot, `inputSchema`, `deliveryType`, voucherlar (G-bosqichlar).
 

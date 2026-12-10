@@ -1,9 +1,6 @@
-import { getQueueToken } from '@nestjs/bullmq';
 import type { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { Test } from '@nestjs/testing';
-import { createHash } from 'node:crypto';
-import { ACCESS_COOKIE_NAME, CSRF_HEADER, QUEUES, adminSessionCookieName } from '@repo/shared';
-import type { Queue } from 'bullmq';
+import { ACCESS_COOKIE_NAME, CSRF_HEADER, adminSessionCookieName } from '@repo/shared';
 import { AppModule } from '../../../app.module';
 import { configureApp } from '../../../app.setup';
 import { MONOTONIC_CLOCK } from '../../../common/admin/admin-deadline';
@@ -16,22 +13,12 @@ import type { Env } from '../../../config/env';
 import { TEST_WEBHOOK_SECRET } from '../../../config/__tests__/test-env';
 import { TestDatabasePrismaService } from '../../../infra/prisma/__tests__/test-database-prisma.service';
 import { PrismaService } from '../../../infra/prisma/prisma.service';
-import { RedisService } from '../../../infra/redis/redis.service';
 import type { MutableClock } from '../../auth/__tests__/auth-e2e.helpers';
-import { newLoginJobId } from '../../auth/new-login-notice.service';
 import { OtpLoginService } from '../../auth/otp-login.service';
 import { TG_OUTBOX_SENDER } from '../../notifications/tg-outbox.sender';
 import { BOT } from '../../telegram/bot.provider';
 import { UsersService } from '../../users/users.service';
 import { AdminLoginService } from '../auth/admin-login.service';
-import {
-  adminAnonymousLimitKey,
-  adminCodeRefusedLogKey,
-  adminExportLimitKey,
-  adminSessionLimitKey,
-  adminWriteLimitKey,
-} from '../common/admin-throttle';
-import { maskTelegramId } from '../admins/admin-allowlist';
 import {
   ADMIN_BASE,
   OWNER_CHATS,
@@ -40,6 +27,7 @@ import {
   type AdminE2e,
   type AdminE2eOptions,
 } from './admin-e2e.api';
+import { cleanupAdminE2e } from './admin-e2e.cleanup';
 import { AdminProbeModule } from './admin-e2e.probe';
 
 // Each jest worker gets its own 10.<n>.x.y range (its slot, read from a test Telegram id, which
@@ -131,48 +119,7 @@ export function useAdminE2e(options: AdminE2eOptions = {}): AdminE2e {
 
   afterAll(async () => {
     for (const close of closers) await close();
-    const db = app.get(PrismaService).client;
-    const sessions = await db.adminSession.findMany({
-      where: { adminId: { in: adminIds } },
-      select: { id: true },
-    });
-    const queue = app.get<Queue>(getQueueToken(QUEUES.TG_OUTBOX));
-    for (const { id } of sessions) {
-      await queue.remove(`adminlogin-${id}`);
-      for (const chat of OWNER_CHATS) await queue.remove(`alert-adminLogin-${id}-${chat}`);
-    }
-    const keys = [
-      ...[...ips].map(adminAnonymousLimitKey),
-      ...sessions.flatMap(({ id }) => [
-        adminSessionLimitKey(id),
-        adminWriteLimitKey(id),
-        adminExportLimitKey(id),
-      ]),
-      ...[...nonces].map((n) => `adm:login-origin:${createHash('sha256').update(n).digest('hex')}`),
-      ...telegramIds.map((id) => adminCodeRefusedLogKey(maskTelegramId(id))),
-    ];
-    if (keys.length > 0) await app.get(RedisService).client.del(...keys);
-    const userRows = await db.user.findMany({
-      where: { telegramId: { in: [...users, ...telegramIds] } }, // the bot makes users too
-      select: { id: true },
-    });
-    const userIds = userRows.map((u) => u.id);
-    await db.loginRequest.deleteMany({
-      where: {
-        OR: [{ nonce: { in: [...nonces] } }, { telegramId: { in: [...telegramIds, ...users] } }],
-      },
-    });
-    const families = await db.webSession.findMany({
-      where: { userId: { in: userIds } },
-      distinct: ['familyId'],
-      select: { familyId: true },
-    });
-    for (const { familyId } of families) await queue.remove(newLoginJobId(familyId));
-    await db.webSession.deleteMany({ where: { userId: { in: userIds } } });
-    await db.wallet.deleteMany({ where: { userId: { in: userIds } } });
-    await db.user.deleteMany({ where: { id: { in: userIds } } });
-    await db.adminSession.deleteMany({ where: { adminId: { in: adminIds } } });
-    await db.adminUser.deleteMany({ where: { id: { in: adminIds } } });
+    await cleanupAdminE2e(app, { adminIds, telegramIds, nonces, ips, users });
     await app.close();
   });
 
@@ -186,6 +133,13 @@ export function useAdminE2e(options: AdminE2eOptions = {}): AdminE2e {
   const nextIp = () => {
     ipSeq += 1;
     return `10.${String(block)}.${String(Math.floor(ipSeq / 250) % 256)}.${String((ipSeq % 250) + 1)}`;
+  };
+  // K15: `start` is also budgeted per /24 (10/min). The harness's own starts each use the next of
+  // 50 networks of the block (10.<block>.200-249.x), which nextIp() reaches only after 50 000 requests.
+  let startSeq = 0;
+  const nextStartIp = () => {
+    startSeq += 1;
+    return `10.${String(block)}.${String(200 + (startSeq % 50))}.${String((Math.floor(startSeq / 50) % 250) + 1)}`;
   };
   const request: AdminE2e['request'] = (method, url, headers = {}, ip = nextIp(), payload) => {
     ips.add(ip);
@@ -224,7 +178,7 @@ export function useAdminE2e(options: AdminE2eOptions = {}): AdminE2e {
     spa,
     request,
     start: async (ip) => {
-      const res = await request('POST', `${ADMIN_BASE}/start`, spa(), ip, {});
+      const res = await request('POST', `${ADMIN_BASE}/start`, spa(), ip ?? nextStartIp(), {});
       if (res.statusCode !== 200) throw new Error(`start failed: ${String(res.statusCode)}`);
       const { nonce } = res.json<{ data: { nonce: string } }>().data;
       nonces.add(nonce);

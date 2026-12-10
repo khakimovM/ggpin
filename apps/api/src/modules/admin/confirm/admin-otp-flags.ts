@@ -66,6 +66,42 @@ function adminLabels(locale: Locale, body: AdminConfirmationBody): string[] {
   return labels;
 }
 
+const SKU = `${FLAG}.sku`;
+const DASH = '—';
+
+/** Basis points as a percent with up to two decimals, no float: 1500 → "15", 1525 → "15.25". */
+export function bpsPercent(bps: number): string {
+  const whole = Math.trunc(bps / 100);
+  const cents = bps % 100;
+  if (cents === 0) return String(whole);
+  return `${String(whole)}.${String(cents).padStart(2, '0').replace(/0$/, '')}`;
+}
+
+/**
+ * A package write (K15 A-3): every price-relevant field the code binds, in the admin's language
+ * (the catalog escapes the values); markup as a percent, money in so‘m. A removed fixed price or
+ * supplier SKU shows a dash. The product and the package name are the message's object.
+ */
+function skuPriceLabels(locale: Locale, body: AdminConfirmationBody): string[] {
+  if (body.action !== 'catalog.skuUpdate' && body.action !== 'catalog.skuCreate') return [];
+  const t = (key: string, value: string | number) => translate(locale, `${SKU}.${key}`, { value });
+  const labels: string[] = [];
+  if (body.quantity !== undefined) labels.push(t('quantity', body.quantity));
+  if (body.supplierSku !== undefined) labels.push(t('supplierSku', body.supplierSku ?? DASH));
+  if (body.markupBps !== undefined) labels.push(t('markup', bpsPercent(body.markupBps)));
+  if (body.minMarginTiyin !== undefined) {
+    labels.push(t('minMargin', moneyText(BigInt(body.minMarginTiyin), locale)));
+  }
+  if (body.fixedPriceTiyin !== undefined) {
+    const fixed = body.fixedPriceTiyin;
+    labels.push(t('fixedPrice', fixed === null ? DASH : moneyText(BigInt(fixed), locale)));
+  }
+  if (body.action === 'catalog.skuCreate') {
+    labels.push(translate(locale, `${SKU}.${body.isActive ? 'active' : 'inactive'}`));
+  }
+  return labels;
+}
+
 /**
  * The body's own confirmations (the binding holds them) and the server's flags, in words. One
  * server flag may hold several joined by `; ` (`override: blocked; bank-verified`): each is shown.
@@ -75,7 +111,7 @@ export function adminConfirmFlagLabels(
   body: AdminConfirmationBody,
   serverFlags: readonly string[],
 ): string[] {
-  const labels: string[] = adminLabels(locale, body);
+  const labels: string[] = [...adminLabels(locale, body), ...skuPriceLabels(locale, body)];
   // A review credit's and an adjustment's override are in the server's flags already.
   if (body.action === 'cards.resume') {
     if (body.confirmOverride) labels.push(translate(locale, `${FLAG}.confirmOverride`));

@@ -2,9 +2,14 @@ import { Inject, Injectable } from '@nestjs/common';
 import { WalletNotFoundError } from '@repo/db';
 import { checkedId, checkedReason, validationError } from '../../../common/admin/admin-input';
 import { isAnAdminsUser } from '../../../common/admin/admin-target.repository';
-import { checkedAuditActor, type AdminActor } from '../../../common/admin/audit-actor';
+import {
+  checkedAuditActor,
+  type AdminActor,
+  type CheckedAuditActor,
+} from '../../../common/admin/audit-actor';
 import { confirmActorInTx, type ActorAfter } from '../../../common/admin/audit-actor.check';
 import { runActorTransaction } from '../../../common/admin/admin-transaction';
+import { requireStepUp, verifyAdminStepUp } from '../../../common/admin/step-up';
 import { CLOCK, type Clock } from '../../../common/clock/clock';
 import { AppError } from '../../../common/exceptions/app-error';
 import type { Db } from '../../../infra/prisma/db';
@@ -23,6 +28,18 @@ export const ADMIN_ACCOUNT_REASON = 'ADMIN_ACCOUNT';
  */
 async function refuseAdminAccount(tx: Db, userId: string): Promise<void> {
   if (await isAnAdminsUser(tx, userId)) throw validationError('userId', ADMIN_ACCOUNT_REASON);
+}
+
+/**
+ * K15 A-3: unblock and unfreeze always need the admin's step-up code (matrix `ALWAYS`). The code
+ * is checked first (its attempt counted even when the action is then refused), then the matrix
+ * rule decides; without a verified code the answer is `400 fields[{ path: 'otp', code:
+ * 'OTP_REQUIRED' }]` and nothing is read or written. No amount: the threshold plays no part.
+ */
+async function requireUnlockCode(actor: CheckedAuditActor): Promise<boolean> {
+  const verified = await verifyAdminStepUp(actor);
+  requireStepUp(actor, { confirmAmountTiyin: undefined, verified, thresholdTiyin: 0n });
+  return verified;
 }
 
 /** `AdminUserState` before it is serialised (docs/04 «Foydalanuvchilar»). */
@@ -67,11 +84,20 @@ export class AdminUserActionsService {
     });
   }
 
-  unblock(actor: AdminActor, userId: string, reason: string): Promise<UserStateChange> {
-    return this.stateAction(actor, userId, reason, 'USER_UNBLOCK', async (tx) => ({
-      changed: await this.repo.setBlocked(tx, userId, false),
-      revokedSessions: 0,
-    }));
+  async unblock(actor: AdminActor, userId: string, reason: string): Promise<UserStateChange> {
+    const otpVerified = await requireUnlockCode(checkedAuditActor(actor));
+    const change = { otpVerified };
+    return this.stateAction(
+      actor,
+      userId,
+      reason,
+      'USER_UNBLOCK',
+      async (tx) => ({
+        changed: await this.repo.setBlocked(tx, userId, false),
+        revokedSessions: 0,
+      }),
+      change,
+    );
   }
 
   /** Purchases frozen by hand; only the owner lifts it (unfreeze, D-41). */
@@ -84,7 +110,11 @@ export class AdminUserActionsService {
 
   /** The owner CLI's `user:unfreeze` service, with this admin as the actor. */
   async unfreeze(actor: AdminActor, userId: string, reason: string): Promise<UserStateChange> {
-    const done = await this.unfreezes.unfreeze({ userId, reason, actor });
+    // The panel's code before the owner CLI's service runs (that service has no step-up of its
+    // own: the CLI is the owner at the server). Its audit row is the service's.
+    // requireUnlockCode returns only when the code was verified (it throws otherwise).
+    await requireUnlockCode(checkedAuditActor(actor));
+    const done = await this.unfreezes.unfreeze({ userId, reason, actor, otpVerified: true });
     if (done.applied && done.auditId !== null) await this.effects.adminAction(done.auditId);
     const flags = await this.repo.flags(this.repoClient(), done.userId);
     if (flags === null) throw new AppError('NOT_FOUND');
@@ -144,6 +174,7 @@ export class AdminUserActionsService {
     reason: string,
     action: string,
     mutate: (tx: Db, now: Date) => Promise<Mutation>,
+    extraAfter: Readonly<Record<string, unknown>> = {},
   ): Promise<UserStateChange> {
     const userId = checkedId('userId', rawUserId);
     const why = checkedReason(reason);
@@ -162,7 +193,7 @@ export class AdminUserActionsService {
         ...this.columns(actor, userId),
         action,
         before: { ...before },
-        after: { ...after, revokedSessions: done.revokedSessions, ...who },
+        after: { ...after, revokedSessions: done.revokedSessions, ...extraAfter, ...who },
         reason: why,
       });
       return {

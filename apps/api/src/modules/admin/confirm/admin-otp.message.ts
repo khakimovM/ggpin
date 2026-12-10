@@ -1,5 +1,6 @@
 import type { AdminConfirmationBody } from '@repo/shared';
-import { translate } from '../../../common/i18n/translate';
+import { escapeHtml } from '../../../common/i18n/html';
+import { TranslationError, translate } from '../../../common/i18n/translate';
 import { moneyText } from '../../notifications/owner-alert.renderer';
 import { maskTelegramId } from '../admins/admin-allowlist';
 import { adminConfirmFlagLabels } from './admin-otp-flags';
@@ -19,6 +20,13 @@ export interface AdminConfirmSubject {
   readonly card?: { readonly bank: string; readonly last4: string };
   /** The admin a management code acts on (S9a); `name: null` for one not created yet. */
   readonly admin?: { readonly name: string | null; readonly telegramId: bigint };
+  /** A package write (K15 A-3): its product and package label in both languages. */
+  readonly sku?: {
+    readonly productUz: string;
+    readonly productRu: string;
+    readonly labelUz: string;
+    readonly labelRu: string;
+  };
 }
 
 const NONE = '—';
@@ -29,6 +37,8 @@ const NONE = '—';
  * never escaped twice. NUL never occurs in a catalog template nor in an escaped label.
  */
 const FLAGS_SLOT = '\u0000flags\u0000';
+/** The action's name, HTML-ready already (a catalog text, or the escaped permission key). */
+const ACTION_SLOT = '\u0000action\u0000';
 
 function amountText(locale: Locale, amount: AdminConfirmSubject['amount']): string {
   if (amount === undefined) return NONE;
@@ -36,7 +46,14 @@ function amountText(locale: Locale, amount: AdminConfirmSubject['amount']): stri
   return amount.signed && amount.tiyin > 0n ? `+${text}` : text;
 }
 
-function targetText(subject: AdminConfirmSubject): string {
+/** Plain text: the catalog template escapes it (`translate` escapes every param). */
+function targetText(locale: Locale, subject: AdminConfirmSubject): string {
+  if (subject.sku !== undefined) {
+    const { sku } = subject;
+    return locale === 'ru'
+      ? `${sku.productRu} · ${sku.labelRu}`
+      : `${sku.productUz} · ${sku.labelUz}`;
+  }
   if (subject.card !== undefined) return `${subject.card.bank} ·${subject.card.last4}`;
   if (subject.admin !== undefined) {
     const masked = maskTelegramId(subject.admin.telegramId);
@@ -45,6 +62,19 @@ function targetText(subject: AdminConfirmSubject): string {
   if (subject.user === undefined) return NONE;
   const masked = maskTelegramId(subject.user.telegramId);
   return subject.user.username === null ? masked : `@${subject.user.username} · ${masked}`;
+}
+
+/**
+ * The action's name in the admin's language; an action whose words are not in the catalog yet is
+ * shown by its permission key (`users.unblock`), never hidden and never a failed code issue.
+ */
+function actionText(locale: Locale, action: AdminConfirmationBody['action']): string {
+  try {
+    return translate(locale, `alerts.adminConfirm.action.${action}`);
+  } catch (error) {
+    if (!(error instanceof TranslationError)) throw error;
+    return escapeHtml(action);
+  }
 }
 
 /** The whole message; `code` stays right after the first colon (the panel's tests read it). */
@@ -62,12 +92,13 @@ export function adminConfirmText(
   const amountLabel = input.body.action === 'cards.limit' ? 'newLimit' : 'amount';
   const text = translate(locale, 'alerts.adminConfirm.code', {
     code: input.code,
-    action: translate(locale, `alerts.adminConfirm.action.${input.body.action}`),
+    action: ACTION_SLOT,
     amountLabel: translate(locale, `alerts.adminConfirm.label.${amountLabel}`),
     amount: amountText(locale, input.subject.amount),
-    target: targetText(input.subject),
+    target: targetText(locale, input.subject),
     flags: FLAGS_SLOT,
   });
   const shown = flags.length === 0 ? NONE : flags.join('; ');
-  return text.replace(FLAGS_SLOT, () => shown);
+  const action = actionText(locale, input.body.action);
+  return text.replace(ACTION_SLOT, () => action).replace(FLAGS_SLOT, () => shown);
 }

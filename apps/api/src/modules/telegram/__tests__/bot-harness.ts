@@ -181,6 +181,15 @@ export function createHarness(options: HarnessOptions = {}): BotHarness {
     },
   };
 
+  const firstClaimed = new Set<bigint>();
+  const firstChoice: BotDeps['firstChoice'] = {
+    claim: (telegramId) => {
+      if (firstClaimed.has(telegramId)) return Promise.resolve(false);
+      firstClaimed.add(telegramId);
+      return Promise.resolve(true);
+    },
+  };
+
   const setup = new BotSetupService(fake.bot, config);
   installHandlers(fake.bot, {
     users,
@@ -189,6 +198,7 @@ export function createHarness(options: HarnessOptions = {}): BotHarness {
     adminLogin,
     adminSessions,
     loginContact,
+    firstChoice,
     clock: CLOCK,
     config,
     menu: setup,

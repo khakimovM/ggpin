@@ -8,6 +8,7 @@ import {
   type AdminAuditRow,
 } from '@repo/shared';
 import { paginated, type WithMeta } from '../../../common/http/with-meta';
+import { ReviewEffects } from '../../payments/review-effects';
 import type { AdminPrincipal } from '../common/admin-request';
 import { AdminThrottle } from '../common/admin-throttle';
 import { adminReadView, pageWindow, type AdminReadView } from '../read/admin-read-view';
@@ -43,6 +44,7 @@ export class AdminAuditService {
   constructor(
     private readonly repo: AdminAuditRepository,
     private readonly throttle: AdminThrottle,
+    private readonly effects: ReviewEffects,
   ) {}
 
   async list(
@@ -70,12 +72,15 @@ export class AdminAuditService {
   ): Promise<Readable> {
     await this.throttle.countExport(principal.sessionId);
     const { limit, ...filter } = query;
-    await this.repo.recordExport({
+    const auditId = await this.repo.recordExport({
       adminId: principal.admin.id,
       adminRole: principal.admin.role,
       ip,
       filters: { ...filter, limit },
     });
+    // K15 A-3: every export is announced to the owners (`adminAction`, durable, never throws). A
+    // step-up code is not asked: the route is a GET (docs/04 carries the code in a POST body).
+    await this.effects.adminAction(auditId);
     const view = adminReadView(principal.admin.role);
     return Readable.from(this.lines(filter, limit, view), { objectMode: false });
   }

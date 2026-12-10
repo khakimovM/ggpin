@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 
 // Mirrors src/lib/api/mock/mock-state.ts: the dev mock reads its state from sessionStorage, so a
 // test chooses the starting point (signed in, role, failing login) before the page loads.
@@ -53,6 +53,13 @@ export async function setVoidScenario(page: Page, voidScenario: VoidScenario): P
 
 /** The code the mock sends to "Telegram": any six digits but 000000 (the wrong one). */
 export const MOCK_CODE = '123456';
+
+/** The step-up of a dialog like a real admin: ask for the code, then type the six digits. */
+export async function typeStepUpCode(page: Page, dialog: Locator): Promise<void> {
+  await dialog.getByRole('button', { name: /Kodni olish|Yangi kod olish/ }).click();
+  await dialog.getByRole('textbox', { name: 'Kod, 1-raqam' }).click();
+  await page.keyboard.type(MOCK_CODE);
+}
 
 /** Seeds the mock once per page (a reload keeps what the app wrote since, like a cookie). */
 export async function seedMock(page: Page, seed: MockSeed): Promise<void> {
