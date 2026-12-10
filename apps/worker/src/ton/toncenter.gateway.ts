@@ -50,12 +50,15 @@ function field(value: unknown, name: string): unknown {
 
 /**
  * toncenter's "no such transaction" answer to tryLocateResultTx: HTTP 404 with a JSON-RPC body
- * `{ ok: false }`. TAXMIN (a guess): no recorded toncenter answer exists yet; the fixture is
- * recorded in S9/S12 (S9 fixture bilan aniqlanadi). Until then anything else is an error, so a
- * 429, a 5xx, a timeout or a body we cannot read waits (fail-closed) instead of reading as
- * "not visible", which the grace period would turn into a delivery (review M1, audit M2).
- * TODO(S12, Q-15): pin it against `ton:selftest --record`'s http.json: the REAL not-found answers
- * the chain reader got while confirming B and C (CR #1), which the probe's answer must match.
+ * `{ ok: false }`. TAXMIN (a guess): anything else is an error, so a 429, a 5xx, a timeout or a
+ * body we cannot read waits (fail-closed) instead of reading as "not visible", which the grace
+ * period would turn into a delivery (review M1, audit M2).
+ * The owner's testnet record (S12, 2026-12-10) did not settle it: in B and C every lookup found
+ * the transaction at once (200), so no real "not found" was answered, and the probe (lt 1) got
+ * HTTP 500 `LITE_SERVER_NOTREADY: not in db` - a lite server that cannot reach that logical
+ * time, not a "not found". That 500 stays an error (a WAIT; ton-selftest-recorded.spec.ts).
+ * TODO(S12, Q-15): re-record when a destination transaction is not indexed yet (CR #1), then pin
+ * the rule to that answer.
  */
 export function isToncenterNotFound(error: unknown): boolean {
   const response = field(error, 'response');

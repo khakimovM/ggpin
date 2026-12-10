@@ -19,7 +19,11 @@ import type { ToncenterExchange, ToncenterRecorder } from './toncenter-record';
 /** Bumped when a file's shape changes (the lead reads them by hand). */
 export const TON_RECORD_FORMAT = 2;
 
-/** What the recordings are for; the values stay as they are until the owner's run is read. */
+/**
+ * What the recordings are for. The owner's run of 2026-12-10 settled the bounce ceiling, the
+ * destination grace and the fake chain's fees and bounce (docs/06 S12 "Yozuv natijasi"); the
+ * not-found shape and `unknownCursor` still wait for a recording that shows them.
+ */
 export const TON_RECORD_SETTLES: readonly string[] = [
   'TON_BOUNCE_FEE_MAX_NANO (shared review-proof.ts): the BOUNCE step in chain.json',
   'destGraceSec (worker ton-tokens.ts DEFAULT_DEST_GRACE_SEC): findResultTx timing',

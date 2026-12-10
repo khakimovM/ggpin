@@ -47,14 +47,18 @@ export const TON_NOT_SENT_MARGIN_MS = 60_000;
  * The most a bounce may cost (owner decision A1, D-59): a bounced payment returns the value minus
  * the gas of the aborted compute phase and the forward fees, so `returnedNanoTon` must lie in
  * `[sent - TON_BOUNCE_FEE_MAX_NANO, sent]`. Below that floor "the money came back" is not proven
- * (a refund on a 1 nanoTON bounce went through, audit L7). 0.05 TON is a deliberately
- * conservative guess (typical bounce losses are a few thousandths of a TON): it is replaced by the
- * figure observed in the S9 fixture of a real bounce. A bigger value only widens the accepted
+ * (a refund on a 1 nanoTON bounce went through, audit L7). A bigger value only widens the accepted
  * range; the shortfall of a bounce is the company's loss, never the customer's.
- * TODO(S12, Q-15): settle it from the owner's `ton:selftest --record` run (the BOUNCE step in
- * chain.json: sent minus returned, plus a margin the owner approves); docs/06 "--record".
+ * Settled by the owner's testnet record (S12, 2026-12-10, docs/06): 0.01 TON sent bounceable to an
+ * empty account came back as 9_933_333 nanoTON, so the bounce kept 66_667 (bounce phase
+ * `messageFees` 22_221 + `forwardFees` 44_446; compute skipped, no gas). 0.01 TON is about 150
+ * times that: it still holds if the network's prices were 6 times higher (a forward lump price of
+ * 400_000 instead of the recorded 66_667), and it leaves room for a payee contract that fails
+ * after some gas (about 149_000 gas units at the recorded 66.67 nanoTON per unit). A costlier
+ * bounce is not proven by this shape: the transfer goes to the owner's review (SUSPECT), never to
+ * a TON_BOUNCED refund.
  */
-export const TON_BOUNCE_FEE_MAX_NANO = 50_000_000n;
+export const TON_BOUNCE_FEE_MAX_NANO = 10_000_000n;
 
 /**
  * The payout is on the chain: the transfer `extMsgHash` of this order is CONFIRMED with this

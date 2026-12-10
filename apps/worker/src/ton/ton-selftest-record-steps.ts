@@ -21,7 +21,8 @@ import { walletContractFor } from './ton-wallet';
 //    is fixed only against the real not-found answers of B and C (docs/06, CR #1).
 //  BOUNCE: 0.01 TON, bounceable and without a StateInit, to subwallet 2 of our own key, which is
 //    never deployed: the empty account aborts the message (`aborted`, a skipped compute phase) and
-//    the value comes back minus the bounce cost - the figure TON_BOUNCE_FEE_MAX_NANO is fixed by.
+//    the value comes back minus the bounce cost - the figure TON_BOUNCE_FEE_MAX_NANO was fixed by
+//    (2026-12-10: 66_667 nanoTON kept, ceiling 0.01 TON; docs/06 S12).
 //    The outcome comes from the module's own classifier (BOUNCED expected); SUSPECT or CONFIRMED is
 //    recorded and reported, never retried.
 

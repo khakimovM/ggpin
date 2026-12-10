@@ -19,10 +19,12 @@ import { FakeChainState, type FakeDestinationScenario } from './fake-ton-state';
 // counters let the tests reproduce what the network can do. It refuses to exist in production or
 // with FULFILLMENT_DRY_RUN=false (plan §8), so it can never stand in for the real chain.
 //
-// TODO(S12, Q-15): pin its shapes to the owner's `ton:selftest --record` run (docs/06): the fees
-// (fake-ton-chain.ts FAKE_TX_FEE_NANO, FAKE_FWD_FEE_NANO), the bounce of a bounceable message at an
-// empty account (here only with destination(..., 'BOUNCE'); the real chain aborts it by itself) and
-// the answer to an unknown cursor (`unknownCursor`). Until then they stay placeholders.
+// The fees and the bounce at an empty account are the ones of the owner's testnet record (S12,
+// 2026-12-10, __fixtures__/ton-selftest-2026-12-10; ton-selftest-recorded.spec.ts holds them
+// against it). The real chain aborts a bounceable message at an empty account by itself; here a
+// destination does so only when told (`destination(..., 'BOUNCE')`), so the tests choose it.
+// TODO(S12, Q-15): the answer to an unknown cursor (`unknownCursor`) is still an assumption: the
+// record has no listing from a cursor (every getTransactions there starts at the newest).
 
 export type { FakeDestinationScenario } from './fake-ton-state';
 export { FAKE_BOUNCE_COST_NANO } from './fake-ton-state';

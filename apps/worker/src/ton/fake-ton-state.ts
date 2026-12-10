@@ -1,6 +1,7 @@
 import {
   Cell,
   beginCell,
+  type AccountStatus,
   contractAddress,
   external,
   loadMessage,
@@ -11,7 +12,9 @@ import {
 import { rawAddress } from './ton-address';
 import type { W5Data } from './ton-w5';
 import {
+  FAKE_ACTION_FEE_NANO,
   FAKE_FWD_FEE_NANO,
+  FAKE_RECEIVE_FEE_NANO,
   FAKE_TX_FEE_NANO,
   bounceOf,
   buildTx,
@@ -41,8 +44,12 @@ export interface FakeAccount {
   hidden: number;
 }
 
-/** A bounce costs the destination's gas and the forward fee of the way back. */
-export const FAKE_BOUNCE_COST_NANO = FAKE_TX_FEE_NANO + FAKE_FWD_FEE_NANO;
+/**
+ * What a bounce at an empty account keeps of the value: the bounce phase's `messageFees` and
+ * `forwardFees` (the compute phase is skipped, so no gas). Recorded on testnet (S12, step C):
+ * 10_000_000 sent, 9_933_333 returned, 22_221 + 44_446 = 66_667 kept.
+ */
+export const FAKE_BOUNCE_COST_NANO = FAKE_ACTION_FEE_NANO + FAKE_FWD_FEE_NANO;
 
 type Description = ReturnType<typeof genericDescription>;
 
@@ -191,26 +198,68 @@ export class FakeChainState {
     const destination = this.account(out.info.dest);
     const value = out.info.value.coins;
     if (scenario === 'PROCESS') {
+      // The payee's receive fee (FAKE_RECEIVE_FEE_NANO) is on its transaction but NOT taken from
+      // its balance: no test reads a payee's balance, and a dust value below the fee would make
+      // it negative. Our wallet's balance does pay it (the return of a bounce, below).
       destination.balance += value;
-      this.append(destination, out, [], genericDescription(), 0n);
+      const received = genericDescription({ compute: 'receive', creditNano: value });
+      this.append(destination, out, [], received, FAKE_RECEIVE_FEE_NANO);
       return;
     }
-    const bounces = scenario === 'BOUNCE' && out.info.bounce && value > FAKE_BOUNCE_COST_NANO;
+    if (scenario === 'BOUNCE') {
+      this.bounceAtEmpty(out, value, destination, from);
+      return;
+    }
+    // ABORT_NO_BOUNCE: a contract whose compute phase fails and that sends nothing back
+    // (placeholder: no such answer is recorded).
+    destination.balance += value;
     const lt = this.nextLt();
-    const back = bounces
-      ? bounceOf(out, value - FAKE_BOUNCE_COST_NANO, lt + 1n, this.chainTime)
-      : null;
+    this.lt += 1n;
+    const aborted = genericDescription({ computeOk: false, aborted: true, bounce: 'no-funds' });
+    this.append(destination, out, [], aborted, FAKE_TX_FEE_NANO, lt);
+  }
+
+  /**
+   * The recorded abort of an account with no code (S12, chain.json, step C and the wallet's own
+   * first top-up): the compute phase is skipped (`no-state`) and the transaction is `aborted`.
+   * A bounceable message is not credited first and bounces with its value minus the bounce
+   * fees; a non-bounceable one is credited and stays (no bounce phase).
+   */
+  private bounceAtEmpty(out: Message, value: bigint, destination: FakeAccount, from: FakeAccount) {
+    if (out.info.type !== 'internal') return;
+    const bounceable = out.info.bounce;
+    // Recorded: an account the chain never saw is `non-existing` (subwallet 2); one that already
+    // holds value or history keeps its own status (the fake creates accounts as uninitialized).
+    const before: AccountStatus =
+      destination.txs.length === 0 && destination.balance === 0n
+        ? 'non-existing'
+        : destination.status;
+    const lt = this.nextLt();
+    const back =
+      bounceable && value > FAKE_BOUNCE_COST_NANO
+        ? bounceOf(out, value - FAKE_BOUNCE_COST_NANO, lt + 1n, this.chainTime)
+        : null;
     this.lt += 1n;
     if (back === null) destination.balance += value;
     const aborted = genericDescription({
-      computeOk: false,
+      compute: 'skipped',
       aborted: true,
-      bounce: back === null ? 'no-funds' : 'ok',
+      creditFirst: !bounceable,
+      creditNano: value,
+      bounce: !bounceable ? null : back === null ? 'no-funds' : 'ok',
     });
-    this.append(destination, out, back === null ? [] : [back], aborted, FAKE_TX_FEE_NANO, lt);
+    // A credited value creates the account (uninitialized); a bounce leaves it as it was.
+    const after: AccountStatus =
+      back === null && before === 'non-existing' ? 'uninitialized' : before;
+    const statuses = [before, after] as const;
+    const fee = back === null ? 0n : FAKE_ACTION_FEE_NANO;
+    const outs = back === null ? [] : [back];
+    this.append(destination, out, outs, aborted, fee, lt, statuses);
     if (back?.info.type !== 'internal') return;
-    from.balance += back.info.value.coins;
-    this.append(from, back, [], genericDescription(), 0n);
+    const returned = back.info.value.coins;
+    from.balance += returned - FAKE_RECEIVE_FEE_NANO;
+    const received = genericDescription({ compute: 'receive', creditNano: returned });
+    this.append(from, back, [], received, FAKE_RECEIVE_FEE_NANO);
   }
 
   private nextLt(): bigint {
@@ -225,6 +274,7 @@ export class FakeChainState {
     description: Description,
     fee: bigint,
     lt: bigint = this.nextLt(),
+    statuses?: readonly [AccountStatus, AccountStatus],
   ): Transaction {
     const tx = buildTx({
       account: account.address,
@@ -235,6 +285,7 @@ export class FakeChainState {
       outMessages,
       fee,
       description,
+      ...(statuses === undefined ? {} : { statuses }),
     });
     account.txs.push(tx);
     return tx;
