@@ -22,7 +22,7 @@ import { Reveal } from './Reveal';
 import { PayMethodsStrip } from './PayMethodsStrip';
 
 const STEP_CARD =
-  'flex flex-col gap-4 rounded-3xl border border-border bg-card p-6 transition-[transform,box-shadow] duration-base ease-out motion-safe:hover:-translate-y-1 hover:shadow-lg';
+  'flex flex-col gap-4 rounded-3xl border border-border bg-card p-6 transition-[translate,box-shadow] duration-base ease-out motion-safe:hover:-translate-y-1 hover:shadow-lg';
 const STEP_TITLE = 'm-0 text-[19px] leading-[25px] font-extrabold';
 const CHIP =
   'h-[30px] rounded-full bg-muted px-2.5 text-xs leading-[30px] font-bold text-foreground-secondary';

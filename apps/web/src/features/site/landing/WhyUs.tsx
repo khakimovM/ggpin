@@ -34,7 +34,7 @@ export async function WhyUs({ locale }: { locale: Locale }) {
               as="article"
               key={key}
               delay={index * 0.08}
-              className="flex flex-col gap-3 rounded-3xl border border-border bg-card p-6 transition-[transform,box-shadow] duration-base ease-out motion-safe:hover:-translate-y-1 hover:shadow-lg"
+              className="flex flex-col gap-3 rounded-3xl border border-border bg-card p-6 transition-[translate,box-shadow] duration-base ease-out motion-safe:hover:-translate-y-1 hover:shadow-lg"
             >
               <span
                 aria-hidden="true"
