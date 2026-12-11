@@ -262,6 +262,18 @@ sudo ufw status verbose
 Hostinger panelida firewall’ni yakuniy holatga keltiring: **ACCEPT** 80/tcp, 443/tcp, 51820/udp; qolgan hammasi **DROP**;
 1-qadamdagi «22 — egasining IP’sidan» qoidasi **o‘chiriladi** (SSH endi WireGuard tunneli ichida keladi). IPv6 manzil bo‘lsa — u uchun ham.
 
+**WireGuard ishlamasa (D-104, 2026-12-11: egasining provayderi WireGuard’ni to‘sadi):** 22-port egasining **o‘z IPv4 manzillaridan**
+ochiq qoladi — ikkala firewall’da ham. Manzillar `/etc/ggpin/ssh-allow-from` da (root, 0644, har qatorda bitta IPv4); `preflight.sh`
+shu manzillardan kelgan `22/tcp` qoidani qabul qiladi (WARN bilan), «Anywhere» yoki ro‘yxatda yo‘q manzilni esa FAIL qiladi.
+
+```bash
+echo 203.0.113.7 | sudo tee -a /etc/ggpin/ssh-allow-from
+sudo ufw allow from 203.0.113.7 to any port 22 proto tcp comment 'D-104 owner ISP'
+```
+
+Provayder yangi IP bersa, kirish yo‘qoladi: Hostinger panelidagi brauzer konsoli orqali (`aziz` va uning paroli) yangi manzilni
+ikkala firewall’ga qo‘shing. SSH baribir faqat ed25519 kalit bilan (5-qadam).
+
 **Muhim — Docker ufw’ni chetlab o‘tadi.** `ports:` bilan publish qilingan har konteyner porti Docker’ning iptables zanjirlari orqali ochiladi,
 ufw unga ta’sir qilmaydi. Shuning uchun S2 da **faqat proxy** 80/443 ni publish qiladi; Postgres, Redis, worker, api, web, admin hech qanday
 port publish qilmaydi. Panel firewall’i serverdan tashqarida turgani uchun bu holatda ham himoya qiladi — ikkalasi ham kerak.
