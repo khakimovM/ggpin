@@ -34,7 +34,7 @@ export function AppShell() {
       </a>
       <Sidebar
         label={t('admin.shell.menu')}
-        className="sticky top-0 h-dvh self-start"
+        className="sticky top-0 h-dvh min-h-0 self-start"
         currentId={sectionOf(pathname)?.id ?? null}
         groups={groups}
         header={
