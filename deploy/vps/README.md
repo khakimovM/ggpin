@@ -203,6 +203,16 @@ sudo systemctl disable --now ssh.socket
 sudo systemctl enable --now ssh.service
 ```
 
+**Diqqat (2026-12-11 da shu bilan SSH yo‘qolgan):** socket to‘xtaganda `/run/sshd` o‘chadi, socket’dan ishga tushgan eski
+`sshd -D [listener]` jarayoni esa 22-portni ushlab qoladi: har ulanish `Connection reset` bo‘ladi, `ssh.service` esa
+«Address already in use» bilan yiqiladi. Bu qadamni **panel konsolida** (Browser terminal) bajaring yoki konsol tayyor tursin:
+
+```bash
+sudo install -d -m 0755 /run/sshd
+sudo pkill -f 'sshd: /usr/sbin/sshd -D \[listener\]'   # faqat socket’dan qolgan listener
+sudo systemctl start ssh.service && systemctl is-active ssh.service
+```
+
 `/etc/ssh/sshd_config.d/00-ggpin.conf` (sshd’da **birinchi** topilgan qiymat ishlaydi; `00-` cloud-init’ning `50-cloud-init.conf`
 dagi `PasswordAuthentication yes` dan oldin o‘qiladi):
 
