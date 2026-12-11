@@ -209,7 +209,8 @@ sudo systemctl enable --now ssh.service
 
 ```bash
 sudo install -d -m 0755 /run/sshd
-sudo pkill -f 'sshd: /usr/sbin/sshd -D \[listener\]'   # faqat socket’dan qolgan listener
+sudo ss -ltnp 'sport = :22'                              # kim ushlab turibdi
+sudo pkill -f 'sshd: /usr/sbin/sshd -D \[listener\]'   # BARCHA sshd listener’lari (ochiq sessiyalar qoladi)
 sudo systemctl start ssh.service && systemctl is-active ssh.service
 ```
 
