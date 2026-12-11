@@ -1,11 +1,10 @@
 import { createHash } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
 import {
+  MEDIA_DAILY_MAX_BYTES,
+  MEDIA_DAILY_MAX_FILES,
   MEDIA_MAX_BYTES,
   MEDIA_MAX_SIDE_PX,
-  MediaMimeSchema,
-  mediaPathOf,
-  type AdminMedia,
   type AdminMediaUploadBody,
   type AdminMediaUploadResponse,
 } from '@repo/shared';
@@ -22,6 +21,7 @@ import {
   type MediaWriteStore,
 } from './admin-catalog-write.repository';
 import { catalogRuleError } from './admin-catalog-write.rules';
+import { adminMediaOf } from './admin-media.mapper';
 
 /** The audit row's target of an upload is the picture's hash (`MediaAsset/<sha256>`). */
 export const MEDIA_TARGET_TYPE = 'MediaAsset';
@@ -43,24 +43,18 @@ export function checkedPicture(fileBase64: string): { bytes: Buffer; image: Snif
   return { bytes, image };
 }
 
-/** The panel's view of a stored picture (its bytes never leave through the admin API). */
-export function adminMediaOf(row: MediaInfo): AdminMedia {
-  const mime = MediaMimeSchema.parse(row.mime);
-  return {
-    sha256: row.sha256,
-    mime,
-    width: row.width,
-    height: row.height,
-    sizeBytes: row.sizeBytes,
-    url: mediaPathOf(row.sha256, mime),
-  };
+/** Midnight UTC of `now`'s day: the daily cap's window (SA L-3). */
+export function utcDayStart(now: Date): Date {
+  return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
 }
 
 /**
  * `POST /admin/media` (D-105, docs/04 «Rasmlar»), OWNER like every catalog write. Content-addressed:
  * the SHA-256 of the bytes is the key, so the same file uploaded again is the same row and writes
  * nothing (`applied: false`, `auditId: null`, the catalog no-op rule). A new picture is ONE
- * transaction: the acting admin re-read (confirmActorInTx), the insert and its MEDIA_UPLOAD audit
+ * transaction: the acting admin re-read (confirmActorInTx), the upload lock, the daily cap (SA L-3:
+ * `MEDIA_DAILY_MAX_FILES` / `_BYTES` new pictures per UTC day across all admins, else
+ * `MEDIA_DAILY_LIMIT`; a twin of a stored file is free), the insert and its MEDIA_UPLOAD audit
  * row whose id is the Idempotency-Key's. The picture shows nowhere until a product update points
  * `imageUrl` at it, so nothing here alerts anyone.
  */
@@ -79,6 +73,16 @@ export class AdminMediaService {
     const now = this.clock.now();
     return runActorTransaction(this.repo, checked, async (tx) => {
       const who = await confirmActorInTx(tx, checked, now);
+      await this.repo.lockMediaUploads(tx);
+      const twin = await this.repo.mediaInfo(tx, sha256);
+      if (twin !== null) return { media: adminMediaOf(twin), auditId: null, applied: false };
+      const today = await this.repo.mediaStoredSince(tx, utcDayStart(now));
+      if (
+        today.files + 1 > MEDIA_DAILY_MAX_FILES ||
+        today.bytes + bytes.length > MEDIA_DAILY_MAX_BYTES
+      ) {
+        throw catalogRuleError('fileBase64', 'MEDIA_DAILY_LIMIT');
+      }
       const info: MediaInfo = {
         sha256,
         mime: image.mime,
@@ -90,6 +94,7 @@ export class AdminMediaService {
         ...info,
         bytes: new Uint8Array(bytes),
         createdById: actor.adminId,
+        createdAt: now,
       });
       if (created) {
         await this.repo.createAudit(tx, {

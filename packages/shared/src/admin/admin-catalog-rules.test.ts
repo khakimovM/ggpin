@@ -9,7 +9,7 @@ import {
 } from './admin-catalog-rules';
 
 describe('admin catalog rules (S8a)', () => {
-  it('names the nine domain codes of docs/04', () => {
+  it('names the ten domain codes of docs/04', () => {
     expect([...ADMIN_CATALOG_FIELD_ERROR_CODES]).toEqual([
       'DUPLICATE_PACKAGE',
       'PREMIUM_MONTHS',
@@ -21,6 +21,8 @@ describe('admin catalog rules (S8a)', () => {
       'MEDIA_TYPE',
       'MEDIA_TOO_LARGE',
       'MEDIA_DIMENSIONS',
+      // SA L-3: the per-day upload cap.
+      'MEDIA_DAILY_LIMIT',
       'MEDIA_NOT_FOUND',
     ]);
   });

@@ -1124,6 +1124,7 @@
       "mediaType": "Fayl PNG, JPEG yoki WEBP rasm emas",
       "mediaTooLarge": "Rasm 1 MB dan katta",
       "mediaDimensions": "Rasm o‘lchami noto‘g‘ri: har bir tomoni 1–4096 piksel bo‘lishi kerak",
+      "mediaDailyLimit": "Bugungi rasm yuklash limiti tugadi (200 ta yoki 200 MB): ertaga qayta urinib ko‘ring",
       "mediaNotFound": "Bu rasm serverda topilmadi: uni qayta yuklang",
       "rateMismatch": "Qayta kiritilgan kurs o‘rnatilayotgan kursga teng emas",
       "adminExists": "Bu Telegram ID bilan admin allaqachon bor",

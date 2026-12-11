@@ -27,6 +27,8 @@ export const ADMIN_CATALOG_FIELD_ERROR_CODES = Object.freeze([
   'MEDIA_TOO_LARGE',
   /** path `fileBase64`: a side of 0 or above MEDIA_MAX_SIDE_PX, or no readable size. */
   'MEDIA_DIMENSIONS',
+  /** path `fileBase64`: today's (UTC) new pictures would pass MEDIA_DAILY_MAX_FILES or _BYTES. */
+  'MEDIA_DAILY_LIMIT',
   /** path `imageUrl`: a `/media/...` path no uploaded picture has (wrong hash or extension). */
   'MEDIA_NOT_FOUND',
 ] as const);

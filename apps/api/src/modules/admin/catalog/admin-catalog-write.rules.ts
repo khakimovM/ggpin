@@ -26,8 +26,9 @@ export type PackageRuleStore = Pick<AdminCatalogWriteRepository, 'activeSkusWith
 export async function checkMediaPath(
   tx: Db,
   repo: Pick<AdminCatalogWriteRepository, 'mediaExists'>,
-  imageUrl: string,
+  imageUrl: unknown,
 ): Promise<void> {
+  if (typeof imageUrl !== 'string') return;
   const media = parseMediaPath(imageUrl);
   if (media === null) return;
   const mime = mediaMimeOfExtension(media.extension);

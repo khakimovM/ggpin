@@ -1,12 +1,18 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
-import { AdminMediaUploadResponseSchema, AdminProductUpdateResponseSchema } from '@repo/shared';
+import {
+  AdminMediaUploadResponseSchema,
+  AdminProductUpdateResponseSchema,
+  MEDIA_DAILY_MAX_FILES,
+} from '@repo/shared';
 import {
   HTML_AS_PNG,
   JPEG_1X1,
   PNG_1X1,
   SVG_WITH_SCRIPT,
   WEBP_LOSSLESS_1X1,
+  distinctPicture,
   pngHeader,
+  pngWithTrailer,
 } from '../../media/__tests__/media-fixtures';
 import { catalogKit } from './admin-catalog-write.e2e-kit';
 import { useAdminE2e } from './admin-e2e.harness';
@@ -22,9 +28,9 @@ const shas = new Set<string>();
 // Before the harness deletes this file's admins (MediaAsset.createdById restricts them).
 t.onClose(() => t.db().mediaAsset.deleteMany({ where: { sha256: { in: [...shas] } } }));
 
-/** A real picture with random bytes after its data, so every test uploads a new file. */
+/** A real picture with 16 random bytes inside it, so every test uploads a new file. */
 function unique(base64: string): { fileBase64: string; bytes: Buffer; sha256: string } {
-  const bytes = Buffer.concat([Buffer.from(base64, 'base64'), randomBytes(16)]);
+  const bytes = distinctPicture(base64);
   const sha256 = createHash('sha256').update(bytes).digest('hex');
   shas.add(sha256);
   return { fileBase64: bytes.toString('base64'), bytes, sha256 };
@@ -115,11 +121,82 @@ describe('catalog pictures (D-105)', () => {
     expect(await audits(picture.sha256)).toHaveLength(1);
   });
 
+  it('two twin uploads at once (two keys) are one row and one audit; both answer 200', async () => {
+    const picture = unique(JPEG_1X1);
+    const owner2 = await kit.session('OWNER');
+    const [a, b] = await Promise.all([
+      upload(owner, { fileBase64: picture.fileBase64 }),
+      upload(owner2, { fileBase64: picture.fileBase64 }),
+    ]);
+    expect([a.statusCode, b.statusCode]).toEqual([200, 200]);
+    const answers = [a, b].map((res) => AdminMediaUploadResponseSchema.parse(dataOf(res)));
+    expect(answers.map((x) => x.applied).sort()).toEqual([false, true]);
+    expect(answers.every((x) => x.media.sha256 === picture.sha256)).toBe(true);
+    expect(await t.db().mediaAsset.count({ where: { sha256: picture.sha256 } })).toBe(1);
+    const [row, ...more] = await audits(picture.sha256);
+    expect(more).toEqual([]);
+    expect(row?.id).toBe(answers.find((x) => x.applied)?.auditId);
+  });
+
+  it('HEAD of a picture: 200 with its headers and length, no body', async () => {
+    const picture = unique(PNG_1X1);
+    await upload(owner, { fileBase64: picture.fileBase64 });
+    const res = await t.request('HEAD', `/api/v1/media/${picture.sha256}.png`);
+    expect(res.statusCode).toBe(200);
+    expect(res.rawPayload.length).toBe(0);
+    expect(res.headers).toMatchObject({
+      'content-type': 'image/png',
+      'content-length': String(picture.bytes.length),
+      'cache-control': 'public, max-age=31536000, immutable',
+      'x-content-type-options': 'nosniff',
+    });
+    expect((await t.request('HEAD', `/api/v1/media/${'0'.repeat(64)}.png`)).statusCode).toBe(404);
+  });
+
+  it('the 201st new picture of the UTC day is MEDIA_DAILY_LIMIT; a twin still answers (SA L-3)', async () => {
+    const stored = unique(WEBP_LOSSLESS_1X1);
+    await upload(owner, { fileBase64: stored.fileBase64 });
+    const dayStart = new Date(new Date().toISOString().slice(0, 10));
+    const today = await t.db().mediaAsset.count({ where: { createdAt: { gte: dayStart } } });
+    // Fill the day with tiny rows (the CHECKs allow 1 byte); they go before the harness's cleanup.
+    const fill = Array.from({ length: Math.max(0, MEDIA_DAILY_MAX_FILES - today) }, () => {
+      const bytes = randomBytes(1);
+      const sha256 = randomBytes(32).toString('hex');
+      shas.add(sha256);
+      return {
+        sha256,
+        mime: 'image/png',
+        bytes: new Uint8Array(bytes),
+        sizeBytes: 1,
+        width: 1,
+        height: 1,
+        createdById: owner.admin.id,
+      };
+    });
+    await t.db().mediaAsset.createMany({ data: fill });
+    try {
+      const picture = unique(PNG_1X1);
+      const res = await upload(owner, { fileBase64: picture.fileBase64 });
+      expect(res.statusCode).toBe(400);
+      expect(errorOf(res)).toEqual({
+        code: 'VALIDATION_ERROR',
+        details: [{ path: 'fileBase64', code: 'MEDIA_DAILY_LIMIT' }],
+      });
+      expect(await t.db().mediaAsset.count({ where: { sha256: picture.sha256 } })).toBe(0);
+      expect(await audits(picture.sha256)).toEqual([]);
+      const twin = await upload(owner, { fileBase64: stored.fileBase64 });
+      expect(dataOf(twin)).toMatchObject({ applied: false, auditId: null });
+    } finally {
+      await t.db().mediaAsset.deleteMany({ where: { sha256: { in: fill.map((r) => r.sha256) } } });
+    }
+  });
+
   it.each([
     ['an SVG with script', Buffer.from(SVG_WITH_SCRIPT).toString('base64'), 'MEDIA_TYPE'],
     ['HTML sent as a picture', Buffer.from(HTML_AS_PNG).toString('base64'), 'MEDIA_TYPE'],
     ['a 5000 px wide PNG', pngHeader(5000, 10).toString('base64'), 'MEDIA_DIMENSIONS'],
     ['1 MiB + 1 byte', Buffer.alloc(1_048_577, 1).toString('base64'), 'MEDIA_TOO_LARGE'],
+    ['a PNG with HTML after IEND', pngWithTrailer().toString('base64'), 'MEDIA_TYPE'],
   ])('refuses %s with 400 and stores nothing', async (_name, fileBase64, code) => {
     const before = await t.db().mediaAsset.count();
     const res = await upload(owner, { fileBase64 });

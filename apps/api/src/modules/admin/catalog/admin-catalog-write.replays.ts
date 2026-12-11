@@ -4,7 +4,7 @@ import { AppError } from '../../../common/exceptions/app-error';
 import { afterField, type AdminAuditRow } from '../write/admin-write.repository';
 import { AdminCatalogWriteRepository } from './admin-catalog-write.repository';
 import { CatalogResultBuilder, type CatalogResults } from './admin-catalog-write.results';
-import { adminMediaOf } from './admin-media.service';
+import { adminMediaOf } from './admin-media.mapper';
 
 /**
  * The answer to a replayed catalog write (docs/04 «Admin» — `Idempotency-Key`): the row the first

@@ -54,6 +54,7 @@ export const ACTION_FIELD_CODES = [
   'MEDIA_TYPE',
   'MEDIA_TOO_LARGE',
   'MEDIA_DIMENSIONS',
+  'MEDIA_DAILY_LIMIT',
   'MEDIA_NOT_FOUND',
   // Admin management (S9a, docs/04 «Adminlar»): a taken Telegram id; an OWNER row is the CLI's (Q7 a).
   'ADMIN_EXISTS',

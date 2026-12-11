@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { AssetPathSchema } from './admin-catalog-schemas';
 import {
   AdminMediaUploadBodySchema,
+  MEDIA_DAILY_MAX_BYTES,
+  MEDIA_DAILY_MAX_FILES,
   MEDIA_MAX_BASE64_LENGTH,
   MEDIA_MAX_BYTES,
   MediaFileNameSchema,
@@ -52,5 +54,10 @@ describe('catalog picture schemas (D-105)', () => {
     expect(ok({ fileBase64: 'iVBORw0KGgo=', mime: 'image/png' })).toBe(false);
     expect(ok({ fileBase64: 'A'.repeat(MEDIA_MAX_BASE64_LENGTH + 4) })).toBe(false);
     expect(MEDIA_MAX_BYTES).toBe(1_048_576);
+  });
+
+  it('the daily cap is 200 new pictures and 200 MiB per UTC day (SA L-3)', () => {
+    expect(MEDIA_DAILY_MAX_FILES).toBe(200);
+    expect(MEDIA_DAILY_MAX_BYTES).toBe(209_715_200);
   });
 });

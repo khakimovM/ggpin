@@ -2,6 +2,9 @@
 // changes are written, audited (before/after) and answered as applied. A field asked with the
 // value it already has is not a change; a write with no change writes nothing at all.
 
+import type { Prisma } from '@repo/db';
+import type { CatalogAudit } from './admin-catalog-write.repository';
+
 export type CatalogValue = string | number | boolean | bigint | null;
 export type JsonScalar = string | number | boolean | null;
 export type CatalogRecord = Record<string, CatalogValue>;
@@ -52,3 +55,14 @@ export function auditJson(record: Readonly<CatalogRecord>): Record<string, JsonS
       .map((key) => [key, json(record[key] ?? null)]),
   );
 }
+
+/** Changed fields only (old in `before`, new in `after`); the actor facts join `after`. */
+export interface AuditDiff {
+  readonly before: Prisma.InputJsonObject;
+  readonly after: Prisma.InputJsonObject;
+}
+/** Writes the one audit row of a catalog write (the service's `write` builds it per attempt). */
+export type AuditWriter = (
+  diff: AuditDiff,
+  target: Pick<CatalogAudit, 'action' | 'targetType' | 'targetId'>,
+) => Promise<void>;

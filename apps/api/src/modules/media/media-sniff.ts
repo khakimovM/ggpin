@@ -4,6 +4,13 @@ import type { MediaMime } from '@repo/shared';
 // (a declared type or a file name never does), and the header gives the size in pixels without
 // decoding the picture. Only PNG, JPEG and WEBP are recognised; anything else (SVG, HTML, GIF, a
 // PNG signature on a text file that has no IHDR) is `null`, never a guess.
+//
+// Structure checks against polyglots (SA L-2): a PNG's IHDR is 13 bytes long and its chunks end
+// exactly at IEND (nothing after it); a WEBP's RIFF size is the file's length minus 8. A JPEG is
+// NOT refused for bytes after its EOI: phones store legitimate data there (the Multi-Picture
+// Format's second image, motion-photo video), finding the real EOI means walking the entropy-coded
+// scans, and a payload fits just as well inside a COM or APPn segment. What keeps any such bytes
+// inert is how they are served: the stored type, `nosniff` and a sandboxing CSP (media.controller).
 
 export interface SniffedImage {
   readonly mime: MediaMime;
@@ -30,13 +37,30 @@ function ascii(bytes: Uint8Array, at: number, text: string): boolean {
 const u16be = (b: Uint8Array, at: number) => ((b[at] ?? 0) << 8) | (b[at + 1] ?? 0);
 const u16le = (b: Uint8Array, at: number) => (b[at] ?? 0) | ((b[at + 1] ?? 0) << 8);
 const u24le = (b: Uint8Array, at: number) => u16le(b, at) | ((b[at + 2] ?? 0) << 16);
+const u32le = (b: Uint8Array, at: number) => u16le(b, at) + u16le(b, at + 2) * 0x10000;
 const u32be = (b: Uint8Array, at: number) => u16be(b, at) * 0x10000 + u16be(b, at + 2);
 
-/** PNG: the signature, then IHDR must be the first chunk (width, height big-endian). */
+/**
+ * True when the PNG's chunks (length, type, data, CRC) run from the signature to an IEND that ends
+ * the file exactly: no chunk overruns the file and nothing follows IEND. The CRCs are not checked.
+ */
+function pngChunksEndAtIend(bytes: Uint8Array): boolean {
+  let at: number = PNG_SIGNATURE.length;
+  while (at + 12 <= bytes.length) {
+    const next = at + 12 + u32be(bytes, at);
+    if (next > bytes.length) return false;
+    if (ascii(bytes, at + 4, 'IEND')) return next === bytes.length;
+    at = next;
+  }
+  return false;
+}
+
+/** PNG: the signature, then a 13-byte IHDR first (width, height big-endian), chunks to IEND. */
 function png(bytes: Uint8Array): SniffedImage | null {
   if (!startsWith(bytes, PNG_SIGNATURE) || !ascii(bytes, 12, 'IHDR') || bytes.length < 24) {
     return null;
   }
+  if (u32be(bytes, 8) !== 13 || !pngChunksEndAtIend(bytes)) return null;
   return { mime: 'image/png', width: u32be(bytes, 16), height: u32be(bytes, 20) };
 }
 
@@ -72,9 +96,13 @@ function jpeg(bytes: Uint8Array): SniffedImage | null {
   return { mime: 'image/jpeg', width: 0, height: 0 };
 }
 
-/** WEBP: RIFF....WEBP, then the first chunk is VP8 (lossy), VP8L (lossless) or VP8X (extended). */
+/**
+ * WEBP: RIFF....WEBP whose RIFF size is exactly the rest of the file (nothing appended), then the
+ * first chunk is VP8 (lossy), VP8L (lossless) or VP8X (extended).
+ */
 function webp(bytes: Uint8Array): SniffedImage | null {
   if (!ascii(bytes, 0, 'RIFF') || !ascii(bytes, 8, 'WEBP') || bytes.length < 30) return null;
+  if (u32le(bytes, 4) !== bytes.length - 8) return null;
   const none = { mime: 'image/webp', width: 0, height: 0 } as const;
   if (ascii(bytes, 12, 'VP8 ')) {
     // Frame tag (3 bytes), start code 9D 01 2A, then 14-bit width and height.

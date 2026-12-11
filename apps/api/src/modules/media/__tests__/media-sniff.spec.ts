@@ -6,8 +6,14 @@ import {
   SVG_WITH_SCRIPT,
   WEBP_LOSSLESS_1X1,
   WEBP_LOSSY_1X1,
+  distinctPicture,
   pngHeader,
+  pngTruncated,
+  pngWithLongIhdr,
+  pngWithTrailer,
   webpExtended,
+  webpWithCoveredTrailer,
+  webpWithTrailer,
 } from './media-fixtures';
 
 const b64 = (text: string) => Buffer.from(text, 'base64');
@@ -48,6 +54,46 @@ describe('sniffImage (D-105)', () => {
     expect(sniffImage(fake)).toBeNull();
     // RIFF but not WEBP (a WAV header).
     expect(sniffImage(utf8('RIFF\u0000\u0000\u0000\u0000WAVEfmt                   '))).toBeNull();
+  });
+
+  it('refuses polyglots: data after a PNG IEND, a wrong IHDR length, a cut PNG (SA L-2)', () => {
+    expect(sniffImage(pngWithTrailer())).toBeNull();
+    expect(sniffImage(pngWithLongIhdr())).toBeNull();
+    expect(sniffImage(pngTruncated())).toBeNull();
+    // One byte after IEND is already a trailer.
+    expect(sniffImage(Buffer.concat([b64(PNG_1X1), Buffer.from([0])]))).toBeNull();
+  });
+
+  it('refuses a WEBP whose RIFF size is not the file length minus 8 (SA L-2)', () => {
+    expect(sniffImage(webpWithTrailer())).toBeNull();
+    const short = b64(WEBP_LOSSY_1X1);
+    short.writeUInt32LE(short.length - 9, 4);
+    expect(sniffImage(short)).toBeNull();
+    // The RIFF size covering the appended bytes is structurally a WEBP: served as image/webp with
+    // nosniff and a sandbox CSP, as any bytes inside a chunk would be.
+    expect(sniffImage(webpWithCoveredTrailer())).toEqual({
+      mime: 'image/webp',
+      width: 1,
+      height: 1,
+    });
+  });
+
+  it('the e2e variants of each picture (a random chunk inside) are still well-formed', () => {
+    for (const [file, mime] of [
+      [PNG_1X1, 'image/png'],
+      [JPEG_1X1, 'image/jpeg'],
+      [WEBP_LOSSLESS_1X1, 'image/webp'],
+      [WEBP_LOSSY_1X1, 'image/webp'],
+    ] as const) {
+      const variant = distinctPicture(file);
+      expect(variant.equals(b64(file))).toBe(false);
+      expect(sniffImage(variant)).toEqual({ mime, width: 1, height: 1 });
+    }
+  });
+
+  it('keeps a JPEG with bytes after its EOI (MPF / motion photos store data there)', () => {
+    const withTrailer = Buffer.concat([b64(JPEG_1X1), Buffer.from([0xff, 0xd9, 0x00, 0x01])]);
+    expect(sniffImage(withTrailer)).toEqual({ mime: 'image/jpeg', width: 1, height: 1 });
   });
 
   it('a JPEG without a frame header has no size (0 x 0, refused by the caller)', () => {

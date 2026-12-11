@@ -56,6 +56,8 @@ export interface MediaInfo {
 export interface MediaInsert extends MediaInfo {
   readonly bytes: Uint8Array<ArrayBuffer>;
   readonly createdById: string;
+  /** The service clock's now: the daily cap counts by it (never SQL now(), clock.ts). */
+  readonly createdAt: Date;
 }
 
 const MEDIA_INFO_SELECT = {
@@ -203,6 +205,24 @@ export class AdminCatalogWriteRepository {
     return count === 1;
   }
 
+  /**
+   * Serialises the picture uploads until `tx` ends (SA L-3): the daily cap is counted and the new
+   * row inserted under one lock, so two uploads at once can never both take the last place.
+   */
+  async lockMediaUploads(tx: Db): Promise<void> {
+    await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext('ggpin:media:upload'))::text`;
+  }
+
+  /** The pictures stored since `since` (the UTC day's start): how many, and their bytes. */
+  async mediaStoredSince(tx: Db, since: Date): Promise<{ files: number; bytes: number }> {
+    const sum = await tx.mediaAsset.aggregate({
+      where: { createdAt: { gte: since } },
+      _count: { _all: true },
+      _sum: { sizeBytes: true },
+    });
+    return { files: sum._count._all, bytes: sum._sum.sizeBytes ?? 0 };
+  }
+
   mediaInfo(db: Db, sha256: string): Promise<MediaInfo | null> {
     return db.mediaAsset.findUnique({ where: { sha256 }, select: MEDIA_INFO_SELECT });
   }
@@ -263,5 +283,10 @@ export type CatalogWriteStore = Pick<
 /** What the picture upload uses (admin-media.service.ts). */
 export type MediaWriteStore = Pick<
   AdminCatalogWriteRepository,
-  'transaction' | 'insertMedia' | 'mediaInfo' | 'createAudit'
+  | 'transaction'
+  | 'lockMediaUploads'
+  | 'mediaStoredSince'
+  | 'insertMedia'
+  | 'mediaInfo'
+  | 'createAudit'
 >;

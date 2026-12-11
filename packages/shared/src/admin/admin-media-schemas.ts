@@ -10,6 +10,13 @@ import { AdminReasonSchema, adminStateResultShape } from './admin-common-schemas
 export const MEDIA_MAX_BYTES = 1_048_576;
 /** Longest side in pixels; larger pictures are refused (a decompression bomb, a huge thumbnail). */
 export const MEDIA_MAX_SIDE_PX = 4096;
+/**
+ * New pictures per UTC day across all admins (SA L-3): at most this many files and this many bytes
+ * (200 MiB). A stolen OWNER session cannot fill the database; a twin of a stored file is free.
+ * Above it the upload is `MEDIA_DAILY_LIMIT`.
+ */
+export const MEDIA_DAILY_MAX_FILES = 200;
+export const MEDIA_DAILY_MAX_BYTES = 200 * MEDIA_MAX_BYTES;
 /** Base64 length of MEDIA_MAX_BYTES (4 characters per 3 bytes, padded). */
 export const MEDIA_MAX_BASE64_LENGTH = 4 * Math.ceil(MEDIA_MAX_BYTES / 3);
 

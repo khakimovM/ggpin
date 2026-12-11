@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import type { AdminKeyedWritePermission } from '@repo/shared';
 import { nextTestTelegramId } from '../../../config/__tests__/test-telegram-id';
-import { PNG_1X1 } from '../../media/__tests__/media-fixtures';
+import { PNG_1X1, distinctPicture } from '../../media/__tests__/media-fixtures';
 import type { AdminE2e } from './admin-e2e.api';
 import { packageBody, type catalogKit } from './admin-catalog-write.e2e-kit';
 import type { VoidTargets } from './admin-write-void.e2e-table';
@@ -199,9 +199,9 @@ export function voidLiveCalls(
     },
     'catalog.skuUpdate': catalogCall(() => ({ labelUz: `ACW paket ${tag()}` })),
     'catalog.routeUpdate': catalogCall(() => ({ priority: 7 })),
-    // D-105: a new picture every time (random bytes after a real 1x1 PNG), so the upload applies.
+    // D-105: a new picture every time (a random tEXt chunk in a real 1x1 PNG), so it applies.
     'catalog.mediaUpload': () => {
-      const bytes = Buffer.concat([Buffer.from(PNG_1X1, 'base64'), randomBytes(16)]);
+      const bytes = distinctPicture(PNG_1X1);
       const sha256 = createHash('sha256').update(bytes).digest('hex');
       mediaShas.push(sha256);
       return Promise.resolve({

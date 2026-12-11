@@ -1234,7 +1234,8 @@ Faqat qo‘shimcha: bitta yangi jadval, mavjud qator yoki jadval o‘zgarmaydi.
 - **`MediaAsset`** — admin panelda yuklangan katalog rasmi: `sha256` (baytlarning SHA-256 i, kichik hex, **unique** — bir fayl
   bitta qator, qayta yuklash hech narsa yozmaydi), `mime` (`image/png` | `image/jpeg` | `image/webp`; tur baytlarning magic
   bytes’idan aniqlanadi, SVG hech qachon), `bytes` (BYTEA), `sizeBytes`, `width`, `height`, `createdById` → `AdminUser`
-  (Restrict, indeks), `createdAt`. `updatedAt` yo‘q: faqat qo‘shiladi.
+  (Restrict, indeks), `createdAt` (API soatidan yoziladi: kunlik limit — UTC kuniga 200 ta / 200 MiB yangi rasm — shu ustun bo‘yicha,
+  advisory lock ostida sanaladi). `updatedAt` yo‘q: faqat qo‘shiladi.
 - **CHECK `MediaAsset_format_check`:** `mime` uchtadan biri; `sha256` — 64 ta kichik hex belgi; `sizeBytes` 1..1 048 576 va
   `octet_length(bytes)` ga teng; `width`, `height` 1..4096.
 - **Huquqlar (`deploy/postgres/grants.sql`, `verify-roles/03-privileges.sql`):** `ggpin_api` — `SELECT, INSERT` (yuklash
