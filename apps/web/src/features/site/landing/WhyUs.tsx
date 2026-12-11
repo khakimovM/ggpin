@@ -2,6 +2,7 @@ import type { Locale } from '@repo/shared';
 import { cn, Icon } from '@repo/ui';
 import { Eye, MessagesSquare, ShieldCheck, Zap, type LucideIcon } from 'lucide-react';
 import { getTranslations } from 'next-intl/server';
+import { Reveal } from './Reveal';
 import { LANDING_CONTAINER, LANDING_H2, LANDING_SECTION_Y } from './landing-styles';
 
 // The four reasons, with the tint of each icon from the design (Site.dc.html "Nega biz?").
@@ -22,14 +23,18 @@ export async function WhyUs({ locale }: { locale: Locale }) {
   return (
     <section aria-labelledby="why-title" className={LANDING_SECTION_Y}>
       <div className={cn(LANDING_CONTAINER, 'flex flex-col gap-8')}>
-        <h2 id="why-title" className={LANDING_H2}>
-          {t('title')}
-        </h2>
+        <Reveal>
+          <h2 id="why-title" className={LANDING_H2}>
+            {t('title')}
+          </h2>
+        </Reveal>
         <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,250px),1fr))] gap-4">
-          {REASONS.map(({ key, icon, tint }) => (
-            <article
+          {REASONS.map(({ key, icon, tint }, index) => (
+            <Reveal
+              as="article"
               key={key}
-              className="flex flex-col gap-3 rounded-3xl border border-border bg-card p-6"
+              delay={index * 0.08}
+              className="flex flex-col gap-3 rounded-3xl border border-border bg-card p-6 transition-[transform,box-shadow] duration-base ease-out motion-safe:hover:-translate-y-1 hover:shadow-lg"
             >
               <span
                 aria-hidden="true"
@@ -43,7 +48,7 @@ export async function WhyUs({ locale }: { locale: Locale }) {
               <p className="m-0 text-[15px] leading-[22px] font-medium text-foreground-secondary">
                 {t(`items.${key}.text`)}
               </p>
-            </article>
+            </Reveal>
           ))}
         </div>
       </div>

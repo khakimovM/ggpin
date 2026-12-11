@@ -32,10 +32,13 @@ export async function Hero({ locale }: { locale: Locale }) {
   // overflow-x: clip, as the prototype's root has it: the glow behind the phone is wider than a
   // narrow screen and would otherwise scroll the page sideways.
   return (
-    <section aria-labelledby="hero-title" className="relative overflow-x-clip">
-      <div className="mx-auto grid w-full max-w-[1264px] grid-cols-[repeat(auto-fit,minmax(min(100%,520px),1fr))] items-center gap-[clamp(40px,4vw,64px)] px-[clamp(16px,2.5vw,32px)] pt-[clamp(32px,5vw,72px)] pb-[clamp(48px,6vw,96px)]">
+    <section
+      aria-labelledby="hero-title"
+      className="site-hero relative flex items-center overflow-x-clip"
+    >
+      <div className="mx-auto grid w-full max-w-[1264px] grid-cols-[repeat(auto-fit,minmax(min(100%,520px),1fr))] items-center gap-[clamp(40px,4vw,64px)] px-[clamp(16px,2.5vw,32px)] py-[clamp(24px,3.5vw,56px)]">
         <div className="flex min-w-0 flex-col gap-6">
-          <span className="inline-flex h-8 max-w-full items-center gap-2 self-start rounded-full border border-border bg-card pr-3 pl-1.5 text-[13px] leading-none font-bold whitespace-nowrap text-foreground-secondary">
+          <span className="animate-[gg-rise-fade_var(--dur-slower)_var(--ease-out)_0ms_both] motion-reduce:animate-none inline-flex h-8 max-w-full items-center gap-2 self-start rounded-full border border-border bg-card pr-3 pl-1.5 text-[13px] leading-none font-bold whitespace-nowrap text-foreground-secondary">
             <span className="flex h-[22px] flex-none items-center gap-1 rounded-full bg-success-soft px-2 text-[11px] leading-none font-extrabold whitespace-nowrap text-success-text">
               <Icon icon={Zap} size={11} />
               {t('badge')}
@@ -47,14 +50,14 @@ export async function Hero({ locale }: { locale: Locale }) {
               headline (до-/наты) reads worse than a ragged line. */}
           <h1
             id="hero-title"
-            className="m-0 font-display text-[clamp(30px,3.9vw,56px)] leading-[1.1] font-bold tracking-[-.035em] text-balance hyphens-auto lg:hyphens-manual"
+            className="animate-[gg-rise_var(--dur-slower)_var(--ease-out)_60ms_both] motion-reduce:animate-none m-0 font-display text-[clamp(30px,3.9vw,56px)] leading-[1.1] font-bold tracking-[-.035em] text-balance hyphens-auto lg:hyphens-manual"
           >
             {t('title')} <span className="text-primary">{t('titleAccent')}</span>
           </h1>
-          <p className="m-0 max-w-[540px] text-[clamp(16px,1.3vw,19px)] leading-[1.55] font-medium text-pretty text-foreground-secondary">
+          <p className="animate-[gg-rise_var(--dur-slower)_var(--ease-out)_140ms_both] motion-reduce:animate-none m-0 max-w-[540px] text-[clamp(16px,1.3vw,19px)] leading-[1.55] font-medium text-pretty text-foreground-secondary">
             {t('lead')}
           </p>
-          <div className="flex flex-wrap gap-3">
+          <div className="flex flex-wrap gap-3 animate-[gg-rise-fade_var(--dur-slower)_var(--ease-out)_220ms_both] motion-reduce:animate-none">
             {bot === null ? null : (
               <a
                 href={bot}
@@ -81,7 +84,7 @@ export async function Hero({ locale }: { locale: Locale }) {
               <Icon icon={ArrowRight} size={18} />
             </SiteLink>
           </div>
-          <ul className="m-0 flex list-none flex-wrap gap-x-5 gap-y-2 p-0 text-sm leading-5 font-bold text-foreground-secondary">
+          <ul className="animate-[gg-rise-fade_var(--dur-slower)_var(--ease-out)_300ms_both] motion-reduce:animate-none m-0 flex list-none flex-wrap gap-x-5 gap-y-2 p-0 text-sm leading-5 font-bold text-foreground-secondary">
             {TRUST.map(({ key, glyph }) => (
               <li key={key}>
                 <span aria-hidden="true">{glyph} </span>
@@ -93,7 +96,7 @@ export async function Hero({ locale }: { locale: Locale }) {
 
         <div
           aria-hidden="true"
-          className="relative grid h-[clamp(560px,46vw,640px)] w-[min(100%,480px)] place-items-center justify-self-center"
+          className="relative grid h-[clamp(520px,42vw,600px)] w-[min(100%,480px)] place-items-center justify-self-center animate-[gg-rise-fade_var(--dur-slower)_var(--ease-out)_200ms_both] motion-reduce:animate-none"
         >
           <span className="absolute aspect-square w-[min(110%,560px)] rounded-full bg-[radial-gradient(closest-side,var(--primary-soft),transparent)] opacity-90" />
           <HeroPhone locale={locale} />

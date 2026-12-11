@@ -15,7 +15,7 @@ export const LANDING_SECTION_Y = 'py-[clamp(48px,6vw,96px)]';
  * Anchored sections keep their heading below the sticky header (64..72 px) when a nav link
  * scrolls to them.
  */
-export const LANDING_ANCHOR = 'scroll-mt-[clamp(64px,5vw,72px)]';
+export const LANDING_ANCHOR = 'scroll-mt-[var(--site-header-h)]';
 
 export const LANDING_H2 =
   'm-0 text-[clamp(26px,2.6vw,38px)] leading-[1.15] font-extrabold tracking-[-.02em] text-balance';

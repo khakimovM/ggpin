@@ -18,9 +18,11 @@ import {
   LANDING_LEAD,
   LANDING_SECTION_Y,
 } from './landing-styles';
+import { Reveal } from './Reveal';
 import { PayMethodsStrip } from './PayMethodsStrip';
 
-const STEP_CARD = 'flex flex-col gap-4 rounded-3xl border border-border bg-card p-6';
+const STEP_CARD =
+  'flex flex-col gap-4 rounded-3xl border border-border bg-card p-6 transition-[transform,box-shadow] duration-base ease-out motion-safe:hover:-translate-y-1 hover:shadow-lg';
 const STEP_TITLE = 'm-0 text-[19px] leading-[25px] font-extrabold';
 const CHIP =
   'h-[30px] rounded-full bg-muted px-2.5 text-xs leading-[30px] font-bold text-foreground-secondary';
@@ -56,16 +58,16 @@ export async function HowItWorks({ locale }: { locale: Locale }) {
       className={cn(LANDING_ANCHOR, LANDING_SECTION_Y, 'border-y border-border bg-surface')}
     >
       <div className={cn(LANDING_CONTAINER, 'flex flex-col gap-8')}>
-        <div className="flex flex-col gap-2">
+        <Reveal className="flex flex-col gap-2">
           <h2 id="how-title" className={LANDING_H2}>
             {t('title')}
           </h2>
           <p className={LANDING_LEAD}>{t('lead')}</p>
-        </div>
+        </Reveal>
         {/* One column on phones, three from lg (as before). In between (md) two cards on top and the
             third below at full width (owner decision, p8 S6): auto-fit left it alone at half width. */}
         <ol className="m-0 grid list-none grid-cols-1 gap-4 p-0 md:grid-cols-2 lg:grid-cols-3">
-          <li className={STEP_CARD}>
+          <Reveal as="li" delay={0} className={STEP_CARD}>
             <StepHead index={1} icon={Wallet} />
             <h3 className={STEP_TITLE}>{t('steps.s1')}</h3>
             <span className="flex flex-wrap gap-1.5">
@@ -73,8 +75,8 @@ export async function HowItWorks({ locale }: { locale: Locale }) {
               <span className={CHIP}>{t('methods.uzcard')}</span>
               <span className={CHIP}>{t('anyBank')}</span>
             </span>
-          </li>
-          <li className={STEP_CARD}>
+          </Reveal>
+          <Reveal as="li" delay={0.08} className={STEP_CARD}>
             <StepHead index={2} icon={AtSign} />
             <h3 className={STEP_TITLE}>{t('steps.s2')}</h3>
             <span
@@ -88,8 +90,8 @@ export async function HowItWorks({ locale }: { locale: Locale }) {
                 {t('mock.name')}
               </span>
             </span>
-          </li>
-          <li className={cn(STEP_CARD, 'md:col-span-2 lg:col-span-1')}>
+          </Reveal>
+          <Reveal as="li" delay={0.16} className={cn(STEP_CARD, 'md:col-span-2 lg:col-span-1')}>
             <StepHead index={3} icon={Activity} />
             <h3 className={STEP_TITLE}>{t('steps.s3')}</h3>
             <span aria-hidden="true" className="flex flex-wrap items-center gap-1.5">
@@ -107,9 +109,11 @@ export async function HowItWorks({ locale }: { locale: Locale }) {
                 {t('status.delivered')}
               </span>
             </span>
-          </li>
+          </Reveal>
         </ol>
-        <PayMethodsStrip locale={locale} />
+        <Reveal>
+          <PayMethodsStrip locale={locale} />
+        </Reveal>
       </div>
     </section>
   );
