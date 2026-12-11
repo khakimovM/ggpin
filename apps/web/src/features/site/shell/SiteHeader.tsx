@@ -30,7 +30,7 @@ export async function SiteHeader({ locale }: { locale: Locale }) {
 
   return (
     <header className="sticky top-0 z-20 border-b border-border bg-background/86 backdrop-blur-[14px]">
-      <div className="mx-auto flex h-[clamp(64px,5vw,72px)] w-full max-w-[1264px] items-center gap-8 px-[clamp(16px,2.5vw,32px)]">
+      <div className="mx-auto flex h-[var(--site-header-h)] w-full max-w-[1264px] items-center gap-8 px-[clamp(16px,2.5vw,32px)]">
         <SiteLink
           href={homePath(locale)}
           aria-label={t('home', { brand: BRAND.name })}

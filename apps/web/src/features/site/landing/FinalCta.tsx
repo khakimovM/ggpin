@@ -1,3 +1,4 @@
+import { Reveal } from './Reveal';
 import { BRAND, type Locale } from '@repo/shared';
 import { cn, Icon, Logo } from '@repo/ui';
 import { Send } from 'lucide-react';
@@ -14,7 +15,7 @@ export async function FinalCta({ locale }: { locale: Locale }) {
 
   return (
     <section aria-labelledby="cta-title" className="py-[clamp(56px,7vw,112px)]">
-      <div className={cn(LANDING_CONTAINER, 'flex flex-col items-center gap-5 text-center')}>
+      <Reveal className={cn(LANDING_CONTAINER, 'flex flex-col items-center gap-5 text-center')}>
         <Logo name={BRAND.name} size={64} decorative className="shadow-glow" />
         <h2
           id="cta-title"
@@ -45,7 +46,7 @@ export async function FinalCta({ locale }: { locale: Locale }) {
             {t('store')}
           </SiteLink>
         </div>
-      </div>
+      </Reveal>
     </section>
   );
 }

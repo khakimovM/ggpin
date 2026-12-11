@@ -13,6 +13,7 @@ import {
   LANDING_LEAD,
   LANDING_SECTION_Y,
 } from './landing-styles';
+import { Reveal } from './Reveal';
 import { ProductsGrid } from './ProductsGrid';
 import { ProductsSkeleton } from './ProductsSkeleton';
 
@@ -31,7 +32,7 @@ export async function ProductsSection({ locale }: { locale: Locale }) {
       className={cn(LANDING_ANCHOR, LANDING_SECTION_Y)}
     >
       <div className={cn(LANDING_CONTAINER, 'flex flex-col gap-7')}>
-        <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
+        <Reveal className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
           <div className="flex min-w-0 flex-col gap-2">
             <h2 id="products-title" className={LANDING_H2}>
               {t('title')}
@@ -49,10 +50,12 @@ export async function ProductsSection({ locale }: { locale: Locale }) {
             {t('all')}
             <Icon icon={ArrowRight} size={16} />
           </SiteLink>
-        </div>
-        <Suspense fallback={<ProductsSkeleton label={t('loading')} />}>
-          <ProductsGrid locale={locale} />
-        </Suspense>
+        </Reveal>
+        <Reveal delay={0.08}>
+          <Suspense fallback={<ProductsSkeleton label={t('loading')} />}>
+            <ProductsGrid locale={locale} />
+          </Suspense>
+        </Reveal>
       </div>
     </section>
   );

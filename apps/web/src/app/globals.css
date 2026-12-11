@@ -12,3 +12,41 @@
     --font-display: var(--font-unbounded), 'Unbounded', 'Manrope', sans-serif;
   }
 }
+
+/* The sticky site header's height, one token for the header, the hero and the anchor offset. */
+:root {
+  --site-header-h: clamp(64px, 5vw, 72px);
+}
+
+/* The hero fills the first screen below the header (100vh first, svh where the browser has it so
+   the mobile address bar does not push the content under the fold). The header's own 1px border is
+   subtracted. */
+.site-hero {
+  min-height: calc(100vh - var(--site-header-h) - 1px);
+}
+@supports (height: 100svh) {
+  .site-hero {
+    min-height: calc(100svh - var(--site-header-h) - 1px);
+  }
+}
+
+/* Entrance of the hero: the first paint is already visible (the LCP text only rises, it never
+   starts transparent); everything else fades in. Pure CSS, so nothing waits for hydration. */
+@keyframes gg-rise {
+  from {
+    transform: translateY(16px);
+  }
+  to {
+    transform: none;
+  }
+}
+@keyframes gg-rise-fade {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}

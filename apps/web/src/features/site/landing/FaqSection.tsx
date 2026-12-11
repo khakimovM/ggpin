@@ -1,4 +1,5 @@
 import type { Locale } from '@repo/shared';
+import { Reveal } from './Reveal';
 import { cn } from '@repo/ui';
 import { getTranslations } from 'next-intl/server';
 import { FaqAccordion } from '../faq/FaqAccordion';
@@ -31,7 +32,7 @@ export async function FaqSection({ locale }: { locale: Locale }) {
       aria-labelledby="faq-title"
       className={cn(LANDING_ANCHOR, LANDING_SECTION_Y, 'border-y border-border bg-surface')}
     >
-      <div className={cn(LANDING_CONTAINER, LANDING_FAQ_GRID)}>
+      <Reveal className={cn(LANDING_CONTAINER, LANDING_FAQ_GRID)}>
         <div className="flex flex-col gap-3">
           <h2 id="faq-title" className={LANDING_H2}>
             {t('title')}
@@ -40,7 +41,7 @@ export async function FaqSection({ locale }: { locale: Locale }) {
           {support === null ? null : <FaqSupportLink href={support} label={t('support')} />}
         </div>
         <FaqAccordion items={items} />
-      </div>
+      </Reveal>
     </section>
   );
 }

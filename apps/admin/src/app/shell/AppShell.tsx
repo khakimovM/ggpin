@@ -1,5 +1,5 @@
 import { BRAND } from '@repo/shared';
-import { Logo, Sidebar, type SidebarGroup } from '@repo/ui';
+import { Logo, PageTransition, Sidebar, type SidebarGroup } from '@repo/ui';
 import { Link, Outlet, useLocation } from 'react-router';
 import { useTranslations } from 'use-intl';
 import { SECTION_GROUPS, sectionOf } from '../sections';
@@ -34,7 +34,7 @@ export function AppShell() {
       </a>
       <Sidebar
         label={t('admin.shell.menu')}
-        className="sticky top-0 h-dvh"
+        className="sticky top-0 h-dvh min-h-0 self-start"
         currentId={sectionOf(pathname)?.id ?? null}
         groups={groups}
         header={
@@ -59,9 +59,16 @@ export function AppShell() {
         <main
           id="main"
           tabIndex={-1}
-          className="flex min-w-0 flex-1 flex-col gap-4 px-4 pt-5 pb-10 focus:outline-none lg:px-6"
+          className="flex min-w-0 flex-1 flex-col px-4 pt-5 pb-10 focus:outline-none lg:px-6"
         >
-          <Outlet />
+          {/* Keyed by the path: each section plays the page enter (fade + 16px); tabs and drawers do not. */}
+          <PageTransition
+            key={pathname}
+            className="flex min-w-0 flex-1 flex-col"
+            contentClassName="flex min-w-0 flex-1 flex-col gap-4"
+          >
+            <Outlet />
+          </PageTransition>
         </main>
       </div>
     </div>
