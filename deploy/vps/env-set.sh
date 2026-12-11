@@ -135,7 +135,8 @@ fi
 # compose.env: unquoted (see the usage text), so only values that need no quoting.
 PLAIN=0; [ "$(basename -- "$FILE")" = compose.env ] && PLAIN=1
 if [ "$UNSET" -eq 0 ] && [ "$PLAIN" -eq 1 ]; then
-  case "$VAL" in *[[:space:]\"\$#\`]*) die "compose.env takes plain NAME=value: the value has a blank, \", \$, # or a backtick: nothing written" ;; esac
+  # C locale: [:graph:] is 0x21-0x7E only, so non-ASCII (e.g. a trailing NBSP compose would trim) is refused too.
+  case "$VAL" in *[![:graph:]]*|*[\"\$#\`]*) die "compose.env takes plain NAME=value: printable ASCII without a blank, \", \$, # or a backtick: nothing written" ;; esac
 fi
 
 # A missing file is read as empty and created only by the final mv (no pre-created file to race).

@@ -37,14 +37,14 @@ sudo cat /opt/ggpin/postgres/roles.sql | $C exec -T postgres psql -X -v ON_ERROR
 **2. Postgres parollari (4 ta rol).** Har biri 256 bit tasodifiy, faylga to‘g‘ridan-to‘g‘ri. `\password` parolni **mijoz tomonida**
 scram-sha-256 ga aylantiradi: serverga, logga va `pg_stat_activity` ga faqat xesh boradi. Parol TTY o‘rniga root fayldan pipe orqali
 beriladi (`exec -T` da TTY yo‘q, psql so‘rovni stdin’dan o‘qiydi) — shuning uchun u ekranga ham, buyruq qatoriga ham chiqmaydi va env faylga
-qayta terilmasdan aynan o‘sha baytlar bilan tushadi. Fayl oxiridagi yangi qator `tr -d '\n'` bilan olib tashlanadi: aks holda
+qayta terilmasdan aynan o‘sha baytlar bilan tushadi. Fayl oxiridagi yangi qator `tr -d '\n'` bilan olib tashlanadi (faylni `sudo cat` o‘qiydi: `$P` 0700 root, `<` ni esa oddiy shell ochardi): aks holda
 `cat` + `echo` bo‘sh qator beradi va psql ikkinchi so‘rovga bo‘sh parol oladi («passwords didn't match», 2026-12-10).
 
 ```bash
 sudo install -d -m 0700 -o root -g root $P
 for r in owner api fulfillment bankfeed; do
   openssl rand -hex 32 | sudo install -m 0400 -o root -g root /dev/stdin $P/pg_$r
-  { printf '\\password ggpin_%s\n' "$r"; sudo tr -d '\n' < $P/pg_$r; echo; sudo tr -d '\n' < $P/pg_$r; echo; } \
+  { printf '\\password ggpin_%s\n' "$r"; sudo cat $P/pg_$r | tr -d '\n'; echo; sudo cat $P/pg_$r | tr -d '\n'; echo; } \
     | $C exec -T postgres psql -X -q -v ON_ERROR_STOP=1 -U ggpin -d ggpin \
     || { echo "ggpin_$r: \\password FAILED — stop (fix, then rerun this loop: it is idempotent)"; break; }
 done
