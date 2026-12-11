@@ -12,7 +12,7 @@ import { PriceSourceError, decimalRate, getJson, type PriceFetch } from './json-
 //   `{ rates: { <token>: TokenRates } }`, TokenRates.prices = `{ <CURRENCY>: number }` (example
 //   `{"GRAM": 1.3710752873163712}`). Its docs say the rates are for display: that is why the value
 //   is only used when Binance agrees (FX_SOURCE_MAX_DIVERGENCE_BPS).
-// - Binance spot `GET /api/v3/ticker/price?symbol=TONUSDT` on https://data-api.binance.vision
+// - Binance spot `GET /api/v3/ticker/price?symbol=GRAMUSDT` on https://data-api.binance.vision
 //   ("For APIs that only send public market data", binance-spot-api-docs rest-api.md, read
 //   2026-12-08): `{ "symbol": "LTCBTC", "price": "4.00000200" }`. No key.
 // - Central Bank of Uzbekistan `GET https://cbu.uz/ru/arkhiv-kursov-valyut/json/USD/<yyyy-mm-dd>/`
@@ -24,7 +24,9 @@ export const TONAPI_RATES_ORIGIN = 'https://tonapi.io';
 export const BINANCE_DATA_ORIGIN = 'https://data-api.binance.vision';
 export const CBU_ORIGIN = 'https://cbu.uz';
 export const TONAPI_TOKEN = 'gram';
-export const BINANCE_TON_SYMBOL = 'TONUSDT';
+// Binance renamed the coin's spot pair: TONUSDT is halted (status BREAK, a frozen last price), the
+// live market is GRAMUSDT (checked 2026-12-11; tonapi already names the token `gram`).
+export const BINANCE_TON_SYMBOL = 'GRAMUSDT';
 /** A CBU rate dated more than this before today (Tashkent) is too old (long holidays included). */
 export const CBU_MAX_AGE_DAYS = 7;
 
