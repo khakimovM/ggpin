@@ -45,6 +45,7 @@ WG_PORT="51820"
 WG_ADDR="10.66.0.1"
 SECRETS_DIR="/etc/ggpin/secrets"
 ENV_DIR="/etc/ggpin"
+SSH_FROM_FILE="/etc/ggpin/ssh-allow-from"   # D-104; absent = SSH only through WireGuard
 COMPOSE_FILE="/opt/ggpin/compose.prod.yml"
 COMPOSE_FILES=()
 PROJECT="ggpin"
@@ -238,22 +239,63 @@ if have ufw; then
   # Each ALLOW/LIMIT rule's "To" part, with "(v6)" removed: allowed are exactly the public ports
   # below, or anything restricted to "on <wg>". Ranges, "Anywhere" and other ports fail.
   ok_public="^(80/tcp|443/tcp|$WG_PORT/udp)$"
+  # D-104: the owner's ISP drops WireGuard, so SSH comes from the owner's own IPv4 addresses, listed
+  # one per line in $SSH_FROM_FILE (root-owned, 0644 or tighter) and allowed in BOTH firewalls (ufw
+  # here, the Hostinger panel outside). A 22 rule from exactly such an address is accepted; 22 from
+  # Anywhere, or from an address not listed, still fails.
+  ssh_from=""
+  if [ -L "$SSH_FROM_FILE" ] || { [ -e "$SSH_FROM_FILE" ] && [ ! -f "$SSH_FROM_FILE" ]; }; then
+    fail "$SSH_FROM_FILE is not a regular file (symlink or directory): ignored"
+  elif [ -f "$SSH_FROM_FILE" ]; then
+    if [ "$(stat -c '%U' "$SSH_FROM_FILE")" = root ] && [ -z "$(find "$SSH_FROM_FILE" -perm /022)" ]; then
+      # One IPv4 per line; blanks and # comments skipped; only leading/trailing blanks trimmed, so a
+      # line that is not exactly one address is reported, never silently merged or dropped.
+      while IFS= read -r a || [ -n "$a" ]; do
+        a=$(printf '%s' "$a" | tr -d '\r' | sed -E 's/^[[:space:]]+//; s/[[:space:]]+$//')
+        case "$a" in ''|'#'*) continue ;; esac
+        if printf '%s' "$a" | grep -q -x -E '([0-9]{1,3}\.){3}[0-9]{1,3}'; then ssh_from="$ssh_from$a "
+        else fail "$SSH_FROM_FILE: not one IPv4 address: '$(printf '%s' "$a" | cut -c1-40)'"; fi
+      done < "$SSH_FROM_FILE"
+      if [ -n "$ssh_from" ]; then warn "SSH allowed from listed addresses (D-104, not WireGuard): $ssh_from"
+      else fail "$SSH_FROM_FILE lists no IPv4 address"; fi
+    else
+      fail "$SSH_FROM_FILE must be root-owned and not group/other-writable"
+    fi
+  fi
+  # ufw prints a rule's comment after "# ": it is free text (it may say "ALLOW 1.2.3.4" or "OUT"),
+  # so every check below reads the rules without it (SA F1/F3).
+  rules_nc=$(printf '%s\n' "$rules" | sed -E 's/[[:space:]]+#.*$//')
   seen=""
+  # A comment-free "22/tcp ALLOW|LIMIT [IN] <addr>" rule, the whole line anchored, whose source is
+  # one listed address (no v6, no range, nothing after it).
+  ssh_listed() {
+    local from
+    [ -n "$ssh_from" ] || return 1
+    case "$1" in 22/tcp) ;; *) return 1 ;; esac
+    case "$2" in *"(v6)"*) return 1 ;; esac
+    from=$(printf '%s' "$2" | sed -nE 's/^22\/tcp[[:space:]]+(ALLOW|LIMIT)( IN)?[[:space:]]+([0-9.]+)[[:space:]]*$/\3/p')
+    [ -n "$from" ] || return 1
+    case " $ssh_from" in *" $from "*) return 0 ;; *) return 1 ;; esac
+  }
   while IFS= read -r line; do
     to=$(printf '%s' "$line" | sed -E 's/[[:space:]]+(ALLOW|LIMIT)( IN| OUT)?[[:space:]].*$//' | sed -E 's/ \(v6\)//')
     case "$to" in
       *" on $WG_IF") seen="$seen wg" ;;
-      *) if printf '%s' "$to" | grep -q -E "$ok_public"; then seen="$seen $to"; else fail "public ALLOW rule not permitted: $line"; fi ;;
+      *) if printf '%s' "$to" | grep -q -E "$ok_public"; then seen="$seen $to"
+         elif ssh_listed "$to" "$line"; then seen="$seen ssh-from"
+         else fail "public ALLOW rule not permitted: $line"; fi ;;
     esac
   done <<EOF
-$(printf '%s\n' "$rules" | grep -E '[[:space:]](ALLOW|LIMIT)([[:space:]]|$)' | grep -v -E '[[:space:]]OUT[[:space:]]')
+$(printf '%s\n' "$rules_nc" | grep -E '[[:space:]](ALLOW|LIMIT)([[:space:]]|$)' | grep -v -E '[[:space:]](ALLOW|LIMIT) OUT([[:space:]]|$)')
 EOF
   for p in 80/tcp 443/tcp "$WG_PORT/udp"; do
     case "$seen" in *" $p"*) pass "$p allowed" ;; *) fail "$p not allowed" ;; esac
   done
-  if printf '%s\n' "$rules" | grep -q -E "^22(/tcp)? on $WG_IF .*ALLOW"; then pass "SSH allowed only on $WG_IF"; else warn "no SSH rule on $WG_IF (lockout risk)"; fi
+  if printf '%s\n' "$rules_nc" | grep -q -E "^22(/tcp)? on $WG_IF .*ALLOW"; then pass "SSH allowed only on $WG_IF"
+  elif case "$seen" in *ssh-from*) true ;; *) false ;; esac; then pass "SSH allowed only from the listed addresses"
+  else warn "no SSH rule on $WG_IF (lockout risk)"; fi
   # Leftover of the withdrawn phone resolver (2026-12-09; admin public since D-98): harmless on wg, not needed.
-  printf '%s\n' "$rules" | grep -q -E "^53(/(udp|tcp))? on ${WG_IF}[[:space:]]" && warn "ufw still allows 53 on $WG_IF: leftover of the withdrawn WireGuard DNS (RELEASE.md §8)"
+  printf '%s\n' "$rules_nc" | grep -q -E "^53(/(udp|tcp))? on ${WG_IF}[[:space:]]" && warn "ufw still allows 53 on $WG_IF: leftover of the withdrawn WireGuard DNS (RELEASE.md §8)"
 else
   fail "ufw not installed"
 fi

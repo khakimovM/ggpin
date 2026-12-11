@@ -203,6 +203,17 @@ sudo systemctl disable --now ssh.socket
 sudo systemctl enable --now ssh.service
 ```
 
+**Diqqat (2026-12-11 da shu bilan SSH yo‘qolgan):** socket to‘xtaganda `/run/sshd` o‘chadi, socket’dan ishga tushgan eski
+`sshd -D [listener]` jarayoni esa 22-portni ushlab qoladi: har ulanish `Connection reset` bo‘ladi, `ssh.service` esa
+«Address already in use» bilan yiqiladi. Bu qadamni **panel konsolida** (Browser terminal) bajaring yoki konsol tayyor tursin:
+
+```bash
+sudo install -d -m 0755 /run/sshd
+sudo ss -ltnp 'sport = :22'                              # kim ushlab turibdi
+sudo pkill -f 'sshd: /usr/sbin/sshd -D \[listener\]'   # BARCHA sshd listener’lari (ochiq sessiyalar qoladi)
+sudo systemctl start ssh.service && systemctl is-active ssh.service
+```
+
 `/etc/ssh/sshd_config.d/00-ggpin.conf` (sshd’da **birinchi** topilgan qiymat ishlaydi; `00-` cloud-init’ning `50-cloud-init.conf`
 dagi `PasswordAuthentication yes` dan oldin o‘qiladi):
 
@@ -261,6 +272,18 @@ sudo ufw status verbose
 
 Hostinger panelida firewall’ni yakuniy holatga keltiring: **ACCEPT** 80/tcp, 443/tcp, 51820/udp; qolgan hammasi **DROP**;
 1-qadamdagi «22 — egasining IP’sidan» qoidasi **o‘chiriladi** (SSH endi WireGuard tunneli ichida keladi). IPv6 manzil bo‘lsa — u uchun ham.
+
+**WireGuard ishlamasa (D-104, 2026-12-11: egasining provayderi WireGuard’ni to‘sadi):** 22-port egasining **o‘z IPv4 manzillaridan**
+ochiq qoladi — ikkala firewall’da ham. Manzillar `/etc/ggpin/ssh-allow-from` da (root, 0644, har qatorda bitta IPv4); `preflight.sh`
+shu manzillardan kelgan `22/tcp` qoidani qabul qiladi (WARN bilan), «Anywhere» yoki ro‘yxatda yo‘q manzilni esa FAIL qiladi.
+
+```bash
+echo 203.0.113.7 | sudo tee -a /etc/ggpin/ssh-allow-from
+sudo ufw allow from 203.0.113.7 to any port 22 proto tcp comment 'D-104 owner ISP'
+```
+
+Provayder yangi IP bersa, kirish yo‘qoladi: Hostinger panelidagi brauzer konsoli orqali (`aziz` va uning paroli) yangi manzilni
+ikkala firewall’ga qo‘shing. SSH baribir faqat ed25519 kalit bilan (5-qadam).
 
 **Muhim — Docker ufw’ni chetlab o‘tadi.** `ports:` bilan publish qilingan har konteyner porti Docker’ning iptables zanjirlari orqali ochiladi,
 ufw unga ta’sir qilmaydi. Shuning uchun S2 da **faqat proxy** 80/443 ni publish qiladi; Postgres, Redis, worker, api, web, admin hech qanday
