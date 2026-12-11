@@ -4,7 +4,7 @@ import createNextIntlPlugin from 'next-intl/plugin';
 import { parseClientEnv } from './src/env-schema';
 import { assertNoMocksInProduction, isProductionRun } from './src/mock-guard';
 import { buildHeaderRules } from './src/security-headers';
-import { parseServerEnv } from './src/server-env';
+import { parseServerEnv, resolveApiBaseUrl } from './src/server-env';
 
 const withNextIntl = createNextIntlPlugin('./src/i18n/request.ts');
 
@@ -38,6 +38,19 @@ export default function config(phase: string): NextConfig {
   // same parseServerEnv runs in apps/web/docker/start.mjs before the server starts.
   parseServerEnv({ API_INTERNAL_URL: process.env.API_INTERNAL_URL });
 
+  // Uploaded catalog pictures (D-105) live at `/media/<sha256>.<ext>` of the site. In production
+  // the site's proxy (Caddy) sends that path to the API; the dev server has no proxy in front, so
+  // it forwards the path itself. Not with mocks (no API to ask) or without an API URL.
+  const isDev = phase === PHASE_DEVELOPMENT_SERVER;
+  const mediaApiBase = resolveApiBaseUrl(
+    { API_INTERNAL_URL: process.env.API_INTERNAL_URL },
+    env.NEXT_PUBLIC_API_URL,
+  ).replace(/\/+$/, '');
+  const devMediaRewrite =
+    isDev && env.NEXT_PUBLIC_API_MOCKS.length === 0 && mediaApiBase !== ''
+      ? [{ source: '/media/:file', destination: `${mediaApiBase}/media/:file` }]
+      : [];
+
   const nextConfig: NextConfig = {
     reactStrictMode: true,
     poweredByHeader: false,
@@ -60,7 +73,8 @@ export default function config(phase: string): NextConfig {
     // static data only. With this setting the first byte waits for the metadata, so a fetch there
     // would delay every visitor's TTFB (a unit test guards it: metadata-no-network.test.ts).
     htmlLimitedBots: /.*/,
-    headers: () => Promise.resolve(buildHeaderRules({ isDev: phase === PHASE_DEVELOPMENT_SERVER })),
+    headers: () => Promise.resolve(buildHeaderRules({ isDev })),
+    ...(devMediaRewrite.length > 0 ? { rewrites: () => Promise.resolve(devMediaRewrite) } : {}),
   };
   return withNextIntl(nextConfig);
 }

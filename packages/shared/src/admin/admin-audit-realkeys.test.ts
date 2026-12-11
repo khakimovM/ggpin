@@ -183,6 +183,13 @@ const REAL_KEYS = [
   'adminId',
   // 9-B SA-1, the tombstone of a voided key (admin-write-void.service.ts).
   'voidedAction',
+  // D-105, a catalog picture upload (admin-media.service.ts).
+  'sha256',
+  'mime',
+  'width',
+  'height',
+  'sizeBytes',
+  'url',
 ] as const;
 
 const VIEW: AuditRedactionView = {

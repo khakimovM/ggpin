@@ -1,8 +1,10 @@
 import { Injectable } from '@nestjs/common';
+import type { AdminMediaUploadResponse } from '@repo/shared';
 import { AppError } from '../../../common/exceptions/app-error';
 import { afterField, type AdminAuditRow } from '../write/admin-write.repository';
 import { AdminCatalogWriteRepository } from './admin-catalog-write.repository';
 import { CatalogResultBuilder, type CatalogResults } from './admin-catalog-write.results';
+import { adminMediaOf } from './admin-media.mapper';
 
 /**
  * The answer to a replayed catalog write (docs/04 «Admin» — `Idempotency-Key`): the row the first
@@ -63,6 +65,13 @@ export class AdminCatalogWriteReplays {
     const route = productId === null ? null : await this.repo.route(db, productId, row.targetId);
     if (route === null) throw new AppError('NOT_FOUND');
     return { route: this.results.route(route), auditId: row.id, applied: false };
+  }
+
+  /** MEDIA_UPLOAD targets the picture's sha256 (D-105). */
+  async media(row: AdminAuditRow): Promise<AdminMediaUploadResponse> {
+    const media = await this.repo.mediaInfo(this.repo.client(), row.targetId);
+    if (media === null) throw new AppError('NOT_FOUND');
+    return { media: adminMediaOf(media), auditId: row.id, applied: false };
   }
 
   private async skuAnswer(

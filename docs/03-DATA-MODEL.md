@@ -27,13 +27,13 @@
   bir xil (DB testi tekshiradi).
 - id — `cuid(2)`; jadval nomlari model nomlari bilan bir xil (`"Wallet"`, `"LedgerEntry"`).
 
-## Modellar (37 ta model, 22 ta enum)
+## Modellar (38 ta model, 22 ta enum)
 
 | Guruh         | Modellar                                                                                                                                           |
 | ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Foydalanuvchi | `User`, `Wallet`                                                                                                                                   |
 | Hamyon        | `LedgerEntry` (so‘m), `CoinEntry` (keshbek tangalari)                                                                                              |
-| Katalog       | `Category`, `Product`, `Sku`, `ProductRoute`, `Voucher`                                                                                            |
+| Katalog       | `Category`, `Product`, `Sku`, `ProductRoute`, `Voucher`, `MediaAsset`                                                                              |
 | Narx          | `FxRate`, `CostSnapshot`, `Quote`                                                                                                                  |
 | Buyurtma      | `Order`, `OrderEvent`, `FulfillmentAttempt`                                                                                                        |
 | To‘lov        | `PaymentIntent`, `Payment`                                                                                                                         |
@@ -1226,6 +1226,23 @@ bo‘la oladi). Migratsiya qo‘shimcha: to‘rt funksiya va to‘rt deferred co
   tiyin; buzilgan qiymat → hech narsa berilmaydi, `SETTINGS_INVALID` va egaga alert (kuniga bitta).
 - Isbot: `rewards-guard.e2e.test.ts`, `rewards-guard-late.e2e.test.ts`, `delivery-rewards.e2e.test.ts`, `delivery-rewards-cap.e2e.test.ts`,
   `delivery-rewards-edges.e2e.test.ts`; worker: `reward-ton-failure.e2e-spec.ts` (invariant 4), `reward-step.e2e-spec.ts`.
+
+## Migratsiya 17: katalog rasmlari (`20261211100000_media_asset`, D-105)
+
+Faqat qo‘shimcha: bitta yangi jadval, mavjud qator yoki jadval o‘zgarmaydi.
+
+- **`MediaAsset`** — admin panelda yuklangan katalog rasmi: `sha256` (baytlarning SHA-256 i, kichik hex, **unique** — bir fayl
+  bitta qator, qayta yuklash hech narsa yozmaydi), `mime` (`image/png` | `image/jpeg` | `image/webp`; tur baytlarning magic
+  bytes’idan aniqlanadi, SVG hech qachon), `bytes` (BYTEA), `sizeBytes`, `width`, `height`, `createdById` → `AdminUser`
+  (Restrict, indeks), `createdAt` (API soatidan yoziladi: kunlik limit — UTC kuniga 200 ta / 200 MiB yangi rasm — shu ustun bo‘yicha,
+  advisory lock ostida sanaladi). `updatedAt` yo‘q: faqat qo‘shiladi.
+- **CHECK `MediaAsset_format_check`:** `mime` uchtadan biri; `sha256` — 64 ta kichik hex belgi; `sizeBytes` 1..1 048 576 va
+  `octet_length(bytes)` ga teng; `width`, `height` 1..4096.
+- **Huquqlar (`deploy/postgres/grants.sql`, `verify-roles/03-privileges.sql`):** `ggpin_api` — `SELECT, INSERT` (yuklash
+  `ON CONFLICT DO NOTHING` bilan, ommaviy o‘qish); UPDATE/DELETE hech kimga yo‘q; worker rollariga hech narsa.
+- `Product.imageUrl` o‘zgarmadi (matn): `/assets/…` yoki `/media/<sha256>.<png|jpg|webp>`; ikkinchisi yozilganda API rasm
+  borligini (xesh va tur) tekshiradi (`MEDIA_NOT_FOUND`). Rasm baytlari Postgres’da, shuning uchun restic/WAL backup’ga
+  avtomatik kiradi. Endpointlar — `docs/04` «Katalog» → «Rasmlar».
 
 ## Seed (boshlang‘ich ma’lumotlar)
 

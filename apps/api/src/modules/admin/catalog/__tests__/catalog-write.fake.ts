@@ -249,6 +249,14 @@ export class FakeCatalogRepo implements CatalogWriteStore {
     return Promise.resolve();
   }
 
+  /** Uploaded pictures by sha256 -> mime (D-105). */
+  media = new Map<string, string>();
+
+  mediaExists(_db: Db, sha256: string, mime: string) {
+    this.calls.push('mediaExists');
+    return Promise.resolve(this.media.get(sha256) === mime);
+  }
+
   createAudit(_tx: Db, data: CatalogAudit) {
     this.calls.push('audit');
     this.audits.push(data);

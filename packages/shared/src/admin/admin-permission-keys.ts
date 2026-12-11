@@ -98,6 +98,7 @@ export const ADMIN_PERMISSION_KEYS = Object.freeze([
   'catalog.skuCreate',
   'catalog.skuUpdate',
   'catalog.routeUpdate',
+  'catalog.mediaUpload',
   'fx.set',
   'admins.create',
   'admins.update',

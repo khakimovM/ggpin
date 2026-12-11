@@ -1,5 +1,4 @@
 import { Inject, Injectable } from '@nestjs/common';
-import type { Prisma } from '@repo/db';
 import {
   isFullProductSet,
   type AdminCategoryUpdateBody,
@@ -18,6 +17,7 @@ import type { Db } from '../../../infra/prisma/db';
 import {
   auditJson,
   catalogDiff,
+  type AuditWriter,
   type CatalogDiff,
   type CatalogRecord,
 } from './admin-catalog-write.diff';
@@ -25,13 +25,13 @@ import { ReviewEffects } from '../../payments/review-effects';
 import * as skuCode from './admin-catalog-sku-step-up';
 import {
   AdminCatalogWriteRepository,
-  type CatalogAudit,
   type CatalogWriteStore,
   type LockedProduct,
 } from './admin-catalog-write.repository';
 import {
   catalogRuleError,
   checkFixedPriceRestated,
+  checkMediaPath,
   checkPackageRules,
   checkPricingFields,
   optionalTiyin,
@@ -45,8 +45,6 @@ import {
   type CatalogResults,
   CatalogResultBuilder,
 } from './admin-catalog-write.results';
-
-type Target = Pick<CatalogAudit, 'action' | 'targetType' | 'targetId'>;
 
 /** The owners' alert after a commit (`ReviewEffects.adminAction` never throws). */
 export type CatalogAlerts = Pick<ReviewEffects, 'adminAction'>;
@@ -107,6 +105,7 @@ export class AdminCatalogWriteService {
       const { reason: _reason, ...asked } = body;
       const diff = catalogDiff(productFields(await this.results.productSource(tx, id)), asked);
       if (diff.changed) {
+        await checkMediaPath(tx, this.repo, diff.data.imageUrl); // D-105: an uploaded picture
         await this.repo.updateProduct(tx, id, diff.data);
         await audit(diff, { action: 'PRODUCT_UPDATE', targetType: 'Product', targetId: id });
       }
@@ -291,10 +290,3 @@ export class AdminCatalogWriteService {
       : { auditId: null, applied: false };
   }
 }
-
-/** Changed fields only (old in `before`, new in `after`); the actor facts join `after`. */
-interface AuditDiff {
-  readonly before: Prisma.InputJsonObject;
-  readonly after: Prisma.InputJsonObject;
-}
-type AuditWriter = (diff: AuditDiff, target: Target) => Promise<void>;

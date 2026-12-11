@@ -3,11 +3,13 @@
 // from the editors' builders and are typed by the shared schemas.
 import {
   AdminCategoryUpdateResponseSchema,
+  AdminMediaUploadResponseSchema,
   AdminProductReorderResponseSchema,
   AdminProductUpdateResponseSchema,
   AdminRouteUpdateResponseSchema,
   AdminSkuResponseSchema,
   type AdminCategoryUpdateBody,
+  type AdminMediaUploadBody,
   type AdminProductReorderBody,
   type AdminProductUpdateBody,
   type AdminRouteUpdateBody,
@@ -99,4 +101,20 @@ export const updateRoute = (routeId: string, body: AdminRouteUpdateBody, idempot
       group: 'catalog',
     },
     AdminRouteUpdateResponseSchema,
+  );
+
+/** The registry target of a picture upload (the API's write runner names it `media`, D-105). */
+export const MEDIA_TARGET_ID = 'media';
+
+/** A catalog picture (D-105): PNG, JPEG or WEBP as padded base64; the API checks the bytes. */
+export const uploadMedia = (body: AdminMediaUploadBody, idempotencyKey: string) =>
+  apiFetch(
+    {
+      method: 'POST',
+      path: '/admin/media',
+      body,
+      idempotencyKey,
+      group: 'catalog',
+    },
+    AdminMediaUploadResponseSchema,
   );

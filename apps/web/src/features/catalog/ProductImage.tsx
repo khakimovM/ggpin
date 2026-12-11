@@ -36,9 +36,20 @@ interface ProductImageProps {
 }
 
 /**
+ * Loaded as it is, without the next/image optimiser: an SVG (the optimiser does not process it)
+ * and an uploaded picture under `/media/` (D-105). The optimiser would fetch `/media/...` from the
+ * web container itself, where it is not served: the site's proxy (Caddy) sends it to the API,
+ * which already serves a small, immutable file.
+ */
+export function isUnoptimizedImagePath(value: string): boolean {
+  const path = value.split('?')[0] ?? '';
+  return path.toLowerCase().endsWith('.svg') || path.startsWith('/media/');
+}
+
+/**
  * The product picture, filling its (aspect-ratio) box. When there is no usable picture, or it
  * fails to load, the muted box with an image glyph shows instead (the design's empty slot).
- * SVGs are served as they are (the optimiser does not process them).
+ * SVGs and uploaded `/media/` pictures are served as they are (isUnoptimizedImagePath).
  */
 export function ProductImage({
   src,
@@ -67,7 +78,7 @@ export function ProductImage({
       alt={decorative ? '' : alt}
       fill
       sizes={sizes}
-      unoptimized={src.toLowerCase().split('?')[0]?.endsWith('.svg') ?? false}
+      unoptimized={isUnoptimizedImagePath(src)}
       onError={() => setFailedSrc(src)}
       className={className ?? 'object-cover'}
     />

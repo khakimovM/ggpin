@@ -4,6 +4,10 @@ import { Public } from '../auth/public.decorator';
 
 // Key under Fastify's per-route `config`; read back by the cache-policy onSend hook.
 export const PUBLIC_CACHE_CONFIG_KEY = 'ggpinPublicCache';
+// Key of a content-addressed response that never changes (D-105 pictures).
+export const IMMUTABLE_CACHE_CONFIG_KEY = 'ggpinImmutableCache';
+/** One year: the longest max-age caches honour; the URL changes when the content does. */
+export const IMMUTABLE_MAX_AGE_SEC = 31_536_000;
 
 export const PUBLIC_CACHE_MAX_AGE_MIN_SEC = 1;
 // One hour: a shared cache may serve a stale catalog for at most this long after a price change.
@@ -32,4 +36,13 @@ export function PublicCache(maxAgeSec: number): MethodDecorator {
     );
   }
   return applyDecorators(Public(), RouteConfig({ [PUBLIC_CACHE_CONFIG_KEY]: { maxAgeSec } }));
+}
+
+/**
+ * Marks a GET route whose answer for a URL can never change (the URL names its content: the
+ * `/media/<sha256>.<ext>` pictures, D-105) as public and cacheable for a year, `immutable`. Only
+ * a successful answer is cached (cache-policy.ts): a 404 stays `no-store`. Method-only, as above.
+ */
+export function ImmutablePublicCache(): MethodDecorator {
+  return applyDecorators(Public(), RouteConfig({ [IMMUTABLE_CACHE_CONFIG_KEY]: true }));
 }

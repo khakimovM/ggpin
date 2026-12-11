@@ -1,12 +1,13 @@
 // `/api/v1/admin/{categories,products,skus,routes}` (docs/04 "Admin" — catalog; docs/09 §4; plan
 // S8, D-63 (8)). Reads for every role, writes OWNER only. Not editable here: `inputSchema`,
-// `deliveryType`, new products, image upload (only a path under `/assets/`), vouchers.
+// `deliveryType`, new products, vouchers. Pictures: admin-media-schemas.ts (D-105).
 import { z } from 'zod';
 import { ResourceIdSchema } from '../common-schemas';
 import { DeliveryTypeSchema } from '../catalog/catalog-schemas';
 import { SKU_PRICE_SOURCES } from '../money-pricing';
 import { SignedTiyinStringSchema, TiyinStringSchema } from '../money-schemas';
 import { ADMIN_MAX_MIN_MARGIN_TIYIN } from './admin-catalog-rules';
+import { MEDIA_PATH_PATTERN } from './admin-media-schemas';
 import {
   AdminOtpAnswerSchema,
   AdminReasonSchema,
@@ -32,12 +33,19 @@ export const AdminMinMarginTiyinSchema = TiyinStringSchema.refine(
   (value) => BigInt(value) <= ADMIN_MAX_MIN_MARGIN_TIYIN,
   { message: 'minimum margin above 100 mln so‘m' },
 );
-/** A site path under `/assets/`, no `..`, no query: images are never uploaded through the panel. */
+/**
+ * A product picture: a site path under `/assets/` (shipped with the web, no `..`, no query), or an
+ * uploaded picture `/media/<sha256>.<png|jpg|webp>` (D-105; the api checks that it exists).
+ */
 export const AssetPathSchema = z
   .string()
   .max(200)
-  .regex(/^\/assets\/[A-Za-z0-9_\-/]+\.(png|jpg|jpeg|webp|svg)$/)
-  .refine((path) => !path.includes('//'), { message: 'no empty path segment' });
+  .refine(
+    (path) =>
+      MEDIA_PATH_PATTERN.test(path) ||
+      (/^\/assets\/[A-Za-z0-9_\-/]+\.(png|jpg|jpeg|webp|svg)$/.test(path) && !path.includes('//')),
+    { message: 'not an /assets/ or /media/ picture path' },
+  );
 
 export const AdminCategorySchema = z.strictObject({
   id: ResourceIdSchema,

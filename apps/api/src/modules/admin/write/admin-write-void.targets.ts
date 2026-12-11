@@ -34,6 +34,7 @@ export const VOID_TARGET_TYPES: Readonly<Record<AdminKeyedWritePermission, strin
     'catalog.skuCreate': 'Product',
     'catalog.skuUpdate': 'Sku',
     'catalog.routeUpdate': 'ProductRoute',
+    'catalog.mediaUpload': 'MediaAsset',
     'fx.set': 'FxRate',
     'admins.create': 'AdminUser',
     'admins.update': 'AdminUser',

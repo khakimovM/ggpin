@@ -10,6 +10,7 @@ import { Panel } from '../common/Panel';
 import { ReasonDialog } from '../common/ReasonDialog';
 import { useAdminAction } from '../common/use-admin-action';
 import { FormField } from './FormField';
+import { ProductImageField } from './ProductImageField';
 import { productChange, productDraftOf, type ProductTextField } from './product-edit-diff';
 
 type Lang = 'uz' | 'ru';
@@ -115,13 +116,16 @@ export function ProductEditForm({ product }: { product: AdminProductDetailRespon
           hint: t('admin.catalog.edit.regionHint'),
           code: true,
         })}
-        {text('imageUrl', t('admin.catalog.edit.image'), {
-          hint: t('admin.catalog.edit.imageHint'),
-          code: true,
-        })}
         {flag('isActive', t('admin.catalog.edit.active'))}
         {flag('isFeatured', t('admin.catalog.edit.featured'))}
       </div>
+      <ProductImageField
+        value={draft.imageUrl}
+        saved={product.imageUrl}
+        // Functional: the upload answers after an await, when this render's draft may be stale.
+        onChange={(imageUrl) => setDraft((prev) => ({ ...prev, imageUrl }))}
+        error={error('imageUrl')}
+      />
       <p className="m-0 text-[11px] leading-[15px] font-semibold text-foreground-muted">
         {t('admin.catalog.edit.fixedHint')}
       </p>

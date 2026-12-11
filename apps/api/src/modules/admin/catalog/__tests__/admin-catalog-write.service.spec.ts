@@ -197,3 +197,45 @@ describe('AdminCatalogWriteService (S8a)', () => {
     });
   });
 });
+
+describe('AdminCatalogWriteService product picture (D-105)', () => {
+  const SHA = 'b'.repeat(64);
+
+  it('a /media/ imageUrl must name an uploaded picture of that type', async () => {
+    const { fake, service } = setup();
+    const missing = await refusal(
+      service.updateProduct(ownerActor(), IDS.product, { imageUrl: `/media/${SHA}.png` }),
+    );
+    expect(missing).toEqual({
+      code: 'VALIDATION_ERROR',
+      details: { field: 'imageUrl', reason: 'MEDIA_NOT_FOUND' },
+    });
+    fake.media.set(SHA, 'image/webp');
+    // Known hash, wrong extension for its type: still refused.
+    expect(
+      (
+        await refusal(
+          service.updateProduct(ownerActor(), IDS.product, { imageUrl: `/media/${SHA}.png` }),
+        )
+      ).details,
+    ).toEqual({ field: 'imageUrl', reason: 'MEDIA_NOT_FOUND' });
+    expect(fake.audits).toEqual([]);
+    const done = await service.updateProduct(ownerActor(), IDS.product, {
+      imageUrl: `/media/${SHA}.webp`,
+    });
+    expect(done).toMatchObject({ applied: true, product: { imageUrl: `/media/${SHA}.webp` } });
+    expect(fake.audits[0]).toMatchObject({
+      action: 'PRODUCT_UPDATE',
+      before: { imageUrl: '/assets/products/stars.png' },
+      after: { imageUrl: `/media/${SHA}.webp` },
+    });
+  });
+
+  it('an /assets/ path is not looked up', async () => {
+    const { fake, service } = setup();
+    await service.updateProduct(ownerActor(), IDS.product, {
+      imageUrl: '/assets/products/new.png',
+    });
+    expect(fake.calls).not.toContain('mediaExists');
+  });
+});

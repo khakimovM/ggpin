@@ -3,6 +3,7 @@
 import type { MockRoute } from './router';
 import { adminWriteRoutes } from './write-admins';
 import { catalogWriteRoutes } from './write-catalog';
+import { mediaWriteRoutes } from './write-media';
 import { writeKeyRoutes } from './write-keys';
 import { paymentWriteRoutes } from './write-payments';
 import { userWriteRoutes } from './write-users';
@@ -11,6 +12,7 @@ export const writeRoutes: readonly MockRoute[] = [
   ...userWriteRoutes,
   ...paymentWriteRoutes,
   ...catalogWriteRoutes,
+  ...mediaWriteRoutes,
   ...adminWriteRoutes,
   ...writeKeyRoutes,
 ];

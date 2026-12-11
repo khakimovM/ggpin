@@ -48,7 +48,8 @@ DECLARE
     'BankFeedAuthorization', 'BankFeedCursor', 'BankMessage', 'BankMessageOutcome',
     'BankMessageText', 'BonusCode', 'BonusRedemption', 'Broadcast', 'Category', 'CoinEntry',
     'CostSnapshot', 'DiscountCode', 'DiscountTier', 'FragmentSession', 'FulfillmentAttempt',
-    'FxRate', 'LedgerEntry', 'LoginRequest', 'Order', 'OrderEvent', 'OrderReward', 'Payment',
+    'FxRate', 'LedgerEntry', 'LoginRequest', 'MediaAsset', 'Order', 'OrderEvent', 'OrderReward',
+    'Payment',
     'PaymentIntent', 'PaymentReview', 'Product', 'ProductRoute', 'Quote', 'Setting', 'Sku',
     'TonTransfer', 'TopupCard', 'User', 'Voucher', 'Wallet', 'WalletSnapshot', 'WebSession'];
   known_sequences CONSTANT text[] := ARRAY['Order_number_seq'];
@@ -133,6 +134,9 @@ GRANT INSERT ON "Sku" TO ggpin_api;
 GRANT UPDATE ("tab", "labelUz", "labelRu", "quantity", "supplierSku", "markupBps",
   "minMarginTiyin", "fixedPriceTiyin", "isActive", "sort", "updatedAt") ON "Sku" TO ggpin_api;
 GRANT UPDATE ("priority", "isEnabled", "updatedAt") ON "ProductRoute" TO ggpin_api;
+-- MediaAsset (D-105, modules/media + admin-media.*.ts): the admin upload inserts (ON CONFLICT DO
+-- NOTHING on the sha256 key needs no UPDATE), the public /media read selects. Never UPDATE or DELETE.
+GRANT SELECT, INSERT ON "MediaAsset" TO ggpin_api;
 -- AdminUser (p9 S1/S9a, admin-users.repository.ts; the ops CLI runs as this role too): the panel's
 -- and the CLI's new admin (create), deactivate / reactivate / role (CLI), name / role / isActive of
 -- a non-OWNER row (panel updateNonOwner) and Prisma's @updatedAt. Never "telegramId" or "id": an

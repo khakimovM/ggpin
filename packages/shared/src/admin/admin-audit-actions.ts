@@ -47,6 +47,8 @@ export const ADMIN_AUDIT_ACTIONS = [
   'SKU_CREATE',
   'SKU_UPDATE',
   'ROUTE_UPDATE',
+  // a catalog picture uploaded (D-105; the same file again writes nothing)
+  'MEDIA_UPLOAD',
   // settings
   'FX_SET',
   // admins

@@ -38,6 +38,7 @@ export const ADMIN_ACTION_KINDS = [
   'catalog.skuCreate',
   'catalog.skuUpdate',
   'catalog.routeUpdate',
+  'catalog.mediaUpload',
   'fx.set',
   'admins.create',
   'admins.update',

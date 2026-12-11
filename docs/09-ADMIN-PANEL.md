@@ -78,6 +78,9 @@ Interfeys tili — o‘zbekcha.
   xabarida mahsulot va paket nomi, ustama foizda (K15 A-3). Nom, tartib, formula paketining miqdori
   yoki o‘sha narxni qayta yuborish — kodsiz. Server baribir kod so‘rasa (sahifadagi paket eskirgan), dialog kod bosqichini
   ochadi.
+- Mahsulot rasmi (D-105, faqat OWNER): faylni yuklash — PNG, JPEG yoki WEBP (turi baytlaridan aniqlanadi, SVG yo‘q), ≤ 1 MiB,
+  har tomoni ≤ 4096 px; kuniga (UTC) jami ≤ 200 ta yangi rasm va ≤ 200 MiB (`MEDIA_DAILY_LIMIT`). Yuklangan rasm forma qoralamasiga
+  tushadi va do‘konda faqat «Saqlash» dan keyin ko‘rinadi; qo‘lda yo‘l yozish maydoni endi yo‘q.
 - Voucher ombori: import (CSV, shifrlanadi), qoldiq, holatlar.
 
 ### 5. Narx va sozlamalar

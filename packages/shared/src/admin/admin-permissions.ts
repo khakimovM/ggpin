@@ -183,6 +183,9 @@ export const ADMIN_PERMISSIONS: Readonly<Record<AdminPermission, AdminPermission
     // (K15 A-3; the server compares under the product lock).
     'catalog.skuUpdate': write(OWNER, patch('skus/:id'), ['SKU_UPDATE'], { otp: 'RULE' }),
     'catalog.routeUpdate': write(OWNER, patch('routes/:id'), ['ROUTE_UPDATE']),
+    // A catalog picture (D-105): OWNER like every catalog write, no code (it prices nothing and
+    // shows nowhere until a product update points imageUrl at it).
+    'catalog.mediaUpload': write(OWNER, post('media'), ['MEDIA_UPLOAD']),
     'fx.set': write(OWNER, post('fx'), ['FX_SET'], { otp: 'RULE' }),
     'admins.create': write(OWNER, post('admins'), ['ADMIN_CREATE'], ALWAYS),
     'admins.update': write(OWNER, patch('admins/:id'), ['ADMIN_UPDATE'], ALWAYS),

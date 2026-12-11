@@ -31,6 +31,8 @@ DECLARE
     'FxRate|SI|SI|-',
     'LedgerEntry|SI|SI|SI',
     'LoginRequest|SIU|-|-',
+    -- D-105: catalog pictures, insert-only (admin upload + public read).
+    'MediaAsset|SI|-|-',
     'Order|SIU|SU|-',
     'OrderEvent|SI|SI|-',
     'OrderReward|SI|SI|-',
