@@ -291,11 +291,11 @@ EOF
   for p in 80/tcp 443/tcp "$WG_PORT/udp"; do
     case "$seen" in *" $p"*) pass "$p allowed" ;; *) fail "$p not allowed" ;; esac
   done
-  if printf '%s\n' "$rules" | grep -q -E "^22(/tcp)? on $WG_IF .*ALLOW"; then pass "SSH allowed only on $WG_IF"
+  if printf '%s\n' "$rules_nc" | grep -q -E "^22(/tcp)? on $WG_IF .*ALLOW"; then pass "SSH allowed only on $WG_IF"
   elif case "$seen" in *ssh-from*) true ;; *) false ;; esac; then pass "SSH allowed only from the listed addresses"
   else warn "no SSH rule on $WG_IF (lockout risk)"; fi
   # Leftover of the withdrawn phone resolver (2026-12-09; admin public since D-98): harmless on wg, not needed.
-  printf '%s\n' "$rules" | grep -q -E "^53(/(udp|tcp))? on ${WG_IF}[[:space:]]" && warn "ufw still allows 53 on $WG_IF: leftover of the withdrawn WireGuard DNS (RELEASE.md §8)"
+  printf '%s\n' "$rules_nc" | grep -q -E "^53(/(udp|tcp))? on ${WG_IF}[[:space:]]" && warn "ufw still allows 53 on $WG_IF: leftover of the withdrawn WireGuard DNS (RELEASE.md §8)"
 else
   fail "ufw not installed"
 fi
