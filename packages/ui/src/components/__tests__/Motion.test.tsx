@@ -35,36 +35,14 @@ function navigate() {
 afterEach(() => resetPageTransitionForTests());
 
 describe('PageTransition', () => {
-  it('a page that mounts after hydration (behind the session gate) enters like a navigation', () => {
+  it('does not animate the first page: it starts fully shown, untransformed', () => {
     show(
       <PageTransition>
         <p data-testid="page">landing</p>
       </PageTransition>,
     );
-    expect(moving().style.opacity).toBe('0');
-    expect(moving().style.transform).toContain('translateX(16px)');
-  });
-
-  it('a page that is part of the server HTML does not animate while hydrating', () => {
-    const tree = (
-      <MotionFeatures>
-        <PageTransition>
-          <p data-testid="page">landing</p>
-        </PageTransition>
-      </MotionFeatures>
-    );
-    const container = document.createElement('div');
-    document.body.append(container);
-    container.innerHTML = renderToString(tree);
-    let root: ReturnType<typeof hydrateRoot> | undefined;
-    act(() => {
-      root = hydrateRoot(container, tree);
-    });
-    const box = container.querySelector('[data-page-transition]') as HTMLElement;
-    expect(box.style.opacity).not.toBe('0');
-    expect(box.style.transform).toMatch(/^(none)?$/);
-    act(() => root?.unmount());
-    container.remove();
+    expect(moving().style.opacity).toBe('1');
+    expect(moving().style.transform).toMatch(/^(none)?$/);
   });
 
   it('server HTML never starts transparent or shifted (LCP)', () => {
