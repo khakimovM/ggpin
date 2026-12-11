@@ -7,6 +7,7 @@ import {
   MEDIA_MAX_BASE64_LENGTH,
   MEDIA_MAX_BYTES,
   MediaFileNameSchema,
+  mediaMimeOfExtension,
   mediaPathOf,
   parseMediaPath,
 } from './admin-media-schemas';
@@ -59,5 +60,14 @@ describe('catalog picture schemas (D-105)', () => {
   it('the daily cap is 200 new pictures and 200 MiB per UTC day (SA L-3)', () => {
     expect(MEDIA_DAILY_MAX_FILES).toBe(200);
     expect(MEDIA_DAILY_MAX_BYTES).toBe(209_715_200);
+  });
+
+  it('an extension maps back to its one type; any other extension is null', () => {
+    expect(mediaMimeOfExtension('png')).toBe('image/png');
+    expect(mediaMimeOfExtension('jpg')).toBe('image/jpeg');
+    expect(mediaMimeOfExtension('webp')).toBe('image/webp');
+    for (const other of ['jpeg', 'svg', 'PNG', '', 'gif']) {
+      expect(mediaMimeOfExtension(other)).toBeNull();
+    }
   });
 });
