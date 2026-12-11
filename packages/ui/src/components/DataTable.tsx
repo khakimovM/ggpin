@@ -89,8 +89,6 @@ export function DataTable<Row>({
   const count = columns.length;
   const reduced = useReducedMotion();
   const ready = useMotionReady();
-  // Light row stagger on arrival: opacity only, the first rows (capped), none under reduced motion.
-  const stagger = ready && !reduced;
   const message = state === 'empty' ? empty : state === 'error' ? error : null;
   return (
     <div
@@ -156,7 +154,8 @@ export function DataTable<Row>({
               ? rows.map((row, rowIndex) => (
                   <m.tr
                     key={rowKey(row)}
-                    initial={stagger ? { opacity: 0 } : false}
+                    // Light row stagger on arrival: opacity only, the first rows (capped), none under reduced motion.
+                    initial={ready && !reduced ? { opacity: 0 } : false}
                     animate={{ opacity: 1 }}
                     transition={{
                       duration: DURATION.fast,
