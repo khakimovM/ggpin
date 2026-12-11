@@ -19,14 +19,29 @@ describe('readConfirmAnswer (tolerant: unknown keys are only counted)', () => {
   });
 
   it.each([
-    ['an error', ok({ error: 'Access denied' })],
-    ['ok false', ok({ ok: false })],
-    ['not an object', ok([1])],
-    ['null', ok(null)],
-    ['not JSON', { status: 200, body: '<html>' }],
-    ['another status', { status: 403, body: '{"ok":true}' }],
-  ])('%s: refused', (_, raw) => {
-    expect(readConfirmAnswer(raw)).toEqual({ kind: 'REFUSED' });
+    ['an error', ok({ error: 'Access denied' }), 'ERROR "Access denied" keys=[error]'],
+    ['ok false', ok({ ok: false, state: 1 }), 'OK_FALSE keys=[ok,state]'],
+    ['not an object', ok([1]), 'NOT_OBJECT'],
+    ['null', ok(null), 'NOT_OBJECT'],
+    ['not JSON', { status: 200, body: '<html>' }, 'NOT_JSON'],
+    ['another status', { status: 403, body: '{"ok":true}' }, 'HTTP 403'],
+  ])('%s: refused, with a diagnosis', (_, raw, why) => {
+    expect(readConfirmAnswer(raw)).toEqual({ kind: 'REFUSED', why });
+  });
+
+  it('the diagnosis never carries the body: key names and the error text are cut to a safe charset', () => {
+    const raw = ok({
+      error: 'x<script>"\n' + 'y'.repeat(200),
+      'bad key<>': 1,
+      stel_token: 'SECRET-VALUE',
+    });
+    const answer = readConfirmAnswer(raw);
+    expect(answer.kind).toBe('REFUSED');
+    const why = answer.kind === 'REFUSED' ? answer.why : '';
+    expect(why).not.toContain('SECRET-VALUE');
+    expect(why).not.toMatch(/[<>\n]/);
+    expect(why).toContain('keys=[error,bad?key??,stel_token]');
+    expect(why.length).toBeLessThan(140);
   });
 });
 
@@ -82,7 +97,14 @@ describe('confirmPaid', () => {
       return Promise.resolve();
     };
     const outcome = await confirmPaid({ client, sleep }, request);
-    expect(outcome).toEqual({ kind: 'FAILED' });
+    expect(outcome).toEqual({
+      kind: 'FAILED',
+      tries: [
+        'THROW FragmentUnavailableError:BUSY',
+        'ERROR "Access denied" keys=[error]',
+        'ERROR "Access denied" keys=[error]',
+      ],
+    });
     expect(n).toBe(CONFIRM_RETRY_DELAYS_MS.length);
     expect(sleeps).toEqual(CONFIRM_RETRY_DELAYS_MS.filter((d) => d > 0));
   });
