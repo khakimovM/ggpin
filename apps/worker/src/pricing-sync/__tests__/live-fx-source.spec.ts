@@ -150,7 +150,7 @@ describe('public rate clients: shapes fail closed', () => {
     await expect(binanceTonUsdt(fetchOf({ symbol: 'BTCUSDT', price: '1.3' }))).rejects.toThrow(
       'SHAPE',
     );
-    await expect(binanceTonUsdt(fetchOf({ symbol: 'TONUSDT', price: 1.3 }))).rejects.toThrow(
+    await expect(binanceTonUsdt(fetchOf({ symbol: 'GRAMUSDT', price: 1.3 }))).rejects.toThrow(
       'SHAPE',
     );
     await expect(binanceTonUsdt(fetchOf(binanceTickerDoc(), 418))).rejects.toThrow('HTTP 418');

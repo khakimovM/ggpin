@@ -8,7 +8,7 @@
 //   is not exemplified: the requested token `gram` upper-cased, like the prices example.
 // - Binance spot: https://github.com/binance/binance-spot-api-docs rest-api.md, "Symbol price
 //   ticker" `GET /api/v3/ticker/price`, response `{ "symbol": "LTCBTC", "price": "4.00000200" }`
-//   (the symbol here is ours, TONUSDT; the price format is the documented one).
+//   (the symbol here is ours, GRAMUSDT; the price format is the documented one).
 // - Central Bank of Uzbekistan: https://cbu.uz/ru/arkhiv-kursov-valyut/veb-masteram/ (read
 //   2026-12-08): fields id, Code, Ccy, CcyNm_RU, CcyNm_UZ, CcyNm_UZC, CcyNm_EN, Nominal, Rate, Diff,
 //   Date; its example rate USD = 12101.96 (+17.49). The page shows no JSON literal: strings for the
@@ -28,7 +28,7 @@ export const TONAPI_RATES_DOC = {
 /** tonapi's documented TON price, as the client prints it. */
 export const TONAPI_TON_USD = '1.3710752873163712';
 
-export const binanceTickerDoc = (price = '1.37200000') => ({ symbol: 'TONUSDT', price });
+export const binanceTickerDoc = (price = '1.37200000') => ({ symbol: 'GRAMUSDT', price });
 
 export const cbuUsdDoc = (date: string, rate = '12101.96') => [
   {
@@ -64,5 +64,5 @@ export function fakePriceFetch(
 }
 
 export const TONAPI_URL = 'https://tonapi.io/v2/rates?tokens=gram&currencies=usd';
-export const BINANCE_URL = 'https://data-api.binance.vision/api/v3/ticker/price?symbol=TONUSDT';
+export const BINANCE_URL = 'https://data-api.binance.vision/api/v3/ticker/price?symbol=GRAMUSDT';
 export const CBU_URL_PREFIX = 'https://cbu.uz/ru/arkhiv-kursov-valyut/json/USD/';
