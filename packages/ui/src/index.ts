@@ -72,6 +72,7 @@ export { TablePager, type TablePagerProps } from './components/TablePager';
 
 // Motion (page enter, skeleton → content)
 export { FadeIn, type FadeInProps } from './components/FadeIn';
+export { Reveal, type RevealProps } from './components/Reveal';
 export { FixedLayer, type FixedLayerProps } from './components/FixedLayer';
 export { PageTransition, type PageTransitionProps } from './components/PageTransition';
 

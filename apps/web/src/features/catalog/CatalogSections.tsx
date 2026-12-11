@@ -1,5 +1,6 @@
 'use client';
 
+import { Reveal } from '@repo/ui';
 import type { CatalogSection } from './catalog-query';
 import { ProductCard } from './ProductCard';
 import { TelegramProductTile } from './TelegramProductTile';
@@ -56,8 +57,8 @@ export function CatalogSections({
               </div>
             )}
             <ul className={`m-0 grid list-none p-0 ${columns}`}>
-              {section.items.map((product) => (
-                <li key={product.id} className="flex">
+              {section.items.map((product, itemIndex) => (
+                <Reveal as="li" key={product.id} index={itemIndex} className="flex">
                   <div className="flex-1">
                     {tiles ? (
                       <TelegramProductTile product={product} href={productHref(product.slug)} />
@@ -69,7 +70,7 @@ export function CatalogSections({
                       />
                     )}
                   </div>
-                </li>
+                </Reveal>
               ))}
             </ul>
           </section>
