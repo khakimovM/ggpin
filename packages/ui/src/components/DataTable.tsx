@@ -1,5 +1,10 @@
+'use client';
+
+import * as m from 'motion/react-m';
 import type { MouseEvent, ReactNode } from 'react';
 import { cn } from '../lib/cn';
+import { DURATION, EASE, useReducedMotion } from '../lib/motion';
+import { useMotionReady } from '../lib/motion-ready';
 import { Skeleton } from './Skeleton';
 
 export interface DataTableColumn<Row> {
@@ -41,6 +46,9 @@ export interface DataTableProps<Row> {
   className?: string;
 }
 
+const ROW_STAGGER = 0.02;
+const ROW_STAGGER_CAP = 8;
+
 const HEAD =
   'bg-surface text-left text-[10px] leading-[14px] font-extrabold tracking-[.06em] text-foreground-muted uppercase';
 
@@ -79,6 +87,10 @@ export function DataTable<Row>({
   className,
 }: DataTableProps<Row>) {
   const count = columns.length;
+  const reduced = useReducedMotion();
+  const ready = useMotionReady();
+  // Light row stagger on arrival: opacity only, the first rows (capped), none under reduced motion.
+  const stagger = ready && !reduced;
   const message = state === 'empty' ? empty : state === 'error' ? error : null;
   return (
     <div
@@ -141,9 +153,16 @@ export function DataTable<Row>({
               </tr>
             ) : null}
             {state === 'data'
-              ? rows.map((row) => (
-                  <tr
+              ? rows.map((row, rowIndex) => (
+                  <m.tr
                     key={rowKey(row)}
+                    initial={stagger ? { opacity: 0 } : false}
+                    animate={{ opacity: 1 }}
+                    transition={{
+                      duration: DURATION.fast,
+                      ease: EASE.out,
+                      delay: Math.min(rowIndex, ROW_STAGGER_CAP) * ROW_STAGGER,
+                    }}
                     onClick={
                       onRowClick
                         ? (event) => {
@@ -152,7 +171,7 @@ export function DataTable<Row>({
                         : undefined
                     }
                     className={cn(
-                      'h-11 border-t border-border',
+                      'h-11 border-t border-border transition-colors duration-fast ease-standard',
                       onRowClick && 'cursor-pointer hover:bg-muted',
                       rowClassName?.(row),
                     )}
@@ -170,7 +189,7 @@ export function DataTable<Row>({
                         {column.cell(row)}
                       </td>
                     ))}
-                  </tr>
+                  </m.tr>
                 ))
               : null}
           </tbody>

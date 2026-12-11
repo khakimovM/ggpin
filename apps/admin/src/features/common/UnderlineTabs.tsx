@@ -35,7 +35,7 @@ export function UnderlineTabs({ label, tabs, value, param = 'tab' }: Props) {
             to={index === 0 ? pathname : `${pathname}?${param}=${tab.id}`}
             aria-current={current ? 'page' : undefined}
             className={cn(
-              'relative flex h-9 flex-none items-center gap-1.5 rounded-xs px-3 text-xs leading-none font-extrabold whitespace-nowrap no-underline',
+              'relative flex h-9 flex-none items-center gap-1.5 rounded-xs px-3 transition-colors duration-fast ease-standard text-xs leading-none font-extrabold whitespace-nowrap no-underline',
               current ? 'text-foreground' : 'text-foreground-muted hover:text-foreground-secondary',
               FOCUS_RING,
             )}
@@ -47,7 +47,7 @@ export function UnderlineTabs({ label, tabs, value, param = 'tab' }: Props) {
             <span
               aria-hidden="true"
               className={cn(
-                'absolute right-2 -bottom-px left-2 h-0.5 rounded-[2px]',
+                'absolute right-2 -bottom-px left-2 h-0.5 rounded-[2px] transition-colors duration-base ease-standard',
                 current ? 'bg-primary' : 'bg-transparent',
               )}
             />
