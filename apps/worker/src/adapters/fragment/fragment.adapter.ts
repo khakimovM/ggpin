@@ -247,7 +247,7 @@ export class FragmentAdapter implements FulfillmentAdapter {
       );
     } else if (outcome.kind === 'FAILED') {
       this.logger.error(
-        `order ${orderId}: fragment confirmReq failed every try; order stays DELIVERED`,
+        `order ${orderId}: fragment confirmReq failed every try (${outcome.tries.join(' | ')}); order stays DELIVERED`,
       );
       this.deps.onConfirmFailed?.(orderId);
     }

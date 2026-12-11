@@ -209,7 +209,10 @@ secret’lar `/etc/ggpin/secrets`.
 
 ```bash
 # kompyuterda (repo ildizidan): faqat deploy/ arxivlanadi
-tar --owner=0 --group=0 -czf ggpin-deploy.tgz -C deploy .
+git fetch origin
+git archive --format=tar.gz -o ggpin-deploy.tgz origin/main:deploy   # commit’dagi LF baytlar (.gitattributes eol=lf)
+# muqobil (ishchi nusxadan): tar --owner=0 --group=0 -czf ggpin-deploy.tgz -C deploy .
+#   faqat Windows muharriri CRLF qo‘shmagan bo‘lsa — aks holda VPS’da `$'\r': command not found` (2026-12-10)
 scp ggpin-deploy.tgz <owner>@10.66.0.1:/tmp/
 # VPS’da
 sudo install -d -m 0755 -o root -g root /opt/ggpin
