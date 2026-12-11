@@ -1,5 +1,9 @@
 import type { NestFastifyApplication } from '@nestjs/platform-fastify';
-import { PUBLIC_CACHE_CONFIG_KEY } from './public-cache.decorator';
+import {
+  IMMUTABLE_CACHE_CONFIG_KEY,
+  IMMUTABLE_MAX_AGE_SEC,
+  PUBLIC_CACHE_CONFIG_KEY,
+} from './public-cache.decorator';
 
 const NO_STORE = 'no-store';
 
@@ -12,6 +16,11 @@ export interface CachePolicyInput {
   /** `routeOptions.config` of the matched route. */
   readonly routeConfig: unknown;
   readonly hasSetCookie: boolean;
+}
+
+function isImmutable(routeConfig: unknown): boolean {
+  if (typeof routeConfig !== 'object' || routeConfig === null) return false;
+  return (routeConfig as Record<string, unknown>)[IMMUTABLE_CACHE_CONFIG_KEY] === true;
 }
 
 function publicCacheMaxAge(routeConfig: unknown): number | undefined {
@@ -38,6 +47,9 @@ export function cacheControlFor(input: CachePolicyInput): string {
     input.hasSetCookie
   ) {
     return NO_STORE;
+  }
+  if (isImmutable(input.routeConfig)) {
+    return `public, max-age=${String(IMMUTABLE_MAX_AGE_SEC)}, immutable`;
   }
   const maxAgeSec = publicCacheMaxAge(input.routeConfig);
   return maxAgeSec === undefined ? NO_STORE : `public, max-age=${maxAgeSec}`;

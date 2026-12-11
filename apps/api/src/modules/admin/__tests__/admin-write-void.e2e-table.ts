@@ -1,4 +1,5 @@
 import type { AdminKeyedWritePermission } from '@repo/shared';
+import { PNG_1X1 } from '../../media/__tests__/media-fixtures';
 
 // 9-B SA-1: one row per keyed admin write the API serves (a static test, admin-write-void-routes
 // .spec.ts, keeps it equal to the served handlers). Each row is a request that passes the body
@@ -18,7 +19,7 @@ export interface VoidTargets {
   readonly sessionId: string;
 }
 
-type Target = keyof VoidTargets | 'products';
+type Target = keyof VoidTargets | 'products' | 'media';
 
 export interface VoidCase {
   readonly method: 'POST' | 'PATCH';
@@ -88,6 +89,8 @@ export const VOID_ROUTE_CASES: Readonly<Partial<Record<AdminKeyedWritePermission
   })),
   'catalog.skuUpdate': patch('skus/:id', 'skuId', () => ({ isActive: false })),
   'catalog.routeUpdate': patch('routes/:id', 'routeId', () => ({ isEnabled: false })),
+  // D-105: a 1x1 PNG (the upload's runner target is the fixed label `media`).
+  'catalog.mediaUpload': post('media', 'media', () => ({ fileBase64: PNG_1X1 })),
   'admins.create': post('admins', 'adminId', () => ({
     telegramId: '700000999',
     name: 'Void table',
@@ -107,9 +110,9 @@ export const VOID_ROUTE_CASES: Readonly<Partial<Record<AdminKeyedWritePermission
   'sessions.revoke': post('sessions/:id/revoke', 'sessionId', () => ({ reason: REASON, otp: OTP })),
 };
 
-/** The id a row's request names (the reorder's is the catalog's fixed `products`). */
+/** The id a row's request names (the reorder's `products`, the upload's `media`: fixed labels). */
 export function targetOf(row: VoidCase, t: VoidTargets): string {
-  return row.target === 'products' ? 'products' : t[row.target];
+  return row.target === 'products' || row.target === 'media' ? row.target : t[row.target];
 }
 
 export function pathOf(row: VoidCase, t: VoidTargets): string {

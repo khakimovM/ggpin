@@ -19,3 +19,8 @@ export const DEFAULT_RATE_LIMIT: RateLimit = { ttl: 60_000, limit: 120 };
 // the router lets anything the HTTP parser accepts through: Node's default maxHeaderSize
 // (16 KiB) already caps the request line. No route uses a regex parameter.
 export const MAX_PARAM_LENGTH = 16_384;
+
+// The one route allowed a larger body: the admin catalog picture upload (D-105), a picture of at
+// most 1 MiB sent as base64 (4/3 of it, 1 398 104 characters) inside a JSON body. 1.5 MiB covers
+// that plus the JSON around it; every other route keeps BODY_LIMIT_BYTES.
+export const MEDIA_UPLOAD_BODY_LIMIT_BYTES = 1_572_864;

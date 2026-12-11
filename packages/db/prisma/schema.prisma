@@ -207,6 +207,27 @@ model Product {
   @@index([categoryId])
 }
 
+// A catalog picture uploaded in the admin panel (D-105): content-addressed by the SHA-256 of its
+// bytes, so the same file is one row however often it is uploaded. Served publicly at
+// /media/<sha256>.<ext> (immutable); Product.imageUrl holds that path. Only PNG, JPEG and WEBP,
+// recognised by their magic bytes (never SVG). Insert-only: no updatedAt, the api role has SELECT
+// and INSERT only (deploy/postgres/grants.sql). Raw SQL CHECKs (migration media_asset) bind the
+// mime, the hash format, the size (1 B .. 1 MiB, equal to the byte length) and the sides (1..4096).
+model MediaAsset {
+  id          String    @id @default(cuid(2))
+  sha256      String    @unique // lower-case hex of SHA-256(bytes)
+  mime        String // image/png | image/jpeg | image/webp
+  bytes       Bytes
+  sizeBytes   Int
+  width       Int
+  height      Int
+  createdById String
+  createdBy   AdminUser @relation(fields: [createdById], references: [id], onDelete: Restrict)
+  createdAt   DateTime  @default(now())
+
+  @@index([createdById])
+}
+
 model Sku {
   id              String         @id @default(cuid(2))
   productId       String
@@ -1008,16 +1029,17 @@ enum AdminRole {
 }
 
 model AdminUser {
-  id         String         @id @default(cuid(2))
-  telegramId BigInt         @unique
-  name       String
-  role       AdminRole
-  isActive   Boolean        @default(true)
-  createdAt  DateTime       @default(now())
-  updatedAt  DateTime       @updatedAt
-  sessions   AdminSession[]
-  bonusCodes BonusCode[]
-  broadcasts Broadcast[]
+  id          String         @id @default(cuid(2))
+  telegramId  BigInt         @unique
+  name        String
+  role        AdminRole
+  isActive    Boolean        @default(true)
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+  sessions    AdminSession[]
+  bonusCodes  BonusCode[]
+  broadcasts  Broadcast[]
+  mediaAssets MediaAsset[]
 }
 
 // Raw SQL (migration 20261130180000_p9_admin_session_guard): CHECK "AdminSession_lifetime_check"

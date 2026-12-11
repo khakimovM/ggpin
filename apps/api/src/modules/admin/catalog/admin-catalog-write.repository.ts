@@ -31,7 +31,7 @@ export interface CatalogAudit {
   readonly actorId: string;
   readonly ip: string | null;
   readonly action: string;
-  readonly targetType: 'Category' | 'Product' | 'Sku' | 'ProductRoute' | 'Catalog';
+  readonly targetType: 'Category' | 'Product' | 'Sku' | 'ProductRoute' | 'Catalog' | 'MediaAsset';
   readonly targetId: string;
   readonly before: Prisma.InputJsonValue;
   readonly after: Prisma.InputJsonValue;
@@ -43,6 +43,28 @@ export type ProductData = Prisma.ProductUpdateInput;
 export type SkuUpdateData = Prisma.SkuUpdateInput;
 export type RouteData = Prisma.ProductRouteUpdateInput;
 export type SkuCreateData = Omit<Prisma.SkuUncheckedCreateInput, 'id' | 'productId'>;
+
+/** A catalog picture as the panel sees it (never its bytes). */
+export interface MediaInfo {
+  readonly sha256: string;
+  readonly mime: string;
+  readonly width: number;
+  readonly height: number;
+  readonly sizeBytes: number;
+}
+
+export interface MediaInsert extends MediaInfo {
+  readonly bytes: Uint8Array<ArrayBuffer>;
+  readonly createdById: string;
+}
+
+const MEDIA_INFO_SELECT = {
+  sha256: true,
+  mime: true,
+  width: true,
+  height: true,
+  sizeBytes: true,
+} as const;
 
 /**
  * Writes of the admin catalog (docs/04 «Katalog», plan S8a). Every write locks first: the
@@ -171,6 +193,26 @@ export class AdminCatalogWriteRepository {
     });
   }
 
+  /**
+   * Stores a picture unless one with its hash exists (ON CONFLICT DO NOTHING on the unique sha256:
+   * a twin upload waits for the first one's commit, then inserts nothing). True = this call
+   * inserted it.
+   */
+  async insertMedia(tx: Db, data: MediaInsert): Promise<boolean> {
+    const { count } = await tx.mediaAsset.createMany({ data: [data], skipDuplicates: true });
+    return count === 1;
+  }
+
+  mediaInfo(db: Db, sha256: string): Promise<MediaInfo | null> {
+    return db.mediaAsset.findUnique({ where: { sha256 }, select: MEDIA_INFO_SELECT });
+  }
+
+  /** Whether an uploaded picture has this hash and type (a product's `/media/...` imageUrl). */
+  async mediaExists(db: Db, sha256: string, mime: string): Promise<boolean> {
+    const row = await db.mediaAsset.findUnique({ where: { sha256 }, select: { mime: true } });
+    return row?.mime === mime;
+  }
+
   async createAudit(tx: Db, data: CatalogAudit): Promise<void> {
     await tx.auditLog.create({
       data: {
@@ -215,4 +257,11 @@ export type CatalogWriteStore = Pick<
   | 'updateRoute'
   | 'setSort'
   | 'createAudit'
+  | 'mediaExists'
+>;
+
+/** What the picture upload uses (admin-media.service.ts). */
+export type MediaWriteStore = Pick<
+  AdminCatalogWriteRepository,
+  'transaction' | 'insertMedia' | 'mediaInfo' | 'createAudit'
 >;

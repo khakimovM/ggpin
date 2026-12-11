@@ -21,6 +21,14 @@ export const ADMIN_CATALOG_FIELD_ERROR_CODES = Object.freeze([
    * does not say the fixed price again (a value, or null to drop it) (D-87, SA L-2).
    */
   'REQUIRED',
+  /** path `fileBase64`: not a PNG, JPEG or WEBP by its magic bytes (SVG, HTML... are refused). */
+  'MEDIA_TYPE',
+  /** path `fileBase64`: more than MEDIA_MAX_BYTES once decoded. */
+  'MEDIA_TOO_LARGE',
+  /** path `fileBase64`: a side of 0 or above MEDIA_MAX_SIDE_PX, or no readable size. */
+  'MEDIA_DIMENSIONS',
+  /** path `imageUrl`: a `/media/...` path no uploaded picture has (wrong hash or extension). */
+  'MEDIA_NOT_FOUND',
 ] as const);
 export type AdminCatalogFieldErrorCode = (typeof ADMIN_CATALOG_FIELD_ERROR_CODES)[number];
 

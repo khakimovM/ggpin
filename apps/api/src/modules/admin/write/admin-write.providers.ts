@@ -11,6 +11,8 @@ import { AdminCatalogWriteController } from '../catalog/admin-catalog-write.cont
 import { AdminCatalogWriteReplays } from '../catalog/admin-catalog-write.replays';
 import { AdminCatalogWriteRepository } from '../catalog/admin-catalog-write.repository';
 import { AdminCatalogWriteService } from '../catalog/admin-catalog-write.service';
+import { AdminMediaController } from '../catalog/admin-media.controller';
+import { AdminMediaService } from '../catalog/admin-media.service';
 import { AdminConfirmAdminsView } from '../confirm/admin-confirm-admins.view';
 import { AdminConfirmController } from '../confirm/admin-confirm.controller';
 import { AdminConfirmService } from '../confirm/admin-confirm.service';
@@ -38,6 +40,8 @@ export const ADMIN_WRITE_CONTROLLERS: Type[] = [
   AdminPaymentActionsController,
   // S8a: the catalog writes (docs/04 «Katalog»).
   AdminCatalogWriteController,
+  // D-105: the catalog picture upload (docs/04 «Rasmlar»).
+  AdminMediaController,
   // S9a: the admin management (docs/04 «Adminlar»).
   AdminAccountsWriteController,
   // 9-B SA-1: voiding an Idempotency-Key (docs/04 «Kalitni bekor qilish»).
@@ -58,6 +62,7 @@ export const ADMIN_WRITE_PROVIDERS: Provider[] = [
   AdminCatalogWriteRepository,
   AdminCatalogWriteService,
   AdminCatalogWriteReplays,
+  AdminMediaService,
   AdminConfirmAdminsView,
   AdminPanelAccountsService,
   AdminAccountsWriteReplays,

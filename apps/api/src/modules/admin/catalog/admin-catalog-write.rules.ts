@@ -2,6 +2,8 @@ import { validationError } from '../../../common/admin/admin-input';
 import {
   ADMIN_MAX_MIN_MARGIN_TIYIN,
   isValidFixedPriceTiyin,
+  mediaMimeOfExtension,
+  parseMediaPath,
   packageQuantityInRange,
   premiumMonthsAllowed,
   type AdminCatalogFieldErrorCode,
@@ -16,6 +18,23 @@ import type { AdminCatalogWriteRepository, LockedProduct } from './admin-catalog
 
 /** What the package rules read (a slice of the repository: unit tests pass a plain fake). */
 export type PackageRuleStore = Pick<AdminCatalogWriteRepository, 'activeSkusWithQuantity'>;
+
+/**
+ * D-105: a product's new `/media/...` imageUrl must name an uploaded picture, by its hash AND its
+ * type (the extension), or the store would show an empty slot. An `/assets/` path is the web's.
+ */
+export async function checkMediaPath(
+  tx: Db,
+  repo: Pick<AdminCatalogWriteRepository, 'mediaExists'>,
+  imageUrl: string,
+): Promise<void> {
+  const media = parseMediaPath(imageUrl);
+  if (media === null) return;
+  const mime = mediaMimeOfExtension(media.extension);
+  if (mime === null || !(await repo.mediaExists(tx, media.sha256, mime))) {
+    throw catalogRuleError('imageUrl', 'MEDIA_NOT_FOUND');
+  }
+}
 
 /** `400 VALIDATION_ERROR` + `fields[{ path, code }]` (mapped by the admin write runner). */
 export function catalogRuleError(path: string, code: AdminCatalogFieldErrorCode | 'INVALID') {

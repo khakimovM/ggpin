@@ -122,8 +122,25 @@
 	request_body {
 		max_size 1MB
 	}
-	reverse_proxy web:3000 {
-		import upstream_timeouts
+	# Catalog pictures (D-105): /media/<sha256>.<png|jpg|webp> is the api's public, immutable
+	# /api/v1/media/<file>. Product.imageUrl holds the site path, so the store's CSP (img-src 'self')
+	# and next/image need no other host. Only that exact shape, on the cleaned AND the raw path
+	# (anything else, dot segments included, stays with the web and its 404), GET/HEAD only.
+	@media {
+		method GET HEAD
+		path_regexp media ^/media/[0-9a-f]{64}\.(png|jpg|webp)$
+		vars_regexp media_raw {http.request.uri.path} ^/media/[0-9a-f]{64}\.(png|jpg|webp)$
+	}
+	handle @media {
+		rewrite * /api/v1{http.request.uri.path}
+		reverse_proxy api:5000 {
+			import upstream_timeouts
+		}
+	}
+	handle {
+		reverse_proxy web:3000 {
+			import upstream_timeouts
+		}
 	}
 }
 
@@ -221,12 +238,20 @@ www.{$SITE_DOMAIN} {
 	# Checked twice: `path` on the cleaned path, and the decoded path BEFORE cleaning (the raw path is
 	# what the API routes on) must carry the same prefix in lower case. The rest of /api (readiness,
 	# orders, payments, the webhook, any other letter case) is 404 on this name.
+	# The panel's picture preview (D-105) reads the public /api/v1/media/<file> on its own origin.
 	@admin_api {
-		path /api/v1/admin /api/v1/admin/* /api/v1/health/live
-		vars_regexp admin_raw {http.request.uri.path} ^/api/v1/(admin(/|$)|health/live$)
+		path /api/v1/admin /api/v1/admin/* /api/v1/health/live /api/v1/media/*
+		vars_regexp admin_raw {http.request.uri.path} ^/api/v1/(admin(/|$)|health/live$|media/[0-9a-f]{64}\.(png|jpg|webp)$)
 	}
 	handle @admin_api {
-		request_body {
+		# The picture upload (D-105) is the one larger body: up to 1 MiB as base64 in JSON; the api
+		# itself allows that route 1.5 MiB and every other route 1 MiB.
+		@admin_upload path /api/v1/admin/media
+		request_body @admin_upload {
+			max_size 2MB
+		}
+		@admin_small not path /api/v1/admin/media
+		request_body @admin_small {
 			max_size 1MB
 		}
 		reverse_proxy api:5000 {

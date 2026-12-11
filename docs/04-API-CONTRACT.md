@@ -1495,6 +1495,10 @@ tanasida:
 | 400    | `VALIDATION_ERROR`, `fields[{ path: "productIds", code: "PRODUCT_SET_MISMATCH" }]`     | reorder ro‘yxati barcha mahsulotlarning to‘liq to‘plami emas (yetishmaydi, ortiqcha yoki takror)                                   |
 | 400    | `VALIDATION_ERROR`, `fields[{ path: "fixedPriceTiyin", code: "INVALID" }]`             | qatʼiy narx (yozuv yoki preview so‘rovi) musbat butun so‘m emas yoki 100 mln so‘mdan katta (D-87)                                  |
 | 400    | `VALIDATION_ERROR`, `fields[{ path: "fixedPriceTiyin", code: "REQUIRED" }]`            | qatʼiy narxi bor paketning `quantity` si o‘zgaryapti, lekin o‘sha PATCH’da `fixedPriceTiyin` yo‘q (D-87, SA L-2)                   |
+| 400    | `VALIDATION_ERROR`, `fields[{ path: "fileBase64", code: "MEDIA_TYPE" }]`               | rasm PNG, JPEG yoki WEBP emas (baytlari bo‘yicha; SVG ham) (D-105)                                                                 |
+| 400    | `VALIDATION_ERROR`, `fields[{ path: "fileBase64", code: "MEDIA_TOO_LARGE" }]`          | rasm 1 MiB dan katta (D-105)                                                                                                       |
+| 400    | `VALIDATION_ERROR`, `fields[{ path: "fileBase64", code: "MEDIA_DIMENSIONS" }]`         | rasm tomoni 0 yoki 4096 px dan katta, yoki o‘lchami o‘qilmaydi (D-105)                                                             |
+| 400    | `VALIDATION_ERROR`, `fields[{ path: "imageUrl", code: "MEDIA_NOT_FOUND" }]`            | mahsulot `imageUrl` idagi `/media/` yo‘li yuklangan rasm emas (xesh yoki turi) (D-105)                                             |
 | 400    | `VALIDATION_ERROR`, `fields[{ path: "telegramId", code: "ADMIN_EXISTS" }]`             | shu Telegram id bilan admin allaqachon bor                                                                                         |
 | 400    | `VALIDATION_ERROR`, `fields[{ path: "id", code: "OWNER_ROW" }]`                        | panel OWNER qatorining ismi, roli yoki faolligini o‘zgartirmoqchi (faqat CLI)                                                      |
 | 404    | `NOT_FOUND`                                                                            | ruxsatsiz (yuqoridagi barcha holatlar) yoki resurs yo‘q                                                                            |
@@ -1867,6 +1871,7 @@ auditId|null, applied }`. Servislar ega CLI’siniki (D-46), amal nomlari bir xi
 | POST  | `/admin/products/:id/skus`          | OWNER     | `{ tab?, labelUz, labelRu, quantity, supplierSku?, markupBps, minMarginTiyin, fixedPriceTiyin?, isActive, sort, reason?, otp? }` (`otp` — har doim, K15 A-3 + SA M-2) → `{ sku, auditId \| null, applied }`                                                           |
 | PATCH | `/admin/skus/:id`                   | OWNER     | yuqoridagilarning ixtiyoriy qismi + `otp?` (narx yoki qat’iy narxli paket o‘lchami o‘zgarsa, K15 A-3) → `{ sku, auditId \| null, applied }`                                                                                                                           |
 | PATCH | `/admin/routes/:id`                 | OWNER     | `{ priority?, isEnabled?, reason? }` → `{ route, auditId \| null, applied }`                                                                                                                                                                                          |
+| POST  | `/admin/media`                      | OWNER     | `{ fileBase64, reason? }` → `{ media: { sha256, mime, width, height, sizeBytes, url }, auditId \| null, applied }` (D-105, «Rasmlar» pastda)                                                                                                                          |
 
 - SKU: `{ id, tab, labelUz, labelRu, quantity, supplierSku, markupBps, minMarginTiyin, fixedPriceTiyin, isActive, sort }`; route: `{ id, adapter,
 priority, isEnabled, health: "OK" | "DEGRADED" | "DOWN" | "UNKNOWN", healthCheckedAt }`.
@@ -1876,8 +1881,9 @@ priority, isEnabled, health: "OK" | "DEGRADED" | "DOWN" | "UNKNOWN", healthCheck
 - `price-preview` so‘rovidagi `quantity` (1..1 000 000) va `markupBps` (0..10 000) — faqat oddiy o‘nlik raqam (`0x10`, `1e3`,
   `+5`, `05` — `400`). Javobdagi `fxRate` — `null` bo‘lishi mumkin (tannarx so‘mda bo‘lsa).
 - PATCH’da kamida bitta maydon o‘zgarishi shart. `markupBps` 0–10 000, `minMarginTiyin` 0–10 000 000 000 (100 mln so‘m;
-  D-63 (8), yuqori chegara — ega qarori 2026-11-22). `imageUrl` — faqat
-  `/assets/…` ichidagi yo‘l (rasm yuklash yo‘q). Erkin miqdorli mahsulotda bir xil miqdorli ikkinchi faol paket — rad
+  D-63 (8), yuqori chegara — ega qarori 2026-11-22). `imageUrl` — `/assets/…` ichidagi yo‘l yoki
+  yuklangan rasm yo‘li `/media/<sha256>.<png|jpg|webp>` (D-105); yuklanmagan (xesh yoki turi mos emas) `/media/` yo‘li —
+  `400`, `fields[{ path: "imageUrl", code: "MEDIA_NOT_FOUND" }]`. Erkin miqdorli mahsulotda bir xil miqdorli ikkinchi faol paket — rad
   (`DUPLICATE_PACKAGE`; tekshiruv `Product` qatori qulfi ostida). Telegram Premium paketida `quantity` (oy) faqat 3, 6 yoki 12
   (`PREMIUM_MONTHS`). Erkin miqdorli mahsulotda paket `quantity` si mahsulotning `minQty..maxQty` oralig‘ida (`QUANTITY_RANGE`).
   `reorder` — barcha mahsulotlarning to‘liq to‘plami, har biri bir marta, takror ham shu kod (`PRODUCT_SET_MISMATCH`).
@@ -1908,6 +1914,22 @@ priority, isEnabled, health: "OK" | "DEGRADED" | "DOWN" | "UNKNOWN", healthCheck
   do‘kon narx ko‘rsatmaydi), kotirovka hozir 503 beradi. Sababni panel raqamlardan ajratadi: `FIXED` narx `floorTiyin` dan past bo‘lsa —
   chegara, aks holda — TON limiti. Zararli narxda preview
   503 emas: raqamlar `available: false` bilan `200` da qaytadi (tannarx yoki kurs yo‘q/eski bo‘lsa — avvalgidek 503).
+- **Rasmlar (D-105).** `POST /admin/media` — katalog rasmi: fayl baytlari JSON ichida base64 (`fileBase64`: standart, `=` bilan
+  to‘ldirilgan, `data:` prefikssiz, ≤ 1 398 104 belgi), OWNER, `Idempotency-Key` va CSRF sarlavhasi majburiy, kod so‘ralmaydi.
+  Turi faqat baytlarning o‘zidan (magic bytes) aniqlanadi: PNG, JPEG, WEBP; SVG, HTML va boshqasi —
+  `fields[{ path: "fileBase64", code: "MEDIA_TYPE" }]`; 1 MiB (1 048 576 bayt) dan katta — `MEDIA_TOO_LARGE`; tomoni 0 yoki
+  4096 px dan katta (yoki sarlavhada o‘lcham yo‘q) — `MEDIA_DIMENSIONS`; JSON tanasi 1,5 MiB dan katta — `413` (faqat shu yo‘lda,
+  qolganlarida 1 MiB). Kalit — baytlarning SHA-256 i: o‘sha fayl qayta yuklansa (istalgan admin, istalgan kalit) o‘sha qator,
+  hech narsa yozilmaydi (`auditId: null`, `applied: false`). Yangi rasm — bitta tranzaksiyada `MediaAsset` qatori va
+  `MEDIA_UPLOAD` audit qatori (`targetType: "MediaAsset"`, `targetId` — sha256; `after`: `sha256, mime, width, height,
+sizeBytes, url`). `mime` — `"image/png" | "image/jpeg" | "image/webp"`; `url` — `/media/<sha256>.<png|jpg|webp>`, uni
+  `PATCH /admin/products/:id` ning `imageUrl` iga qo‘yiladi (rasm faqat shundan keyin do‘konda ko‘rinadi). Alert yo‘q.
+- Ommaviy o‘qish: `GET /api/v1/media/<sha256>.<png|jpg|webp>` (sessiyasiz, konvertsiz) — rasm baytlari; sayt domenida
+  `/media/<fayl>` (proxy shu yo‘lga yo‘naltiradi), admin domenida `/api/v1/media/<fayl>` (panel ko‘rinishi). `200` javobda
+  `Content-Type` — saqlangan tur, `Cache-Control: public, max-age=31536000, immutable`, `X-Content-Type-Options: nosniff`,
+  `Content-Security-Policy: default-src 'none'; sandbox`, `Content-Disposition: inline`,
+  `Cross-Origin-Resource-Policy: same-site`. Noma’lum xesh, boshqa kengaytma yoki noto‘g‘ri nom — `404 NOT_FOUND` (JSON,
+  `no-store`). Har IP uchun 600 so‘rov/daqiqa.
 - Yo‘q: yangi mahsulot, `inputSchema`, `deliveryType`, voucherlar (G-bosqichlar).
 
 ### Sozlamalar va kurs
@@ -2026,7 +2048,7 @@ targetId, before|null, after|null, reason|null, ip|null }`. `action` filtri — 
 
 **9-bosqichda yo‘q (D-63 (8)):** `mark-delivered` (OPERATOR uchun olib tashlangan; yetkazilganlik faqat OWNER `resolve` orqali),
 ta’minotchilar va voucherlar (G-bosqichlar), bonus kodlar, chegirma darajalari va xabar tarqatish (10-bosqich), yangi mahsulot
-va rasm yuklash, foydalanuvchiga erkin matnli xabar, Fragment’ga panel orqali qayta kirish.
+(rasm yuklash keyin qo‘shildi — D-105, «Katalog» → «Rasmlar»), foydalanuvchiga erkin matnli xabar, Fragment’ga panel orqali qayta kirish.
 
 ## Health
 

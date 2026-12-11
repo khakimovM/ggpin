@@ -32,6 +32,7 @@ import {
 import {
   catalogRuleError,
   checkFixedPriceRestated,
+  checkMediaPath,
   checkPackageRules,
   checkPricingFields,
   optionalTiyin,
@@ -107,6 +108,9 @@ export class AdminCatalogWriteService {
       const { reason: _reason, ...asked } = body;
       const diff = catalogDiff(productFields(await this.results.productSource(tx, id)), asked);
       if (diff.changed) {
+        // D-105: a new /media/ picture must be one that was uploaded (by its hash and type).
+        if (typeof diff.data.imageUrl === 'string')
+          await checkMediaPath(tx, this.repo, diff.data.imageUrl);
         await this.repo.updateProduct(tx, id, diff.data);
         await audit(diff, { action: 'PRODUCT_UPDATE', targetType: 'Product', targetId: id });
       }

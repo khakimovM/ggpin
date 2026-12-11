@@ -38,6 +38,7 @@ export const ADMIN_KEYED_WRITE_PERMISSIONS = Object.freeze([
   'catalog.skuCreate',
   'catalog.skuUpdate',
   'catalog.routeUpdate',
+  'catalog.mediaUpload',
   'fx.set',
   'admins.create',
   'admins.update',
