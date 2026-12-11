@@ -36,6 +36,11 @@ function keyNames(json: object): string {
   return `[${keys.join(',')}]`;
 }
 
+/** A thrown error's class or code, cut to a safe charset (SA L-1: a future error may carry any string). */
+function safeLabel(text: string): string {
+  return text.replace(/[^A-Za-z0-9_.:-]/g, '?').slice(0, 32);
+}
+
 /** Fragment's `error` value as a short, printable label (its UI messages are generic). */
 function errorLabel(value: unknown): string {
   if (typeof value !== 'string') return typeof value;
@@ -112,12 +117,12 @@ export async function confirmPaid(deps: ConfirmDeps, request: unknown): Promise<
     } catch (error: unknown) {
       // Unavailable (session, rate limit, network): the next try, or FAILED. Only the error's
       // class (and a code, if it has one) is kept: a message may carry a URL or a header.
-      const name = error instanceof Error ? error.name : 'unknown';
+      const name = safeLabel(error instanceof Error ? error.name : 'unknown');
       const code: unknown =
         typeof error === 'object' && error !== null ? Reflect.get(error, 'code') : undefined;
       tries.push(
         typeof code === 'string' || typeof code === 'number'
-          ? `THROW ${name}:${String(code)}`
+          ? `THROW ${name}:${safeLabel(String(code))}`
           : `THROW ${name}`,
       );
     }

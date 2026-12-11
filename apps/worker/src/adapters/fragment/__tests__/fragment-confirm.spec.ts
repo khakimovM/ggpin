@@ -109,6 +109,20 @@ describe('confirmPaid', () => {
     expect(sleeps).toEqual(CONFIRM_RETRY_DELAYS_MS.filter((d) => d > 0));
   });
 
+  it('a thrown error keeps only a cut, safe class and code', async () => {
+    const odd = Object.assign(new Error('cookie=stel_ssid=SECRET'), {
+      name: 'Odd Error<x>',
+      code: 'a b\nSECRET-'.padEnd(80, 'z'),
+    });
+    const client = { call: () => Promise.reject(odd) };
+    const outcome = await confirmPaid({ client, sleep: () => Promise.resolve() }, request);
+    const tries = outcome.kind === 'FAILED' ? outcome.tries : [];
+    expect(tries).toHaveLength(CONFIRM_RETRY_DELAYS_MS.length);
+    expect(tries[0]).toMatch(/^THROW Odd\?Error\?x\?:a\?b\?SECRET-z+$/);
+    expect(tries[0]?.length).toBeLessThanOrEqual(6 + 32 + 1 + 32);
+    expect(tries.join()).not.toContain('stel_ssid');
+  });
+
   it.each([
     ['no request id', { fragment: { product: 'STARS' } }],
     ['no product', { fragment: { reqId: REQ_ID } }],
