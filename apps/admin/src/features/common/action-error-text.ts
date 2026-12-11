@@ -50,6 +50,11 @@ export const ACTION_FIELD_CODES = [
   'QTY_OUT_OF_RANGE',
   // A new quantity of a fixed-price package without the fixed price restated (D-87, SA L-2).
   'REQUIRED',
+  // Catalog pictures (D-105): the upload's `fileBase64`, and a product `imageUrl` never uploaded.
+  'MEDIA_TYPE',
+  'MEDIA_TOO_LARGE',
+  'MEDIA_DIMENSIONS',
+  'MEDIA_NOT_FOUND',
   // Admin management (S9a, docs/04 «Adminlar»): a taken Telegram id; an OWNER row is the CLI's (Q7 a).
   'ADMIN_EXISTS',
   'OWNER_ROW',

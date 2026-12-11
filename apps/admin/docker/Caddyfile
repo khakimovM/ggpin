@@ -1,7 +1,8 @@
 # Static file server of the admin SPA image (apps/admin/Dockerfile). Internal only: TLS, the
 # public hostname, access logs and the admin path allowlist belong to the reverse proxy.
 # {$ADMIN_API_ORIGIN} (e.g. https://admin.ggpin.uz, the origin of VITE_API_URL) is checked by docker/entrypoint.sh before Caddy
-# starts: the CSP must never be built with an empty connect-src origin.
+# starts: the CSP must never be built with an empty connect-src origin. img-src names it too: uploaded
+# catalog pictures (D-105) are shown from the API's /api/v1/media/ (public, immutable files).
 {
 	admin off
 	persist_config off
@@ -10,7 +11,7 @@
 
 (security_headers) {
 	header {
-		Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self' {$ADMIN_API_ORIGIN}; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none'"
+		Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: {$ADMIN_API_ORIGIN}; font-src 'self'; connect-src 'self' {$ADMIN_API_ORIGIN}; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none'"
 		Cross-Origin-Opener-Policy same-origin
 		Cross-Origin-Resource-Policy same-origin
 		Permissions-Policy "accelerometer=(), camera=(), display-capture=(), geolocation=(), gyroscope=(), magnetometer=(), microphone=(), payment=(), usb=()"

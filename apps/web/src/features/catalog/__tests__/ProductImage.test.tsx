@@ -1,6 +1,6 @@
 import { fireEvent, render } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { isLocalImagePath, ProductImage } from '../ProductImage';
+import { isLocalImagePath, isUnoptimizedImagePath, ProductImage } from '../ProductImage';
 
 describe('isLocalImagePath', () => {
   it('accepts a path of the site', () => {
@@ -42,6 +42,22 @@ describe('ProductImage', () => {
   it('draws the picture with the product name as its text', () => {
     view('/assets/products/steam.svg');
     expect(document.querySelector('img')?.getAttribute('alt')).toBe('Steam');
+  });
+
+  it('loads an uploaded /media/ picture and an SVG as they are, a PNG through the optimiser', () => {
+    const media = `/media/${'a'.repeat(64)}.png`;
+    expect(isUnoptimizedImagePath(media)).toBe(true);
+    expect(isUnoptimizedImagePath('/assets/products/steam.SVG')).toBe(true);
+    expect(isUnoptimizedImagePath('/assets/products/steam.png')).toBe(false);
+    // Only the path's start counts: a `/media/` segment deeper down is an ordinary asset.
+    expect(isUnoptimizedImagePath('/assets/media/x.png')).toBe(false);
+    const first = view(media);
+    // Straight from the site path (no optimiser URL); the test DOM may resolve it to an absolute URL.
+    const loaded = new URL(document.querySelector('img')?.getAttribute('src') ?? '', 'http://x');
+    expect(loaded.pathname).toBe(media);
+    first.unmount();
+    view('/assets/products/steam.png');
+    expect(document.querySelector('img')?.getAttribute('src')).toContain('/_next/image');
   });
 
   it('shows the empty slot, named after the product, for an unusable source', () => {
