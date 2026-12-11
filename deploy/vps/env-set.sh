@@ -17,6 +17,9 @@
 #   --check                only check the file (plain NAME=value lines, no control byte); writes nothing
 # Written as NAME='value': compose reads a single-quoted env_file value literally (no $ expansion,
 # no " # comment", spaces kept), so a value containing ', \ or a control character is refused.
+# Exception: compose.env is written as plain NAME=value, because deploy.sh/release-lib.sh read it
+# with kv_get and refuse a quoted value (check_env_lines); a value it would misread (a blank, a
+# quote, $, #, `) is refused there. Found on the first production deploy, 2026-12-11.
 # The first uncommented NAME= line is replaced (later duplicates are dropped), else NAME is appended.
 # The file is rewritten atomically (temp file in the same root-owned directory, 0600 root, then mv).
 # Prints only "NAME set|removed in <file> (...)". Exit: 0 ok, 1 refused, 2 bad usage.
@@ -129,6 +132,12 @@ if [ "$UNSET" -eq 0 ]; then
   case "$VAL" in *\\*) die "the value contains a backslash: nothing written" ;; esac
 fi
 
+# compose.env: unquoted (see the usage text), so only values that need no quoting.
+PLAIN=0; [ "$(basename -- "$FILE")" = compose.env ] && PLAIN=1
+if [ "$UNSET" -eq 0 ] && [ "$PLAIN" -eq 1 ]; then
+  case "$VAL" in *[[:space:]\"\$#\`]*) die "compose.env takes plain NAME=value: the value has a blank, \", \$, # or a backtick: nothing written" ;; esac
+fi
+
 # A missing file is read as empty and created only by the final mv (no pre-created file to race).
 SRC_FILE=$FILE; [ -e "$FILE" ] || SRC_FILE=/dev/null
 removed=$(awk -v k="$NAME" '
@@ -138,8 +147,8 @@ removed=$(awk -v k="$NAME" '
   END { print n + 0 }' "$SRC_FILE")
 umask 077
 TMP=$(mktemp "$DIR/.env-set.XXXXXX") || die "cannot create a temp file"
-GGPIN_ENV_VALUE=$VAL awk -v k="$NAME" -v unset="$UNSET" '
-  BEGIN { v = ENVIRON["GGPIN_ENV_VALUE"]; q = sprintf("%c", 39) }
+GGPIN_ENV_VALUE=$VAL awk -v k="$NAME" -v unset="$UNSET" -v plain="$PLAIN" '
+  BEGIN { v = ENVIRON["GGPIN_ENV_VALUE"]; q = (plain == 1) ? "" : sprintf("%c", 39) }
   /^[[:space:]]*#/ { print; next }
   { l = $0; sub(/^[[:space:]]+/, "", l) }
   substr(l, 1, length(k) + 1) == k "=" { if (!unset && !done) { print k "=" q v q; done = 1 }; next }

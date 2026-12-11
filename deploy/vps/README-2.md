@@ -209,6 +209,9 @@ secret’lar `/etc/ggpin/secrets`.
 
 ```bash
 # kompyuterda (repo ildizidan): faqat deploy/ arxivlanadi
+# Windows: ishchi nusxadagi fayllar CRLF bo‘lishi mumkin (core.autocrlf) — VPS’da skriptlar `$'\r': command not found`
+# bilan yiqiladi. Arxivni commit’dan, CRLF’siz oling (2026-12-10 da shu xato bo‘lgan):
+#   git -c core.autocrlf=false archive --format=tar.gz -o ggpin-deploy.tgz origin/main:deploy
 tar --owner=0 --group=0 -czf ggpin-deploy.tgz -C deploy .
 scp ggpin-deploy.tgz <owner>@10.66.0.1:/tmp/
 # VPS’da
