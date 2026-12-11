@@ -15,26 +15,58 @@ import { FRAGMENT_CONFIRM_METHOD, FRAGMENT_PRODUCT_SPECS } from './fragment-form
 // `confirm_params`) nor its answer. The answer is read TOLERANTLY: a 200 JSON object without
 // `error` and without `ok: false` counts as accepted; keys we have not seen are only COUNTED (for
 // the log), never a latch. The first real payment must record it (docs/06).
+//
+// 2026-12-11, first mainnet order: every try failed, yet the Stars arrived (Fragment saw the
+// payment on chain). The log did not say WHY, so each failed try now leaves a short diagnosis:
+// the HTTP status, the shape and the top-level key names, and Fragment's own `error` text cut to
+// a safe charset. Never the body, a cookie or the request.
 
 /** Tries of confirmReq, with the pause before each try after the first. */
 export const CONFIRM_RETRY_DELAYS_MS: readonly number[] = [0, 2_000, 5_000];
 
 export type ConfirmAnswer =
-  { readonly kind: 'ACCEPTED'; readonly unknownKeys: number } | { readonly kind: 'REFUSED' };
+  | { readonly kind: 'ACCEPTED'; readonly unknownKeys: number }
+  | { readonly kind: 'REFUSED'; readonly why: string };
+
+/** Key names only, from a safe charset, a few of them: enough to recognise a shape in a log. */
+function keyNames(json: object): string {
+  const keys = Object.keys(json)
+    .slice(0, 8)
+    .map((key) => key.replace(/[^A-Za-z0-9_]/g, '?').slice(0, 24));
+  return `[${keys.join(',')}]`;
+}
+
+/** A thrown error's class or code, cut to a safe charset (SA L-1: a future error may carry any string). */
+function safeLabel(text: string): string {
+  return text.replace(/[^A-Za-z0-9_.:-]/g, '?').slice(0, 32);
+}
+
+/** Fragment's `error` value as a short, printable label (its UI messages are generic). */
+function errorLabel(value: unknown): string {
+  if (typeof value !== 'string') return typeof value;
+  return JSON.stringify(value.replace(/[^A-Za-z0-9 _.,:-]/g, '?').slice(0, 60));
+}
 
 /** The tolerant reading of a confirmReq answer (never throws). */
 export function readConfirmAnswer(raw: RawAnswer): ConfirmAnswer {
-  if (raw.status !== 200) return { kind: 'REFUSED' };
+  if (raw.status !== 200) return { kind: 'REFUSED', why: `HTTP ${String(raw.status)}` };
   let json: unknown;
   try {
     json = JSON.parse(raw.body) as unknown;
   } catch {
-    return { kind: 'REFUSED' };
+    return { kind: 'REFUSED', why: 'NOT_JSON' };
   }
-  if (typeof json !== 'object' || json === null || Array.isArray(json)) return { kind: 'REFUSED' };
-  if (Object.hasOwn(json, 'error')) return { kind: 'REFUSED' };
+  if (typeof json !== 'object' || json === null || Array.isArray(json)) {
+    return { kind: 'REFUSED', why: 'NOT_OBJECT' };
+  }
+  if (Object.hasOwn(json, 'error')) {
+    return {
+      kind: 'REFUSED',
+      why: `ERROR ${errorLabel(Reflect.get(json, 'error'))} keys=${keyNames(json)}`,
+    };
+  }
   const ok: unknown = Reflect.get(json, 'ok');
-  if (ok === false) return { kind: 'REFUSED' };
+  if (ok === false) return { kind: 'REFUSED', why: `OK_FALSE keys=${keyNames(json)}` };
   const unknownKeys = Object.keys(json).filter((key) => key !== 'ok').length;
   return { kind: 'ACCEPTED', unknownKeys };
 }
@@ -42,8 +74,8 @@ export function readConfirmAnswer(raw: RawAnswer): ConfirmAnswer {
 export type ConfirmOutcome =
   /** Fragment accepted it (`unknownKeys`: keys of its answer we have not recorded). */
   | { readonly kind: 'CONFIRMED'; readonly unknownKeys: number }
-  /** Every try failed: the owner is told; the order stays DELIVERED. */
-  | { readonly kind: 'FAILED' }
+  /** Every try failed (`tries`: one diagnosis each): the owner is told; the order stays DELIVERED. */
+  | { readonly kind: 'FAILED'; readonly tries: readonly string[] }
   /** Not a Fragment payout we can name (no req_id / product on the attempt): nothing to call. */
   | { readonly kind: 'SKIPPED' };
 
@@ -67,6 +99,7 @@ export async function confirmPaid(deps: ConfirmDeps, request: unknown): Promise<
   const product = productOf(request);
   if (reqId === null || product === null) return { kind: 'SKIPPED' };
   const spec = FRAGMENT_PRODUCT_SPECS[product];
+  const tries: string[] = [];
   for (const delay of CONFIRM_RETRY_DELAYS_MS) {
     if (delay > 0) await deps.sleep(delay);
     try {
@@ -80,9 +113,19 @@ export async function confirmPaid(deps: ConfirmDeps, request: unknown): Promise<
         () => false,
       );
       if (answer.kind === 'ACCEPTED') return { kind: 'CONFIRMED', unknownKeys: answer.unknownKeys };
-    } catch {
-      // Unavailable (session, rate limit, network): the next try, or FAILED.
+      tries.push(answer.why);
+    } catch (error: unknown) {
+      // Unavailable (session, rate limit, network): the next try, or FAILED. Only the error's
+      // class (and a code, if it has one) is kept: a message may carry a URL or a header.
+      const name = safeLabel(error instanceof Error ? error.name : 'unknown');
+      const code: unknown =
+        typeof error === 'object' && error !== null ? Reflect.get(error, 'code') : undefined;
+      tries.push(
+        typeof code === 'string' || typeof code === 'number'
+          ? `THROW ${name}:${safeLabel(String(code))}`
+          : `THROW ${name}`,
+      );
     }
   }
-  return { kind: 'FAILED' };
+  return { kind: 'FAILED', tries };
 }
