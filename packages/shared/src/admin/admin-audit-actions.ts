@@ -49,6 +49,12 @@ export const ADMIN_AUDIT_ACTIONS = [
   'ROUTE_UPDATE',
   // a catalog picture uploaded (D-105; the same file again writes nothing)
   'MEDIA_UPLOAD',
+  // broadcasts (D-72 (11), D-106)
+  'BROADCAST_CREATE',
+  'BROADCAST_UPDATE',
+  'BROADCAST_TEST',
+  'BROADCAST_SEND',
+  'BROADCAST_CANCEL',
   // settings
   'FX_SET',
   // admins
