@@ -11,6 +11,7 @@ import {
   productPath,
   type ProductLang,
 } from './product-support';
+import { settle } from '../support/settle';
 import { seriousViolations } from './shell-support';
 
 // The product pages (phase 8 S3) against the fixture catalog: both products, both languages. The
@@ -204,6 +205,8 @@ for (const lang of ['uz', 'ru'] as const satisfies ProductLang[]) {
           await openProduct(page, slug, lang);
           await page.getByRole('radiogroup').getByRole('radio').nth(1).click();
           await page.locator('main details').nth(2).locator('summary').click();
+          // The answer opens with a height/opacity transition: measure the settled frame.
+          await settle(page);
           expect(await seriousViolations(page)).toEqual([]);
         });
       }
