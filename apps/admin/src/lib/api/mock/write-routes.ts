@@ -1,7 +1,8 @@
 // Every write route of the dev mock, in one list for the transport. Owned in turn by S7b (users,
-// payments, cards), S8b (catalog), S9b (admins) and 9B-3 (the key void): each adds its module here.
+// payments, cards), S8b (catalog), S9b (admins), 9B-3 (the key void) and the broadcasts: each adds its module here.
 import type { MockRoute } from './router';
 import { adminWriteRoutes } from './write-admins';
+import { broadcastWriteRoutes } from './write-broadcasts';
 import { catalogWriteRoutes } from './write-catalog';
 import { mediaWriteRoutes } from './write-media';
 import { writeKeyRoutes } from './write-keys';
@@ -14,5 +15,6 @@ export const writeRoutes: readonly MockRoute[] = [
   ...catalogWriteRoutes,
   ...mediaWriteRoutes,
   ...adminWriteRoutes,
+  ...broadcastWriteRoutes,
   ...writeKeyRoutes,
 ];

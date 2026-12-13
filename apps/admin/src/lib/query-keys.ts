@@ -58,6 +58,12 @@ export const qk = {
     all: () => ['audit'] as const,
     list: (params: Params) => ['audit', 'list', params] as const,
   },
+  broadcasts: {
+    all: () => ['broadcasts'] as const,
+    list: (params: Params) => ['broadcasts', 'list', params] as const,
+    detail: (id: string) => ['broadcasts', 'detail', id] as const,
+    audience: (params: Params) => ['broadcasts', 'audience', params] as const,
+  },
   admins: {
     all: () => ['admins'] as const,
     list: () => ['admins', 'list'] as const,
@@ -81,6 +87,7 @@ export function invalidationsFor(kind: string): readonly (readonly unknown[])[] 
     admins: [qk.admins.all()],
     sessions: [qk.admins.all()],
     queues: [qk.infra.all()],
+    broadcasts: [qk.broadcasts.all()],
   };
   return [...(touched[area] ?? []), qk.audit.all()];
 }

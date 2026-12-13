@@ -1421,6 +1421,9 @@
         "catalog": {
           "skuCreate": "Yangi paket qo‘shish",
           "skuUpdate": "Paket narxi yoki o‘lchamini o‘zgartirish"
+        },
+        "broadcasts": {
+          "send": "Rassilkani yuborish"
         }
       }
     },

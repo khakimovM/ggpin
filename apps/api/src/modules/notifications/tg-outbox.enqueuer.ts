@@ -3,15 +3,24 @@ import { InjectQueue } from '@nestjs/bullmq';
 import {
   QUEUES,
   TG_OUTBOX_PRIORITY,
+  tgBroadcastJobSchema,
+  tgBroadcastPageJobSchema,
   tgOutboxJobSchema,
   type NotifySource,
+  type TgBroadcastJob,
   type TgOutboxJob,
   type TgOutboxPriority,
 } from '@repo/shared';
-import type { Queue } from 'bullmq';
+import type { Job, JobsOptions, Queue } from 'bullmq';
 import { laneOf, reserveChatSlot, slotScriptOnQueueClient } from './tg-outbox.slots';
 
 export const TG_OUTBOX_JOB_NAME = 'send';
+/** One broadcast message to one chat (docs/07 «Rassilka», `tgBroadcastJobSchema`). */
+export const TG_BROADCAST_JOB_NAME = 'broadcast';
+/** How long a broadcast message job id stays in Redis after it ran (3 days). */
+const BROADCAST_JOB_RETENTION_SEC = 3 * 24 * 60 * 60;
+/** The page job of a broadcast (`tgBroadcastPageJobSchema`). */
+export const TG_BROADCAST_PAGE_JOB_NAME = 'broadcast-page';
 
 /**
  * The one way to put a Telegram message on the outbox.
@@ -47,19 +56,63 @@ export class TgOutboxEnqueuer {
     source: NotifySource = 'api',
   ): Promise<void> {
     const data = tgOutboxJobSchema.parse(job);
-    const opts = { jobId: messageId, priority: TG_OUTBOX_PRIORITY[priority] };
+    await this.addSlotted(TG_OUTBOX_JOB_NAME, messageId, data, data.chatId, priority, source);
+  }
+
+  /**
+   * One broadcast message (ids only, docs/07 «Rassilka»), `bulk` priority: every order, payment
+   * and alert message of the same moment goes first. `messageId` is `bc-<broadcastId>-<userId>`,
+   * so a page queued twice (a restart) adds nothing the second time.
+   */
+  async enqueueBroadcast(messageId: string, job: TgBroadcastJob): Promise<void> {
+    const data = tgBroadcastJobSchema.parse(job);
+    await this.addSlotted(TG_BROADCAST_JOB_NAME, messageId, data, data.chatId, 'bulk', 'api', {
+      // The id is the "already queued" proof of a page re-run: keep it for days, not only the
+      // queue's last 1000 completions (a busy broadcast would evict them in under a minute).
+      // The job holds ids only (no text), so the longer retention keeps no message content.
+      removeOnComplete: { age: BROADCAST_JOB_RETENTION_SEC },
+      removeOnFail: { age: BROADCAST_JOB_RETENTION_SEC },
+    });
+  }
+
+  /** The page job of a broadcast, `delayMs` from now (its id names the cursor it starts at). */
+  async addBroadcastPage(jobId: string, broadcastId: string, delayMs: number): Promise<void> {
+    const data = tgBroadcastPageJobSchema.parse({ broadcastId });
+    const opts = { jobId, priority: TG_OUTBOX_PRIORITY.bulk };
+    await this.queue.add(
+      TG_BROADCAST_PAGE_JOB_NAME,
+      data,
+      delayMs > 0 ? { ...opts, delay: delayMs } : opts,
+    );
+  }
+
+  /** A job by id (the broadcast scheduler looks at its page job), or null. */
+  async job(jobId: string): Promise<Job | null> {
+    return (await this.queue.getJob(jobId)) ?? null;
+  }
+
+  private async addSlotted(
+    name: string,
+    messageId: string,
+    data: object,
+    chatId: string,
+    priority: TgOutboxPriority,
+    source: NotifySource,
+    retention: JobsOptions = {},
+  ): Promise<void> {
+    const opts = { ...retention, jobId: messageId, priority: TG_OUTBOX_PRIORITY[priority] };
     const lane = laneOf(priority, source);
     const delay =
       lane === null
         ? 0
         : await reserveChatSlot(
             slotScriptOnQueueClient(await this.queue.client),
-            data.chatId,
+            chatId,
             messageId,
             this.queue.toKey(messageId),
             lane,
           );
-    await this.queue.add(TG_OUTBOX_JOB_NAME, data, delay > 0 ? { ...opts, delay } : opts);
+    await this.queue.add(name, data, delay > 0 ? { ...opts, delay } : opts);
   }
 
   /**

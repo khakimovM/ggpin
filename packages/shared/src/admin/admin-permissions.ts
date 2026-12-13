@@ -186,6 +186,21 @@ export const ADMIN_PERMISSIONS: Readonly<Record<AdminPermission, AdminPermission
     // A catalog picture (D-105): OWNER like every catalog write, no code (it prices nothing and
     // shows nowhere until a product update points imageUrl at it).
     'catalog.mediaUpload': write(OWNER, post('media'), ['MEDIA_UPLOAD']),
+    // Broadcasts (D-72 (11), (12), D-106): OWNER composes, tests on itself and sends; OPERATOR and
+    // SUPPORT only read. The send always asks for the bot code (owner 2026-12-13, D-106) after the
+    // mandatory test to the owner's own Telegram; every start raises the owners' adminAction alert.
+    'broadcasts.read': read(
+      ALL,
+      get('broadcasts'),
+      get('broadcasts/audience'),
+      get('broadcasts/:id'),
+    ),
+    'broadcasts.create': write(OWNER, post('broadcasts'), ['BROADCAST_CREATE']),
+    'broadcasts.update': write(OWNER, patch('broadcasts/:id'), ['BROADCAST_UPDATE']),
+    'broadcasts.test': write(OWNER, post('broadcasts/:id/test'), ['BROADCAST_TEST']),
+    // Owner decision 2026-12-13 (D-106): every send to all users takes a fresh code.
+    'broadcasts.send': write(OWNER, post('broadcasts/:id/send'), ['BROADCAST_SEND'], ALWAYS),
+    'broadcasts.cancel': write(OWNER, post('broadcasts/:id/cancel'), ['BROADCAST_CANCEL']),
     'fx.set': write(OWNER, post('fx'), ['FX_SET'], { otp: 'RULE' }),
     'admins.create': write(OWNER, post('admins'), ['ADMIN_CREATE'], ALWAYS),
     'admins.update': write(OWNER, patch('admins/:id'), ['ADMIN_UPDATE'], ALWAYS),

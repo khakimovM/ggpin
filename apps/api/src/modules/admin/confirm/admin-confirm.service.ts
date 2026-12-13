@@ -17,6 +17,9 @@ import { creditOtpFlags } from '../../payments/review-credit.checks';
 import { ReviewCreditService } from '../../payments/review-credit.service';
 import { adjustBindingFlags, refuseUnconfirmedSets } from '../../wallet/wallet-admin.input';
 import { WalletAdminService } from '../../wallet/wallet-admin.service';
+import { broadcastStatusOf } from '../broadcast/admin-broadcast.mapper';
+import { AdminBroadcastRepository } from '../broadcast/admin-broadcast.repository';
+import { broadcastError } from '../broadcast/admin-broadcast.rules';
 import type { AdminPrincipal } from '../common/admin-request';
 import { AdminSkuStepUpView } from '../catalog/admin-catalog-sku-step-up';
 import { AdminCatalogWriteRepository } from '../catalog/admin-catalog-write.repository';
@@ -62,6 +65,7 @@ export class AdminConfirmService {
     private readonly admins: AdminConfirmAdminsView,
     private readonly userActions: AdminUserActionsRepository,
     catalog: AdminCatalogWriteRepository,
+    private readonly broadcasts: AdminBroadcastRepository,
   ) {
     this.skus = new AdminSkuStepUpView(catalog);
   }
@@ -214,9 +218,24 @@ export class AdminConfirmService {
         const sku = await this.skus.create(body.targetId, body);
         return { otp: { thresholdTiyin }, flags: [], subject: { sku } };
       }
+      case 'broadcasts.send': {
+        // D-106: always the code. None for a broadcast that cannot be sent as it stands (unknown,
+        // no longer a draft, no test after the last edit): the send's own first refusals, so the
+        // daily code limit is not spent on it. The send checks again under its locks.
+        await this.sendable(body.targetId);
+        return { otp: { thresholdTiyin }, flags: [], subject: {} };
+      }
       default:
         // Not served in this slice: the same 404 as the action's own (absent) route.
         throw new AppError('NOT_FOUND');
     }
+  }
+
+  private async sendable(id: string): Promise<void> {
+    const row = await this.broadcasts.find(this.broadcasts.client(), id);
+    if (row === null) throw new AppError('NOT_FOUND');
+    if (broadcastStatusOf(row) !== 'DRAFT')
+      throw broadcastError('broadcast', 'BROADCAST_NOT_DRAFT');
+    if (row.testSentAt === null) throw broadcastError('broadcast', 'BROADCAST_TEST_REQUIRED');
   }
 }

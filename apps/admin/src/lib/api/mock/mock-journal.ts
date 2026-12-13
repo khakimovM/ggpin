@@ -74,6 +74,11 @@ const JournalSchema = z.object({
     })
     .prefault({}),
   /**
+   * Broadcasts written in the mock: the whole stored record by id (a fixture's id overrides the
+   * fixture). Loose here; broadcasts-views.ts parses every record with its shared schema.
+   */
+  broadcasts: z.record(z.string(), z.record(z.string(), z.unknown())).default({}),
+  /**
    * Voided keys (9B-3, docs/04 «Kalitni bekor qilish»): `<adminId>|<key>` → the tombstone's audit
    * id and time. A write with such a key is 409, a void again is VOIDED with the same row.
    */

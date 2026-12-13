@@ -4,6 +4,8 @@ import { DelayedError, type Job } from 'bullmq';
 import type { AppConfig } from '../../../config/config.module';
 import type { RedisService } from '../../../infra/redis/redis.service';
 import type { UsersService } from '../../users/users.service';
+import type { BroadcastDelivery } from '../broadcast/broadcast-delivery';
+import type { BroadcastPager } from '../broadcast/broadcast-pager';
 import { TgOutboxConsumer } from '../tg-outbox.consumer';
 import { SLOT_RETRY_OFFSET_MS, chatGridKey, chatSeenKey } from '../tg-outbox.slots';
 
@@ -22,11 +24,13 @@ function setup(turn: number, gate: 'OK' | null) {
   const send = jest.fn(() => Promise.resolve());
   const redis = { client: { set, pttl, eval: redisEval, zrem, hdel } } as unknown as RedisService;
   const consumer = new TgOutboxConsumer(
-    { send },
+    { send, sendBroadcast: jest.fn() },
     { now: () => new Date() },
     redis,
     {} as UsersService,
     { MINI_APP_URL: 'https://shop.test/tg', WEB_URL: 'https://site.test' } as unknown as AppConfig,
+    {} as BroadcastDelivery,
+    {} as BroadcastPager,
   );
   const moveToDelayed = jest.fn().mockResolvedValue(undefined);
   const job = (priority: number): Job =>

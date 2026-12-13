@@ -27,7 +27,8 @@
         "catalog": "Katalog",
         "finance": "Moliya",
         "infra": "Infratuzilma",
-        "system": "Tizim"
+        "system": "Tizim",
+        "marketing": "Marketing"
       },
       "dashboard": "Dashboard",
       "orders": "Buyurtmalar",
@@ -41,7 +42,8 @@
       "fragment": "Fragment sessiyasi",
       "queues": "Navbatlar",
       "audit": "Audit log",
-      "admins": "Adminlar"
+      "admins": "Adminlar",
+      "broadcasts": "Rassilka"
     },
     "login": {
       "title": "Admin panel",
@@ -1129,6 +1131,13 @@
       "rateMismatch": "Qayta kiritilgan kurs o‘rnatilayotgan kursga teng emas",
       "adminExists": "Bu Telegram ID bilan admin allaqachon bor",
       "ownerRow": "OWNERʼni panelda o‘zgartirib bo‘lmaydi — faqat CLI orqali",
+      "broadcastNotDraft": "Rassilka endi qoralama emas: sahifani yangilang",
+      "broadcastFinished": "Rassilka allaqachon tugagan: uni bekor qilib bo‘lmaydi",
+      "broadcastTestRequired": "Avval o‘zingizga test yuboring: tahrirdan keyin qayta test kerak",
+      "broadcastDailyLimit": "Bugun 2 ta rassilka boshlangan: keyingisini ertaga yuboring",
+      "broadcastAlreadySending": "Boshqa rassilka hozir yuborilmoqda: u tugashini kuting",
+      "broadcastEmptyAudience": "Bu auditoriyada hozir hech kim yo‘q",
+      "captionTooLong": "Rasm bilan matn 1024 belgidan oshmasligi kerak",
       "invalid": "Maʼlumot noto‘g‘ri. Maydonlarni tekshiring.",
       "unknown": "Maʼlumot qabul qilinmadi. Maydonlarni tekshiring."
     },
@@ -1247,7 +1256,194 @@
         "paymentReconcile": "To‘lov solishtirildi",
         "idempotencyVoid": "Amal kaliti bekor qilindi",
         "userPhoneView": "Telefon raqami to‘liq ko‘rildi",
-        "bankMessageRawView": "Bank xabarining xom matni ko‘rildi"
+        "bankMessageRawView": "Bank xabarining xom matni ko‘rildi",
+        "broadcastCreate": "Rassilka yaratildi",
+        "broadcastUpdate": "Rassilka tahrirlandi",
+        "broadcastTest": "Rassilka test qilindi",
+        "broadcastSend": "Rassilka yuborish boshlandi",
+        "broadcastCancel": "Rassilka bekor qilindi"
+      }
+    },
+    "broadcast": {
+      "status": {
+        "DRAFT": "Qoralama",
+        "SENDING": "Yuborilmoqda",
+        "DONE": "Yuborildi",
+        "CANCELLED": "Bekor qilingan"
+      },
+      "list": {
+        "new": "Yangi rassilka",
+        "statusFilter": "Holat",
+        "empty": "Rassilkalar hali yo‘q",
+        "emptyBody": "Xabar yozing, o‘zingizga test qiling, keyin foydalanuvchilarga yuboring.",
+        "emptyFiltered": "Bu holatda rassilka yo‘q",
+        "autoRefresh": "Rassilka yuborilmoqda: ro‘yxat har 5 soniyada yangilanadi",
+        "col": {
+          "status": "Holat",
+          "text": "Matn",
+          "audience": "Auditoriya",
+          "image": "Rasm",
+          "report": "Hisobot",
+          "created": "Yaratilgan",
+          "started": "Boshlangan",
+          "finished": "Tugagan"
+        },
+        "hasImage": "Rasm bor",
+        "noImage": "Rasmsiz",
+        "report": "Yetkazildi {sent, number}, xato {failed, number}, bloklagan {blocked, number}"
+      },
+      "audience": {
+        "title": "Auditoriya",
+        "all": "Hammasi",
+        "allHint": "Botning barcha foydalanuvchilari",
+        "locale": "Til bo‘yicha",
+        "localeHint": "Tanlangan tildagi foydalanuvchilar",
+        "active": "Faol foydalanuvchilar",
+        "activeHint": "Oxirgi N kunda botga yoki Mini Appʼga kirganlar",
+        "buyers": "Xarid qilganlar",
+        "buyersHint": "Kamida bitta buyurtmasi yetkazilganlar",
+        "labelLocale": "Til: {locale, select, uz {o‘zbekcha} ru {ruscha} other {{locale}}}",
+        "labelActive": "Oxirgi {days, number} kunda faol",
+        "localeField": "Til",
+        "localeUz": "O‘zbekcha",
+        "localeRu": "Ruscha",
+        "daysField": "Necha kun ichida faol",
+        "daysHint": "1 dan 365 gacha",
+        "daysInvalid": "1 dan 365 gacha butun son kiriting",
+        "count": "{count, number} kishi",
+        "recipients": "Qabul qiluvchilar: {count, number} kishi",
+        "counting": "Hisoblanmoqda…",
+        "countFailed": "Sonini olib bo‘lmadi",
+        "excluded": "Yangiliklarni o‘chirganlar, bloklanganlar va botni bloklaganlar kirmaydi."
+      },
+      "form": {
+        "newTitle": "Yangi rassilka",
+        "content": "Xabar",
+        "langLabel": "Xabar tili",
+        "langUz": "O‘zbekcha",
+        "langRu": "Ruscha",
+        "textUz": "Matn (o‘zbekcha)",
+        "textRu": "Matn (ruscha)",
+        "textHint": "Oddiy matn: formatlash ishlamaydi, qatorlar saqlanadi.",
+        "counter": "{length, number} / {max, number}",
+        "captionNote": "Rasm bor: matn rasm izohi bo‘ladi, {max, number} belgigacha.",
+        "required": "Matnni yozing",
+        "tooLong": "Matn {max, number} belgidan oshmasligi kerak",
+        "captionTooLong": "Rasm bilan matn {max, number} belgidan oshmasligi kerak: matnni qisqartiring yoki rasmni olib tashlang",
+        "invalid": "Matnda ruxsat etilmagan yashirin belgi bor",
+        "langIssue": "Bu tildagi matnda xato bor",
+        "button": {
+          "title": "Tugma (ixtiyoriy)",
+          "textUz": "Tugma matni (o‘zbekcha)",
+          "textRu": "Tugma matni (ruscha)",
+          "url": "Tugma havolasi",
+          "urlHint": "Faqat https:// havola, masalan https://t.me/…",
+          "incomplete": "Tugma uchun uchala maydonni to‘ldiring yoki hammasini bo‘sh qoldiring",
+          "httpsOnly": "Havola https:// bilan boshlanadigan to‘liq manzil bo‘lishi kerak",
+          "textTooLong": "Tugma matni {max, number} belgigacha",
+          "textInvalid": "Tugma matni bir qatorli bo‘lsin"
+        },
+        "image": {
+          "label": "Rasm (ixtiyoriy)",
+          "hint": "PNG, JPEG yoki WEBP, {maxKb, number} KB gacha. Rasm bilan matn izoh bo‘ladi: 1024 belgigacha.",
+          "previewAlt": "Rassilka rasmi",
+          "chosenAlt": "Tanlangan rasm",
+          "none": "Rasm yo‘q",
+          "attached": "Rasm biriktirilgan",
+          "pick": "Fayl tanlash",
+          "pickAnother": "Boshqa fayl",
+          "upload": "Yuklash",
+          "discard": "Tanlovni bekor qilish",
+          "remove": "Rasmni olib tashlash",
+          "restore": "Avvalgi rasmga qaytarish",
+          "chosen": "{name} · {sizeKb, number} KB",
+          "notSaved": "Rasm o‘zgardi, hali saqlanmagan: «Saqlash»ni bosing.",
+          "wrongType": "Faqat PNG, JPEG yoki WEBP fayl tanlang (SVG va boshqa turlar qabul qilinmaydi).",
+          "tooLarge": "Fayl {maxKb, number} KB dan katta. Kichikroq rasm tanlang.",
+          "readFailed": "Faylni o‘qib bo‘lmadi. Qayta tanlang.",
+          "uploaded": "Rasm tayyor: uni rassilkaga biriktirish uchun «Saqlash»ni bosing.",
+          "dialog": {
+            "title": "Rasmni yuklash",
+            "body": "{name} ({sizeKb, number} KB) serverga yuklanadi. Rassilkaga u «Saqlash»dan keyin biriktiriladi.",
+            "cta": "Yuklash"
+          }
+        },
+        "unsaved": "Saqlanmagan o‘zgarishlar bor",
+        "noChanges": "O‘zgarish yo‘q",
+        "fixErrors": "Saqlashdan oldin xatolarni tuzating",
+        "reset": "Tiklash",
+        "save": "Saqlash",
+        "retestNote": "Tahrirdan keyin qayta test kerak",
+        "dialog": {
+          "titleNew": "Rassilkani yaratish",
+          "titleEdit": "Qoralamani saqlash",
+          "bodyNew": "Qoralama saqlanadi. Yuborishdan oldin uni o‘zingizga test qilasiz.",
+          "bodyEdit": "Qoralama yangilanadi. Oldingi test bekor bo‘ladi: yuborishdan oldin qayta test qiling.",
+          "cta": "Saqlash"
+        }
+      },
+      "preview": {
+        "title": "Telegram ko‘rinishi",
+        "langLabel": "Ko‘rinish tili",
+        "uz": "O‘zbekcha",
+        "ru": "Русский",
+        "empty": "Matn shu yerda ko‘rinadi",
+        "imageAlt": "Rassilka rasmi",
+        "imageMissing": "Rasm",
+        "opensLink": "havola"
+      },
+      "detail": {
+        "title": "Rassilka",
+        "notFound": "Rassilka topilmadi",
+        "createdBy": "{name} yaratgan · {time}",
+        "readOnly": "Faqat ko‘rish: tahrirlash va yuborish faqat OWNER uchun.",
+        "facts": "Holat",
+        "audience": "Auditoriya",
+        "recipients": "Qabul qiluvchilar",
+        "testSentAt": "Test",
+        "notTested": "Test qilinmagan",
+        "started": "Boshlangan",
+        "finished": "Tugagan",
+        "report": "Hisobot",
+        "sent": "Yetkazildi",
+        "failed": "Xato",
+        "blocked": "Botni bloklagan",
+        "progress": "Yuborilmoqda… {done, number} / {total, number}",
+        "percent": "{percent, number}%",
+        "autoRefresh": "Holat har 3 soniyada yangilanadi"
+      },
+      "actions": {
+        "title": "Yuborish",
+        "test": "O‘zimga test",
+        "testDone": "Test yuborildi, Telegramʼingizni tekshiring",
+        "testedAt": "Test yuborilgan: {time}",
+        "testFirst": "Yuborishdan oldin o‘zingizga test qiling",
+        "saveFirst": "Avval o‘zgarishlarni saqlang",
+        "rules": "Kuniga ko‘pi bilan 2 ta rassilka. Yuborishda bot sizga tasdiqlash kodini yuboradi.",
+        "send": "Yuborish",
+        "cancel": "Rassilkani bekor qilish",
+        "started": "Yuborish boshlandi",
+        "cancelled": "Rassilka bekor qilindi",
+        "testDialog": {
+          "title": "O‘zimga test",
+          "body": "Xabarning o‘zbekcha va ruscha nusxasi sizning Telegramʼingizga yuboriladi.",
+          "cta": "Testni yuborish"
+        },
+        "sendDialog": {
+          "title": "Rassilkani yuborish",
+          "body": "Xabar {count, number} kishiga yuboriladi. Auditoriya: {audience}.",
+          "after": "Boshlangach matnni o‘zgartirib bo‘lmaydi, faqat to‘xtatish mumkin.",
+          "counting": "Qabul qiluvchilar soni hisoblanmoqda…",
+          "countFailed": "Qabul qiluvchilar sonini olib bo‘lmadi.",
+          "empty": "Bu auditoriyada hozir hech kim yo‘q: yuborib bo‘lmaydi.",
+          "cta": "Yuborish"
+        },
+        "cancelDialog": {
+          "title": "Rassilkani bekor qilish",
+          "bodyDraft": "Qoralama bekor qilinadi va uni yuborib bo‘lmaydi.",
+          "bodySending": "Yuborish to‘xtatiladi. Kimga yetib borgan bo‘lsa, o‘sha xabar qoladi.",
+          "cta": "Bekor qilish"
+        }
       }
     }
   }

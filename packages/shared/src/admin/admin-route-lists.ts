@@ -48,5 +48,6 @@ export const ADMIN_OTP_PERMISSIONS = Object.freeze([
   'admins.update',
   'admins.sessionsRevoke',
   'sessions.revoke',
+  'broadcasts.send',
 ] as const satisfies readonly AdminPermission[]);
 export type AdminOtpPermission = (typeof ADMIN_OTP_PERMISSIONS)[number];

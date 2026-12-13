@@ -4,6 +4,7 @@ import type { CardPauseService } from '../../../payments/card-pause.service';
 import type { ReviewCreditService } from '../../../payments/review-credit.service';
 import type { WalletAdminService } from '../../../wallet/wallet-admin.service';
 import type { AdminCatalogWriteRepository } from '../../catalog/admin-catalog-write.repository';
+import type { AdminBroadcastRepository } from '../../broadcast/admin-broadcast.repository';
 import type { AdminPrincipal } from '../../common/admin-request';
 import type { AdminPaymentsReadService } from '../../payments/admin-payments-read.service';
 import type { AdminUserActionsRepository } from '../../users/admin-user-actions.repository';
@@ -63,6 +64,7 @@ function setup(options: Options = {}) {
     {} as AdminConfirmAdminsView,
     userActions as unknown as AdminUserActionsRepository,
     catalog as unknown as AdminCatalogWriteRepository,
+    {} as AdminBroadcastRepository,
   );
   const principal = {
     sessionId: 's1',

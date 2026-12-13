@@ -6,6 +6,9 @@ import { CLOCK, type Clock } from '../../common/clock/clock';
 import { APP_CONFIG, type AppConfig } from '../../config/config.module';
 import { RedisService } from '../../infra/redis/redis.service';
 import { UsersService } from '../users/users.service';
+import { BroadcastDelivery } from './broadcast/broadcast-delivery';
+import { BroadcastPager } from './broadcast/broadcast-pager';
+import type { OutboxJobControl } from './broadcast/outbox-job-control';
 import { maskChatId, maskChatInJobId } from './chat-id-mask';
 import {
   hasOnlyOwnButtonLinks,
@@ -13,6 +16,7 @@ import {
   type OutboxButtonOrigins,
 } from './outbox-button-origins';
 import { chatGateKey } from './tg-outbox.gate-key';
+import { TG_BROADCAST_JOB_NAME, TG_BROADCAST_PAGE_JOB_NAME } from './tg-outbox.enqueuer';
 import { TG_OUTBOX_SENDER, type TgOutboxSender } from './tg-outbox.sender';
 import { SLOT_RETRY_OFFSET_MS, chatTurn, releaseChatSlot, slotScriptOn } from './tg-outbox.slots';
 
@@ -54,11 +58,21 @@ export class TgOutboxConsumer {
     private readonly redis: RedisService,
     private readonly users: UsersService,
     @Inject(APP_CONFIG) config: AppConfig,
+    private readonly broadcasts: BroadcastDelivery,
+    private readonly pager: BroadcastPager,
   ) {
     this.origins = outboxButtonOrigins(config);
   }
 
   async handle(job: Job, token: string | undefined): Promise<void> {
+    // Broadcasts (docs/07 «Rassilka»): ids-only jobs rendered from the database when they send.
+    if (job.name === TG_BROADCAST_JOB_NAME || job.name === TG_BROADCAST_PAGE_JOB_NAME) {
+      if (token === undefined) throw new Error('worker token missing');
+      const ctl = this.control(job, token);
+      return job.name === TG_BROADCAST_JOB_NAME
+        ? this.broadcasts.deliver(job, ctl)
+        : this.pager.run(job, ctl);
+    }
     const parsed = tgOutboxJobSchema.safeParse(job.data);
     if (!parsed.success) {
       this.log(job, 'invalid-payload');
@@ -78,6 +92,21 @@ export class TgOutboxConsumer {
       await this.mapError(error, job, token, data.chatId);
     }
     this.log(job, 'sent', data.chatId);
+  }
+
+  /** The gate and error mapping of this consumer, lent to a broadcast handler. */
+  private control(job: Job, token: string): OutboxJobControl {
+    return {
+      takeGate: (chatId) => this.takeGate(job, token, chatId),
+      fail: async (error, chatId) => {
+        await this.mapError(error, job, token, chatId);
+        throw error;
+      },
+      log: (outcome, chatId) => {
+        this.log(job, outcome, chatId);
+      },
+      lastAttempt: () => job.attemptsMade + 1 >= (job.opts.attempts ?? 1),
+    };
   }
 
   /** Takes the chat's send gate, or delays the job (no attempt spent) and stops this run. */
