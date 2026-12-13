@@ -1,8 +1,8 @@
 import type { AdminBroadcast } from '@repo/shared';
 import { Icon } from '@repo/ui';
-import { Moon, RefreshCw } from 'lucide-react';
+import { RefreshCw } from 'lucide-react';
 import { useTranslations } from 'use-intl';
-import { formatCount, formatDateTime, formatTime } from '../../lib/format';
+import { formatCount, formatDateTime } from '../../lib/format';
 import { KeyValues } from '../common/KeyValues';
 import { Panel } from '../common/Panel';
 import { BroadcastStatusTag } from './BroadcastStatusTag';
@@ -17,7 +17,7 @@ export function progressPercent(processed: number, total: number): number {
 /**
  * The broadcast's state (AdminOps.dc.html `broadcast` sending block): status, audience, who it
  * reaches, the test and the run times, then the report (delivered / failed / blocked the bot) with
- * the progress while SENDING and the quiet-hours pause when the server reports one.
+ * the progress while SENDING.
  */
 export function BroadcastReport({ broadcast }: { broadcast: AdminBroadcast }) {
   const t = useTranslations();
@@ -66,17 +66,6 @@ export function BroadcastReport({ broadcast }: { broadcast: AdminBroadcast }) {
           },
         ]}
       />
-      {broadcast.pausedUntil === null ? null : (
-        <p
-          role="status"
-          className="m-0 flex items-center gap-2 rounded-[10px] bg-warning-soft px-3 py-2 text-xs leading-4 font-bold text-warning-text"
-        >
-          <Icon icon={Moon} size={14} />
-          {t('admin.broadcast.detail.paused', {
-            time: formatTime(broadcast.pausedUntil).slice(0, 5),
-          })}
-        </p>
-      )}
       {broadcast.startedAt === null ? null : (
         <div className="flex flex-col gap-2 rounded-[10px] bg-muted p-3">
           <h3 className="m-0 text-xs leading-4 font-extrabold">

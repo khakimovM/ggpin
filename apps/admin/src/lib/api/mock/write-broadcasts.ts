@@ -1,12 +1,13 @@
 // Broadcast writes of the dev mock (docs/07 «Rassilka», D-72 (11), D-106). Like the API: OWNER
-// only, no code; edit, test and send only from DRAFT; send needs a test after the last edit, no
-// other SENDING one, at most BROADCAST_DAILY_MAX started per Tashkent day, outside the quiet hours
-// (the `broadcastQuiet` switch of the mock state) and a non-empty audience; cancel from DRAFT or
-// SENDING, a second cancel writes nothing, a finished one is refused.
+// only; edit, test and send only from DRAFT; send always needs the step-up code, a test after the
+// last edit, no other SENDING one, at most BROADCAST_DAILY_MAX started per Tashkent day and a
+// non-empty audience, at any hour; cancel from DRAFT or SENDING, a second cancel writes nothing, a
+// finished one is refused.
 import {
   AdminBroadcastDraftBodySchema,
   AdminBroadcastEmptyBodySchema,
   AdminBroadcastResponseSchema,
+  AdminBroadcastSendBodySchema,
   broadcastCaptionProblems,
   mediaPathOf,
   type AdminBroadcast,
@@ -18,7 +19,7 @@ import { BROADCAST_FIXTURES, mockAudienceCount } from './fixtures-broadcasts';
 import { broadcastView, broadcastsView, countersOf, tashkentDay } from './broadcasts-views';
 import { readMockState } from './mock-state';
 import { fail, ok, type MockReply, type MockRoute } from './router';
-import { fieldError, writeRoute, type WriteContext } from './write-kit';
+import { checkCode, fieldError, writeRoute, type WriteContext } from './write-kit';
 
 /** Started broadcasts per Tashkent day (docs/07 «Rassilka»). */
 export const MOCK_BROADCAST_DAILY_MAX = 2;
@@ -81,7 +82,6 @@ function current(context: WriteContext<object>): AdminBroadcast | null {
 
 function sendRule(context: WriteContext<object>, target: AdminBroadcast): MockReply | null {
   if (target.testSentAt === null) return refuse('BROADCAST_TEST_REQUIRED');
-  if (readMockState().broadcastQuiet) return refuse('BROADCAST_QUIET_HOURS');
   const all = broadcastsView(context.now, context.journal);
   if (all.some((one) => one.status === 'SENDING')) return refuse('BROADCAST_ALREADY_SENDING');
   const today = tashkentDay(context.now.toISOString());
@@ -96,7 +96,7 @@ function sendRule(context: WriteContext<object>, target: AdminBroadcast): MockRe
 }
 
 function step(
-  name: 'test' | 'send' | 'cancel',
+  name: 'test' | 'cancel',
   permission: AdminPermission,
   run: (context: WriteContext<object>, target: AdminBroadcast) => MockReply,
 ): MockRoute {
@@ -113,6 +113,22 @@ function step(
 }
 
 const now = (context: WriteContext<object>) => context.now.toISOString();
+
+/** A send whose code was accepted: the API's refusals, then SENDING. */
+function started(context: WriteContext<object>, target: AdminBroadcast): MockReply {
+  if (target.status !== 'DRAFT') return refuse('BROADCAST_NOT_DRAFT');
+  const refused = sendRule(context, target);
+  if (refused !== null) return refused;
+  const at = now(context);
+  const next: AdminBroadcast = {
+    ...target,
+    status: 'SENDING',
+    recipientCount: mockAudienceCount(target.audience, false),
+    startedAt: at,
+    updatedAt: at,
+  };
+  return saved(context, next, 'BROADCAST_SEND');
+}
 
 export const broadcastWriteRoutes: readonly MockRoute[] = [
   writeRoute({
@@ -134,7 +150,6 @@ export const broadcastWriteRoutes: readonly MockRoute[] = [
         testSentAt: null,
         startedAt: null,
         finishedAt: null,
-        pausedUntil: null,
         createdAt: at,
         updatedAt: at,
         createdBy: context.admin,
@@ -173,19 +188,17 @@ export const broadcastWriteRoutes: readonly MockRoute[] = [
       'BROADCAST_TEST',
     );
   }),
-  step('send', 'broadcasts.send', (context, target) => {
-    if (target.status !== 'DRAFT') return refuse('BROADCAST_NOT_DRAFT');
-    const refused = sendRule(context, target);
-    if (refused !== null) return refused;
-    const at = now(context);
-    const next: AdminBroadcast = {
-      ...target,
-      status: 'SENDING',
-      recipientCount: mockAudienceCount(target.audience, false),
-      startedAt: at,
-      updatedAt: at,
-    };
-    return saved(context, next, 'BROADCAST_SEND');
+  writeRoute({
+    pattern: '/admin/broadcasts/:id/send',
+    permission: 'broadcasts.send',
+    body: AdminBroadcastSendBodySchema,
+    response: AdminBroadcastResponseSchema,
+    run: (context) => {
+      const target = current(context);
+      if (target === null) return fail('NOT_FOUND');
+      const confirmation = { action: 'broadcasts.send' as const, targetId: target.id };
+      return checkCode(context, { required: true, confirmation }) ?? started(context, target);
+    },
   }),
   step('cancel', 'broadcasts.cancel', (context, target) => {
     if (target.status === 'DONE') return refuse('BROADCAST_FINISHED');
@@ -197,7 +210,6 @@ export const broadcastWriteRoutes: readonly MockRoute[] = [
       ...target,
       status: 'CANCELLED',
       recipientCount: null,
-      pausedUntil: null,
       finishedAt: at,
       updatedAt: at,
     };

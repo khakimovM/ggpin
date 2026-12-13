@@ -4,11 +4,14 @@ import { CircleCheck, Send, UserRound, XCircle } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslations } from 'use-intl';
 import { broadcastStep, type BroadcastStep } from '../../lib/api/broadcasts';
+import { requestConfirmation } from '../../lib/api/confirmations';
 import { NotSentError } from '../../lib/api/errors';
 import { formatDateTime } from '../../lib/format';
+import { ConfirmCodeStep } from '../common/ConfirmCodeStep';
 import { Panel } from '../common/Panel';
 import { ReasonDialog } from '../common/ReasonDialog';
 import { useAdminAction } from '../common/use-admin-action';
+import { useCodeStep } from '../common/use-code-step';
 import { useAudienceCount } from './broadcast-queries';
 import { useAudienceLabel } from './use-audience-label';
 
@@ -76,8 +79,9 @@ function SendCount({
 
 /**
  * OWNER's steps on a broadcast (docs/07 «Rassilka»): «O‘zimga test» (uz and ru to the owner's own
- * Telegram), «Yuborish» only after a test of the saved text and with a confirmation that names the
- * fresh recipient count, «Bekor qilish» while DRAFT or SENDING. Hidden for other roles (UX only).
+ * Telegram), «Yuborish» only after a test of the saved text, with a confirmation that names the
+ * fresh recipient count and the step-up code from the bot (D-106), «Bekor qilish» while DRAFT or
+ * SENDING. Hidden for other roles (UX only).
  */
 export function BroadcastActions({ broadcast, dirty }: Props) {
   const t = useTranslations();
@@ -91,6 +95,8 @@ export function BroadcastActions({ broadcast, dirty }: Props) {
     cancel: (draft || broadcast.status === 'SENDING') && act.can('broadcasts.cancel'),
   };
   const count = useAudienceCount(broadcast.audience, open === 'send');
+  const sendBinding = { action: 'broadcasts.send', targetId: broadcast.id } as const;
+  const code = useCodeStep(can.send ? sendBinding : null);
   if (!can.test && !can.send && !can.cancel) return null;
   const tested = broadcast.testSentAt !== null;
   const sendReady = tested && !dirty;
@@ -102,8 +108,13 @@ export function BroadcastActions({ broadcast, dirty }: Props) {
     textField: 'none' as const,
     onOutcomeFound: (applied: Parameters<typeof act.found>[1]) => act.found(KIND[step], applied),
   });
-  const run = async (step: BroadcastStep, idempotencyKey: string, detail?: string) => {
-    const result = await broadcastStep(broadcast.id, step, idempotencyKey);
+  const run = async (
+    step: BroadcastStep,
+    idempotencyKey: string,
+    detail?: string,
+    body?: Parameters<typeof broadcastStep>[3],
+  ) => {
+    const result = await broadcastStep(broadcast.id, step, idempotencyKey, body);
     act.finished(KIND[step], result, detail);
     return result;
   };
@@ -183,13 +194,30 @@ export function BroadcastActions({ broadcast, dirty }: Props) {
           title={t('admin.broadcast.actions.sendDialog.title')}
           icon={Send}
           submitLabel={t('admin.broadcast.actions.sendDialog.cta')}
-          extraValid={sendReady && count.count !== undefined && count.count > 0}
+          extraValid={
+            sendReady && count.count !== undefined && count.count > 0 && code.otp !== null
+          }
+          onRestart={code.reset}
           onSubmit={async ({ idempotencyKey }) => {
-            if (!sendReady) throw new NotSentError();
-            await run('send', idempotencyKey, t('admin.broadcast.actions.started'));
+            if (!sendReady || code.otp === null) throw new NotSentError();
+            try {
+              await run('send', idempotencyKey, t('admin.broadcast.actions.started'), {
+                otp: code.otp,
+              });
+            } catch (error) {
+              code.refused(error);
+              throw error;
+            }
           }}
         >
           <SendCount broadcast={broadcast} count={count} />
+          <ConfirmCodeStep
+            key={code.binding}
+            requestCode={() => requestConfirmation(sendBinding)}
+            onChange={code.setOtp}
+            problem={code.problem}
+            onCodeRequested={code.clearProblem}
+          />
         </ReasonDialog>
       ) : null}
       {can.cancel ? (

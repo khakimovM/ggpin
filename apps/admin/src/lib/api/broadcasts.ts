@@ -7,6 +7,7 @@ import {
   AdminBroadcastRowSchema,
   AdminBroadcastSchema,
   type AdminBroadcastDraftBody,
+  type AdminBroadcastSendBody,
   type BroadcastAudience,
 } from '@repo/shared';
 import { apiFetch, apiFetchList } from './client';
@@ -72,13 +73,21 @@ export const updateBroadcast = (
 
 export type BroadcastStep = 'test' | 'send' | 'cancel';
 
-/** `POST /admin/broadcasts/:id/test|send|cancel` with the empty body. */
-export const broadcastStep = (broadcastId: string, step: BroadcastStep, idempotencyKey: string) =>
+/**
+ * `POST /admin/broadcasts/:id/test|send|cancel`: test and cancel with the empty body, send with
+ * the owner's step-up answer (D-106).
+ */
+export const broadcastStep = (
+  broadcastId: string,
+  step: BroadcastStep,
+  idempotencyKey: string,
+  body: AdminBroadcastSendBody = {},
+) =>
   apiFetch(
     {
       method: 'POST',
       path: `/admin/broadcasts/${id(broadcastId)}/${step}`,
-      body: {},
+      body,
       idempotencyKey,
       group: 'broadcasts',
     },

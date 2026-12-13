@@ -15,20 +15,20 @@ export interface PreviewMessage {
 
 const LANGS: readonly DraftLang[] = ['uz', 'ru'];
 
-/** One chat button below the bubble (the owner's link, then the bot's opt-out). */
-function ChatButton({ label, link }: { label: string; link: boolean }) {
+/** The owner's link button below the bubble. */
+function ChatButton({ label }: { label: string }) {
   return (
     <span className="flex h-9 items-center justify-center gap-1 rounded-[10px] bg-card/70 px-3 text-[13px] leading-none font-bold text-foreground">
       <span className="truncate">{label}</span>
-      {link ? <span aria-hidden="true">↗</span> : null}
+      <span aria-hidden="true">↗</span>
     </span>
   );
 }
 
 /**
  * How the bot shows the message (AdminOps.dc.html `broadcast` «Telegram ko‘rinishi»): the picture
- * on top when there is one, the plain text with its line breaks (React text, never HTML), the
- * owner's link button and the opt-out button the bot adds under every broadcast.
+ * on top when there is one, the plain text with its line breaks (React text, never HTML) and the
+ * owner's link button. Nothing else: the bot adds no opt-out button (D-106).
  */
 export function BroadcastPreview({ message }: { message: PreviewMessage }) {
   const t = useTranslations();
@@ -98,20 +98,9 @@ export function BroadcastPreview({ message }: { message: PreviewMessage }) {
           </div>
         </div>
         <div className="mt-1 flex max-w-[300px] flex-col gap-1">
-          {buttonText.trim() === '' ? null : <ChatButton label={buttonText} link />}
-          <ChatButton
-            label={t(
-              lang === 'uz'
-                ? 'admin.broadcast.preview.optOutUz'
-                : 'admin.broadcast.preview.optOutRu',
-            )}
-            link={false}
-          />
+          {buttonText.trim() === '' ? null : <ChatButton label={buttonText} />}
         </div>
       </div>
-      <p className="m-0 text-[11px] leading-[15px] font-semibold text-foreground-muted">
-        {t('admin.broadcast.preview.note')}
-      </p>
     </section>
   );
 }

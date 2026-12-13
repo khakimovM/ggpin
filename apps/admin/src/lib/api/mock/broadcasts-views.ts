@@ -1,6 +1,5 @@
 // The broadcasts of the dev mock as the API answers them: fixtures overlaid with what the mock
-// writes stored, and the derived fields (recipient count, progress, quiet-hours pause) computed at
-// read time. A SENDING broadcast "sends" for SEND_DURATION_MS after its start, then reads as DONE:
+// writes stored, and the derived fields (recipient count, progress) computed at read time. A SENDING broadcast "sends" for SEND_DURATION_MS after its start, then reads as DONE:
 // no timers, the clock alone moves it.
 import {
   AdminBroadcastAudienceQuerySchema,
@@ -26,14 +25,6 @@ export function tashkentDay(iso: string): string {
   return new Date(Date.parse(iso) + TASHKENT_OFFSET_MS).toISOString().slice(0, 10);
 }
 
-/** The next 09:00 in Tashkent after `now` (the end of the quiet hours). */
-function quietEnd(now: Date): string {
-  const local = new Date(now.getTime() + TASHKENT_OFFSET_MS);
-  const end = Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate(), 9);
-  const next = end <= local.getTime() ? end + 86_400_000 : end;
-  return new Date(next - TASHKENT_OFFSET_MS).toISOString();
-}
-
 /** The stored records (fixtures, then the journal's), newest first. */
 export function storedBroadcasts(journal: Journal = readJournal()): AdminBroadcast[] {
   const byId = new Map<string, AdminBroadcast>(BROADCAST_FIXTURES.map((one) => [one.id, one]));
@@ -56,11 +47,10 @@ export function broadcastView(stored: AdminBroadcast, now: Date): AdminBroadcast
     return { ...stored, recipientCount: mockAudienceCount(stored.audience, emptyScenario()) };
   }
   if (stored.status !== 'SENDING' || stored.startedAt === null) {
-    return { ...stored, recipientCount: null, pausedUntil: null };
+    return { ...stored, recipientCount: null };
   }
   const total = stored.recipientCount ?? 0;
-  const quiet = readMockState().broadcastQuiet;
-  const elapsed = quiet ? 0 : now.getTime() - Date.parse(stored.startedAt);
+  const elapsed = now.getTime() - Date.parse(stored.startedAt);
   if (elapsed >= SEND_DURATION_MS) {
     const finishedAt = new Date(Date.parse(stored.startedAt) + SEND_DURATION_MS).toISOString();
     return {
@@ -68,7 +58,6 @@ export function broadcastView(stored: AdminBroadcast, now: Date): AdminBroadcast
       ...countersOf(total),
       status: 'DONE',
       recipientCount: null,
-      pausedUntil: null,
       finishedAt,
       updatedAt: finishedAt,
     };
@@ -78,7 +67,6 @@ export function broadcastView(stored: AdminBroadcast, now: Date): AdminBroadcast
     ...stored,
     ...countersOf(processed),
     recipientCount: total,
-    pausedUntil: quiet ? quietEnd(now) : null,
   };
 }
 

@@ -1,9 +1,11 @@
 import type { AdminBroadcast, AdminRole } from '@repo/shared';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { MemoryRouter } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AdminContext } from '../../../app/admin-context';
+import { requestConfirmation } from '../../../lib/api/confirmations';
 import { ApiError } from '../../../lib/api/errors';
 import { meFixture } from '../../../lib/api/mock/fixtures';
 import { BROADCAST_FIXTURES } from '../../../lib/api/mock/fixtures-broadcasts';
@@ -17,6 +19,8 @@ vi.mock('../../../lib/api/broadcasts', async (original) => ({
   ...(await original<typeof import('../../../lib/api/broadcasts')>()),
   ...api,
 }));
+
+vi.mock('../../../lib/api/confirmations', () => ({ requestConfirmation: vi.fn() }));
 
 const TESTED_AT = '2026-12-12T07:00:00.000Z';
 
@@ -48,6 +52,8 @@ beforeEach(() => {
   window.sessionStorage.clear();
   api.broadcastStep.mockReset();
   api.getBroadcastAudience.mockReset();
+  vi.mocked(requestConfirmation).mockReset();
+  vi.mocked(requestConfirmation).mockResolvedValue({ challengeId: 'ch_send', expiresInSec: 180 });
   api.getBroadcastAudience.mockImplementation((audience: unknown) =>
     Promise.resolve({ audience, recipientCount: 12940 }),
   );
@@ -103,8 +109,9 @@ describe('broadcast actions', () => {
     expect(screen.getByRole('button', { name: 'Yuborish' })).toBeEnabled();
   });
 
-  it('confirms the send with the fresh recipient count and the audience', async () => {
-    api.broadcastStep.mockRejectedValue(refusal('BROADCAST_QUIET_HOURS'));
+  it('confirms the send with the fresh recipient count, the audience and the bot code (D-106)', async () => {
+    const user = userEvent.setup();
+    api.broadcastStep.mockRejectedValue(refusal('BROADCAST_ALREADY_SENDING'));
     renderActions(draft({ testSentAt: TESTED_AT, audience: { kind: 'locale', locale: 'uz' } }));
     fireEvent.click(screen.getByRole('button', { name: 'Yuborish' }));
     const dialog = screen.getByRole('dialog', { name: 'Rassilkani yuborish' });
@@ -113,11 +120,21 @@ describe('broadcast actions', () => {
         /Xabar 12 940 kishiga yuboriladi. Auditoriya: Til: o‘zbekcha/,
       ),
     ).toBeInTheDocument();
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Yuborish' }));
-    expect(await within(dialog).findByRole('alert')).toHaveTextContent(
-      /22:00–09:00 \(Toshkent vaqti\) oralig‘ida rassilka yuborilmaydi/,
-    );
+    // No code yet: the send cannot be confirmed.
+    expect(within(dialog).getByRole('button', { name: 'Yuborish' })).toBeDisabled();
+    await user.click(within(dialog).getByRole('button', { name: 'Kodni olish' }));
+    expect(await within(dialog).findByText(/amal qiladi/)).toBeInTheDocument();
+    expect(requestConfirmation).toHaveBeenCalledWith({
+      action: 'broadcasts.send',
+      targetId: draft().id,
+    });
+    await user.paste('123456');
+    await user.click(within(dialog).getByRole('button', { name: 'Yuborish' }));
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent(/.+/);
     expect(api.broadcastStep.mock.calls[0]?.slice(0, 2)).toEqual([draft().id, 'send']);
+    expect(api.broadcastStep.mock.calls[0]?.[3]).toEqual({
+      otp: { challengeId: 'ch_send', code: '123456' },
+    });
   });
 
   it('refuses to confirm a send to an empty audience', async () => {
@@ -155,7 +172,6 @@ describe('broadcast actions', () => {
       'BROADCAST_NOT_DRAFT',
       'BROADCAST_FINISHED',
       'BROADCAST_TEST_REQUIRED',
-      'BROADCAST_QUIET_HOURS',
       'BROADCAST_DAILY_LIMIT',
       'BROADCAST_ALREADY_SENDING',
       'BROADCAST_EMPTY_AUDIENCE',
@@ -171,7 +187,7 @@ describe('broadcast actions', () => {
 });
 
 describe('broadcast report', () => {
-  it('shows the progress and the quiet-hours pause of a SENDING broadcast', () => {
+  it('shows the progress of a SENDING broadcast', () => {
     renderAdmin(
       <BroadcastReport
         broadcast={draft({
@@ -182,11 +198,9 @@ describe('broadcast report', () => {
           sentCount: 240,
           failCount: 2,
           blockedCount: 8,
-          pausedUntil: '2026-12-13T04:00:00.000Z',
         })}
       />,
     );
-    expect(screen.getByText('Tinch soatlar: 09:00 da davom etadi')).toBeInTheDocument();
     expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '25');
     expect(screen.getByText('Yuborilmoqda… 250 / 1 000')).toBeInTheDocument();
     expect(screen.getByText('Holat har 3 soniyada yangilanadi')).toBeInTheDocument();

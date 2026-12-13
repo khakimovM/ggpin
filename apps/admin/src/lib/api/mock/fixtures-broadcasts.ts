@@ -38,7 +38,6 @@ const base = {
   testSentAt: null,
   startedAt: null,
   finishedAt: null,
-  pausedUntil: null,
   createdBy: author,
 } as const;
 

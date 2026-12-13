@@ -16,8 +16,6 @@ export interface MockSeed {
   writeScenario?: WriteScenario;
   /** How the next key void answers (one-shot, mock-state.ts `voidScenario`). */
   voidScenario?: VoidScenario;
-  /** The broadcast quiet hours switched on (mock-state.ts `broadcastQuiet`). */
-  broadcastQuiet?: boolean;
 }
 
 export type WriteScenario =

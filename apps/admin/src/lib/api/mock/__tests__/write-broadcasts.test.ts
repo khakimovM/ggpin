@@ -6,7 +6,8 @@ import { MOCK_STATE_KEY, writeMockState } from '../mock-state';
 import { createMockTransport } from '../transport';
 
 // The dev mock of the broadcast routes follows the state machine of docs/07 «Rassilka»: a test is
-// required after every edit, one SENDING at a time, two started per Tashkent day, quiet hours.
+// required after every edit, every send takes the step-up code (D-106), one SENDING at a time,
+// two started per Tashkent day, at any hour.
 
 const BASE = 'http://localhost:5000/api/v1';
 let clock = Date.parse('2026-12-12T07:00:00Z');
@@ -49,6 +50,16 @@ async function create(body: object = DRAFT) {
 const step = (id: string, name: string) => call('POST', `/admin/broadcasts/${id}/${name}`, {});
 const codeOf = (reply: Reply) => reply.body.error?.details;
 
+/** A send with a fresh code bound to this broadcast. */
+async function send(id: string) {
+  const issued = await call('POST', '/admin/confirmations', {
+    action: 'broadcasts.send',
+    targetId: id,
+  });
+  const { challengeId } = issued.body.data as { challengeId: string };
+  return call('POST', `/admin/broadcasts/${id}/send`, { otp: { challengeId, code: '123456' } });
+}
+
 beforeEach(() => {
   clock = Date.parse('2026-12-12T07:00:00Z');
   window.sessionStorage.removeItem(MOCK_JOURNAL_KEY);
@@ -60,13 +71,15 @@ describe('mock broadcasts', () => {
   it('create → send needs a test → test → send → SENDING with progress → DONE', async () => {
     const created = await create();
     expect(created).toMatchObject({ status: 'DRAFT', recipientCount: 5230, testSentAt: null });
-    const early = await step(created.id, 'send');
+    const noCode = await step(created.id, 'send');
+    expect(codeOf(noCode)).toEqual({ fields: [{ path: 'otp', code: 'OTP_REQUIRED' }] });
+    const early = await send(created.id);
     expect(early.status).toBe(400);
     expect(codeOf(early)).toEqual({
       fields: [{ path: 'broadcast', code: 'BROADCAST_TEST_REQUIRED' }],
     });
     expect((await step(created.id, 'test')).status).toBe(200);
-    const sent = AdminBroadcastResponseSchema.parse((await step(created.id, 'send')).body.data);
+    const sent = AdminBroadcastResponseSchema.parse((await send(created.id)).body.data);
     expect(sent.broadcast.status).toBe('SENDING');
     clock += SEND_DURATION_MS / 2;
     const half = AdminBroadcastSchema.parse(
@@ -102,26 +115,37 @@ describe('mock broadcasts', () => {
     expect(again).toMatchObject({ applied: false, auditId: null });
   });
 
-  it('refuses quiet hours, a second SENDING, the third start of a day and a long caption', async () => {
+  it('a code for another broadcast is CODE_INVALID', async () => {
+    const one = await create();
+    const other = await create();
+    await step(one.id, 'test');
+    const issued = await call('POST', '/admin/confirmations', {
+      action: 'broadcasts.send',
+      targetId: other.id,
+    });
+    const { challengeId } = issued.body.data as { challengeId: string };
+    const wrong = await call('POST', `/admin/broadcasts/${one.id}/send`, {
+      otp: { challengeId, code: '123456' },
+    });
+    expect(wrong.body.error?.code).toBe('CODE_INVALID');
+  });
+
+  it('sends at night; refuses a second SENDING, the third start of a day and a long caption', async () => {
+    clock = Date.parse('2026-12-12T18:00:00Z'); // 23:00 in Tashkent: no quiet hours (D-106)
     const first = await create();
     await step(first.id, 'test');
-    writeMockState({ broadcastQuiet: true });
-    expect(codeOf(await step(first.id, 'send'))).toEqual({
-      fields: [{ path: 'broadcast', code: 'BROADCAST_QUIET_HOURS' }],
-    });
-    writeMockState({ broadcastQuiet: false });
-    await step(first.id, 'send');
+    expect((await send(first.id)).status).toBe(200);
     const second = await create();
     await step(second.id, 'test');
-    expect(codeOf(await step(second.id, 'send'))).toEqual({
+    expect(codeOf(await send(second.id))).toEqual({
       fields: [{ path: 'broadcast', code: 'BROADCAST_ALREADY_SENDING' }],
     });
     clock += SEND_DURATION_MS;
-    expect((await step(second.id, 'send')).status).toBe(200);
+    expect((await send(second.id)).status).toBe(200);
     clock += SEND_DURATION_MS;
     const third = await create();
     await step(third.id, 'test');
-    expect(codeOf(await step(third.id, 'send'))).toEqual({
+    expect(codeOf(await send(third.id))).toEqual({
       fields: [{ path: 'broadcast', code: 'BROADCAST_DAILY_LIMIT' }],
     });
     const caption = await call('POST', '/admin/broadcasts', {

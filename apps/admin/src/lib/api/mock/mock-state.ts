@@ -44,11 +44,6 @@ const stateSchema = z.object({
    * ADMIN_DEADLINE_EXCEEDED, nothing written; `notFound` — the API's 404 (role, session, CSRF).
    */
   voidScenario: z.enum(['ok', 'deadline503', 'notFound']).default('ok'),
-  /**
-   * The broadcast quiet hours (22:00–09:00 Tashkent) as a switch, so a test does not depend on
-   * the clock: on, a send is refused `BROADCAST_QUIET_HOURS` and a SENDING one shows `pausedUntil`.
-   */
-  broadcastQuiet: z.boolean().default(false),
 });
 
 export type MockState = z.infer<typeof stateSchema>;
