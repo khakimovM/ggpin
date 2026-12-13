@@ -33,7 +33,7 @@ export function OrderRow({ order, href, withDate }: OrderRowProps) {
   return (
     <Link
       href={href}
-      className="grid grid-cols-[44px_minmax(0,1fr)_auto] items-start gap-3 border-t border-border px-4 py-3 text-foreground no-underline transition-colors duration-fast first:border-t-0 hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+      className="grid grid-cols-[44px_minmax(0,1fr)_auto] items-start gap-3 border-t border-border px-4 py-3 text-foreground no-underline transition-colors duration-fast first:border-t-0 hover:bg-muted active:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
     >
       <ProductThumb slug={order.productSlug} />
       <span className="flex min-w-0 flex-col gap-[3px]">

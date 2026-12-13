@@ -13,9 +13,10 @@ export const LANDING_SECTION_Y = 'py-[clamp(48px,6vw,96px)]';
 
 /**
  * Anchored sections keep their heading below the sticky header (64..72 px) when a nav link
- * scrolls to them.
+ * scrolls to them. The link also moves the focus into the section (SmoothAnchors): the section
+ * itself draws no ring, the next Tab lands on its first link.
  */
-export const LANDING_ANCHOR = 'scroll-mt-[var(--site-header-h)]';
+export const LANDING_ANCHOR = 'scroll-mt-[var(--site-header-h)] outline-none';
 
 export const LANDING_H2 =
   'm-0 text-[clamp(26px,2.6vw,38px)] leading-[1.15] font-extrabold tracking-[-.02em] text-balance';

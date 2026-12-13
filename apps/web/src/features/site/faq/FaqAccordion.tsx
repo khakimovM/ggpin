@@ -1,5 +1,6 @@
 import { Icon } from '@repo/ui';
 import { ChevronDown } from 'lucide-react';
+import { RevealGroup } from '../landing/RevealGroup';
 
 export interface FaqItem {
   question: string;
@@ -25,7 +26,10 @@ export interface FaqAccordionProps {
 /**
  * The questions and answers, as native <details>: it needs no JavaScript (a crawler sees every
  * answer in the HTML, a keyboard opens an item with Enter or Space) and the browser keeps one
- * item open at a time through the shared `name`. Used by the landing, and by the FAQ page.
+ * item open at a time through the shared `name`. The answer slides open and closed in CSS
+ * (globals.css `.faq-item`: height + opacity, off under reduced motion) while the chevron turns,
+ * and the questions reveal one after another when the list scrolls into view (RevealGroup).
+ * Used by the landing, the FAQ page and the product pages.
  */
 export function FaqAccordion({
   items,
@@ -35,13 +39,13 @@ export function FaqAccordion({
 }: FaqAccordionProps) {
   const Question = questionLevel === 2 ? 'h2' : 'h3';
   return (
-    <div className="overflow-hidden rounded-3xl border border-border bg-card">
+    <RevealGroup className="overflow-hidden rounded-3xl border border-border bg-card">
       {items.map((item, index) => (
         <details
           key={item.question}
           name={group}
           open={index === openIndex}
-          className="group border-b border-border"
+          className="faq-item group border-b border-border"
         >
           <summary className="flex min-h-16 cursor-pointer list-none items-center justify-between gap-4 px-5 py-4 text-base leading-[22px] font-bold hover:bg-muted focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring [&::-webkit-details-marker]:hidden">
             <Question className="m-0 min-w-0 flex-1 text-base leading-[22px] font-bold">
@@ -58,6 +62,6 @@ export function FaqAccordion({
           </p>
         </details>
       ))}
-    </div>
+    </RevealGroup>
   );
 }

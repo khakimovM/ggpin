@@ -5,6 +5,7 @@ import type { ReactNode } from 'react';
 import { SiteAnalytics } from '../../../features/site/analytics/SiteAnalytics';
 import { SiteFooter } from '../../../features/site/shell/SiteFooter';
 import { SiteHeader } from '../../../features/site/shell/SiteHeader';
+import { SmoothAnchors } from '../../../features/site/shell/SmoothAnchors';
 import { routing } from '../../../i18n/routing';
 
 // The marketing pages (landing, product pages, FAQ, legal, contacts): the site header above, the
@@ -39,6 +40,8 @@ export default async function MarketingLayout({
       </div>
       <SiteFooter locale={locale} />
       <SiteAnalytics />
+      {/* In-page anchors (the header's sections) glide to the section below the sticky header. */}
+      <SmoothAnchors />
     </div>
   );
 }

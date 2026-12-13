@@ -50,3 +50,101 @@
     transform: none;
   }
 }
+
+/* Scroll-reveal of a group (RevealGroup): the children of a group below the window wait hidden,
+   then rise and fade in one after another once it comes into view (`backwards`: once played,
+   nothing stays on the item). The attribute only leaves
+   `shown` after hydration, for a group still below the window, so the server HTML is never
+   transparent; RevealGroup keeps `shown` under reduced motion. */
+[data-reveal-group='hidden'] > * {
+  opacity: 0;
+  transform: translateY(16px);
+}
+[data-reveal-group='in'] > * {
+  animation: gg-rise-fade var(--dur-slower) var(--ease-out) backwards;
+}
+[data-reveal-group='in'] > :nth-child(2) {
+  animation-delay: 60ms;
+}
+[data-reveal-group='in'] > :nth-child(3) {
+  animation-delay: 120ms;
+}
+[data-reveal-group='in'] > :nth-child(4) {
+  animation-delay: 180ms;
+}
+[data-reveal-group='in'] > :nth-child(5) {
+  animation-delay: 240ms;
+}
+[data-reveal-group='in'] > :nth-child(6) {
+  animation-delay: 300ms;
+}
+[data-reveal-group='in'] > :nth-child(7) {
+  animation-delay: 360ms;
+}
+[data-reveal-group='in'] > :nth-child(n + 8) {
+  animation-delay: 420ms;
+}
+
+/* The FAQ accordion (native <details>, FaqAccordion): the answer opens and closes by height and
+   opacity where the browser can animate the details content (::details-content; the height to
+   `auto` needs interpolate-size, elsewhere only the opacity eases). A browser without either
+   drops the rule and opens the item at once, as before. Off under reduced motion, the OS setting
+   or the profile switch. */
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-reduced='true']) .faq-item {
+    interpolate-size: allow-keywords;
+  }
+  :root:not([data-reduced='true']) .faq-item::details-content {
+    height: 0;
+    opacity: 0;
+    overflow: clip;
+    transition:
+      height var(--dur-slow) var(--ease-standard),
+      opacity var(--dur-base) var(--ease-standard),
+      content-visibility var(--dur-slow) allow-discrete;
+  }
+  :root:not([data-reduced='true']) .faq-item[open]::details-content {
+    height: auto;
+    opacity: 1;
+  }
+}
+
+/* Entrance of the blocks of an account screen mounted in the browser (AccountPage `.gg-stagger`):
+   8 px up and a fade, 40 ms apart, the 9th and later together. `backwards` only: once played the
+   animation leaves nothing behind (a block's own transform or opacity is its own again). */
+@keyframes gg-item-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-reduced='true']) .gg-stagger > * {
+    animation: gg-item-in var(--dur-slow) var(--ease-out) backwards;
+  }
+  :root:not([data-reduced='true']) .gg-stagger > :nth-child(2) {
+    animation-delay: 40ms;
+  }
+  :root:not([data-reduced='true']) .gg-stagger > :nth-child(3) {
+    animation-delay: 80ms;
+  }
+  :root:not([data-reduced='true']) .gg-stagger > :nth-child(4) {
+    animation-delay: 120ms;
+  }
+  :root:not([data-reduced='true']) .gg-stagger > :nth-child(5) {
+    animation-delay: 160ms;
+  }
+  :root:not([data-reduced='true']) .gg-stagger > :nth-child(6) {
+    animation-delay: 200ms;
+  }
+  :root:not([data-reduced='true']) .gg-stagger > :nth-child(7) {
+    animation-delay: 240ms;
+  }
+  :root:not([data-reduced='true']) .gg-stagger > :nth-child(n + 8) {
+    animation-delay: 280ms;
+  }
+}

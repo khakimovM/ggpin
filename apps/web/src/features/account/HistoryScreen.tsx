@@ -1,5 +1,6 @@
 'use client';
 
+import { FadeIn } from '@repo/ui';
 import { useTranslations } from 'next-intl';
 import { useId, useState } from 'react';
 import { AccountPage } from './AccountPage';
@@ -24,6 +25,8 @@ export function HistoryScreen({ variant }: { variant: 'tg' | 'web' }) {
   const [tab, setTab] = useState<Tab>('orders');
   const [filter, setFilter] = useState<OrderFilter>('all');
   const [page, setPage] = useState(1);
+  // The panel fades in on a change of tab only: the first one is drawn as it is.
+  const [switched, setSwitched] = useState(false);
   const web = variant === 'web';
 
   const tabs = (
@@ -35,6 +38,7 @@ export function HistoryScreen({ variant }: { variant: 'tg' | 'web' }) {
       onValueChange={(next) => {
         setTab(next);
         setPage(1);
+        setSwitched(true);
       }}
       options={[
         { value: 'orders', label: t('tabs.orders') },
@@ -60,18 +64,20 @@ export function HistoryScreen({ variant }: { variant: 'tg' | 'web' }) {
         aria-labelledby={`${idBase}-tab-${tab}`}
         className="flex flex-col gap-4"
       >
-        {tab === 'orders' ? (
-          <OrdersPanel
-            variant={variant}
-            paths={paths}
-            home={paths.home}
-            filter={filter}
-            page={page}
-            onPage={setPage}
-          />
-        ) : (
-          <LedgerPanel variant={variant} paths={paths} page={page} onPage={setPage} />
-        )}
+        <FadeIn key={tab} animate={switched} className="flex flex-col gap-4">
+          {tab === 'orders' ? (
+            <OrdersPanel
+              variant={variant}
+              paths={paths}
+              home={paths.home}
+              filter={filter}
+              page={page}
+              onPage={setPage}
+            />
+          ) : (
+            <LedgerPanel variant={variant} paths={paths} page={page} onPage={setPage} />
+          )}
+        </FadeIn>
       </div>
     </>
   );

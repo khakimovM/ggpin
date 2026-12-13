@@ -1,7 +1,8 @@
 'use client';
 
-import { cn } from '@repo/ui';
-import type { KeyboardEvent } from 'react';
+import { cn, DURATION, EASE } from '@repo/ui';
+import * as m from 'motion/react-m';
+import { useId, type KeyboardEvent } from 'react';
 
 export interface HistoryTabOption<V extends string> {
   value: V;
@@ -21,7 +22,9 @@ export interface HistoryTabsProps<V extends string> {
 
 /**
  * The pill tabs of the history (Account.dc.html `hTabs`). A real tablist: arrow keys move the
- * selection (roving tabindex), and the selected tab names the panel below it.
+ * selection (roving tabindex), and the selected tab names the panel below it. The white pill
+ * slides from the old tab to the new one (a layout animation, as in SegmentedControl; reduced
+ * motion swaps it through MotionConfig); before Motion's features load it simply sits in place.
  */
 export function HistoryTabs<V extends string>({
   options,
@@ -31,6 +34,7 @@ export function HistoryTabs<V extends string>({
   idBase,
   size,
 }: HistoryTabsProps<V>) {
+  const pillId = useId();
   const move = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
     const step = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0;
     if (step === 0 && event.key !== 'Home' && event.key !== 'End') return;
@@ -74,11 +78,19 @@ export function HistoryTabs<V extends string>({
               'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
               size === 'tg' ? 'h-10' : 'h-[38px] sm:flex-none sm:px-[18px]',
               selected
-                ? 'bg-card text-foreground shadow-sm'
+                ? 'bg-transparent text-foreground'
                 : 'bg-transparent text-foreground-muted hover:text-foreground',
             )}
           >
-            {option.label}
+            {selected ? (
+              <m.span
+                layoutId={pillId}
+                aria-hidden="true"
+                transition={{ duration: DURATION.base, ease: EASE.standard }}
+                className="absolute inset-0 rounded-full bg-card shadow-sm"
+              />
+            ) : null}
+            <span className="relative">{option.label}</span>
           </button>
         );
       })}

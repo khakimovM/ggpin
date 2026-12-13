@@ -1,4 +1,8 @@
+'use client';
+
+import { cn } from '@repo/ui';
 import type { ReactNode } from 'react';
+import { useEntranceClass } from '../../lib/use-entrance';
 import { TgTabBar, type TgTab } from './TgTabBar';
 
 export interface AccountPageProps {
@@ -14,11 +18,21 @@ export interface AccountPageProps {
  * The frame of the account screens. Mini App: a 640 px column inside Telegram's safe areas, with
  * the tab bar on the root screens. Web: the store's content width under the store header (the
  * header comes from the store layout).
+ *
+ * A screen that mounts in the browser (after the sign-in gate, or on a move between screens) brings
+ * its blocks in one after another (globals.css `.gg-stagger`: 8 px up and a fade, 40 ms apart, off
+ * under reduced motion); a screen the server drew is shown as it is, never transparent.
  */
 export function AccountPage({ variant, title, tab, children }: AccountPageProps) {
+  const stagger = useEntranceClass();
   if (variant === 'web') {
     return (
-      <main className="mx-auto flex w-full max-w-[1264px] flex-1 flex-col gap-5 px-4 py-6 md:px-8 md:py-8">
+      <main
+        className={cn(
+          'mx-auto flex w-full max-w-[1264px] flex-1 flex-col gap-5 px-4 py-6 md:px-8 md:py-8',
+          stagger,
+        )}
+      >
         {children}
       </main>
     );
@@ -26,11 +40,13 @@ export function AccountPage({ variant, title, tab, children }: AccountPageProps)
   return (
     <>
       <main
-        className={`mx-auto flex min-h-dvh w-full max-w-[640px] flex-col gap-4 bg-background px-4 pt-[max(16px,var(--tg-safe-top,0px))] text-foreground ${
+        className={cn(
+          'mx-auto flex min-h-dvh w-full max-w-[640px] flex-col gap-4 bg-background px-4 pt-[max(16px,var(--tg-safe-top,0px))] text-foreground',
           tab === undefined
             ? 'pb-[max(48px,var(--tg-safe-bottom,0px))]'
-            : 'pb-[calc(112px+var(--tg-safe-bottom,0px))]'
-        }`}
+            : 'pb-[calc(112px+var(--tg-safe-bottom,0px))]',
+          stagger,
+        )}
       >
         {title === undefined ? null : (
           <h1 className="m-0 text-[26px] leading-8 font-extrabold tracking-[-.02em]">{title}</h1>

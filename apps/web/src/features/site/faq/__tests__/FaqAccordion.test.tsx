@@ -34,6 +34,14 @@ describe('FaqAccordion', () => {
     ]);
   });
 
+  it('marks every item for the CSS open/close motion and wraps them in a reveal group', () => {
+    const { container } = render(<FaqAccordion items={ITEMS} />);
+    expect(details(container).every((item) => item.classList.contains('faq-item'))).toBe(true);
+    const root = container.firstElementChild as HTMLElement;
+    expect(root.dataset.revealGroup).toBe('shown');
+    expect(details(container).every((item) => item.parentElement === root)).toBe(true);
+  });
+
   it('keeps every answer in the document, closed or not (a crawler reads them all)', () => {
     render(<FaqAccordion items={ITEMS} />);
     for (const item of ITEMS) expect(screen.getByText(item.answer)).toBeInTheDocument();
