@@ -76,6 +76,13 @@ describe('admin read: dashboard, catalog, settings, infra, admins (real app)', (
     expect(charts['topupBankShare']).toEqual([
       { bank: 'HUMO', amountTiyin: TOPUP_TIYIN.toString(), count: 1 },
     ]);
+    // The world's one user: registered, bought (delivered) and topped up inside the window.
+    const users = data['users'] as Row & { growth: Row[] };
+    expect(users).toMatchObject({ buyersCount: 1, toppedUpCount: 1 });
+    expect(users.growth.reduce((sum, day) => sum + Number(day['newCount']), 0)).toBe(1);
+    expect(users['totalCount']).toBe(
+      await t.db().user.count({ where: { createdAt: { lt: w.window.to } } }),
+    );
     expect(Array.isArray(data['alerts'])).toBe(true);
     expect(leaks(body)).toEqual([]);
   });
@@ -89,8 +96,8 @@ describe('admin read: dashboard, catalog, settings, infra, admins (real app)', (
       await redis.del(`${DASHBOARD_CACHE_PREFIX}range:${from}:${to}`);
       const { status, body } = await get(url, cookie);
       expect(status).toBe(200);
-      const { period, kpi, charts } = one(body);
-      return { period, kpi, charts };
+      const { period, kpi, charts, users } = one(body);
+      return { period, kpi, charts, users };
     };
     const asOwner = await fresh(owner);
     expect(await redis.exists(`${DASHBOARD_CACHE_PREFIX}range:${from}:${to}`)).toBe(1);

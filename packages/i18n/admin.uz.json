@@ -263,6 +263,24 @@
         "lossDays": "Zarar bilan yopilgan kunlar ({som}): {days}",
         "mln": "{value} mln",
         "ming": "{value} ming"
+      },
+      "users": {
+        "title": "Foydalanuvchilar statistikasi",
+        "kpi": {
+          "total": "Jami foydalanuvchilar",
+          "new": "Yangi foydalanuvchilar",
+          "buyers": "Xarid qilganlar",
+          "toppedUp": "Hisobni to‘ldirganlar"
+        },
+        "change": {
+          "up": "Yangi foydalanuvchilar oldingi davrdan {percent}% ko‘p (avval: {previous})",
+          "down": "Yangi foydalanuvchilar oldingi davrdan {percent}% kam (avval: {previous})",
+          "flat": "Yangi foydalanuvchilar oldingi davr bilan teng (avval: {previous})",
+          "fromZero": "Oldingi davrda yangi foydalanuvchi bo‘lmagan"
+        },
+        "totalLegend": "Jami",
+        "newLegend": "Kunlik yangi",
+        "chartLabel": "Foydalanuvchilar o‘sishi: davrda {count} ta yangi, jami {total} ta"
       }
     },
     "users": {

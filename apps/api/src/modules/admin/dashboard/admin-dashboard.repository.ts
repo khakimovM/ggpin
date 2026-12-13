@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
-import type { Prisma } from '@repo/db';
-import { CARD_BANKS } from '@repo/shared';
+import { Prisma } from '@repo/db';
+import { CARD_BANKS, TASHKENT_UTC_OFFSET_MINUTES } from '@repo/shared';
 import { PrismaService } from '../../../infra/prisma/prisma.service';
 import type { TopupTotals } from './admin-dashboard-figures';
 import type { DashboardPeriod } from './admin-dashboard-period';
@@ -30,6 +30,9 @@ export interface DeliveredCursor {
 }
 
 const range = (period: DashboardPeriod) => ({ gte: period.from, lt: period.to });
+/** The columns are UTC `timestamp(3)` without a zone (admin-order-search.ts). */
+const utc = (at: Date): Prisma.Sql =>
+  Prisma.sql`(${at.toISOString()}::timestamptz AT TIME ZONE 'UTC')`;
 
 // The dashboard's reads (all users: the panel is the owner's view of the whole shop). Sums and
 // counts are done by the database; the per-order profit is not (it needs money-pricing.ts), so
@@ -114,6 +117,44 @@ export class AdminDashboardRepository {
 
   newUsers(period: DashboardPeriod): Promise<number> {
     return this.db.user.count({ where: { createdAt: range(period) } });
+  }
+
+  /** Users registered strictly before `instant` (index `User(createdAt)`). */
+  usersBefore(instant: Date): Promise<number> {
+    return this.db.user.count({ where: { createdAt: { lt: instant } } });
+  }
+
+  /**
+   * New users of the period per Tashkent day (`YYYY-MM-DD`, the day `tashkentDay` gives: the UTC
+   * stamp moved by the fixed offset). Days without a user have no row. Index `User(createdAt)`.
+   */
+  newUsersByDay(period: DashboardPeriod): Promise<{ day: string; count: number }[]> {
+    const offset = Prisma.sql`make_interval(mins => ${TASHKENT_UTC_OFFSET_MINUTES}::int)`;
+    return this.db.$queryRaw<{ day: string; count: number }[]>`
+      SELECT to_char(u."createdAt" + ${offset}, 'YYYY-MM-DD') AS "day", COUNT(*)::int AS "count"
+      FROM "User" u
+      WHERE u."createdAt" >= ${utc(period.from)} AND u."createdAt" < ${utc(period.to)}
+      GROUP BY 1`;
+  }
+
+  /** Distinct users with an order delivered in the period and still DELIVERED (as `deliveredCount`). */
+  async buyers(period: DashboardPeriod): Promise<number> {
+    const rows = await this.db.$queryRaw<{ count: number }[]>`
+      SELECT COUNT(DISTINCT o."userId")::int AS "count"
+      FROM "Order" o
+      WHERE o."status" = ${'DELIVERED'}::"OrderStatus"
+        AND o."deliveredAt" >= ${utc(period.from)} AND o."deliveredAt" < ${utc(period.to)}`;
+    return rows[0]?.count ?? 0;
+  }
+
+  /** Distinct users with a top-up confirmed in the period (as `topupsCount`). */
+  async toppedUp(period: DashboardPeriod): Promise<number> {
+    const rows = await this.db.$queryRaw<{ count: number }[]>`
+      SELECT COUNT(DISTINCT p."userId")::int AS "count"
+      FROM "Payment" p
+      WHERE p."status" = ${'CONFIRMED'}::"PaymentStatus"
+        AND p."confirmedAt" >= ${utc(period.from)} AND p."confirmedAt" < ${utc(period.to)}`;
+    return rows[0]?.count ?? 0;
   }
 
   /** Confirmed top-ups of the period: the total and one aggregate per bank of the card reached. */

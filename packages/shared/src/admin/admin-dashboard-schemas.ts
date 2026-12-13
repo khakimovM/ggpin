@@ -78,6 +78,26 @@ export const AdminDashboardResponseSchema = z.strictObject({
       z.strictObject({ bank: CardBankSchema, amountTiyin: TiyinStringSchema, count: CountSchema }),
     ),
   }),
+  /**
+   * Users of the shop. Every count is of the period except `totalCount` and the running totals.
+   * `growth` has one row per Tashkent day of `charts.revenue` (same days); the new users of the
+   * rows add up to `kpi.newUsersCount`, and the last row's `totalCount` equals `totalCount`.
+   */
+  users: z.strictObject({
+    /** Users registered before `period.to` (for a preset: every user so far). */
+    totalCount: CountSchema,
+    /** The window of equal length just before (a preset: the same hours, `days` days earlier). */
+    previousPeriod: z.strictObject({ from: IsoDateTimeSchema, to: IsoDateTimeSchema }),
+    /** New users of `previousPeriod` (the change is shown against `kpi.newUsersCount`). */
+    previousNewCount: CountSchema,
+    /** Distinct users with an order delivered in the period and still DELIVERED. */
+    buyersCount: CountSchema,
+    /** Distinct users with a top-up confirmed in the period. */
+    toppedUpCount: CountSchema,
+    growth: z.array(
+      z.strictObject({ day: DaySchema, newCount: CountSchema, totalCount: CountSchema }),
+    ),
+  }),
   /** Only what needs attention now; an empty list is "all fine". */
   alerts: z.array(
     z.strictObject({
