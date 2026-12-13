@@ -249,5 +249,5 @@ export function voidLiveCalls(
       return { targets, body: { reason: REASON, otp } };
     },
   };
-  return { ...calls, ...voidBroadcastCalls(t) };
+  return { ...calls, ...voidBroadcastCalls(t, kit) };
 }

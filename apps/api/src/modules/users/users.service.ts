@@ -87,14 +87,6 @@ export class UsersService {
     return this.repo.setPhoneIfAbsent(userId, phone);
   }
 
-  /**
-   * The «Yangiliklarni o‘chirish» button under a broadcast (docs/07 «Rassilka»): no more
-   * broadcasts for this user; order and payment messages are not affected.
-   */
-  optOutOfMarketing(userId: string): Promise<void> {
-    return this.repo.setMarketingOptOut(userId);
-  }
-
   markBotBlocked(telegramId: bigint, at: Date): Promise<void> {
     return this.repo.setBotBlockedAt(telegramId, at);
   }

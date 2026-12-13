@@ -1,11 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { getQueueToken } from '@nestjs/bullmq';
-import {
-  AdminBroadcastResponseSchema,
-  QUEUES,
-  TASHKENT_UTC_OFFSET_MINUTES,
-  type AdminBroadcastResponse,
-} from '@repo/shared';
+import { AdminBroadcastResponseSchema, QUEUES, type AdminBroadcastResponse } from '@repo/shared';
 import type { Queue } from 'bullmq';
 import type { AdminE2e, Res } from './admin-e2e.api';
 import { dataOf, type Session } from './admin-write.e2e-kit';
@@ -15,22 +10,6 @@ import { dataOf, type Session } from './admin-write.e2e-kit';
 // (the daily cap and "one SENDING" count every row); the outbox jobs they queued go at the end.
 
 const API = '/api/v1/admin';
-const DAY_MINUTES = 24 * 60;
-
-const hhmm = (minute: number): string => {
-  const m = ((minute % DAY_MINUTES) + DAY_MINUTES) % DAY_MINUTES;
-  return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
-};
-
-/**
- * Quiet hours that start 30 minutes after this run starts and last an hour (Tashkent time): the
- * suite is outside them at real time and inside after `clock.advanceSec(35 * 60)` (the admin
- * session's 1 h idle limit still holds).
- */
-export function quietHoursAhead(now = new Date()): string {
-  const minute = Math.floor(now.getTime() / 60_000 + TASHKENT_UTC_OFFSET_MINUTES) % DAY_MINUTES;
-  return `${hhmm(minute + 30)}-${hhmm(minute + 90)}`;
-}
 
 export const DRAFT = {
   textUz: 'BC e2e: yangi aksiya',

@@ -1253,10 +1253,6 @@
         "nameAndOddUsername": "<code>{name}</code> (<code>@{username}</code>)",
         "oddUsername": "<code>@{username}</code>"
       }
-    },
-    "broadcast": {
-      "optOut": "🔕 Yangiliklarni o‘chirish",
-      "optedOut": "🔕 Yangiliklar o‘chirildi. Buyurtma va to‘lov xabarlari avvalgidek keladi."
     }
   },
   "fields": {
@@ -1425,6 +1421,9 @@
         "catalog": {
           "skuCreate": "Yangi paket qo‘shish",
           "skuUpdate": "Paket narxi yoki o‘lchamini o‘zgartirish"
+        },
+        "broadcasts": {
+          "send": "Rassilkani barcha foydalanuvchilarga yuborish"
         }
       }
     },

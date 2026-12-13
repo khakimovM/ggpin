@@ -7,11 +7,8 @@ import {
 } from '@repo/shared';
 import { UnrecoverableError, type Job } from 'bullmq';
 import { GrammyError } from 'grammy';
-import { CLOCK, type Clock } from '../../../common/clock/clock';
-import { APP_CONFIG, type AppConfig } from '../../../config/config.module';
 import { TG_OUTBOX_SENDER, type BroadcastPhoto, type TgOutboxSender } from '../tg-outbox.sender';
 import { renderBroadcast } from './broadcast-render';
-import { parseQuietHours, quietUntil, type QuietWindow } from './broadcast-schedule';
 import {
   BroadcastRepository,
   type BroadcastCounter,
@@ -22,15 +19,12 @@ import type { OutboxJobControl } from './outbox-job-control';
 const BLOCKED_BY_USER = /bot was blocked by the user|user is deactivated/i;
 // A file_id Telegram no longer accepts (another bot token, an expired file): upload the bytes.
 const BAD_FILE_ID = /file|identifier|photo/i;
-// A paused message wakes a little after the quiet hours end, never exactly on the boundary.
-const QUIET_WAKE_SLACK_MS = 1_000;
 
 /**
  * Sends one broadcast message (`broadcast` job of the outbox, docs/07 «Rassilka», D-106). It
- * reads the broadcast when it sends: a CANCELLED one sends nothing, a user who opted out, was
- * blocked or blocked the bot since the page was queued is skipped, inside the quiet hours the job
- * waits for their end. The owner's test (userId null) goes in any state but CANCELLED and counts
- * nowhere.
+ * reads the broadcast when it sends: a CANCELLED one sends nothing, a user who was blocked or
+ * blocked the bot since the page was queued is skipped. It sends at any hour (no quiet hours,
+ * D-106). The owner's test (userId null) goes in any state but CANCELLED and counts nowhere.
  *
  * Picture: by Telegram's file_id once one send uploaded the bytes (the owner's test usually does);
  * a 400 about that file_id drops it and sends the bytes once more in the same run.
@@ -41,16 +35,11 @@ const QUIET_WAKE_SLACK_MS = 1_000;
 @Injectable()
 export class BroadcastDelivery {
   private readonly logger = new Logger('Broadcast');
-  private readonly quiet: QuietWindow | null;
 
   constructor(
     @Inject(TG_OUTBOX_SENDER) private readonly sender: TgOutboxSender,
-    @Inject(CLOCK) private readonly clock: Clock,
-    @Inject(APP_CONFIG) config: AppConfig,
     private readonly repo: BroadcastRepository,
-  ) {
-    this.quiet = parseQuietHours(config.BROADCAST_QUIET_HOURS);
-  }
+  ) {}
 
   async deliver(job: Job, ctl: OutboxJobControl): Promise<void> {
     const parsed = tgBroadcastJobSchema.safeParse(job.data);
@@ -87,12 +76,6 @@ export class BroadcastDelivery {
       return false;
     }
     if (data.userId === null) return true;
-    const now = this.clock.now();
-    const until = quietUntil(now, this.quiet);
-    if (until !== null) {
-      ctl.log('broadcast-quiet-hours', data.chatId);
-      await ctl.delay(until.getTime() - now.getTime() + QUIET_WAKE_SLACK_MS);
-    }
     const user = await this.repo.recipientState(data.userId);
     if (user === null || user.marketingOptOut || user.isBlocked || user.botBlockedAt !== null) {
       ctl.log('broadcast-skipped', data.chatId);

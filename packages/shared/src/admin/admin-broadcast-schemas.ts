@@ -6,6 +6,7 @@ import { z } from 'zod';
 import { ResourceIdSchema } from '../common-schemas';
 import { LOCALES } from '../auth/locale';
 import {
+  AdminOtpAnswerSchema,
   IsoDateTimeSchema,
   adminPageQueryShape,
   adminQueryInt,
@@ -36,8 +37,6 @@ export const ADMIN_BROADCAST_FIELD_ERROR_CODES = Object.freeze([
   'BROADCAST_FINISHED',
   /** path `broadcast`: send without a test to the owner after the last edit (D-72 (11)). */
   'BROADCAST_TEST_REQUIRED',
-  /** path `broadcast`: send inside the quiet hours (22:00–09:00 Tashkent by default). */
-  'BROADCAST_QUIET_HOURS',
   /** path `broadcast`: the Tashkent day already has BROADCAST_DAILY_MAX started broadcasts. */
   'BROADCAST_DAILY_LIMIT',
   /** path `broadcast`: another broadcast is SENDING right now (one at a time). */
@@ -93,8 +92,8 @@ export const BroadcastButtonSchema = z.strictObject({
 export type BroadcastButton = z.infer<typeof BroadcastButtonSchema>;
 
 /**
- * Who receives it (docs/07 «Rassilka»). Every audience excludes users with `marketingOptOut`,
- * `isBlocked` or `botBlockedAt`. `active`: `User.lastSeenAt` (the last bot update or Mini App
+ * Who receives it (docs/07 «Rassilka»). Every audience excludes users with `isBlocked` or
+ * `botBlockedAt`, and `marketingOptOut` (an older column; nothing sets it since D-106). `active`: `User.lastSeenAt` (the last bot update or Mini App
  * login) within the last `days` days. `buyers`: at least one order in status DELIVERED.
  */
 export const BroadcastAudienceSchema = z.discriminatedUnion('kind', [
@@ -119,9 +118,19 @@ export const AdminBroadcastDraftBodySchema = z.strictObject({
 });
 export type AdminBroadcastDraftBody = z.infer<typeof AdminBroadcastDraftBodySchema>;
 
-/** Test, send and cancel carry no fields. */
+/** Test and cancel carry no fields. */
 export const AdminBroadcastEmptyBodySchema = z.strictObject({});
 export type AdminBroadcastEmptyBody = z.infer<typeof AdminBroadcastEmptyBodySchema>;
+
+/**
+ * Send always needs the owner's step-up code (owner decision 2026-12-13, D-106). `otp` is
+ * optional in the shape so a request without it gets `400 fields[{ path: "otp", code:
+ * "OTP_REQUIRED" }]`, the answer the panel asks for the code on.
+ */
+export const AdminBroadcastSendBodySchema = z.strictObject({
+  otp: AdminOtpAnswerSchema.optional(),
+});
+export type AdminBroadcastSendBody = z.infer<typeof AdminBroadcastSendBodySchema>;
 
 /** The longest text a draft may have now: the caption bound when it has a picture. */
 export function broadcastTextLimit(hasImage: boolean): number {
@@ -197,8 +206,6 @@ export const AdminBroadcastSchema = z.strictObject({
   testSentAt: IsoDateTimeSchema.nullable(),
   startedAt: IsoDateTimeSchema.nullable(),
   finishedAt: IsoDateTimeSchema.nullable(),
-  /** SENDING inside the quiet hours: when it goes on (the end of the quiet hours), else null. */
-  pausedUntil: IsoDateTimeSchema.nullable(),
   createdAt: IsoDateTimeSchema,
   updatedAt: IsoDateTimeSchema,
   createdBy: z.strictObject({ id: ResourceIdSchema, name: z.string() }),

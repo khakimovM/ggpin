@@ -5,13 +5,11 @@ import { CLOCK, type Clock } from '../../../common/clock/clock';
 import { APP_CONFIG, type AppConfig } from '../../../config/config.module';
 import { TgOutboxEnqueuer } from '../tg-outbox.enqueuer';
 import { parseStoredAudience } from './broadcast-audience';
-import { parseQuietHours, quietUntil, type QuietWindow } from './broadcast-schedule';
 import { BroadcastRepository } from './broadcast.repository';
 import type { OutboxJobControl } from './outbox-job-control';
 
 /** Seconds of sending one page holds at the configured rate (25/s -> 100 users a page). */
 const PAGE_SECONDS = 4;
-const QUIET_WAKE_SLACK_MS = 1_000;
 
 /** The outbox job id of one user's message: a page queued twice adds it once. */
 export const broadcastMessageId = (broadcastId: string, userId: string): string =>
@@ -31,14 +29,13 @@ export const broadcastPageJobId = (broadcastId: string, cursor: string | null): 
  *   recorded is queued again with the same job ids (`bc-<broadcastId>-<userId>`): nobody gets it
  *   twice. The cursor moves only from the value this run read (compare and set), so two runs of
  *   one broadcast can never move it backwards; the slower one stops.
- * - Quiet hours: the job waits (delayed, no attempt spent) until they end; status stays SENDING.
+ * - Any hour of the day: no quiet hours (owner decision 2026-12-13, D-106).
  * - CANCELLED (or anything but SENDING): the run ends and adds no next page.
- * - The audience is evaluated per page: a user who opted out meanwhile is not queued.
+ * - The audience is evaluated per page: a user blocked meanwhile is not queued.
  * - No page left: SENDING -> DONE. Messages already queued still go (DONE is not CANCELLED).
  */
 @Injectable()
 export class BroadcastPager {
-  private readonly quiet: QuietWindow | null;
   private readonly pageSize: number;
   private readonly pageDelayMs: number;
 
@@ -48,7 +45,6 @@ export class BroadcastPager {
     @Inject(CLOCK) private readonly clock: Clock,
     @Inject(APP_CONFIG) config: AppConfig,
   ) {
-    this.quiet = parseQuietHours(config.BROADCAST_QUIET_HOURS);
     this.pageSize = config.BROADCAST_RATE_PER_SEC * PAGE_SECONDS;
     this.pageDelayMs = PAGE_SECONDS * 1_000;
   }
@@ -66,11 +62,6 @@ export class BroadcastPager {
       return;
     }
     const now = this.clock.now();
-    const until = quietUntil(now, this.quiet);
-    if (until !== null) {
-      ctl.log('broadcast-page-quiet-hours');
-      await ctl.delay(until.getTime() - now.getTime() + QUIET_WAKE_SLACK_MS);
-    }
     const audience = parseStoredAudience(row.audience);
     if (audience === null) {
       ctl.log('broadcast-page-bad-audience');

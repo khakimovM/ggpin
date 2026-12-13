@@ -123,7 +123,7 @@ export const VOID_ROUTE_CASES: Readonly<Partial<Record<AdminKeyedWritePermission
     textUz: 'Void jadvali tahriri',
   })),
   'broadcasts.test': post('broadcasts/:id/test', 'broadcastId', () => ({})),
-  'broadcasts.send': post('broadcasts/:id/send', 'broadcastId', () => ({})),
+  'broadcasts.send': post('broadcasts/:id/send', 'broadcastId', () => ({ otp: OTP })),
   'broadcasts.cancel': post('broadcasts/:id/cancel', 'broadcastId', () => ({})),
 };
 

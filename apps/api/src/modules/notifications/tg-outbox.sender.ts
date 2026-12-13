@@ -8,11 +8,11 @@ export type BroadcastPhoto =
   | { readonly kind: 'fileId'; readonly fileId: string }
   | { readonly kind: 'bytes'; readonly bytes: Uint8Array; readonly filename: string };
 
-/** One rendered broadcast message (broadcast-render.ts): escaped HTML and its keyboard. */
+/** One rendered broadcast message (broadcast-render.ts): escaped HTML and its keyboard, if any. */
 export interface BroadcastMessage {
   readonly chatId: string;
   readonly html: string;
-  readonly replyMarkup: TgInlineKeyboard;
+  readonly replyMarkup: TgInlineKeyboard | null;
   readonly photo: BroadcastPhoto | null;
 }
 

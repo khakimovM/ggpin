@@ -1134,7 +1134,6 @@
       "broadcastNotDraft": "Rassilka endi qoralama emas: sahifani yangilang",
       "broadcastFinished": "Rassilka allaqachon tugagan: uni bekor qilib bo‘lmaydi",
       "broadcastTestRequired": "Avval o‘zingizga test yuboring: tahrirdan keyin qayta test kerak",
-      "broadcastQuietHours": "22:00–09:00 (Toshkent vaqti) oralig‘ida rassilka yuborilmaydi: 09:00 dan keyin urinib ko‘ring",
       "broadcastDailyLimit": "Bugun 2 ta rassilka boshlangan: keyingisini ertaga yuboring",
       "broadcastAlreadySending": "Boshqa rassilka hozir yuborilmoqda: u tugashini kuting",
       "broadcastEmptyAudience": "Bu auditoriyada hozir hech kim yo‘q",
@@ -1391,10 +1390,7 @@
         "empty": "Matn shu yerda ko‘rinadi",
         "imageAlt": "Rassilka rasmi",
         "imageMissing": "Rasm",
-        "opensLink": "havola",
-        "optOutUz": "🔕 Yangiliklarni o‘chirish",
-        "optOutRu": "🔕 Отключить новости",
-        "note": "Har bir xabar ostida yangiliklarni o‘chirish tugmasi bo‘ladi."
+        "opensLink": "havola"
       },
       "detail": {
         "title": "Rassilka",
@@ -1414,7 +1410,6 @@
         "blocked": "Botni bloklagan",
         "progress": "Yuborilmoqda… {done, number} / {total, number}",
         "percent": "{percent, number}%",
-        "paused": "Tinch soatlar: {time} da davom etadi",
         "autoRefresh": "Holat har 3 soniyada yangilanadi"
       },
       "actions": {
@@ -1424,7 +1419,7 @@
         "testedAt": "Test yuborilgan: {time}",
         "testFirst": "Yuborishdan oldin o‘zingizga test qiling",
         "saveFirst": "Avval o‘zgarishlarni saqlang",
-        "rules": "Kuniga ko‘pi bilan 2 ta rassilka; 22:00–09:00 (Toshkent vaqti) yuborilmaydi.",
+        "rules": "Kuniga ko‘pi bilan 2 ta rassilka. Yuborishda bot sizga tasdiqlash kodini yuboradi.",
         "send": "Yuborish",
         "cancel": "Rassilkani bekor qilish",
         "started": "Yuborish boshlandi",

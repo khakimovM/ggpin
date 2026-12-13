@@ -137,6 +137,8 @@ export const AdminConfirmationBodySchema = z.discriminatedUnion('action', [
   // K15 A-3: lifting a block or a purchase freeze, always the code.
   targetOnly('users.unblock'),
   targetOnly('users.unfreeze'),
+  // D-106: a broadcast send, always the code, bound to the broadcast.
+  targetOnly('broadcasts.send'),
   // K15 A-3: a SKU edit that changes a price field, or the quantity / supplier SKU of a package
   // with a fixed price. The code binds those fields exactly as the PATCH sends them (an absent
   // field stays absent; `null` removes the fixed price), so a code for one price or size cannot

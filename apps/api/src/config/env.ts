@@ -154,7 +154,7 @@ const EnvSchema = z
     // Suffix range, TTL, grace, new-account age and bank-feed heartbeat age (topup-env.ts).
     ...topupTuningShape,
     ...watchdogShape,
-    // docs/07 «Rassilka»: daily cap, quiet hours, send rate.
+    // docs/07 «Rassilka»: daily cap, send rate.
     ...broadcastEnvShape,
     ...tonWalletEnvShape,
     // Keys the HMAC of the pay-link capability token (D-39). API-only; rotating it kills every

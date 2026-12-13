@@ -1,13 +1,12 @@
-import { broadcastKit, fieldsOf, quietHoursAhead } from './admin-broadcast.e2e-kit';
+import { broadcastKit, fieldsOf } from './admin-broadcast.e2e-kit';
 import { useAdminE2e } from './admin-e2e.harness';
-import { adminWriteKit, type Session } from './admin-write.e2e-kit';
+import { adminWriteKit, errorOf, type Session } from './admin-write.e2e-kit';
 
-// D-106, docs/04 «Rassilka»: starting and cancelling a broadcast — test required, one SENDING at
-// a time, BROADCAST_DAILY_MAX (2 a Tashkent day), the quiet hours, cancel, the audit rows and the
-// owners' alert. Quiet hours here start 30 minutes after the run (quietHoursAhead).
-const t = useAdminE2e({
-  env: { BROADCAST_QUIET_HOURS: quietHoursAhead(), BROADCAST_DAILY_MAX: '2' },
-});
+// D-106, docs/04 «Rassilka»: starting and cancelling a broadcast — test required, the owner's
+// step-up code on every send (owner decision 2026-12-13), one SENDING at a time,
+// BROADCAST_DAILY_MAX (2 a Tashkent day), cancel, the audit rows and the owners' alert. No quiet
+// hours: a send goes at any time.
+const t = useAdminE2e({ env: { BROADCAST_DAILY_MAX: '2' } });
 const kit = adminWriteKit(t);
 const bc = broadcastKit(t);
 
@@ -18,13 +17,16 @@ describe('broadcast send and cancel', () => {
     await kit.user(); // somebody to send to
   });
 
+  /** A send with a fresh code for this broadcast. */
+  const start = async (who: Session, id: string) => {
+    const otp = await kit.code(who, { action: 'broadcasts.send', targetId: id });
+    return bc.send(who, 'POST', `broadcasts/${id}/send`, { otp });
+  };
+
   it('a tested draft starts: SENDING, its first page queued, audited, the owners alerted', async () => {
     const id = await bc.tested(owner);
-    const sent = bc.answer(await bc.act(owner, id, 'send'));
-    expect(sent).toMatchObject({
-      applied: true,
-      broadcast: { status: 'SENDING', pausedUntil: null },
-    });
+    const sent = bc.answer(await start(owner, id));
+    expect(sent).toMatchObject({ applied: true, broadcast: { status: 'SENDING' } });
     expect(sent.broadcast.startedAt).not.toBeNull();
     expect(await bc.job(`bcp-${id}-start`)).toBeDefined();
     const audits = await bc.audits(id);
@@ -35,49 +37,68 @@ describe('broadcast send and cancel', () => {
     ]);
     expect(audits[2]?.after).toMatchObject({ status: 'SENDING', adminRole: 'OWNER' });
     expect(await kit.alerts('adminAction', sent.auditId ?? '')).toBe(1);
-    // Not a draft any more: no edit, no second send.
-    const again = await bc.act(owner, id, 'send');
+    // Not a draft any more: no code is issued for it.
+    const again = await kit.post(
+      owner,
+      'confirmations',
+      { action: 'broadcasts.send', targetId: id },
+      null,
+    );
     expect(fieldsOf(again)).toEqual([{ path: 'broadcast', code: 'BROADCAST_NOT_DRAFT' }]);
+  });
+
+  it('without a code: 400 OTP_REQUIRED and nothing changes', async () => {
+    const id = await bc.tested(owner);
+    const res = await bc.act(owner, id, 'send');
+    expect(res.statusCode).toBe(400);
+    expect(errorOf(res).details).toEqual([{ path: 'otp', code: 'OTP_REQUIRED' }]);
+    expect((await t.db().broadcast.findUniqueOrThrow({ where: { id } })).status).toBe('DRAFT');
+    expect((await bc.audits(id)).map((row) => row.action)).toEqual([
+      'BROADCAST_CREATE',
+      'BROADCAST_TEST',
+    ]);
+  });
+
+  it('a code for another broadcast is CODE_INVALID; the right one works once', async () => {
+    const id = await bc.tested(owner);
+    const other = await bc.tested(owner);
+    const forOther = await kit.code(owner, { action: 'broadcasts.send', targetId: other });
+    const wrong = await bc.send(owner, 'POST', `broadcasts/${id}/send`, { otp: forOther });
+    expect(wrong.statusCode).toBe(422);
+    expect(errorOf(wrong).code).toBe('CODE_INVALID');
+    const otp = await kit.code(owner, { action: 'broadcasts.send', targetId: id });
+    bc.answer(await bc.send(owner, 'POST', `broadcasts/${id}/send`, { otp }));
+    // The same code again, under a new key: used up.
+    const reused = await bc.send(owner, 'POST', `broadcasts/${other}/send`, { otp });
+    expect(reused.statusCode).toBe(422);
+  });
+
+  it('no code for a draft without a test after its last edit', async () => {
+    const id = await bc.create(owner);
+    const body = { action: 'broadcasts.send', targetId: id };
+    const res = await kit.post(owner, 'confirmations', body, null);
+    expect(fieldsOf(res)).toEqual([{ path: 'broadcast', code: 'BROADCAST_TEST_REQUIRED' }]);
   });
 
   it('one SENDING at a time; the Tashkent day allows two starts, a cancelled one counts', async () => {
     const first = await bc.tested(owner);
     const second = await bc.tested(owner);
-    bc.answer(await bc.act(owner, first, 'send'));
-    expect(fieldsOf(await bc.act(owner, second, 'send'))).toEqual([
+    bc.answer(await start(owner, first));
+    expect(fieldsOf(await start(owner, second))).toEqual([
       { path: 'broadcast', code: 'BROADCAST_ALREADY_SENDING' },
     ]);
     const cancelled = bc.answer(await bc.act(owner, first, 'cancel'));
     expect(cancelled.broadcast).toMatchObject({ status: 'CANCELLED' });
     expect(cancelled.broadcast.finishedAt).not.toBeNull();
-    bc.answer(await bc.act(owner, second, 'send'));
+    bc.answer(await start(owner, second));
     bc.answer(await bc.act(owner, second, 'cancel'));
     const third = await bc.tested(owner);
-    expect(fieldsOf(await bc.act(owner, third, 'send'))).toEqual([
+    expect(fieldsOf(await start(owner, third))).toEqual([
       { path: 'broadcast', code: 'BROADCAST_DAILY_LIMIT' },
     ]);
     expect((await t.db().broadcast.findUniqueOrThrow({ where: { id: third } })).status).toBe(
       'DRAFT',
     );
-  });
-
-  it('inside the quiet hours a send is refused (nothing written); a test still goes', async () => {
-    const id = await bc.tested(owner);
-    t.clock.advanceSec(35 * 60);
-    expect(fieldsOf(await bc.act(owner, id, 'send'))).toEqual([
-      { path: 'broadcast', code: 'BROADCAST_QUIET_HOURS' },
-    ]);
-    expect((await t.db().broadcast.findUniqueOrThrow({ where: { id } })).status).toBe('DRAFT');
-    expect((await bc.act(owner, id, 'test')).statusCode).toBe(200);
-  });
-
-  it('a SENDING broadcast seen inside the quiet hours shows when it resumes', async () => {
-    const id = await bc.tested(owner);
-    bc.answer(await bc.act(owner, id, 'send'));
-    t.clock.advanceSec(35 * 60);
-    const detail = await bc.send(owner, 'GET', `broadcasts/${id}`);
-    expect(detail.json<{ data: { pausedUntil: string | null } }>().data.pausedUntil).not.toBeNull();
-    bc.answer(await bc.act(owner, id, 'cancel'));
   });
 
   it('cancel: a draft or a sending one; a finished one is refused', async () => {
@@ -90,7 +111,7 @@ describe('broadcast send and cancel', () => {
       { path: 'broadcast', code: 'BROADCAST_NOT_DRAFT' },
     ]);
     const done = await bc.tested(owner);
-    bc.answer(await bc.act(owner, done, 'send'));
+    bc.answer(await start(owner, done));
     await t
       .db()
       .broadcast.update({ where: { id: done }, data: { status: 'DONE', finishedAt: new Date() } });
@@ -99,9 +120,13 @@ describe('broadcast send and cancel', () => {
     ]);
   });
 
-  it('an unknown broadcast is 404 for every write', async () => {
+  it('an unknown broadcast is 404 for every write and gets no code', async () => {
+    const unknown = 'c'.repeat(24);
     for (const what of ['test', 'send', 'cancel'] as const) {
-      expect((await bc.act(owner, 'c'.repeat(24), what)).statusCode).toBe(404);
+      expect((await bc.act(owner, unknown, what)).statusCode).toBe(404);
     }
+    const body = { action: 'broadcasts.send', targetId: unknown };
+    const res = await kit.post(owner, 'confirmations', body, null);
+    expect(res.statusCode).toBe(404);
   });
 });

@@ -1,4 +1,4 @@
-import { CB_BROADCAST_OPT_OUT, renderBroadcast, type BroadcastContent } from '../broadcast-render';
+import { renderBroadcast, type BroadcastContent } from '../broadcast-render';
 
 const content: BroadcastContent = {
   textUz: 'Yangi <b>aksiya</b> & "chegirma" <a href="https://evil.test">bu yerda</a>',
@@ -8,7 +8,7 @@ const content: BroadcastContent = {
   buttonUrl: 'https://ggpin.uz/promo',
 };
 
-describe('renderBroadcast (docs/07 «Rassilka»)', () => {
+describe('renderBroadcast (docs/07 «Rassilka», D-106)', () => {
   it('escapes the owner text: typed HTML stays text, never markup or a hidden link', () => {
     const { html } = renderBroadcast(content, 'uz');
     expect(html).toBe(
@@ -17,19 +17,19 @@ describe('renderBroadcast (docs/07 «Rassilka»)', () => {
     expect(html).not.toContain('<');
   });
 
-  it.each(['uz', 'ru'] as const)('%s: own text, own button, then the opt-out button', (locale) => {
+  it.each(['uz', 'ru'] as const)('%s: own text and only the own button', (locale) => {
     const rendered = renderBroadcast(content, locale);
     expect(rendered).toMatchSnapshot();
-    const rows = rendered.replyMarkup.inline_keyboard;
-    expect(rows).toHaveLength(2);
-    expect(rows[1]?.[0]).toMatchObject({ callback_data: CB_BROADCAST_OPT_OUT });
+    expect(rendered.replyMarkup?.inline_keyboard).toEqual([
+      [{ text: locale === 'ru' ? 'Открыть' : 'Ochish', url: 'https://ggpin.uz/promo' }],
+    ]);
   });
 
-  it('without a button only the opt-out row is there', () => {
+  it('without a button there is no keyboard at all (no opt-out button, D-106)', () => {
     const rendered = renderBroadcast(
       { ...content, buttonTextUz: null, buttonTextRu: null, buttonUrl: null },
       'uz',
     );
-    expect(rendered.replyMarkup.inline_keyboard).toHaveLength(1);
+    expect(rendered.replyMarkup).toBeNull();
   });
 });

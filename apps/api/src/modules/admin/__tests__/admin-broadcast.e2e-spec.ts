@@ -4,14 +4,14 @@ import {
   AdminBroadcastSchema,
   CSRF_HEADER,
 } from '@repo/shared';
-import { DRAFT, broadcastKit, fieldsOf, quietHoursAhead } from './admin-broadcast.e2e-kit';
+import { DRAFT, broadcastKit, fieldsOf } from './admin-broadcast.e2e-kit';
 import { useAdminE2e } from './admin-e2e.harness';
 import { adminWriteKit, dataOf, errorOf, type Session } from './admin-write.e2e-kit';
 
 // D-106, docs/04 «Rassilka»: who may do what, CSRF and Idempotency-Key, the audience count and
 // the draft rules. The send rules: admin-broadcast-send.e2e-spec.ts. The send engine:
 // notifications/broadcast/__tests__/broadcast-engine.e2e-spec.ts.
-const t = useAdminE2e({ env: { BROADCAST_QUIET_HOURS: quietHoursAhead() } });
+const t = useAdminE2e();
 const kit = adminWriteKit(t);
 const bc = broadcastKit(t);
 
@@ -142,7 +142,13 @@ describe('broadcasts: drafts, test, audience (D-72 (11), D-106)', () => {
       applied: true,
       broadcast: { testSentAt: null, textRu: 'BC e2e: правка' },
     });
-    const refused = await bc.act(owner, id, 'send');
+    // D-106: no send code is issued for a draft whose test the edit cleared.
+    const refused = await kit.post(
+      owner,
+      'confirmations',
+      { action: 'broadcasts.send', targetId: id },
+      null,
+    );
     expect(fieldsOf(refused)).toEqual([{ path: 'broadcast', code: 'BROADCAST_TEST_REQUIRED' }]);
     expect((await bc.audits(id)).map((row) => row.action)).toEqual([
       'BROADCAST_CREATE',

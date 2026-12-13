@@ -5,8 +5,6 @@ import { validationError } from '../../../common/admin/admin-input';
 export interface SendFacts {
   readonly status: BroadcastStatus;
   readonly testSentAt: Date | null;
-  /** The end of the quiet hours when `now` is inside them, else null (broadcast-schedule.ts). */
-  readonly quietUntil: Date | null;
   readonly startedToday: number;
   readonly dailyMax: number;
   readonly sendingNow: number;
@@ -15,13 +13,12 @@ export interface SendFacts {
 
 /**
  * Why a send is refused, in this order (docs/04 «Rassilka»): not a draft; no test after the last
- * edit (D-72 (11)); quiet hours; another broadcast sending; the Tashkent day's cap; nobody to
- * send to. Null: it may start.
+ * edit (D-72 (11)); another broadcast sending; the Tashkent day's cap; nobody to send to. Null: it
+ * may start. Any hour of the day (no quiet hours, D-106).
  */
 export function sendRefusal(facts: SendFacts): AdminBroadcastFieldErrorCode | null {
   if (facts.status !== 'DRAFT') return 'BROADCAST_NOT_DRAFT';
   if (facts.testSentAt === null) return 'BROADCAST_TEST_REQUIRED';
-  if (facts.quietUntil !== null) return 'BROADCAST_QUIET_HOURS';
   if (facts.sendingNow > 0) return 'BROADCAST_ALREADY_SENDING';
   if (facts.startedToday >= facts.dailyMax) return 'BROADCAST_DAILY_LIMIT';
   if (facts.recipients === 0) return 'BROADCAST_EMPTY_AUDIENCE';

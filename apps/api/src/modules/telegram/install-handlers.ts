@@ -1,7 +1,6 @@
 import type { BotDeps } from './bot-deps';
 import type { TelegramBot } from './bot.provider';
 import { registerAdminLogin } from './handlers/admin-login.handler';
-import { registerBroadcastOptOut } from './handlers/broadcast-optout.handler';
 import { registerChatMember } from './handlers/chat-member.handler';
 import { registerHelp } from './handlers/help.handler';
 import { registerLang } from './handlers/lang.handler';
@@ -34,5 +33,4 @@ export function installHandlers(bot: TelegramBot, deps: BotDeps): void {
   registerHelp(bot);
   registerRef(bot, deps);
   registerShop(bot, deps);
-  registerBroadcastOptOut(bot, deps);
 }

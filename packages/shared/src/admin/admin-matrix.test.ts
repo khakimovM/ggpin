@@ -61,7 +61,7 @@ const EXPECTED: readonly Row[] = [
   ['broadcasts.create', 'O', 'NEVER', false, ''],
   ['broadcasts.update', 'O', 'NEVER', false, ''],
   ['broadcasts.test', 'O', 'NEVER', false, ''],
-  ['broadcasts.send', 'O', 'NEVER', false, ''],
+  ['broadcasts.send', 'O', 'ALWAYS', false, ''],
   ['broadcasts.cancel', 'O', 'NEVER', false, ''],
   ['fx.set', 'O', 'RULE', false, ''],
   ['admins.create', 'O', 'ALWAYS', false, ''],

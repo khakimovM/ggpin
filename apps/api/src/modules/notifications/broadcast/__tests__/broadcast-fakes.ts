@@ -5,28 +5,20 @@ import type { BroadcastCounter, DeliveryRow, RecipientState } from '../broadcast
 import type { OutboxJobControl } from '../outbox-job-control';
 
 export const CONFIG = {
-  BROADCAST_QUIET_HOURS: '22:00-09:00',
   BROADCAST_RATE_PER_SEC: 25,
   BROADCAST_DAILY_MAX: 2,
 } as unknown as AppConfig;
 
-/** Noon in Tashkent (outside the quiet hours). */
+/** Noon in Tashkent. */
 export const NOON = new Date('2026-12-13T07:00:00Z');
-/** 23:00 in Tashkent (inside). */
+/** 23:00 in Tashkent: broadcasts send at night too (no quiet hours, D-106). */
 export const NIGHT = new Date('2026-12-12T18:00:00Z');
-
-export class Delayed extends Error {
-  constructor(readonly ms: number) {
-    super('delayed');
-  }
-}
 
 export function control(lastAttempt = false) {
   const outcomes: string[] = [];
   const ctl: OutboxJobControl = {
     takeGate: () => Promise.resolve(),
     fail: (error) => Promise.reject(error instanceof Error ? error : new Error('fail')),
-    delay: (ms) => Promise.reject(new Delayed(ms)),
     log: (outcome) => {
       outcomes.push(outcome);
     },

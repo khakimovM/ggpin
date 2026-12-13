@@ -42,12 +42,7 @@ export interface FirstChoiceGate {
 export interface BotDeps {
   readonly users: Pick<
     UsersService,
-    | 'ensureTelegramUser'
-    | 'updateLocale'
-    | 'markBotBlocked'
-    | 'clearBotBlocked'
-    | 'setPhone'
-    | 'optOutOfMarketing'
+    'ensureTelegramUser' | 'updateLocale' | 'markBotBlocked' | 'clearBotBlocked' | 'setPhone'
   >;
   readonly login: Pick<OtpLoginService, 'issueCode' | 'deny' | 'status' | 'releaseCode'>;
   readonly sessions: Pick<WebSessionService, 'endSessionFromBot'>;

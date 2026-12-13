@@ -33,11 +33,10 @@ export function broadcastStatusOf(row: Pick<AdminBroadcastSource, 'status'>): Br
   return status.data;
 }
 
-/** The detail (and every write's answer). `recipientCount` / `pausedUntil` come from the service. */
+/** The detail (and every write's answer). `recipientCount` comes from the service. */
 export function toAdminBroadcast(
   row: AdminBroadcastSource,
   recipientCount: number | null,
-  pausedUntil: Date | null,
 ): AdminBroadcast {
   const mime = MediaMimeSchema.safeParse(row.image?.mime);
   return {
@@ -58,7 +57,6 @@ export function toAdminBroadcast(
     testSentAt: iso(row.testSentAt),
     startedAt: iso(row.startedAt),
     finishedAt: iso(row.finishedAt),
-    pausedUntil: iso(pausedUntil),
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
     createdBy: { id: row.createdBy.id, name: row.createdBy.name },

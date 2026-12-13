@@ -3,24 +3,14 @@ import { UnrecoverableError } from 'bullmq';
 import type { BroadcastMessage, BroadcastSent, TgOutboxSender } from '../../tg-outbox.sender';
 import { BroadcastDelivery } from '../broadcast-delivery';
 import type { BroadcastRepository } from '../broadcast.repository';
-import {
-  CONFIG,
-  Delayed,
-  FakeBroadcastRepo,
-  NIGHT,
-  NOON,
-  ROW,
-  control,
-  jobOf,
-  telegramError,
-} from './broadcast-fakes';
+import { FakeBroadcastRepo, NOON, ROW, control, jobOf, telegramError } from './broadcast-fakes';
 
 const SHA = 'a'.repeat(64);
 const USER_JOB = { broadcastId: 'b1', chatId: '700100', userId: 'u1', locale: 'uz' };
 const TEST_JOB = { ...USER_JOB, userId: null, locale: 'ru' };
 type Script = (m: BroadcastMessage) => Promise<BroadcastSent>;
 
-function setup(now = NOON) {
+function setup() {
   const repo = new FakeBroadcastRepo();
   const sent: BroadcastMessage[] = [];
   const state: { script: Script } = {
@@ -34,12 +24,7 @@ function setup(now = NOON) {
       return answer;
     },
   };
-  const delivery = new BroadcastDelivery(
-    sender,
-    { now: () => now },
-    CONFIG,
-    repo as unknown as BroadcastRepository,
-  );
+  const delivery = new BroadcastDelivery(sender, repo as unknown as BroadcastRepository);
   return { repo, sent, delivery, state };
 }
 
@@ -49,16 +34,14 @@ beforeAll(() => {
 });
 
 describe('BroadcastDelivery (docs/07 «Rassilka», D-106)', () => {
-  it('sends the escaped text with the opt-out button and counts it', async () => {
+  it('sends the escaped text with only the own button (no opt-out, D-106) and counts it', async () => {
     const t = setup();
     t.repo.row = { ...ROW, textUz: 'a <b> & c' };
     await t.delivery.deliver(jobOf(USER_JOB), control().ctl);
     expect(t.sent).toHaveLength(1);
     expect(t.sent[0]?.html).toBe('a &lt;b&gt; &amp; c');
     expect(t.sent[0]?.photo).toBeNull();
-    expect(t.sent[0]?.replyMarkup.inline_keyboard.at(-1)?.[0]).toMatchObject({
-      callback_data: 'bc:optout',
-    });
+    expect(JSON.stringify(t.sent[0]?.replyMarkup ?? null)).not.toContain('callback_data');
     expect(t.repo.counts).toEqual({ sentCount: 1, failCount: 0, blockedCount: 0 });
   });
 
@@ -91,16 +74,8 @@ describe('BroadcastDelivery (docs/07 «Rassilka», D-106)', () => {
     expect(t.sent).toHaveLength(0);
   });
 
-  it('inside the quiet hours a user message waits for 09:00 Tashkent (no send)', async () => {
-    const t = setup(NIGHT); // 23:00 -> 09:00 is 10 h away
-    await expect(t.delivery.deliver(jobOf(USER_JOB), control().ctl)).rejects.toEqual(
-      new Delayed(10 * 3_600_000 + 1_000),
-    );
-    expect(t.sent).toHaveLength(0);
-  });
-
-  it('the owner test goes in DRAFT, at night, and counts nowhere', async () => {
-    const t = setup(NIGHT);
+  it('the owner test goes in DRAFT and counts nowhere', async () => {
+    const t = setup();
     t.repo.row = { ...ROW, status: 'DRAFT' };
     await t.delivery.deliver(jobOf(TEST_JOB), control().ctl);
     expect(t.sent.map((m) => m.html)).toEqual(['Привет']);

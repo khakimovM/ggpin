@@ -2,7 +2,7 @@ import type { BroadcastAudience, TgBroadcastJob } from '@repo/shared';
 import type { TgOutboxEnqueuer } from '../../tg-outbox.enqueuer';
 import { BroadcastPager, broadcastMessageId, broadcastPageJobId } from '../broadcast-pager';
 import type { BroadcastRepository, PagerRow, Recipient } from '../broadcast.repository';
-import { CONFIG, Delayed, NIGHT, NOON, control, jobOf } from './broadcast-fakes';
+import { CONFIG, NIGHT, NOON, control, jobOf } from './broadcast-fakes';
 
 const USERS: Recipient[] = Array.from({ length: 230 }, (_, i) => ({
   id: `u${String(i).padStart(4, '0')}`,
@@ -109,10 +109,10 @@ describe('BroadcastPager (broadcast-send, docs/07 «Rassilka»)', () => {
     expect(t.pages).toHaveLength(0);
   });
 
-  it('inside the quiet hours the page waits until 09:00 Tashkent and stays SENDING', async () => {
+  it('at 23:00 Tashkent the page is queued like at noon (no quiet hours, D-106)', async () => {
     const t = setup(NIGHT);
-    await expect(t.run()).rejects.toEqual(new Delayed(10 * 3_600_000 + 1_000));
-    expect(t.queued.size).toBe(0);
-    expect(t.state.row.status).toBe('SENDING');
+    await t.run();
+    expect(t.queued.size).toBe(100);
+    expect(t.pages).toHaveLength(1);
   });
 });

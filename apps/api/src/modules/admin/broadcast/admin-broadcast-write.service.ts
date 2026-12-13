@@ -8,6 +8,7 @@ import {
 } from '@repo/shared';
 import { runActorTransaction } from '../../../common/admin/admin-transaction';
 import { checkedAuditActor, type AdminActor } from '../../../common/admin/audit-actor';
+import { requireStepUp, verifyAdminStepUp } from '../../../common/admin/step-up';
 import { confirmActorInTx, type ActorAfter } from '../../../common/admin/audit-actor.check';
 import { CLOCK, type Clock } from '../../../common/clock/clock';
 import { AppError } from '../../../common/exceptions/app-error';
@@ -15,11 +16,6 @@ import { APP_CONFIG, type AppConfig } from '../../../config/config.module';
 import type { Db } from '../../../infra/prisma/db';
 import type { Prisma } from '@repo/db';
 import { BroadcastScheduler } from '../../notifications/broadcast/broadcast-scheduler';
-import {
-  parseQuietHours,
-  quietUntil,
-  type QuietWindow,
-} from '../../notifications/broadcast/broadcast-schedule';
 import { TgOutboxEnqueuer } from '../../notifications/tg-outbox.enqueuer';
 import { ReviewEffects } from '../../payments/review-effects';
 import { tgOutboxJobId } from '@repo/shared';
@@ -48,7 +44,6 @@ const LOCALES = ['uz', 'ru'] as const;
 @Injectable()
 export class AdminBroadcastWriteService {
   private readonly logger = new Logger('Broadcast');
-  private readonly quiet: QuietWindow | null;
 
   constructor(
     private readonly repo: AdminBroadcastRepository,
@@ -58,9 +53,7 @@ export class AdminBroadcastWriteService {
     @Inject(ReviewEffects) private readonly alerts: Pick<ReviewEffects, 'adminAction'>,
     @Inject(CLOCK) private readonly clock: Clock,
     @Inject(APP_CONFIG) private readonly config: AppConfig,
-  ) {
-    this.quiet = parseQuietHours(config.BROADCAST_QUIET_HOURS);
-  }
+  ) {}
 
   async create(actor: AdminActor, body: AdminBroadcastDraftBody): Promise<AdminBroadcastResponse> {
     checkCaption(body);
@@ -114,9 +107,18 @@ export class AdminBroadcastWriteService {
     return answer;
   }
 
+  /**
+   * Always with the owner's step-up code (owner decision 2026-12-13, D-106): the code is checked
+   * right after the row lock (its attempt counted even when the send is then refused); without a
+   * verified code the answer is `400 fields[{ path: 'otp', code: 'OTP_REQUIRED' }]` and nothing
+   * is written. POST /admin/confirmations gives no code for a broadcast that cannot be sent.
+   */
   async send(actor: AdminActor, id: string): Promise<AdminBroadcastResponse> {
     const answer = await this.write(actor, async (tx, audit) => {
       const row = await this.lockRow(tx, id);
+      const checked = checkedAuditActor(actor);
+      const verified = await verifyAdminStepUp(checked);
+      requireStepUp(checked, { confirmAmountTiyin: undefined, verified, thresholdTiyin: 0n });
       const now = this.clock.now();
       await this.repo.lockSends(tx);
       const audience = audienceOf(row);
@@ -124,7 +126,6 @@ export class AdminBroadcastWriteService {
       const refusal = sendRefusal({
         status: row.status,
         testSentAt: row.testSentAt,
-        quietUntil: quietUntil(now, this.quiet),
         startedToday: await this.repo.startedSince(tx, tashkentDayStart(now)),
         dailyMax: this.config.BROADCAST_DAILY_MAX,
         sendingNow: await this.repo.sendingCount(tx),

@@ -111,11 +111,6 @@ export function createHarness(options: HarnessOptions = {}): BotHarness {
       if (found !== undefined) store.set(telegramId, { ...found, botBlockedAt: null });
       return Promise.resolve();
     },
-    optOutOfMarketing: (userId) => {
-      const found = [...store.values()].find((u) => u.id === userId);
-      if (found !== undefined) store.set(found.telegramId, { ...found, marketingOptOut: true });
-      return Promise.resolve();
-    },
     ...options.usersOverride,
   };
 

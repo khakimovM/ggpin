@@ -94,7 +94,7 @@ export class TgOutboxConsumer {
     this.log(job, 'sent', data.chatId);
   }
 
-  /** The gate, error mapping and delay of this consumer, lent to a broadcast handler. */
+  /** The gate and error mapping of this consumer, lent to a broadcast handler. */
   private control(job: Job, token: string): OutboxJobControl {
     return {
       takeGate: (chatId) => this.takeGate(job, token, chatId),
@@ -102,7 +102,6 @@ export class TgOutboxConsumer {
         await this.mapError(error, job, token, chatId);
         throw error;
       },
-      delay: (ms) => this.delay(job, token, ms),
       log: (outcome, chatId) => {
         this.log(job, outcome, chatId);
       },

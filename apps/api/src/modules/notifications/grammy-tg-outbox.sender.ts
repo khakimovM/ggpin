@@ -38,7 +38,10 @@ export class GrammyTgOutboxSender implements TgOutboxSender {
    * Uint8Array: never a string, which grammY would read as a local file path).
    */
   async sendBroadcast(message: BroadcastMessage): Promise<BroadcastSent> {
-    const common = { parse_mode: 'HTML' as const, reply_markup: message.replyMarkup };
+    const common = {
+      parse_mode: 'HTML' as const,
+      ...(message.replyMarkup === null ? {} : { reply_markup: message.replyMarkup }),
+    };
     if (message.photo === null) {
       await this.api.sendMessage(message.chatId, message.html, {
         ...common,

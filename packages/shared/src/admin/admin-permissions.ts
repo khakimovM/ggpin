@@ -198,7 +198,8 @@ export const ADMIN_PERMISSIONS: Readonly<Record<AdminPermission, AdminPermission
     'broadcasts.create': write(OWNER, post('broadcasts'), ['BROADCAST_CREATE']),
     'broadcasts.update': write(OWNER, patch('broadcasts/:id'), ['BROADCAST_UPDATE']),
     'broadcasts.test': write(OWNER, post('broadcasts/:id/test'), ['BROADCAST_TEST']),
-    'broadcasts.send': write(OWNER, post('broadcasts/:id/send'), ['BROADCAST_SEND']),
+    // Owner decision 2026-12-13 (D-106): every send to all users takes a fresh code.
+    'broadcasts.send': write(OWNER, post('broadcasts/:id/send'), ['BROADCAST_SEND'], ALWAYS),
     'broadcasts.cancel': write(OWNER, post('broadcasts/:id/cancel'), ['BROADCAST_CANCEL']),
     'fx.set': write(OWNER, post('fx'), ['FX_SET'], { otp: 'RULE' }),
     'admins.create': write(OWNER, post('admins'), ['ADMIN_CREATE'], ALWAYS),

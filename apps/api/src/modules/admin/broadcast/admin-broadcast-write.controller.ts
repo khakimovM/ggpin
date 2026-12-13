@@ -1,5 +1,5 @@
 import { Body, HttpCode, Ip, Param, Patch, Post } from '@nestjs/common';
-import type { AdminBroadcastResponse, AdminPermission } from '@repo/shared';
+import type { AdminBroadcastResponse, AdminOtpAnswer, AdminPermission } from '@repo/shared';
 import type { AdminActor } from '../../../common/admin/audit-actor';
 import { RequestReceivedAt } from '../../../common/http/request-received';
 import { IdempotencyKey } from '../../payments/idempotency-key.decorator';
@@ -11,7 +11,11 @@ import { adminResourceId } from '../read/admin-read-view';
 import { AdminWriteRunner } from '../write/admin-write.runner';
 import { AdminBroadcastReplays } from './admin-broadcast.replays';
 import { AdminBroadcastWriteService } from './admin-broadcast-write.service';
-import { AdminBroadcastDraftBodyDto, AdminBroadcastEmptyBodyDto } from './admin-broadcast.dto';
+import {
+  AdminBroadcastDraftBodyDto,
+  AdminBroadcastEmptyBodyDto,
+  AdminBroadcastSendBodyDto,
+} from './admin-broadcast.dto';
 
 interface Call {
   readonly principal: AdminPrincipal;
@@ -21,6 +25,9 @@ interface Call {
   readonly targetId: string;
   readonly body: object;
   readonly permission: AdminPermission;
+  /** Send only: the step-up answer and the body its code is bound to (D-106). */
+  readonly otp?: AdminOtpAnswer | undefined;
+  readonly confirmation?: () => unknown;
 }
 
 /** A create has no id yet: its request hash binds this label (the audit row gets the new id). */
@@ -28,7 +35,8 @@ const CREATE_TARGET = 'broadcasts';
 
 // The broadcast writes (docs/04 «Rassilka», D-72 (11)(12), D-106): OWNER only (matrix
 // `broadcasts.*`), each on AdminWriteRunner (CSRF, Idempotency-Key replay before any check) and
-// one service transaction with its AuditLog row. No step-up code (D-72 asks a test to self).
+// one service transaction with its AuditLog row. Send also takes the step-up code, after a test
+// to self (D-72 (11), owner decision 2026-12-13, D-106).
 @AdminController('broadcasts')
 export class AdminBroadcastWriteController {
   constructor(
@@ -105,11 +113,15 @@ export class AdminBroadcastWriteController {
     @IdempotencyKey() key: string,
     @RequestReceivedAt() receivedAtMs: number,
     @Param('id') id: string,
-    @Body() body: AdminBroadcastEmptyBodyDto,
+    @Body() body: AdminBroadcastSendBodyDto,
   ): Promise<AdminBroadcastResponse> {
     const targetId = adminResourceId(id);
+    const permission = 'broadcasts.send';
     return this.run(
-      { principal, ip, receivedAtMs, key, targetId, body, permission: 'broadcasts.send' },
+      {
+        ...{ principal, ip, receivedAtMs, key, targetId, body, permission, otp: body.otp },
+        confirmation: () => ({ action: permission, targetId }),
+      },
       (actor) => this.broadcasts.send(actor, targetId),
     );
   }

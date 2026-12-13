@@ -4,6 +4,9 @@ import type { Queue } from 'bullmq';
 import type { AdminE2e } from './admin-e2e.api';
 import { BROADCAST_DRAFT } from './admin-write-void.e2e-table';
 import type { LiveBuilder } from './admin-write-void.e2e-live';
+import type { adminWriteKit } from './admin-write.e2e-kit';
+
+type WriteKit = ReturnType<typeof adminWriteKit>;
 
 // D-106: the void table's live calls for the five broadcast writes. Every row is a fresh DRAFT
 // (tested for the send); before a send every other SENDING row of the table is cancelled (one
@@ -32,6 +35,7 @@ export async function broadcastDraftRow(db: Db, adminId: string, tested = false)
 
 export function voidBroadcastCalls(
   t: AdminE2e,
+  kit: WriteKit,
 ): Partial<Record<AdminKeyedWritePermission, LiveBuilder>> {
   const db = () => t.db();
   t.onClose(async () => {
@@ -73,7 +77,12 @@ export function voidBroadcastCalls(
         where: { status: 'SENDING', textUz: { startsWith: TEXT_PREFIX } },
         data: { status: 'CANCELLED', finishedAt: new Date() },
       });
-      return draft(true)(who);
+      const built = await draft(true)(who);
+      // D-106: the send always carries the owner's step-up code, bound to the broadcast.
+      const targetId = built.targets.broadcastId;
+      if (targetId === undefined) throw new Error('no broadcast draft');
+      const otp = await kit.code(who, { action: 'broadcasts.send', targetId });
+      return { ...built, body: { otp } };
     },
     'broadcasts.cancel': draft(),
   };

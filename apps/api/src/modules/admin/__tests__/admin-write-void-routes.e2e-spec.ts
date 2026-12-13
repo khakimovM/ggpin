@@ -26,7 +26,7 @@ import { adminWriteKit, dataOf, errorOf, type Session } from './admin-write.e2e-
 //    sent and seen waiting on that id, the tombstone committed -> the request loses on the primary
 //    key: 409, its whole transaction rolled back (SA-9B1-1).
 // Broadcasts (D-106): the send row must start at any hour and more than twice a day.
-const t = useAdminE2e({ env: { BROADCAST_QUIET_HOURS: '00:00-00:00', BROADCAST_DAILY_MAX: '10' } });
+const t = useAdminE2e({ env: { BROADCAST_DAILY_MAX: '10' } });
 const kit = adminWriteKit(t);
 const catalog = catalogKit(t);
 const live = voidLiveCalls(t, kit, catalog);
