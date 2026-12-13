@@ -122,9 +122,9 @@ SPA S12).
 - **Rassilka** (D-72 (11), D-106; menyuda «Rassilka»): ro‘yxat (holat, progress, hisobot: yuborildi / xato / bloklangan; yuborilayotgani
   avtomatik yangilanadi), tuzish formasi — uz/ru matn (jonli belgi hisoblagichi: rasm bo‘lsa 1024, aks holda 4096), tugma (matn uz/ru
   - https havola), auditoriya (hammasi / til / oxirgi N kun faol / xarid qilganlar) va qabul qiluvchilar soni, ixtiyoriy rasm (yuklash
-    yoki tanlash, ko‘rinishi bilan), Telegram’ga o‘xshash oldindan ko‘rish. **Majburiy** «O‘zimga test», keyin «Yuborish» —
-    tasdiqlash oynasida qabul qiluvchilar soni; yuborilayotganini bekor qilish. Kuniga ≤ 2 ta, 22:00–09:00 (Toshkent) boshlanmaydi
-    (yuborilayotgani to‘xtab 09:00 da davom etadi). Faqat OWNER yozadi; OPERATOR va SUPPORT ko‘radi. Yozuv UX’i — boshqa admin
+    yoki tanlash, ko‘rinishi bilan), Telegram’ga o‘xshash oldindan ko‘rish (faqat egasining tugmasi). **Majburiy** «O‘zimga test»,
+    keyin «Yuborish» — tasdiqlash oynasida qabul qiluvchilar soni va bot orqali kelgan **kod** (ega qarori 2026-12-13, D-106);
+    yuborilayotganini bekor qilish. Kuniga ≤ 2 ta, istalgan soatda (tinch soatlar yo‘q). Faqat OWNER yozadi; OPERATOR va SUPPORT ko‘radi. Yozuv UX’i — boshqa admin
     yozuvlari kabi (noma’lum natija / kalitni bekor qilish, ikki marta bosishdan himoya). Tafsilot — `docs/07-BOT.md` «Rassilka»,
     API — `docs/04` «Rassilka».
 - **Referal statistikasi:** top taklif qiluvchilar (taklif qilinganlar soni, net bonus), kunlik cheklovga yetganlar

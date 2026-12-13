@@ -1378,7 +1378,7 @@ emas, faqat UX):
 | Karta: retire (oddiy va favqulodda)                                      | yo‘q                     | yo‘q                                         | ha               | **har doim** (2026-11-18)                                             |
 | Karta: davom (resume)                                                    | yo‘q                     | yo‘q                                         | ha               | SECURITY pauzani ochishda (D-65 D3)                                   |
 | Katalog yozuvi                                                           | yo‘q                     | yo‘q                                         | ha               | yangi paket — har doim; paket narxi yoki qat’iy narxli paket o‘lchami |
-| Rassilka (yaratish, tahrir, test, yuborish, bekor qilish; D-106)         | yo‘q (faqat ko‘radi)     | yo‘q (faqat ko‘radi)                         | ha               | —                                                                     |
+| Rassilka (yaratish, tahrir, test, yuborish, bekor qilish; D-106)         | yo‘q (faqat ko‘radi)     | yo‘q (faqat ko‘radi)                         | ha               | yuborish — har doim (ega qarori 2026-12-13)                           |
 | Qo‘lda kurs                                                              | yo‘q                     | yo‘q                                         | ha               | sakrash qoidasi (D-56 (3))                                            |
 | Adminlar (qo‘shish, o‘zgartirish, sessiyalar)                            | yo‘q                     | yo‘q                                         | ha               | har doim                                                              |
 | Navbat job retry (`notify`, `tg-outbox`)                                 | yo‘q                     | yo‘q                                         | ha               | —                                                                     |
@@ -1506,7 +1506,6 @@ tanasida:
 | 400    | `VALIDATION_ERROR`, `fields[{ path: "broadcast", code: "BROADCAST_NOT_DRAFT" }]`       | rassilka endi qoralama emas: tahrir, test yoki yuborish (D-106)                                                                                  |
 | 400    | `VALIDATION_ERROR`, `fields[{ path: "broadcast", code: "BROADCAST_FINISHED" }]`        | tugagan (`DONE`) yoki bekor qilingan rassilkani bekor qilish (D-106)                                                                             |
 | 400    | `VALIDATION_ERROR`, `fields[{ path: "broadcast", code: "BROADCAST_TEST_REQUIRED" }]`   | oxirgi tahrirdan keyin OWNER o‘ziga test yubormagan (D-72 (11))                                                                                  |
-| 400    | `VALIDATION_ERROR`, `fields[{ path: "broadcast", code: "BROADCAST_QUIET_HOURS" }]`     | yuborishni boshlash `BROADCAST_QUIET_HOURS` ichida (standart 22:00–09:00 Toshkent)                                                               |
 | 400    | `VALIDATION_ERROR`, `fields[{ path: "broadcast", code: "BROADCAST_ALREADY_SENDING" }]` | boshqa rassilka hozir `SENDING` (bir vaqtda bitta)                                                                                               |
 | 400    | `VALIDATION_ERROR`, `fields[{ path: "broadcast", code: "BROADCAST_DAILY_LIMIT" }]`     | Toshkent kunida `BROADCAST_DAILY_MAX` (standart 2) ta rassilka boshlangan (bekor qilingani ham sanaladi)                                         |
 | 400    | `VALIDATION_ERROR`, `fields[{ path: "broadcast", code: "BROADCAST_EMPTY_AUDIENCE" }]`  | auditoriyada hozir hech kim yo‘q                                                                                                                 |
@@ -1610,6 +1609,7 @@ bilan; har maydon binding’ga kiradi:
 | `admins.update`                                             | `targetId` va o‘zgaradigan har maydon (`name?`, `role?`, `isActive?`; kamida bittasi)                                                                                                                                                         |
 | `admins.sessionsRevoke`, `sessions.revoke`                  | `targetId`                                                                                                                                                                                                                                    |
 | `users.unblock`, `users.unfreeze`                           | `targetId` (user; noma’lum — `404`)                                                                                                                                                                                                           |
+| `broadcasts.send`                                           | `targetId` (rassilka; noma’lum — `404`; `DRAFT` emas yoki oxirgi tahrirdan keyin test yo‘q — kod chiqarilmaydi, `400 fields[{ path: "broadcast", code: "BROADCAST_NOT_DRAFT" \| "BROADCAST_TEST_REQUIRED" }]`; D-106)                         |
 | `catalog.skuUpdate`                                         | `targetId` (paket) va PATCH yuboradigan `markupBps?`, `minMarginTiyin?`, `fixedPriceTiyin?`, `quantity?`, `supplierSku?` (kamida bittasi); kod qoidasi qo‘llanmasa `OTP_NOT_REQUIRED`                                                         |
 | `catalog.skuCreate`                                         | `targetId` (mahsulot) va POST tanasining `reason`/`otp` dan boshqa hamma maydoni (`tab?`, `labelUz`, `labelRu`, `quantity`, `supplierSku?`, `markupBps`, `minMarginTiyin`, `fixedPriceTiyin?`, `isActive`, `sort`); noma’lum mahsulot — `404` |
 
@@ -2035,7 +2035,7 @@ targetId, before|null, after|null, reason|null, ip|null }`. `action` filtri — 
 | POST  | `/admin/broadcasts`            | OWNER    | `AdminBroadcastDraft` → `{ broadcast, auditId, applied }`                        |
 | PATCH | `/admin/broadcasts/:id`        | OWNER    | `AdminBroadcastDraft` → `{ broadcast, auditId \| null, applied }`                |
 | POST  | `/admin/broadcasts/:id/test`   | OWNER    | `{}` → `{ broadcast, auditId, applied }`                                         |
-| POST  | `/admin/broadcasts/:id/send`   | OWNER    | `{}` → `{ broadcast, auditId, applied }`                                         |
+| POST  | `/admin/broadcasts/:id/send`   | OWNER    | `{ otp }` → `{ broadcast, auditId, applied }`                                    |
 | POST  | `/admin/broadcasts/:id/cancel` | OWNER    | `{}` → `{ broadcast, auditId, applied }`                                         |
 
 - **`AdminBroadcastDraft`** (`.strict()`, yaratish va tahrir — butun qoralama): `{ textUz, textRu, button: { textUz, textRu,
@@ -2044,24 +2044,27 @@ url } | null, audience, imageSha256: string | null }`. Matn — oddiy matn (bot 
   JS uzunligi — UTF-16 birligi, ehtiyotkor hisob). Tugma: matnlar ≤ 64, `url` — faqat kanonik `https://` (WHATWG `href` bilan
   bir xil, user-info yo‘q, xostda nuqta bor), ≤ 512. `imageSha256` — `POST /admin/media` bilan yuklangan rasm (D-105).
 - **`audience`:** `{ kind: "all" }` | `{ kind: "locale", locale: "uz" | "ru" }` | `{ kind: "active", days: 1..365 }` |
-  `{ kind: "buyers" }`. Hammasidan `marketingOptOut`, `isBlocked` va `botBlockedAt` foydalanuvchilar chiqariladi.
+  `{ kind: "buyers" }`. Hammasidan `isBlocked` va `botBlockedAt` foydalanuvchilar chiqariladi (`marketingOptOut` ham — eski
+  ustun; D-106 dan beri uni hech narsa yoqmaydi, botda «Yangiliklarni o‘chirish» tugmasi yo‘q).
   `active` — `User.lastSeenAt` (har bot update’i va Mini App login’i yangilaydi) oxirgi `days` kun ichida; `buyers` — kamida
   bitta `DELIVERED` buyurtma (qaytarilgani sanalmaydi). Sahifalar yuborilayotganda qayta hisoblanadi.
 - **`AdminBroadcast`:** `{ id, status: DRAFT|SENDING|DONE|CANCELLED, textUz, textRu, button, audience, image: { sha256, mime,
-url } | null, sentCount, failCount, blockedCount, recipientCount, testSentAt, startedAt, finishedAt, pausedUntil, createdAt,
-updatedAt, createdBy: { id, name } }`. `recipientCount` — DRAFT va SENDING uchun hozirgi auditoriya soni, boshqasida `null`;
-  `pausedUntil` — SENDING rassilka tinch soatlarda bo‘lsa ular tugaydigan vaqt, aks holda `null`.
+url } | null, sentCount, failCount, blockedCount, recipientCount, testSentAt, startedAt, finishedAt, createdAt, updatedAt,
+createdBy: { id, name } }`. `recipientCount` — DRAFT va SENDING uchun hozirgi auditoriya soni, boshqasida `null`.
   **`AdminBroadcastRow`:** `{ id, status, preview (textUz ning 120 belgisi), audience, hasImage, sentCount, failCount,
 blockedCount, testSentAt, startedAt, finishedAt, createdAt }`.
 - **Yozuvlar** — boshqa admin yozuvlari kabi: CSRF sarlavhasi, `Idempotency-Key` (replay — o‘sha `auditId`, `applied: false`,
   hech narsa qayta yuborilmaydi), bitta tranzaksiya + `AuditLog` (`BROADCAST_CREATE`, `_UPDATE`, `_TEST`, `_SEND`, `_CANCEL`;
-  `targetType: "Broadcast"`, `targetId` — rassilka id, yaratishda ham). OTP kodi so‘ralmaydi (o‘ziga majburiy test — D-72 (11));
+  `targetType: "Broadcast"`, `targetId` — rassilka id, yaratishda ham). **Yuborish** o‘ziga majburiy testdan (D-72 (11)) tashqari har doim OWNER’ning step-up kodini (`otp`, binding —
+  `{ action: "broadcasts.send", targetId }`) talab qiladi (ega qarori 2026-12-13, D-106); kodsiz — `400 fields[{ path: "otp",
+code: "OTP_REQUIRED" }]`, hech narsa yozilmaydi. Qolgan yozuvlar kodsiz;
   `_SEND` egalarga `adminAction` xabarini yuboradi. OPERATOR/SUPPORT yozuvi — `404`.
 - **Tahrir** faqat `DRAFT`; o‘zgargan tahrir `testSentAt` ni va rasm `file_id` sini tozalaydi; bir xil body — `applied: false`,
   `auditId: null`. **Test** — faqat `DRAFT`, joriy OWNER’ning o‘z Telegram chatiga ikki xabar (uz va ru), hisoblagichlarga
-  kirmaydi, tinch soatlarga bog‘liq emas; `testSentAt` navbatga qo‘yilgan paytda yoziladi.
-- **Yuborish** rad etilish tartibi: `BROADCAST_NOT_DRAFT` → `BROADCAST_TEST_REQUIRED` → `BROADCAST_QUIET_HOURS` →
-  `BROADCAST_ALREADY_SENDING` → `BROADCAST_DAILY_LIMIT` → `BROADCAST_EMPTY_AUDIENCE` (hammasi `path: "broadcast"`). Kunlik
+  kirmaydi; `testSentAt` navbatga qo‘yilgan paytda yoziladi.
+- **Yuborish** istalgan soatda (tinch soatlar yo‘q, D-106). Qator qulfidan keyin avval kod tekshiriladi (`OTP_REQUIRED`,
+  `CODE_INVALID`, ...; urinish rad etilgan yuborishda ham sanaladi), so‘ng rad etilish tartibi: `BROADCAST_NOT_DRAFT` →
+  `BROADCAST_TEST_REQUIRED` → `BROADCAST_ALREADY_SENDING` → `BROADCAST_DAILY_LIMIT` → `BROADCAST_EMPTY_AUDIENCE` (hammasi `path: "broadcast"`). Kunlik
   hisob va «bitta SENDING» advisory lock ostida o‘qiladi (DB’da ham `Broadcast_one_sending` unique indeksi). Qabul qilinsa
   `SENDING`, `startedAt`; birinchi sahifa job’i commit’dan keyin navbatga qo‘yiladi (yo‘qolsa — 2 daqiqa ichida tiklanadi).
 - **Bekor qilish** — `DRAFT` yoki `SENDING`: `CANCELLED`, `finishedAt`; keyingi sahifa qo‘yilmaydi, navbatdagi xabarlar

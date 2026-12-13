@@ -214,11 +214,14 @@ Commit'dan keyin API yoki worker qulaganda yo‘qolgan navbatga qo‘yishlar rec
   Qoralama tahriri `photoFileId` ni tozalaydi.
 - Holatlar: `DRAFT` → (o‘ziga test) → `SENDING` → `DONE` yoki `CANCELLED`. Yuborishdan oldin OWNER o‘ziga **test xabarini** olishi
   shart (`testSentAt`); testsiz yuborish rad etiladi.
-- Chegaralar: kuniga ko‘pi bilan 2 ta rassilka (`BROADCAST_DAILY_MAX`); 22:00–09:00 (Toshkent) oralig‘ida yuborilmaydi
-  (`BROADCAST_QUIET_HOURS`); 25 xabar/s (`BROADCAST_RATE_PER_SEC`).
-- Har xabar ostida «Yangiliklarni o‘chirish» tugmasi (`bot.broadcast.optOut`); bosilsa `User.marketingOptOut = true` va tasdiq
-  (`bot.broadcast.optedOut`). Opt-out qilganlar, `isBlocked` va `botBlockedAt` foydalanuvchilar auditoriyadan chiqariladi.
-  Opt-out buyurtma va to‘lov xabarlariga ta’sir qilmaydi.
+- **Yuborish uchun kod (ega qarori 2026-12-13, D-106):** «Yuborish» har doim OWNER’ning bot orqali kelgan step-up kodini
+  so‘raydi (`POST /admin/confirmations`, `action: "broadcasts.send"`), pul amallaridagi kabi. Tartib: o‘ziga test → tekshirish →
+  kod → hammaga.
+- Chegaralar: kuniga ko‘pi bilan 2 ta rassilka (`BROADCAST_DAILY_MAX`); 25 xabar/s (`BROADCAST_RATE_PER_SEC`). **Tinch soatlar
+  yo‘q** — istalgan vaqtda yuboriladi (ega qarori 2026-12-13, D-106).
+- Xabar ostida faqat egasining havola tugmasi (bo‘lsa). **«Yangiliklarni o‘chirish» tugmasi yo‘q** (ega qarori 2026-12-13,
+  D-106). `isBlocked` va `botBlockedAt` foydalanuvchilar auditoriyadan chiqariladi (`marketingOptOut` filtri ham qoladi —
+  eski ustun, uni hech narsa yoqmaydi).
 - Yuborish API jarayonida (bot tokeni shu yerda): `broadcast-send` ishi — `tg-outbox` navbatidagi `broadcast-page` job’i
   (`bcp-<broadcastId>-<kursor|start>`) id bo‘yicha sahifalab (`cursorUserId`, sahifa = `BROADCAST_RATE_PER_SEC` × 4), har xabar
   `tg-outbox` ga **past ustuvorlik** (`bulk`) bilan, job id `bc-<broadcastId>-<userId>`: qayta ishga tushganda hech kimga ikki
@@ -226,11 +229,8 @@ Commit'dan keyin API yoki worker qulaganda yo‘qolgan navbatga qo‘yishlar rec
   keyingi sahifa 4 s dan keyin. Xabar job’lari (faqat id’lar, matnsiz) 3 kun saqlanadi (navbatning umumiy «oxirgi 1000 ta»
   chegarasisiz), shuning uchun kechikib qayta ishlagan sahifa ham hech kimga ikkinchi marta yubormaydi. Har daqiqada API `SENDING` rassilkaning sahifa job’i yo‘qligini (ikki marta ketma-ket) yoki
   xato bilan tugaganini tekshirib tiklaydi. Sahifa qolmasa `SENDING → DONE`.
-- Navbatdagi xabar yuborishdan oldin rassilkani o‘qiydi: `CANCELLED` — yubormaydi; foydalanuvchi o‘sha paytda opt-out, blok yoki
+- Navbatdagi xabar yuborishdan oldin rassilkani o‘qiydi: `CANCELLED` — yubormaydi; foydalanuvchi o‘sha paytda blok yoki
   `botBlockedAt` bo‘lsa — o‘tkazib yuboradi. Matn job’da emas (faqat id’lar), bazadan o‘qiladi.
-- **Tinch soatlar:** yuborishni boshlash ular ichida rad etiladi (`BROADCAST_QUIET_HOURS`). Yuborilayotgan rassilka tinch
-  soatlarga yetsa — **to‘xtaydi va soat 09:00 (oyna oxiri) da davom etadi**: sahifa va navbatdagi xabarlar oyna oxirigacha
-  kechiktiriladi, holat `SENDING` qoladi (panelda `pausedUntil`). O‘ziga test tinch soatlarga bog‘liq emas.
 - Matn HTML escape qilinadi; har yaratish, test, yuborish va bekor qilish `AuditLog` ga yoziladi.
 - Har bir foydalanuvchiga o‘z tilida; 25 xabar/s, bitta chatga 1 xabar/s (`tg-outbox` navbati);
   botni bloklaganlarga `User.botBlockedAt` yoziladi (admin bloki `isBlocked` emas, D-28).
