@@ -201,21 +201,42 @@ Commit'dan keyin API yoki worker qulaganda yo‘qolgan navbatga qo‘yishlar rec
 ## Rassilka (broadcast)
 
 - Admin paneldan, **faqat OWNER** (D-72 (11), (12)): uz va ru matnlari, tugma (matn uz/ru + https havola), auditoriya (hammasi / til /
-  oxirgi N kun faol / xarid qilganlar). Rasm keyinroq (fayl saqlash hali yo‘q). OPERATOR va SUPPORT faqat ko‘radi.
+  oxirgi N kun faol / xarid qilganlar) va ixtiyoriy **bitta rasm** (D-106). OPERATOR va SUPPORT faqat ko‘radi. API — docs/04
+  «Rassilka».
+- Auditoriya: `active` — `User.lastSeenAt` (bot update’i yoki Mini App login’i) oxirgi N kun ichida; `buyers` — kamida bitta
+  `DELIVERED` buyurtma (qaytarilgani sanalmaydi). Har sahifa yuborilish paytida qayta hisoblanadi; yuborish davomida ro‘yxatdan
+  o‘tgan foydalanuvchi id’si kursordan oldin bo‘lsa (cuid tasodifiy) bu rassilkani olmaydi.
+- **Rasm (D-106):** `POST /admin/media` bilan yuklangan `MediaAsset` (`Broadcast.imageSha256`). Rasm bo‘lsa xabar `sendPhoto`,
+  matn — caption (har til ≤ 1024 belgi; rasmsiz ≤ 4096). Birinchi yuborishda (odatda o‘ziga test) baytlar bazadan yuklanadi va
+  Telegram qaytargan `file_id` `Broadcast.photoFileId` ga yoziladi; keyingilar `file_id` ni ishlatadi (har foydalanuvchiga
+  yuklash yo‘q; parallel 5 ishchi bo‘lgani uchun boshida ko‘pi bilan bir nechta yuklash bo‘lishi mumkin). `file_id` ga Telegram
+  fayl haqida 400 qaytarsa — `file_id` tashlanadi, o‘sha xabar baytlar bilan bir marta qayta yuboriladi va logga yoziladi.
+  Qoralama tahriri `photoFileId` ni tozalaydi.
 - Holatlar: `DRAFT` → (o‘ziga test) → `SENDING` → `DONE` yoki `CANCELLED`. Yuborishdan oldin OWNER o‘ziga **test xabarini** olishi
   shart (`testSentAt`); testsiz yuborish rad etiladi.
-- Chegaralar: kuniga ko‘pi bilan 2 ta rassilka (`BROADCAST_DAILY_MAX`); 22:00–09:00 (Toshkent) oralig‘ida yuborilmaydi
-  (`BROADCAST_QUIET_HOURS`); 25 xabar/s (`BROADCAST_RATE_PER_SEC`).
-- Har xabar ostida «Yangiliklarni o‘chirish» tugmasi (`bot.broadcast.optOut`); bosilsa `User.marketingOptOut = true` va tasdiq
-  (`bot.broadcast.optedOut`). Opt-out qilganlar, `isBlocked` va `botBlockedAt` foydalanuvchilar auditoriyadan chiqariladi.
-  Opt-out buyurtma va to‘lov xabarlariga ta’sir qilmaydi.
-- Yuborish API jarayonida (bot tokeni shu yerda): `broadcast-send` job’i id bo‘yicha sahifalab (`cursorUserId`), har xabar `tg-outbox`
-  ga **past ustuvorlik** bilan, job id `bc-<broadcastId>-<userId>`: qayta ishga tushganda hech kimga ikki marta ketmaydi va buyurtma
-  xabarlari navbatda oldinda qoladi.
+- **Yuborish uchun kod (ega qarori 2026-12-13, D-106):** «Yuborish» har doim OWNER’ning bot orqali kelgan step-up kodini
+  so‘raydi (`POST /admin/confirmations`, `action: "broadcasts.send"`), pul amallaridagi kabi. Tartib: o‘ziga test → tekshirish →
+  kod → hammaga.
+- Chegaralar: kuniga ko‘pi bilan 2 ta rassilka (`BROADCAST_DAILY_MAX`); 25 xabar/s (`BROADCAST_RATE_PER_SEC`). **Tinch soatlar
+  yo‘q** — istalgan vaqtda yuboriladi (ega qarori 2026-12-13, D-106).
+- Xabar ostida faqat egasining havola tugmasi (bo‘lsa). **«Yangiliklarni o‘chirish» tugmasi yo‘q** (ega qarori 2026-12-13,
+  D-106). `isBlocked` va `botBlockedAt` foydalanuvchilar auditoriyadan chiqariladi (`marketingOptOut` filtri ham qoladi —
+  eski ustun, uni hech narsa yoqmaydi).
+- Yuborish API jarayonida (bot tokeni shu yerda): `broadcast-send` ishi — `tg-outbox` navbatidagi `broadcast-page` job’i
+  (`bcp-<broadcastId>-<kursor|start>`) id bo‘yicha sahifalab (`cursorUserId`, sahifa = `BROADCAST_RATE_PER_SEC` × 4), har xabar
+  `tg-outbox` ga **past ustuvorlik** (`bulk`) bilan, job id `bc-<broadcastId>-<userId>`: qayta ishga tushganda hech kimga ikki
+  marta ketmaydi va buyurtma xabarlari navbatda oldinda qoladi. Kursor faqat o‘qilgan qiymatdan siljiydi (compare-and-set);
+  keyingi sahifa 4 s dan keyin. Xabar job’lari (faqat id’lar, matnsiz) 3 kun saqlanadi (navbatning umumiy «oxirgi 1000 ta»
+  chegarasisiz), shuning uchun kechikib qayta ishlagan sahifa ham hech kimga ikkinchi marta yubormaydi. Har daqiqada API `SENDING` rassilkaning sahifa job’i yo‘qligini (ikki marta ketma-ket) yoki
+  xato bilan tugaganini tekshirib tiklaydi. Sahifa qolmasa `SENDING → DONE`.
+- Navbatdagi xabar yuborishdan oldin rassilkani o‘qiydi: `CANCELLED` — yubormaydi; foydalanuvchi o‘sha paytda blok yoki
+  `botBlockedAt` bo‘lsa — o‘tkazib yuboradi. Matn job’da emas (faqat id’lar), bazadan o‘qiladi.
 - Matn HTML escape qilinadi; har yaratish, test, yuborish va bekor qilish `AuditLog` ga yoziladi.
 - Har bir foydalanuvchiga o‘z tilida; 25 xabar/s, bitta chatga 1 xabar/s (`tg-outbox` navbati);
   botni bloklaganlarga `User.botBlockedAt` yoziladi (admin bloki `isBlocked` emas, D-28).
-- Hisobot: yuborildi / xato / bloklangan (`sentCount`, `failCount`, `blockedCount`).
+- Hisobot: yuborildi / xato / bloklangan (`sentCount`, `failCount`, `blockedCount`). 403 «bot was blocked» — `blockedCount` va
+  `User.botBlockedAt`; boshqa 403/400 va oxirgi urinishdagi tarmoq xatosi — `failCount`; 429 — `retry_after` dan keyin qayta,
+  sanalmaydi. O‘ziga test hech qayerda sanalmaydi.
 
 ## Yordam (support)
 

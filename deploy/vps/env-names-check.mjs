@@ -29,6 +29,7 @@ const ROLES = {
     `${A}db-url-env.ts`,
     `${A}hot-wallet-env.ts`,
     `${A}checkout-limit-env.ts`,
+    `${A}broadcast-env.ts`,
   ],
   worker: [
     `${W}env.ts`,

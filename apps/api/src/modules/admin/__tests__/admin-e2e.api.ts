@@ -72,4 +72,6 @@ export interface AdminE2eOptions {
   readonly bot?: FakeTelegram;
   /** Replaces MONOTONIC_CLOCK (the admin write deadline's clock), on performance.now()'s line. */
   readonly monotonicClock?: MonotonicClock;
+  /** Env strings for this suite (validated like the real env), e.g. the broadcast limits. */
+  readonly env?: Readonly<Record<string, string>>;
 }

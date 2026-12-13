@@ -1,0 +1,33 @@
+// Jest Snapshot v1, https://jestjs.io/docs/snapshot-testing
+
+exports[`renderBroadcast (docs/07 «Rassilka», D-106) ru: own text and only the own button 1`] = `
+{
+  "html": "Новая акция &lt;script&gt;x&lt;/script&gt;",
+  "replyMarkup": {
+    "inline_keyboard": [
+      [
+        {
+          "text": "Открыть",
+          "url": "https://ggpin.uz/promo",
+        },
+      ],
+    ],
+  },
+}
+`;
+
+exports[`renderBroadcast (docs/07 «Rassilka», D-106) uz: own text and only the own button 1`] = `
+{
+  "html": "Yangi &lt;b&gt;aksiya&lt;/b&gt; &amp; "chegirma" &lt;a href="https://evil.test"&gt;bu yerda&lt;/a&gt;",
+  "replyMarkup": {
+    "inline_keyboard": [
+      [
+        {
+          "text": "Ochish",
+          "url": "https://ggpin.uz/promo",
+        },
+      ],
+    ],
+  },
+}
+`;

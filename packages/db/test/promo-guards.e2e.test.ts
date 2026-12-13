@@ -225,8 +225,16 @@ describe('Broadcast: a known status', () => {
       data: { telegramId: 77n, name: 'o', role: 'OWNER' },
     });
     const base = { textUz: 'a', textRu: 'b', audience: {}, createdById: admin.id };
+    // Broadcast_values_check (D-106): SENDING/DONE carry startedAt, DONE/CANCELLED finishedAt.
+    const at = new Date();
+    const times: Record<string, { startedAt?: Date; finishedAt?: Date }> = {
+      DRAFT: {},
+      SENDING: { startedAt: at },
+      DONE: { startedAt: at, finishedAt: at },
+      CANCELLED: { finishedAt: at },
+    };
     for (const status of ['DRAFT', 'SENDING', 'DONE', 'CANCELLED']) {
-      const row = await db.broadcast.create({ data: { ...base, status } });
+      const row = await db.broadcast.create({ data: { ...base, ...times[status], status } });
       expect([row.blockedCount, row.cursorUserId, row.testSentAt]).toEqual([0, null, null]);
     }
     for (const status of ['SENT', 'draft', '']) {

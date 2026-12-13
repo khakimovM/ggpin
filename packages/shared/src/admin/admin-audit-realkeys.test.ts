@@ -190,6 +190,17 @@ const REAL_KEYS = [
   'height',
   'sizeBytes',
   'url',
+  // D-106, the broadcasts (admin-broadcast-write.service.ts): owner-written content and counts.
+  'broadcastId',
+  'textUz',
+  'textRu',
+  'buttonTextUz',
+  'buttonTextRu',
+  'buttonUrl',
+  'audience',
+  'imageSha256',
+  'testSentAt',
+  'recipientCount',
 ] as const;
 
 const VIEW: AuditRedactionView = {

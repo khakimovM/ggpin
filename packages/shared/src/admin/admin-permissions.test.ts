@@ -44,8 +44,14 @@ describe('admin role matrix (D-63 (3))', () => {
     expect(permissionsFor('OWNER')).toEqual([...ADMIN_PERMISSION_KEYS]);
   });
 
-  it('lets SUPPORT read orders, users and payments only, and keeps OWNER-only reads from OPERATOR', () => {
-    expect(readsOf('SUPPORT').sort()).toEqual(['orders.read', 'payments.read', 'users.read']);
+  it('lets SUPPORT read orders, users, payments and broadcasts only, and keeps OWNER-only reads from OPERATOR', () => {
+    // Broadcasts: OPERATOR and SUPPORT see them, only the OWNER writes (D-72 (12), D-106).
+    expect(readsOf('SUPPORT').sort()).toEqual([
+      'broadcasts.read',
+      'orders.read',
+      'payments.read',
+      'users.read',
+    ]);
     const operatorReads = readsOf('OPERATOR');
     expect(operatorReads).toEqual(
       expect.arrayContaining([

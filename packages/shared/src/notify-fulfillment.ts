@@ -95,7 +95,8 @@ export const CRITICAL_OWNER_ALERTS: readonly OwnerAlertKind[] = Object.freeze([
  * outbox job carries one: BullMQ runs a job WITHOUT a priority before every prioritized job
  * (BullMQ docs, "Prioritized"), so a critical alert can only go first if nothing is unprioritized.
  */
-export const TG_OUTBOX_PRIORITY = { critical: 1, workerCritical: 2, normal: 10 } as const;
+// `bulk`: broadcast messages (docs/07 «Rassilka»), after every order and payment message.
+export const TG_OUTBOX_PRIORITY = { critical: 1, workerCritical: 2, normal: 10, bulk: 20 } as const;
 export type TgOutboxPriority = keyof typeof TG_OUTBOX_PRIORITY;
 
 /**

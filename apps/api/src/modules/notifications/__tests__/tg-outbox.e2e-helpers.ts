@@ -3,7 +3,7 @@ import type { TgOutboxJob } from '@repo/shared';
 import { Queue } from 'bullmq';
 import { GrammyError } from 'grammy';
 import type { NotifyQueueNames } from '../notify.worker';
-import type { TgOutboxSender } from '../tg-outbox.sender';
+import type { BroadcastMessage, BroadcastSent, TgOutboxSender } from '../tg-outbox.sender';
 
 export type Script = (job: TgOutboxJob, call: number) => Promise<void>;
 
@@ -50,6 +50,17 @@ export class FakeSender implements TgOutboxSender {
     this.calls.set(job.chatId, call);
     await this.script(job, call);
     this.sent.push({ job, at: Date.now(), mono: performance.now() });
+  }
+
+  /** Broadcast sends (D-106), in order; `broadcastScript` may throw a Telegram error first. */
+  readonly broadcasts: BroadcastMessage[] = [];
+  broadcastScript: (message: BroadcastMessage) => Promise<BroadcastSent> = (message) =>
+    Promise.resolve({ photoFileId: message.photo === null ? null : 'AgACfake_file_id' });
+
+  async sendBroadcast(message: BroadcastMessage): Promise<BroadcastSent> {
+    const sent = await this.broadcastScript(message);
+    this.broadcasts.push(message);
+    return sent;
   }
 
   deliveriesTo(chatId: string): Sent[] {

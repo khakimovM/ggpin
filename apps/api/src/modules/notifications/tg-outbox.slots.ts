@@ -59,7 +59,9 @@ export function laneOf(priority: TgOutboxPriority, source: NotifySource): ChatLa
     case 'workerCritical':
       if (source === 'bankfeed') return 'wc:bankfeed';
       return source === 'fulfillment' ? 'wc:fulfillment' : 'n:api';
+    // A broadcast message (bulk, docs/07 «Rassilka») is an ordinary api message of its chat.
     case 'normal':
+    case 'bulk':
       if (source === 'bankfeed') return 'n:bankfeed';
       return source === 'fulfillment' ? 'n:fulfillment' : 'n:api';
   }

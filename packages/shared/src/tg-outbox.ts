@@ -122,3 +122,25 @@ export function ownerAlertChatIds(raw: string | undefined): readonly string[] {
   const parsed = parseOwnerAlertChatIds(raw);
   return parsed.ok ? parsed.ids : [];
 }
+
+/**
+ * A broadcast message on the outbox (docs/07 «Rassilka», D-106): ids only. The api consumer reads
+ * the broadcast (status, text, button, picture) and the user when it sends, so a cancel stops the
+ * queued messages, the text is never copied into Redis per user, and a job edited in Redis can
+ * only name a broadcast and a user that exist. Job name `broadcast`, id `bc-<broadcastId>-<userId>`
+ * (a test to the owner: `bctest-<broadcastId>-<auditId>-<locale>`, `userId` null).
+ */
+export const tgBroadcastJobSchema = z.strictObject({
+  broadcastId: z.string().regex(SEGMENT),
+  chatId: z.string().regex(TG_USER_CHAT_ID_PATTERN),
+  /** The recipient's User id; null for the owner's test message. */
+  userId: z.string().regex(SEGMENT).nullable(),
+  locale: z.enum(['uz', 'ru']),
+});
+export type TgBroadcastJob = z.infer<typeof tgBroadcastJobSchema>;
+
+/** The send job of a broadcast: pages users from `Broadcast.cursorUserId` (name `broadcast-page`). */
+export const tgBroadcastPageJobSchema = z.strictObject({
+  broadcastId: z.string().regex(SEGMENT),
+});
+export type TgBroadcastPageJob = z.infer<typeof tgBroadcastPageJobSchema>;

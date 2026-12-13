@@ -1,7 +1,9 @@
 import {
+  ADMIN_BROADCAST_FIELD_ERROR_CODES,
   ADMIN_CATALOG_FIELD_ERROR_CODES,
   ADMIN_FIELD_ERROR_CODES,
   errorCodeSchema,
+  type AdminBroadcastFieldErrorCode,
   type AdminCatalogFieldErrorCode,
   type AdminFieldErrorCode,
   type ErrorCode,
@@ -90,10 +92,12 @@ export const KNOWN_ADMIN_FIELD_CODES = [
   ...ADMIN_FIELD_ERROR_CODES,
   ...ADMIN_CATALOG_FIELD_ERROR_CODES,
   ...ADMIN_PREVIEW_FIELD_ERROR_CODES,
+  ...ADMIN_BROADCAST_FIELD_ERROR_CODES,
 ] as const;
 export type KnownAdminFieldCode =
   | AdminFieldErrorCode
   | AdminCatalogFieldErrorCode
+  | AdminBroadcastFieldErrorCode
   | (typeof ADMIN_PREVIEW_FIELD_ERROR_CODES)[number];
 
 /**

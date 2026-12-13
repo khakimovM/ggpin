@@ -40,4 +40,24 @@ describe('GrammyTgOutboxSender', () => {
       sendMessage.mockRestore();
     }
   });
+
+  it('a broadcast without a button is sent with no reply_markup at all (D-106)', async () => {
+    const sendMessage = jest.spyOn(Api.prototype, 'sendMessage').mockResolvedValue({} as never);
+    try {
+      const sender = new GrammyTgOutboxSender({ TELEGRAM_BOT_TOKEN: TEST_BOT_TOKEN } as AppConfig);
+      const sent = await sender.sendBroadcast({
+        chatId: '777',
+        html: 'hi',
+        replyMarkup: null,
+        photo: null,
+      });
+      expect(sent).toEqual({ photoFileId: null });
+      expect(sendMessage).toHaveBeenCalledWith('777', 'hi', {
+        parse_mode: 'HTML',
+        link_preview_options: { is_disabled: true },
+      });
+    } finally {
+      sendMessage.mockRestore();
+    }
+  });
 });
