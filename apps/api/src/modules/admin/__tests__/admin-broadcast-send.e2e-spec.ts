@@ -35,7 +35,11 @@ describe('broadcast send and cancel', () => {
       'BROADCAST_TEST',
       'BROADCAST_SEND',
     ]);
-    expect(audits[2]?.after).toMatchObject({ status: 'SENDING', adminRole: 'OWNER' });
+    expect(audits[2]?.after).toMatchObject({
+      status: 'SENDING',
+      adminRole: 'OWNER',
+      otpVerified: true,
+    });
     expect(await kit.alerts('adminAction', sent.auditId ?? '')).toBe(1);
     // Not a draft any more: no code is issued for it.
     const again = await kit.post(

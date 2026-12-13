@@ -137,7 +137,7 @@ export class AdminBroadcastWriteService {
         'BROADCAST_SEND',
         id,
         { status: 'DRAFT' },
-        { status: 'SENDING', recipientCount: recipients },
+        { status: 'SENDING', recipientCount: recipients, otpVerified: verified },
       );
       return this.answer(tx, actor, id, true);
     });
