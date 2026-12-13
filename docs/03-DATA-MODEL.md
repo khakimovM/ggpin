@@ -1167,6 +1167,12 @@ qatorlarga ta’sir qiladi.
   EXPIRE hozircha umuman rad etiladi. **CoinEntry teskari guard’lari** (deferred, raund 2 da ikki trigger’ga bo‘lingan): EARN/BONUS ⇒ o‘z foydalanuvchisining COINS redemption’i,
   `coins = rewardCoins`; SPEND ⇒ o‘z foydalanuvchisining kodi, tier narxida. EARN/ORDER S3 da tekshiriladi.
 - **`User.referredById`** `NULL → id` faqat foydalanuvchida hali buyurtma bo‘lmasa.
+- **Rassilka rasmi (D-106, migratsiya `20261212100000_broadcast_photo`, faqat qo‘shish):** `Broadcast.imageSha256 String?` (FK →
+  `MediaAsset.sha256`, `ON DELETE RESTRICT`, indeks), `Broadcast.photoFileId String?` (Telegram `file_id`; CHECK: faqat rasm bor
+  bo‘lsa, `[A-Za-z0-9_-]{1,256}`). `Broadcast_values_check`: matn 1..4096, hisoblagichlar ≥ 0, `DRAFT`/`CANCELLED` dan boshqasida
+  `startedAt`, `DONE`/`CANCELLED` da `finishedAt`, tugma uch maydoni birga yoki hech biri. `Broadcast_one_sending` — bir vaqtda
+  ko‘pi bilan bitta `SENDING` (partial unique indeks). `ggpin_api`: `SELECT, INSERT` va ustun darajasida `UPDATE`
+  (`createdById`, `createdAt`, `id` o‘zgarmaydi; `DELETE` yo‘q).
 - **`OrderReward_values_check`:** bps 0..300; `skipReason` faqat beshta qiymatdan biri (S3 da oltita, pastda). **`Broadcast_button_url_check`:** `NULL` yoki `https://`.
 - Pre-check xatosi **GG002**. Seed tier’larni faqat `DiscountTier` bo‘sh bo‘lsa yozadi.
 - `LedgerEntry` va `Quote` dagi yangi CHECK’lar `NOT VALID` + `VALIDATE` bilan qo‘shiladi.
