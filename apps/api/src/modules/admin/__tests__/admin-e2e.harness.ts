@@ -47,6 +47,7 @@ export function useAdminE2e(options: AdminE2eOptions = {}): AdminE2e {
   const nodeEnv = options.nodeEnv ?? 'test';
   const env: Env = {
     ...buildE2eEnv({
+      ...options.env,
       OWNER_ALERT_CHAT_ID: OWNER_CHATS.join(','),
       ...(options.bot === undefined
         ? {}
@@ -99,7 +100,10 @@ export function useAdminE2e(options: AdminE2eOptions = {}): AdminE2e {
     if (options.bot !== undefined) {
       builder.overrideProvider(BOT).useValue(options.bot.bot);
       // Webhook mode runs a real outbox worker on the shared queue: nothing may reach Telegram.
-      builder.overrideProvider(TG_OUTBOX_SENDER).useValue({ send: () => Promise.resolve() });
+      builder.overrideProvider(TG_OUTBOX_SENDER).useValue({
+        send: () => Promise.resolve(),
+        sendBroadcast: () => Promise.resolve({ photoFileId: null }),
+      });
     }
     const moduleRef = await builder.compile();
     app = moduleRef.createNestApplication<NestFastifyApplication>(createHttpAdapter(env), {

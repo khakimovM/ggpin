@@ -5,6 +5,10 @@ import { ReviewCreditService } from '../../payments/review-credit.service';
 import { ReviewEffects } from '../../payments/review-effects';
 import { WalletUnfreezeService } from '../../wallet/wallet-unfreeze.service';
 import { AdminAccountsWriteController } from '../admins/admin-accounts-write.controller';
+import {
+  ADMIN_BROADCAST_CONTROLLERS,
+  ADMIN_BROADCAST_PROVIDERS,
+} from '../broadcast/admin-broadcast.providers';
 import { AdminAccountsWriteReplays } from '../admins/admin-accounts-write.replays';
 import { AdminPanelAccountsService } from '../admins/admin-panel-accounts.service';
 import { AdminCatalogWriteController } from '../catalog/admin-catalog-write.controller';
@@ -46,6 +50,8 @@ export const ADMIN_WRITE_CONTROLLERS: Type[] = [
   AdminAccountsWriteController,
   // 9-B SA-1: voiding an Idempotency-Key (docs/04 «Kalitni bekor qilish»).
   AdminWriteVoidController,
+  // «Rassilka» (docs/04, D-106): its reads and the owner's writes.
+  ...ADMIN_BROADCAST_CONTROLLERS,
 ];
 
 export const ADMIN_WRITE_PROVIDERS: Provider[] = [
@@ -72,4 +78,5 @@ export const ADMIN_WRITE_PROVIDERS: Provider[] = [
   ReviewCreditService,
   ReviewEffects,
   WalletUnfreezeService,
+  ...ADMIN_BROADCAST_PROVIDERS,
 ];

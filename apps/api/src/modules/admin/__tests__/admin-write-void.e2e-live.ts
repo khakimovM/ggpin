@@ -4,6 +4,7 @@ import { nextTestTelegramId } from '../../../config/__tests__/test-telegram-id';
 import { PNG_1X1, distinctPicture } from '../../media/__tests__/media-fixtures';
 import type { AdminE2e } from './admin-e2e.api';
 import { packageBody, type catalogKit } from './admin-catalog-write.e2e-kit';
+import { voidBroadcastCalls } from './admin-write-void.e2e-broadcasts';
 import type { VoidTargets } from './admin-write-void.e2e-table';
 import type { adminWriteKit, Session } from './admin-write.e2e-kit';
 
@@ -248,5 +249,5 @@ export function voidLiveCalls(
       return { targets, body: { reason: REASON, otp } };
     },
   };
-  return calls;
+  return { ...calls, ...voidBroadcastCalls(t) };
 }

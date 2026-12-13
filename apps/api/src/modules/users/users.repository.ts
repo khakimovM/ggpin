@@ -89,6 +89,14 @@ export class UsersRepository {
     return count === 1;
   }
 
+  /** Turns marketing broadcasts off (D-72 (11)); a repeat is a no-op. */
+  async setMarketingOptOut(id: string): Promise<void> {
+    await this.prisma.client.user.updateMany({
+      where: { id, marketingOptOut: false },
+      data: { marketingOptOut: true },
+    });
+  }
+
   async setBotBlockedAt(telegramId: bigint, at: Date | null): Promise<void> {
     // Idempotent by predicate: re-blocking keeps the first timestamp, clearing a clear is a no-op.
     await this.prisma.client.user.updateMany({

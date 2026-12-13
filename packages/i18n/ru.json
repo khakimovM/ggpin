@@ -1253,6 +1253,10 @@
         "nameAndOddUsername": "<code>{name}</code> (<code>@{username}</code>)",
         "oddUsername": "<code>@{username}</code>"
       }
+    },
+    "broadcast": {
+      "optOut": "🔕 Отключить новости",
+      "optedOut": "🔕 Новости отключены. Сообщения о заказах и платежах будут приходить как раньше."
     }
   },
   "fields": {

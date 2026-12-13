@@ -17,9 +17,10 @@ export interface VoidTargets {
   readonly routeId: string;
   readonly adminId: string;
   readonly sessionId: string;
+  readonly broadcastId: string;
 }
 
-type Target = keyof VoidTargets | 'products' | 'media';
+type Target = keyof VoidTargets | 'products' | 'media' | 'broadcasts';
 
 export interface VoidCase {
   readonly method: 'POST' | 'PATCH';
@@ -44,6 +45,13 @@ const patch = (route: string, target: Target, body: (t: VoidTargets) => object):
   body,
 });
 const reason = () => ({ reason: REASON });
+export const BROADCAST_DRAFT = {
+  textUz: 'Void jadvali',
+  textRu: 'Таблица отмены',
+  button: null,
+  audience: { kind: 'all' },
+  imageSha256: null,
+} as const;
 
 export const VOID_ROUTE_CASES: Readonly<Partial<Record<AdminKeyedWritePermission, VoidCase>>> = {
   'users.note': post('users/:id/notes', 'userId', () => ({ text: 'void table note' })),
@@ -108,11 +116,25 @@ export const VOID_ROUTE_CASES: Readonly<Partial<Record<AdminKeyedWritePermission
     otp: OTP,
   })),
   'sessions.revoke': post('sessions/:id/revoke', 'sessionId', () => ({ reason: REASON, otp: OTP })),
+  // D-106: the broadcasts (a create's runner target is the fixed label `broadcasts`).
+  'broadcasts.create': post('broadcasts', 'broadcasts', () => BROADCAST_DRAFT),
+  'broadcasts.update': patch('broadcasts/:id', 'broadcastId', () => ({
+    ...BROADCAST_DRAFT,
+    textUz: 'Void jadvali tahriri',
+  })),
+  'broadcasts.test': post('broadcasts/:id/test', 'broadcastId', () => ({})),
+  'broadcasts.send': post('broadcasts/:id/send', 'broadcastId', () => ({})),
+  'broadcasts.cancel': post('broadcasts/:id/cancel', 'broadcastId', () => ({})),
 };
 
-/** The id a row's request names (the reorder's `products`, the upload's `media`: fixed labels). */
+/**
+ * The id a row's request names (the reorder's `products`, the upload's `media`, a new
+ * broadcast's `broadcasts`: fixed labels).
+ */
 export function targetOf(row: VoidCase, t: VoidTargets): string {
-  return row.target === 'products' || row.target === 'media' ? row.target : t[row.target];
+  return row.target === 'products' || row.target === 'media' || row.target === 'broadcasts'
+    ? row.target
+    : t[row.target];
 }
 
 export function pathOf(row: VoidCase, t: VoidTargets): string {
