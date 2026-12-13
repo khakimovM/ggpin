@@ -3,7 +3,8 @@
 import { DURATION, EASE, useReducedMotion } from '@repo/ui';
 import { LazyMotion } from 'motion/react';
 import * as m from 'motion/react-m';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useRef, type ReactNode } from 'react';
+import { useRevealPhase } from './use-reveal-phase';
 
 // Motion's lighter feature set (animation only; the marketing pages need no drag or layout), in its
 // own chunk so the first paint never waits for it.
@@ -36,26 +37,7 @@ export function Reveal({
 }) {
   const reduced = useReducedMotion();
   const ref = useRef<HTMLElement | null>(null);
-  const [phase, setPhase] = useState<'shown' | 'hidden' | 'in'>('shown');
-
-  useEffect(() => {
-    const node = ref.current;
-    if (reduced || node === null || typeof IntersectionObserver === 'undefined') return;
-    // Already on screen (or above it, after a reload that restored the scroll): leave it alone.
-    if (node.getBoundingClientRect().top < window.innerHeight) return;
-    setPhase('hidden');
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (entries.some((entry) => entry.isIntersecting)) {
-          setPhase('in');
-          observer.disconnect();
-        }
-      },
-      { rootMargin: '0px 0px -8% 0px' },
-    );
-    observer.observe(node);
-    return () => observer.disconnect();
-  }, [reduced]);
+  const phase = useRevealPhase(ref, reduced);
 
   const Tag = TAGS[as];
   return (

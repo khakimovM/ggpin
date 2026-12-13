@@ -32,16 +32,17 @@ export async function FaqSection({ locale }: { locale: Locale }) {
       aria-labelledby="faq-title"
       className={cn(LANDING_ANCHOR, LANDING_SECTION_Y, 'border-y border-border bg-surface')}
     >
-      <Reveal className={cn(LANDING_CONTAINER, LANDING_FAQ_GRID)}>
-        <div className="flex flex-col gap-3">
+      <div className={cn(LANDING_CONTAINER, LANDING_FAQ_GRID)}>
+        <Reveal className="flex flex-col gap-3">
           <h2 id="faq-title" className={LANDING_H2}>
             {t('title')}
           </h2>
           <p className={LANDING_LEAD}>{t('lead')}</p>
           {support === null ? null : <FaqSupportLink href={support} label={t('support')} />}
-        </div>
+        </Reveal>
+        {/* The questions reveal one after another (RevealGroup in FaqAccordion). */}
         <FaqAccordion items={items} />
-      </Reveal>
+      </div>
     </section>
   );
 }

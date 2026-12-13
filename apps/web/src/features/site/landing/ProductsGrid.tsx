@@ -7,6 +7,7 @@ import { getSiteProducts } from '../catalog-server';
 import { siteLinks } from '../shell/site-links';
 import { buildLandingProducts, landingPriceAmount, type LandingTile } from './landing-products';
 import { LANDING_CTA_SECONDARY, PRODUCT_GRID } from './landing-styles';
+import { RevealGroup } from './RevealGroup';
 import { SiteProductCard } from './SiteProductCard';
 
 /**
@@ -60,7 +61,7 @@ export async function ProductsGrid({
 
   return (
     <>
-      <ul className={PRODUCT_GRID} data-state={view.state}>
+      <RevealGroup as="ul" className={PRODUCT_GRID} dataState={view.state}>
         {tiles.map((tile) => (
           <SiteProductCard
             key={tile.slug}
@@ -71,7 +72,7 @@ export async function ProductsGrid({
             labels={labels}
           />
         ))}
-      </ul>
+      </RevealGroup>
       {view.state === 'empty' ? (
         <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
           <p className="m-0 text-base leading-6 font-semibold text-foreground-secondary">

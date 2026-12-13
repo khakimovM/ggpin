@@ -51,11 +51,10 @@ export async function ProductsSection({ locale }: { locale: Locale }) {
             <Icon icon={ArrowRight} size={16} />
           </SiteLink>
         </Reveal>
-        <Reveal delay={0.08}>
-          <Suspense fallback={<ProductsSkeleton label={t('loading')} />}>
-            <ProductsGrid locale={locale} />
-          </Suspense>
-        </Reveal>
+        {/* The tiles reveal one after another (RevealGroup in ProductsGrid). */}
+        <Suspense fallback={<ProductsSkeleton label={t('loading')} />}>
+          <ProductsGrid locale={locale} />
+        </Suspense>
       </div>
     </section>
   );
