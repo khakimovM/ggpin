@@ -4,6 +4,10 @@ import { BankFeedHealth } from '../payments/bank-feed-health';
 import { PricingModule } from '../pricing/pricing.module';
 import { UsersModule } from '../users/users.module';
 import { BankfeedDownWatchdog } from './bankfeed-down.watchdog';
+import { BroadcastDelivery } from './broadcast/broadcast-delivery';
+import { BroadcastPager } from './broadcast/broadcast-pager';
+import { BroadcastScheduler } from './broadcast/broadcast-scheduler';
+import { BroadcastRepository } from './broadcast/broadcast.repository';
 import { GrammyTgOutboxSender } from './grammy-tg-outbox.sender';
 import { FulfillmentAlertRenderer } from './fulfillment-alert.renderer';
 import { NotifySourcesRepository } from './notify-sources.repository';
@@ -70,7 +74,12 @@ import { WorkerDownWatchdog } from './worker-down.watchdog';
     BankfeedDownWatchdog,
     // Producer of the order notices (ORDER_ACCEPTED from the purchase).
     OrderNotifyProducer,
+    // Broadcasts (docs/07 «Rassilka», D-106): sent through the outbox; the admin panel starts them.
+    BroadcastRepository,
+    BroadcastDelivery,
+    BroadcastPager,
+    BroadcastScheduler,
   ],
-  exports: [TgOutboxEnqueuer, OrderNotifyProducer],
+  exports: [TgOutboxEnqueuer, OrderNotifyProducer, BroadcastRepository, BroadcastScheduler],
 })
 export class NotificationsModule {}

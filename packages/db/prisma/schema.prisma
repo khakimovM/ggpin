@@ -214,16 +214,18 @@ model Product {
 // and INSERT only (deploy/postgres/grants.sql). Raw SQL CHECKs (migration media_asset) bind the
 // mime, the hash format, the size (1 B .. 1 MiB, equal to the byte length) and the sides (1..4096).
 model MediaAsset {
-  id          String    @id @default(cuid(2))
-  sha256      String    @unique // lower-case hex of SHA-256(bytes)
+  id          String      @id @default(cuid(2))
+  sha256      String      @unique // lower-case hex of SHA-256(bytes)
   mime        String // image/png | image/jpeg | image/webp
   bytes       Bytes
   sizeBytes   Int
   width       Int
   height      Int
   createdById String
-  createdBy   AdminUser @relation(fields: [createdById], references: [id], onDelete: Restrict)
-  createdAt   DateTime  @default(now())
+  createdBy   AdminUser   @relation(fields: [createdById], references: [id], onDelete: Restrict)
+  createdAt   DateTime    @default(now())
+  // A broadcast's picture (D-106): the FK keeps a picture a broadcast names from ever going away.
+  broadcasts  Broadcast[]
 
   @@index([createdById])
 }
@@ -1088,13 +1090,13 @@ model AuditLog {
 }
 
 model Broadcast {
-  id           String    @id @default(cuid(2))
+  id           String      @id @default(cuid(2))
   textUz       String
   textRu       String
   audience     Json
   status       String // DRAFT | SENDING | DONE | CANCELLED (CHECK, migration p10_promo)
-  sentCount    Int       @default(0)
-  failCount    Int       @default(0)
+  sentCount    Int         @default(0)
+  failCount    Int         @default(0)
   // Optional single URL button under the text.
   buttonTextUz String?
   buttonTextRu String?
@@ -1102,17 +1104,25 @@ model Broadcast {
   // Resume point of the send job (users are paged by id), so a restart never sends twice.
   cursorUserId String?
   // Recipients that had blocked the bot (Telegram 403).
-  blockedCount Int       @default(0)
-  // The mandatory test send to the owner (D-72 (11)).
+  blockedCount Int         @default(0)
+  // The mandatory test send to the owner (D-72 (11)); an edit clears it.
   testSentAt   DateTime?
   startedAt    DateTime?
   finishedAt   DateTime?
   createdById  String
-  createdBy    AdminUser @relation(fields: [createdById], references: [id], onDelete: Restrict)
-  createdAt    DateTime  @default(now())
-  updatedAt    DateTime  @updatedAt
+  createdBy    AdminUser   @relation(fields: [createdById], references: [id], onDelete: Restrict)
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+  // Optional picture (D-106, migration broadcast_photo): sent as a photo with the text as caption.
+  imageSha256  String?
+  image        MediaAsset? @relation(fields: [imageSha256], references: [sha256], onDelete: Restrict)
+  // Telegram's file_id of the picture after its first upload: later sends reuse it, no bytes.
+  photoFileId  String?
+  // Raw SQL (migration broadcast_photo): unique index "Broadcast_one_sending" (at most one
+  // SENDING row), CHECKs on texts, counters and photoFileId.
 
   @@index([createdById])
+  @@index([imageSha256])
 }
 
 // Admin'dan o‘zgaradigan sozlamalar. updatedBy = admin id (no FK: may also be a system actor).

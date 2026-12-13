@@ -6,6 +6,8 @@ import { TEST_BOT_TOKEN } from '../../../config/__tests__/test-env';
 import type { AppConfig } from '../../../config/config.module';
 import type { RedisService } from '../../../infra/redis/redis.service';
 import type { UsersService } from '../../users/users.service';
+import type { BroadcastDelivery } from '../broadcast/broadcast-delivery';
+import type { BroadcastPager } from '../broadcast/broadcast-pager';
 import { maskChatId } from '../chat-id-mask';
 import { TgOutboxConsumer } from '../tg-outbox.consumer';
 import type { TgOutboxSender } from '../tg-outbox.sender';
@@ -31,7 +33,7 @@ function grammyError(code: number, description: string, retryAfter?: number): Gr
 
 function setup(gate: 'OK' | null = 'OK') {
   const send = jest.fn<Promise<void>, [TgOutboxJob]>().mockResolvedValue(undefined);
-  const sender: TgOutboxSender = { send };
+  const sender: TgOutboxSender = { send, sendBroadcast: jest.fn() };
   const redisSet = jest.fn().mockResolvedValue(gate);
   // P11-S6 round 4: the slot script answers "your turn" (0) on an open chat; on a chat that just
   // sent it says to come back when the gate opens (its PTTL, about 1 s, plus the retry offset).
@@ -53,6 +55,8 @@ function setup(gate: 'OK' | null = 'OK') {
     redis,
     users,
     config as unknown as AppConfig,
+    {} as BroadcastDelivery,
+    {} as BroadcastPager,
   );
   const moveToDelayed = jest.fn().mockResolvedValue(undefined);
   const job = (data: unknown): Job =>

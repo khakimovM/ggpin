@@ -1,8 +1,8 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type { TgOutboxJob } from '@repo/shared';
-import { Api } from 'grammy';
+import { Api, InputFile } from 'grammy';
 import { APP_CONFIG, type AppConfig } from '../../config/config.module';
-import type { TgOutboxSender } from './tg-outbox.sender';
+import type { BroadcastMessage, BroadcastSent, TgOutboxSender } from './tg-outbox.sender';
 
 /**
  * Production transport: grammY's bare `Api` (no Bot, no polling, no updates). Retries and
@@ -30,5 +30,30 @@ export class GrammyTgOutboxSender implements TgOutboxSender {
         ? {}
         : { disable_notification: job.disableNotification }),
     });
+  }
+
+  /**
+   * A broadcast (D-106): text only -> sendMessage; with a picture -> sendPhoto with the text as
+   * caption, by file_id when Telegram already has it, else the stored bytes (an InputFile over a
+   * Uint8Array: never a string, which grammY would read as a local file path).
+   */
+  async sendBroadcast(message: BroadcastMessage): Promise<BroadcastSent> {
+    const common = { parse_mode: 'HTML' as const, reply_markup: message.replyMarkup };
+    if (message.photo === null) {
+      await this.api.sendMessage(message.chatId, message.html, {
+        ...common,
+        link_preview_options: { is_disabled: true },
+      });
+      return { photoFileId: null };
+    }
+    const photo =
+      message.photo.kind === 'fileId'
+        ? message.photo.fileId
+        : new InputFile(message.photo.bytes, message.photo.filename);
+    const sent = await this.api.sendPhoto(message.chatId, photo, {
+      ...common,
+      caption: message.html,
+    });
+    return { photoFileId: sent.photo.at(-1)?.file_id ?? null };
   }
 }

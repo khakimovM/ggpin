@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { adminOriginProblems } from './admin-origin-env';
 import { adminWriteEnvShape } from './admin-write-env';
 import { betaEnvProblems, betaEnvShape } from './beta-env';
+import { broadcastEnvShape } from './broadcast-env';
 import { checkoutLimitProblems, checkoutLimitShape } from './checkout-limit-env';
 import { databaseUrlProblems } from './db-url-env';
 import {
@@ -153,6 +154,8 @@ const EnvSchema = z
     // Suffix range, TTL, grace, new-account age and bank-feed heartbeat age (topup-env.ts).
     ...topupTuningShape,
     ...watchdogShape,
+    // docs/07 «Rassilka»: daily cap, quiet hours, send rate.
+    ...broadcastEnvShape,
     ...tonWalletEnvShape,
     // Keys the HMAC of the pay-link capability token (D-39). API-only; rotating it kills every
     // open pay link (docs/05 runbook). Production strength: env-security.ts.
