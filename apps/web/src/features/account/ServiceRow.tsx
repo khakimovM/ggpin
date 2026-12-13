@@ -54,7 +54,7 @@ export function ServiceRow({ icon, tone, label, sub, href, soon, trailing }: Ser
       href={href}
       className={cn(
         ROW,
-        'no-underline transition-colors duration-fast hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring',
+        'no-underline transition-colors duration-fast hover:bg-muted active:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring',
       )}
     >
       {body}

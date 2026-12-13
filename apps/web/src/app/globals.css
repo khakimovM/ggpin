@@ -108,3 +108,43 @@
     opacity: 1;
   }
 }
+
+/* Entrance of the blocks of an account screen mounted in the browser (AccountPage `.gg-stagger`):
+   8 px up and a fade, 40 ms apart, the 9th and later together. `backwards` only: once played the
+   animation leaves nothing behind (a block's own transform or opacity is its own again). */
+@keyframes gg-item-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-reduced='true']) .gg-stagger > * {
+    animation: gg-item-in var(--dur-slow) var(--ease-out) backwards;
+  }
+  :root:not([data-reduced='true']) .gg-stagger > :nth-child(2) {
+    animation-delay: 40ms;
+  }
+  :root:not([data-reduced='true']) .gg-stagger > :nth-child(3) {
+    animation-delay: 80ms;
+  }
+  :root:not([data-reduced='true']) .gg-stagger > :nth-child(4) {
+    animation-delay: 120ms;
+  }
+  :root:not([data-reduced='true']) .gg-stagger > :nth-child(5) {
+    animation-delay: 160ms;
+  }
+  :root:not([data-reduced='true']) .gg-stagger > :nth-child(6) {
+    animation-delay: 200ms;
+  }
+  :root:not([data-reduced='true']) .gg-stagger > :nth-child(7) {
+    animation-delay: 240ms;
+  }
+  :root:not([data-reduced='true']) .gg-stagger > :nth-child(n + 8) {
+    animation-delay: 280ms;
+  }
+}
