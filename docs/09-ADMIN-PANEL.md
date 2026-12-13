@@ -35,6 +35,10 @@ Interfeys tili — o‘zbekcha.
 - KPI: bugungi/haftalik/oylik aylanma, buyurtmalar soni, yetkazish ulushi, o‘rtacha yetkazish vaqti,
   yalpi foyda (narx − tannarx), yangi foydalanuvchilar, to‘ldirishlar summasi.
 - Grafiklar: aylanma va foyda dinamikasi, mahsulotlar bo‘yicha ulush, to‘lov usullari bo‘yicha ulush.
+- **Foydalanuvchilar statistikasi** (shu davr tanlagichi bilan): jami foydalanuvchilar, davrdagi yangilar (oldingi teng
+  davrga nisbatan o‘zgarish, %), davrda xarid qilganlar (DELIVERED), davrda hisobni to‘ldirganlar; o‘sish grafigi —
+  jami (chiziq, o‘qi davr boshidagi jamidan boshlanadi) va kunlik yangilar (ustunlar), Toshkent kunlari. «Bugun» uchun
+  grafik o‘rniga «7 kun / 30 kun»ni tanlash haqida izoh.
 - **Ogohlantirishlar paneli:** NEEDS_REVIEW / HELD buyurtmalar, Fragment sessiyasi holati, hot wallet
   balansi va kunlik limit ishlatilishi, ta'minotchi balanslari, navbatlar holati, solishtirish farqlari.
 

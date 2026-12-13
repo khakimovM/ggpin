@@ -20,6 +20,7 @@ import { PageHeader } from '../common/PageHeader';
 import { SectionGate } from '../common/SectionGate';
 import { AlertsPanel } from './AlertsPanel';
 import { DashboardCharts } from './DashboardCharts';
+import { UsersPanel } from './UsersPanel';
 import { DASHBOARD_PERIOD_IDS, durationParts, kpiViews, type KpiView } from './dashboard-model';
 
 const SPEC = { period: { default: 'today', values: DASHBOARD_PERIOD_IDS } } as const;
@@ -104,6 +105,11 @@ function Dashboard() {
             ))}
           </div>
           <DashboardCharts charts={data.charts} today={values.period === 'today'} />
+          <UsersPanel
+            users={data.users}
+            newUsersCount={data.kpi.newUsersCount}
+            today={values.period === 'today'}
+          />
         </>
       )}
     </>

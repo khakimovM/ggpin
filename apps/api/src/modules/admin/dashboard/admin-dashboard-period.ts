@@ -37,6 +37,25 @@ export function dashboardPeriod(query: AdminDashboardQuery, now: Date): Dashboar
   return { from, to: now };
 }
 
+/**
+ * The window the period's change is measured against: of equal length and just before it. A
+ * preset moves back by its whole days (`today` at 15:00 compares with yesterday 00:00–15:00, not
+ * with yesterday 09:00–24:00); a range moves back by its own length.
+ */
+export function previousPeriod(
+  query: AdminDashboardQuery,
+  period: DashboardPeriod,
+): DashboardPeriod {
+  const shift =
+    query.period === 'range'
+      ? period.to.getTime() - period.from.getTime()
+      : PRESET_DAYS[query.period] * DAY_MS;
+  return {
+    from: new Date(period.from.getTime() - shift),
+    to: new Date(period.to.getTime() - shift),
+  };
+}
+
 /** Every Tashkent day the period touches, oldest first (empty days still get a chart point). */
 export function periodDays(period: DashboardPeriod): string[] {
   const days: string[] = [];

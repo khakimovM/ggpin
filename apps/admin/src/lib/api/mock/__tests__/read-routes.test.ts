@@ -64,6 +64,11 @@ describe('mock read routes', () => {
       AdminDashboardResponseSchema,
     );
     expect(dashboard.charts.revenue).toHaveLength(7);
+    // The users block keeps the contract's invariants: the revenue days, the KPI and the total.
+    const growth = dashboard.users.growth;
+    expect(growth.map((row) => row.day)).toEqual(dashboard.charts.revenue.map((row) => row.day));
+    expect(growth.reduce((sum, row) => sum + row.newCount, 0)).toBe(dashboard.kpi.newUsersCount);
+    expect(growth[growth.length - 1]?.totalCount).toBe(dashboard.users.totalCount);
     const users = await http.fetchList(
       { path: '/admin/users', query: { limit: 5 } },
       AdminUserRowSchema,

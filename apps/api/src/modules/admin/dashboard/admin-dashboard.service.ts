@@ -5,7 +5,8 @@ import { iso } from '../read/admin-read-view';
 import { AdminDashboardAlerts } from './admin-dashboard-alerts';
 import { AdminDashboardCache, type DashboardFigures } from './admin-dashboard.cache';
 import { DashboardTally } from './admin-dashboard-figures';
-import { dashboardPeriod, type DashboardPeriod } from './admin-dashboard-period';
+import { dashboardPeriod, previousPeriod, type DashboardPeriod } from './admin-dashboard-period';
+import { usersFigures } from './admin-dashboard-users';
 import { AdminDashboardRepository, type DeliveredCursor } from './admin-dashboard.repository';
 
 /** Delivered orders read per query: memory is one batch, whatever the period (SA-S4-1). */
@@ -44,45 +45,77 @@ export class AdminDashboardService {
   async dashboard(query: AdminDashboardQuery): Promise<AdminDashboardResponse> {
     const period = dashboardPeriod(query, this.clock.now());
     const [figures, alerts] = await Promise.all([
-      this.figuresOf(dashboardCacheKey(query, period), period),
+      this.figuresOf(dashboardCacheKey(query, period), period, previousPeriod(query, period)),
       this.alerts.current(),
     ]);
     return { ...figures, alerts };
   }
 
-  private figuresOf(key: string, period: DashboardPeriod): Promise<DashboardFigures> {
+  private figuresOf(
+    key: string,
+    period: DashboardPeriod,
+    previous: DashboardPeriod,
+  ): Promise<DashboardFigures> {
     const running = this.inFlight.get(key);
     if (running !== undefined) return running;
-    const work = this.cachedOrComputed(key, period).finally(() => {
+    const work = this.cachedOrComputed(key, period, previous).finally(() => {
       this.inFlight.delete(key);
     });
     this.inFlight.set(key, work);
     return work;
   }
 
-  private async cachedOrComputed(key: string, period: DashboardPeriod): Promise<DashboardFigures> {
+  private async cachedOrComputed(
+    key: string,
+    period: DashboardPeriod,
+    previous: DashboardPeriod,
+  ): Promise<DashboardFigures> {
     const cached = await this.cache.get(key);
     if (cached !== null) return cached;
-    const figures = await this.compute(period);
+    const figures = await this.compute(period, previous);
     await this.cache.set(key, figures);
     return figures;
   }
 
-  private async compute(period: DashboardPeriod): Promise<DashboardFigures> {
+  private async compute(
+    period: DashboardPeriod,
+    previous: DashboardPeriod,
+  ): Promise<DashboardFigures> {
     const [counts, tally] = await Promise.all([this.counts(period), this.tally(period)]);
-    const names = await this.repo.productNames(tally.productIds());
-    const { kpi, charts } = tally.result(counts, names);
-    return { period: { from: iso(period.from), to: iso(period.to) }, kpi, charts };
+    // After the others, not beside them: the peak of parallel queries stays what it was (pg pool
+    // of 10, 5 s wait for a connection).
+    const [users, names] = await Promise.all([
+      this.users(period, previous),
+      this.repo.productNames(tally.productIds()),
+    ]);
+    // The period's new users come from the growth rows, so the KPI and the chart always agree.
+    const { kpi, charts } = tally.result({ ...counts, newUsersCount: users.newUsersCount }, names);
+    return {
+      period: { from: iso(period.from), to: iso(period.to) },
+      kpi,
+      charts,
+      users: users.users,
+    };
   }
 
   private async counts(period: DashboardPeriod) {
-    const [ordersCount, finalStates, newUsersCount, topups] = await Promise.all([
+    const [ordersCount, finalStates, topups] = await Promise.all([
       this.repo.ordersCreated(period),
       this.repo.finalStates(period),
-      this.repo.newUsers(period),
       this.repo.topupTotals(period),
     ]);
-    return { ordersCount, finalStates, newUsersCount, topups };
+    return { ordersCount, finalStates, topups };
+  }
+
+  private async users(period: DashboardPeriod, previous: DashboardPeriod) {
+    const [before, byDay, previousNew, buyers, toppedUp] = await Promise.all([
+      this.repo.usersBefore(period.from),
+      this.repo.newUsersByDay(period),
+      this.repo.newUsers(previous),
+      this.repo.buyers(period),
+      this.repo.toppedUp(period),
+    ]);
+    return usersFigures(period, previous, { before, byDay, previousNew, buyers, toppedUp });
   }
 
   /** Folds the delivered orders batch by batch (keyset on deliveredAt + id). */

@@ -19,6 +19,14 @@ const FIGURES: DashboardFigures = {
     topupsCount: 0,
   },
   charts: { revenue: [], productShare: [], topupBankShare: [] },
+  users: {
+    totalCount: 0,
+    previousPeriod: { from: '2026-11-03T00:00:00.000Z', to: '2026-11-10T00:00:00.000Z' },
+    previousNewCount: 0,
+    buyersCount: 0,
+    toppedUpCount: 0,
+    growth: [],
+  },
 };
 
 function setup() {
@@ -59,6 +67,10 @@ describe('AdminDashboardCache', () => {
     client.get.mockResolvedValueOnce(JSON.stringify({ ...FIGURES, kpi: { revenueTiyin: 5 } }));
     await expect(cache.get('k')).resolves.toBeNull();
     client.get.mockResolvedValueOnce(JSON.stringify({ ...FIGURES, extra: true }));
+    await expect(cache.get('k')).resolves.toBeNull();
+    // A value cached by the previous release (no users block) is recomputed, never served.
+    const { users: _users, ...before } = FIGURES;
+    client.get.mockResolvedValueOnce(JSON.stringify(before));
     await expect(cache.get('k')).resolves.toBeNull();
   });
 });

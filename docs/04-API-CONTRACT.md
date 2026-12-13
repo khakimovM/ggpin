@@ -1658,6 +1658,16 @@ Toshkent kalendar kuni.
   bo‘yicha so‘mda) ayirilgani (D-78 (6));
 - `charts`: `revenue: [{ day, revenueTiyin, profitTiyin }]`, `productShare: [{ productId, productName, revenueTiyin,
 ordersCount }]`, `topupBankShare: [{ bank: "HUMO" | "UZCARD", amountTiyin, count }]`;
+- `users` (foydalanuvchilar statistikasi; hammasi son, pul emas): `totalCount` — `period.to` gacha ro‘yxatdan o‘tganlar
+  (preset’da — hozirgacha hammasi); `previousPeriod: { from, to }` — xuddi shu uzunlikdagi oldingi oyna (preset butun
+  kunlarga orqaga suriladi: `today` soat 15:00 da kechagi 00:00–15:00 bilan solishtiriladi; `range` o‘z uzunligiga);
+  `previousNewCount` — shu oynadagi yangi foydalanuvchilar (`kpi.newUsersCount` bilan solishtirish uchun); `buyersCount` —
+  davrda `DELIVERED` bo‘lgan va hozir ham `DELIVERED` buyurtmasi bor turli foydalanuvchilar (`deliveredCount` bilan bir
+  xil filtr); `toppedUpCount` — davrda `CONFIRMED` to‘ldirishi bor turli foydalanuvchilar (`topupsCount` filtri);
+  `growth: [{ day, newCount, totalCount }]` — `charts.revenue` dagi kunlarning har biri uchun bitta qator (Toshkent kuni),
+  `newCount` — shu kun (davr ichidagi qismi) yangi foydalanuvchilari, `totalCount` — kun oxiridagi jami. Qoidalar:
+  `growth[].newCount` yig‘indisi = `kpi.newUsersCount`, oxirgi `totalCount` = `users.totalCount`. Kirish kanali
+  (bot / Mini App / web) saqlanmaydi, shuning uchun bo‘linma yo‘q;
 - `alerts: [{ kind, severity: "warning" | "critical", count|null, since|null }]`, `kind` ∈ `ORDERS_NEEDS_REVIEW`, `ORDERS_HELD`,
   `PAYMENT_REVIEWS_OPEN`, `FRAGMENT_SESSION_DEAD`, `TON_BALANCE_LOW`, `TON_DAILY_LIMIT_HIGH`, `QUEUE_FAILED_JOBS`,
   `RECONCILE_MISMATCH`, `BANK_FEED_SILENT`. Bo‘sh ro‘yxat — «hammasi joyida». `ORDERS_HELD` va `ORDERS_NEEDS_REVIEW` da

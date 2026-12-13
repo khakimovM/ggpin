@@ -19,6 +19,46 @@ function tashkentDay(ms: number): string {
 
 const tiyin = (som: number) => `${som}00`;
 
+// Daily new users (sample curve) and the users registered before the 30 days.
+const NEW_USERS = [
+  284, 301, 276, 322, 339, 297, 312, 288, 270, 305, 331, 299, 318, 344, 262, 281, 296, 327, 341,
+  315, 290, 303, 336, 352, 279, 292, 310, 338, 326, 312,
+];
+const USERS_BEFORE_MONTH = 9_480;
+
+function usersFixture(days: number, empty: boolean): AdminDashboardResponse['users'] {
+  const previousPeriod = { from: ago(2 * days * 24 * 60), to: ago(days * 24 * 60) };
+  if (empty) {
+    // As the revenue chart of the empty mock: no days at all.
+    return {
+      totalCount: 0,
+      previousPeriod,
+      previousNewCount: 0,
+      buyersCount: 0,
+      toppedUpCount: 0,
+      growth: [],
+    };
+  }
+  const daily = NEW_USERS.slice(-days);
+  let total = USERS_BEFORE_MONTH + NEW_USERS.slice(0, -days).reduce((a, b) => a + b, 0);
+  const growth = daily.map((newCount, index) => {
+    total += newCount;
+    return {
+      day: tashkentDay(MOCK_NOW - (days - 1 - index) * DAY_MS),
+      newCount,
+      totalCount: total,
+    };
+  });
+  return {
+    totalCount: total,
+    previousPeriod,
+    previousNewCount: Math.round(daily.reduce((a, b) => a + b, 0) * 0.88),
+    buyersCount: 141 * days,
+    toppedUpCount: 168 * days,
+    growth,
+  };
+}
+
 export function dashboardFixture(period: string, empty: boolean): AdminDashboardResponse {
   const days = DAYS[period] ?? 1;
   const revenue = empty
@@ -29,6 +69,7 @@ export function dashboardFixture(period: string, empty: boolean): AdminDashboard
         profitTiyin: tiyin(Math.round(som * (0.092 + 0.02 * Math.sin(index / 3)))),
       }));
   const scale = days;
+  const users = usersFixture(days, empty);
   return AdminDashboardResponseSchema.parse({
     period: { from: ago(days * 24 * 60), to: new Date(MOCK_NOW).toISOString() },
     kpi: empty
@@ -50,7 +91,7 @@ export function dashboardFixture(period: string, empty: boolean): AdminDashboard
           deliveryRateBps: 9940,
           avgDeliverySec: 72,
           grossProfitTiyin: tiyin(4_900_000 * scale),
-          newUsersCount: 312 * scale,
+          newUsersCount: users.growth.reduce((sum, row) => sum + row.newCount, 0),
           topupsTiyin: tiyin(51_700_000 * scale),
           topupsCount: 940 * scale,
         },
@@ -78,6 +119,7 @@ export function dashboardFixture(period: string, empty: boolean): AdminDashboard
             { bank: 'UZCARD', amountTiyin: tiyin(21_300_000 * scale), count: 380 * scale },
           ],
     },
+    users,
     alerts: empty
       ? []
       : [
