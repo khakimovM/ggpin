@@ -5,6 +5,7 @@ import {
   KeyRound,
   LayoutDashboard,
   Layers,
+  Megaphone,
   Package,
   Scale,
   ScrollText,
@@ -17,8 +18,9 @@ import {
 } from 'lucide-react';
 
 // The sections of the panel (Admin.dc.html sidebar, D-63 Q12: Marketing, Voucherlar and
-// Ta’minotchilar stay hidden until their phases). Each names the read permission of its screen;
-// the API decides, the panel only shows the lock state (Q13) instead of an empty 404.
+// Ta’minotchilar stay hidden until their phases; Rassilka opens Marketing, D-72 (11)). Each names
+// the read permission of its screen; the API decides, the panel only shows the lock state (Q13)
+// instead of an empty 404.
 
 export type SectionId =
   | 'dashboard'
@@ -32,10 +34,11 @@ export type SectionId =
   | 'wallet'
   | 'fragment'
   | 'queues'
+  | 'broadcasts'
   | 'audit'
   | 'admins';
 
-export type SectionGroupId = 'main' | 'catalog' | 'finance' | 'infra' | 'system';
+export type SectionGroupId = 'main' | 'catalog' | 'finance' | 'infra' | 'marketing' | 'system';
 
 export interface Section {
   id: SectionId;
@@ -74,6 +77,12 @@ export const SECTION_GROUPS: readonly { id: SectionGroupId; sections: readonly S
       { id: 'wallet', path: '/wallet', icon: Wallet, permission: 'infra.read' },
       { id: 'fragment', path: '/fragment', icon: KeyRound, permission: 'infra.read' },
       { id: 'queues', path: '/queues', icon: Layers, permission: 'infra.read' },
+    ],
+  },
+  {
+    id: 'marketing',
+    sections: [
+      { id: 'broadcasts', path: '/broadcasts', icon: Megaphone, permission: 'broadcasts.read' },
     ],
   },
   {

@@ -22,6 +22,7 @@ export const MOCK_GROUP_NAMES = [
   'fragment',
   'audit',
   'admins',
+  'broadcasts',
 ] as const;
 export type MockGroupName = (typeof MOCK_GROUP_NAMES)[number];
 

@@ -59,6 +59,15 @@ export const ACTION_FIELD_CODES = [
   // Admin management (S9a, docs/04 «Adminlar»): a taken Telegram id; an OWNER row is the CLI's (Q7 a).
   'ADMIN_EXISTS',
   'OWNER_ROW',
+  // Broadcasts (D-72 (11), D-106): the state machine, the send rules and the caption bound.
+  'BROADCAST_NOT_DRAFT',
+  'BROADCAST_FINISHED',
+  'BROADCAST_TEST_REQUIRED',
+  'BROADCAST_QUIET_HOURS',
+  'BROADCAST_DAILY_LIMIT',
+  'BROADCAST_ALREADY_SENDING',
+  'BROADCAST_EMPTY_AUDIENCE',
+  'CAPTION_TOO_LONG',
   'INVALID',
 ] as const;
 export type ActionFieldCode = (typeof ACTION_FIELD_CODES)[number];
