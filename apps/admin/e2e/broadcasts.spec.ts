@@ -9,7 +9,24 @@ import { MOCK_CODE, seedMock } from './support/mock';
 /** 5230 as the browser formats it for uz: the group separator differs between ICU builds. */
 const N5230 = '5[\\s,.\\u00a0\\u202f]?230';
 
+/**
+ * Every finite CSS transition/animation finished (a button turning enabled, a tile fading in):
+ * axe must not read a half-transparent frame. Gives up after 3 s instead of hanging.
+ */
+async function settle(page: Page) {
+  await page.evaluate(async () => {
+    const finite = document
+      .getAnimations()
+      .filter((animation) => animation.effect?.getComputedTiming().iterations !== Infinity);
+    await Promise.race([
+      Promise.all(finite.map((animation) => animation.finished.catch(() => undefined))),
+      new Promise((resolve) => setTimeout(resolve, 3000)),
+    ]);
+  });
+}
+
 async function seriousViolations(page: Page): Promise<string[]> {
+  await settle(page);
   const result = await new AxeBuilder({ page }).analyze();
   return result.violations
     .filter((violation) => violation.impact === 'critical' || violation.impact === 'serious')

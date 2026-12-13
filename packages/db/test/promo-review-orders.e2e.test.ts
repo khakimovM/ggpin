@@ -121,7 +121,9 @@ describe('Broadcast.buttonUrl is an https link (review SA I-3)', () => {
     });
     const base = { textUz: 'a', textRu: 'b', audience: {}, createdById: admin.id, status: 'DRAFT' };
     await db.broadcast.create({ data: base });
-    await db.broadcast.create({ data: { ...base, buttonUrl: 'https://ggpin.uz/x' } });
+    // Broadcast_values_check (D-106): a button is its two texts and its link together.
+    const texts = { buttonTextUz: 'Ochish', buttonTextRu: 'Открыть' };
+    await db.broadcast.create({ data: { ...base, ...texts, buttonUrl: 'https://ggpin.uz/x' } });
     for (const buttonUrl of [
       'http://ggpin.uz',
       'javascript:alert(1)',
@@ -129,7 +131,7 @@ describe('Broadcast.buttonUrl is an https link (review SA I-3)', () => {
       ' https://a',
     ]) {
       await expectCheck(
-        db.broadcast.create({ data: { ...base, buttonUrl } }),
+        db.broadcast.create({ data: { ...base, ...texts, buttonUrl } }),
         'Broadcast_button_url_check',
       );
     }

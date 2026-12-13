@@ -187,8 +187,8 @@ export const ADMIN_PERMISSIONS: Readonly<Record<AdminPermission, AdminPermission
     // shows nowhere until a product update points imageUrl at it).
     'catalog.mediaUpload': write(OWNER, post('media'), ['MEDIA_UPLOAD']),
     // Broadcasts (D-72 (11), (12), D-106): OWNER composes, tests on itself and sends; OPERATOR and
-    // SUPPORT only read. No code: the mandatory test to the owner's own Telegram comes first, and
-    // every start raises the owners' adminAction alert.
+    // SUPPORT only read. The send always asks for the bot code (owner 2026-12-13, D-106) after the
+    // mandatory test to the owner's own Telegram; every start raises the owners' adminAction alert.
     'broadcasts.read': read(
       ALL,
       get('broadcasts'),
