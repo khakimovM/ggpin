@@ -1580,8 +1580,8 @@
           "buttonTextUz": "Tugma matni (o‘zbekcha)",
           "buttonTextRu": "Tugma matni (ruscha)",
           "buttonHref": "Tugma havolasi",
-          "hrefHint": "Sayt ichidagi yo‘l (/store/profile) yoki to‘liq https:// havola",
-          "hrefInvalid": "Havola / bilan boshlanadigan sayt yo‘li yoki to‘liq https:// manzil bo‘lsin (IP manzil va probelsiz)",
+          "hrefHint": "Sayt ichidagi yo‘l (/store/profile) yoki https://{domain}, uning subdomeni yoki https://t.me havolasi",
+          "hrefInvalid": "Havola faqat shunday bo‘lishi mumkin: / bilan boshlanadigan sayt yo‘li (/uz yoki /ru bilan emas, %2F kabi belgilarsiz), https://{domain} yoki uning subdomeni (https://shop.{domain}), yoki https://t.me. Boshqa saytlarga havola qo‘yib bo‘lmaydi.",
           "incomplete": "Tugma uchun uchala maydonni to‘ldiring yoki hammasini bo‘sh qoldiring"
         },
         "image": {

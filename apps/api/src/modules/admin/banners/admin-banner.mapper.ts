@@ -32,9 +32,24 @@ function buttonOf(row: BannerData): AdminBannerButton | null {
   return { textUz: row.buttonTextUz, textRu: row.buttonTextRu, href: row.href };
 }
 
+/**
+ * The stored picture (FK to MediaAsset, whose CHECK keeps the type list). A picture whose type the
+ * list does not know is a broken row, as a theme outside the list: never shown as «no picture»,
+ * because the panel sends the banner back whole and would then clear the picture (audit L-2).
+ */
+export function bannerImageOf(row: AdminBannerSource): AdminBanner['image'] {
+  if (row.imageSha256 === null) return null;
+  const mime = MediaMimeSchema.safeParse(row.image?.mime);
+  if (!mime.success) throw new AppError('INTERNAL_ERROR');
+  return {
+    sha256: row.imageSha256,
+    mime: mime.data,
+    url: mediaPathOf(row.imageSha256, mime.data),
+  };
+}
+
 /** The panel's view of one banner (the list, the detail and every write's answer). */
 export function toAdminBanner(row: AdminBannerSource): AdminBanner {
-  const mime = MediaMimeSchema.safeParse(row.image?.mime);
   return {
     id: row.id,
     titleUz: row.titleUz,
@@ -42,14 +57,7 @@ export function toAdminBanner(row: AdminBannerSource): AdminBanner {
     textUz: row.textUz,
     textRu: row.textRu,
     button: buttonOf(row),
-    image:
-      row.imageSha256 !== null && mime.success
-        ? {
-            sha256: row.imageSha256,
-            mime: mime.data,
-            url: mediaPathOf(row.imageSha256, mime.data),
-          }
-        : null,
+    image: bannerImageOf(row),
     icon: bannerIconOf(row.icon),
     theme: bannerThemeOf(row.theme),
     sortOrder: row.sortOrder,

@@ -342,8 +342,12 @@ belgi sifatida qidiriladi. Bo‘sh `q` — filtrsiz.
 
 - `text`, `imageUrl` (`/media/<sha256>.<ext>`, D-105), `icon` (`percent | gift | star | crown | gamepad | zap`) va `cta` —
   `null` bo‘lishi mumkin. `theme` — `primary | premium | accent | soft` (webda dizayn tokeni, erkin rang yo‘q).
-- `cta.href` — ichki yo‘l (`/` bilan boshlanadi, tilsiz; web joriy til prefiksini qo‘shadi) yoki ochiq `https://` havola
-  (web yangi oynada, `noopener` bilan ochadi).
+- `cta.href` — ichki yo‘l (`/` bilan boshlanadi, tilsiz; web joriy til prefiksini qo‘shadi) yoki ruxsat etilgan xostdagi
+  `https://` havola: brend domeni (`packages/shared/src/brand.ts`), uning subdomenlari yoki `t.me` (web yangi oynada,
+  `noopener` bilan ochadi). Qoida — «Bannerlar» (admin) `href` bilan bir xil (`isBannerHref`). Bazadagi havola bu qoidadan
+  o‘tmasa (masalan, qoida qattiqlashguncha saqlangan), API o‘sha banner uchun `cta: null` qaytaradi. Web har qatorni alohida
+  tekshiradi: sxemaga to‘g‘ri kelmagan qator tashlab yuboriladi, qolganlari ko‘rsatiladi (bitta buzuq qator butun ro‘yxatni
+  yiqitmaydi va standart bannerlarni qaytarmaydi).
 - Bo‘sh massiv bo‘lsa (admin hamma bannerni o‘chirgan yoki o‘chirib qo‘ygan) web bannerlar qatorini umuman
   ko‘rsatmaydi — buni egasi boshqaradi (egasi qarori, 2026-12-14). Faqat so‘rov xato bersa web o‘zining ikki standart
   bannerini ko‘rsatadi (referal 1 %, Premium sovg‘a).
@@ -2125,8 +2129,14 @@ code: "OTP_REQUIRED" }]`, hech narsa yozilmaydi. Qolgan yozuvlar kodsiz;
 textRu: string | null, button: { textUz, textRu, href } | null, imageSha256: string | null, icon: BannerIcon | null,
 theme: BannerTheme, sortOrder, isActive, reason? }`. Matnlar bir qatorli (trim, ko‘rinmas/boshqaruv belgisi yo‘q): sarlavha
   1..120, matn 1..300 (`textUz` va `textRu` birga yoki ikkalasi `null`), tugma matni 1..32. `href` (≤ 512) — ichki yo‘l
-  (bitta `/` bilan boshlanadi; `//`, `/\`, bo‘shliq, nuqta segmentlari va kanonik bo‘lmagan yozuv rad) yoki kanonik
-  `https://` URL (user-info yo‘q, standart port, xost — IP literal ham, punycode `xn--` ham emas). `imageSha256` —
+  (bitta `/` bilan boshlanadi; `//`, `/\`, bo‘shliq, nuqta segmentlari, kanonik bo‘lmagan yozuv, `%2F`, `%5C`, `%00`–`%1F`,
+  `%7F` (katta-kichik harfdan qat’i nazar), buzuq `%` ketma-ketligi va birinchi segment `uz` yoki `ru` (til prefiksini web
+  o‘zi qo‘shadi) rad) yoki kanonik `https://` URL (user-info yo‘q, standart port, xost — IP literal ham, punycode `xn--` ham
+  emas) **faqat ruxsat etilgan xostga**: brend domeni (`BRAND.domain`) aynan yoki uning subdomeni (nuqta bilan tugaydigan
+  qo‘shimcha: `shop.<domen>` — ha; `<domen>.evil.com`, `evil<domen>`, oxirida nuqta `<domen>.`, bo‘sh label — yo‘q) va
+  `t.me` (faqat aynan shu xost). Boshqa xost — `400 VALIDATION_ERROR` (o‘g‘irlangan OWNER sessiyasi barcha mehmonlarni
+  o‘xshash domenga yo‘naltira olmasin; audit M-1). Bazadagi CHECK faqat `https://`/ichki yo‘lni tekshiradi; xost ro‘yxati —
+  Zod qoidasi (`isBannerHref`, API, panel va web uchun bitta). `imageSha256` —
   `POST /admin/media` bilan yuklangan rasm (D-105); rasm bo‘lsa doira ichida `icon` o‘rniga u chiziladi. `icon`:
   `percent` (dizayndagi «1%»), `gift`, `star`, `crown`, `gamepad`, `zap`. `theme`: `primary`, `premium`, `accent`, `soft`.
   `sortOrder` 0..9999. `reason` — ixtiyoriy, 10..500 belgi, audit qatoriga.

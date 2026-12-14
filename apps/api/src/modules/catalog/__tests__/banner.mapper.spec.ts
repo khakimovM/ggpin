@@ -56,6 +56,15 @@ describe('toCatalogBanner (GET /catalog/banners)', () => {
     });
   });
 
+  it.each(['https://ggpin.uz.evil.com/', 'https://example.com/', '/%2F%2Fevil.test', '/ru/store'])(
+    'a stored link the shared rule refuses (%s) loses its button',
+    (href) => {
+      const banner = toCatalogBanner({ ...row, href }, 'uz');
+      expect(banner).toMatchObject({ id: row.id, cta: null });
+      expect(CatalogBannerSchema.safeParse(banner).success).toBe(true);
+    },
+  );
+
   it('a row with a theme or glyph outside the lists is left out, never drawn half-styled', () => {
     expect(toCatalogBanner({ ...row, theme: 'red' }, 'uz')).toBeNull();
     expect(toCatalogBanner({ ...row, icon: 'skull' }, 'uz')).toBeNull();

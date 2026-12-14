@@ -12,6 +12,7 @@ import { PNG_1X1, distinctPicture } from '../../media/__tests__/media-fixtures';
 import type { Res } from './admin-e2e.api';
 import { useAdminE2e } from './admin-e2e.harness';
 import { fieldsOf } from './admin-broadcast.e2e-kit';
+import { ACCEPTED_EXTERNAL_BANNER_HREFS, REFUSED_BANNER_HREFS } from './admin-banner.e2e-hrefs';
 import { restoreDefaultBanners } from './admin-banner.e2e-seed';
 import { adminWriteKit, dataOf, errorOf, type Session } from './admin-write.e2e-kit';
 
@@ -192,13 +193,19 @@ describe('banners: roles, CSRF, idempotency, audit (docs/04 «Bannerlar»)', () 
   });
 });
 
+const withHref = (href: string) => ({ ...BODY, button: { ...BODY.button, href } });
+const hrefCases = REFUSED_BANNER_HREFS.map(([name, href]): [string, object] => [
+  name,
+  withHref(href),
+]);
+
 describe('banners: validation', () => {
   let owner: Session;
   beforeEach(async () => {
     owner = await kit.session('OWNER');
   });
 
-  it.each([
+  it.each<[string, object]>([
     ['an unknown key', { ...BODY, color: '#ff0000' }],
     ['a free colour', { ...BODY, theme: 'red' }],
     ['an unknown glyph', { ...BODY, icon: 'skull' }],
@@ -213,11 +220,29 @@ describe('banners: validation', () => {
     ],
     ['a sortOrder above 9999', { ...BODY, sortOrder: 10_000 }],
     ['a 121-character title', { ...BODY, titleUz: 'x'.repeat(121) }],
+    ...hrefCases,
   ])('refuses %s: 400, nothing written', async (_name, body) => {
     const res = await send(owner, 'POST', 'banners', body);
     expect(res.statusCode).toBe(400);
     expect(errorOf(res).code).toBe('VALIDATION_ERROR');
     expect(await t.db().banner.count()).toBe(0);
+  });
+
+  // Audit M-1: an edit cannot point an existing banner at another host either.
+  it.each(hrefCases)('an edit to %s: 400, the banner unchanged', async (_name, body) => {
+    const id = await create(owner);
+    const res = await send(owner, 'PATCH', `banners/${id}`, body);
+    expect(res.statusCode).toBe(400);
+    expect(errorOf(res).code).toBe('VALIDATION_ERROR');
+    const stored = await t.db().banner.findUniqueOrThrow({ where: { id } });
+    expect(stored.href).toBe(BODY.button.href);
+  });
+
+  it('a link to the brand domain, a subdomain of it or t.me is accepted', async () => {
+    for (const href of ACCEPTED_EXTERNAL_BANNER_HREFS) {
+      const made = answer(await send(owner, 'POST', 'banners', withHref(href)));
+      expect(made.banner.button?.href).toBe(href);
+    }
   });
 
   it('a picture must be uploaded (MEDIA_NOT_FOUND); an uploaded one is served as /media/', async () => {

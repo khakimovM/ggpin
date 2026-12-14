@@ -1,7 +1,8 @@
 import type { AdminBanner } from '@repo/shared';
 import { Power, PowerOff, Trash2 } from 'lucide-react';
 import { useTranslations } from 'use-intl';
-import { deleteBanner, updateBanner } from '../../lib/api/banners';
+import { deleteBanner, getBanner, updateBanner } from '../../lib/api/banners';
+import { NotSentError, isOutcomeUnknown } from '../../lib/api/errors';
 import { ReasonDialog } from '../common/ReasonDialog';
 import { useAdminAction } from '../common/use-admin-action';
 import { toggledBody } from './banner-draft';
@@ -20,8 +21,9 @@ interface Props {
 export const toggleTargetOf = (bannerId: string) => `${bannerId}-active`;
 
 /**
- * Switch a banner on or off from the list: an edit that sends the whole banner with `isActive`
- * flipped (docs/04: PATCH replaces every field).
+ * Switch a banner on or off from the list: an edit that sends the whole banner, as the API has it
+ * at that moment, with `isActive` set to what the dialog promised (docs/04: PATCH replaces every
+ * field). Already in that state (another tab switched it) → the same body, a no-op.
  */
 export function BannerToggleDialog({ banner, open, onOpenChange }: Props) {
   const t = useTranslations();
@@ -44,9 +46,15 @@ export function BannerToggleDialog({ banner, open, onOpenChange }: Props) {
       fields={{ isActive: !banner.isActive }}
       onOutcomeFound={(applied) => act.found('banners.update', applied)}
       onSubmit={async ({ reason, idempotencyKey }) => {
+        // Audit L-2: the PATCH replaces every field, so the body comes from the banner as the API
+        // has it now, not from the list's cached row (a newer edit would be undone).
+        const fresh = await getBanner(banner.id).catch((error: unknown) => {
+          // Nothing was written yet: a failed read is a plain failure, never an unknown outcome.
+          throw isOutcomeUnknown(error) ? new NotSentError() : error;
+        });
         const result = await updateBanner(
           banner.id,
-          { ...toggledBody(banner), reason },
+          { ...toggledBody(fresh, turningOn), reason },
           idempotencyKey,
         );
         act.finished('banners.update', result);

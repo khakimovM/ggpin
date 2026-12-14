@@ -170,8 +170,17 @@ export function draftBody(draft: BannerDraft): Omit<AdminBannerBody, 'reason'> |
   return parsed.success ? parsed.data : null;
 }
 
-/** The whole banner as a body, `isActive` switched: the list's on/off action (an edit). */
-export function toggledBody(banner: AdminBanner): Omit<AdminBannerBody, 'reason'> {
+/**
+ * The whole banner as a body with `isActive` set: the list's on/off action (an edit). `banner` must
+ * be the banner as the API has it now (`GET /admin/banners/:id` just before the write, audit L-2),
+ * never the list's cached row: the PATCH replaces every field and would undo a newer edit. The
+ * picture is kept by its sha256 as the API gave it (the API never answers «no picture» for a row
+ * that has one).
+ */
+export function toggledBody(
+  banner: AdminBanner,
+  isActive: boolean,
+): Omit<AdminBannerBody, 'reason'> {
   return {
     titleUz: banner.titleUz,
     titleRu: banner.titleRu,
@@ -182,7 +191,7 @@ export function toggledBody(banner: AdminBanner): Omit<AdminBannerBody, 'reason'
     icon: banner.icon,
     theme: banner.theme,
     sortOrder: banner.sortOrder,
-    isActive: !banner.isActive,
+    isActive,
   };
 }
 
@@ -192,7 +201,13 @@ export function toggledBody(banner: AdminBanner): Omit<AdminBannerBody, 'reason'
  */
 export function canonicalHref(raw: string): string {
   const value = raw.trim();
-  if (value.startsWith('/') || !URL.canParse(value)) return raw;
-  const url = new URL(value);
+  if (value.startsWith('/')) return raw;
+  // Not `URL.canParse` (missing before Safari 17): parse and treat a throw as «not a link».
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    return raw;
+  }
   return url.protocol === 'https:' ? url.href : raw;
 }

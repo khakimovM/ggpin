@@ -20,6 +20,10 @@ export const BANNER_CREATE_TARGET = 'banners';
 export const listBanners = (signal?: AbortSignal) =>
   apiFetch({ path: '/admin/banners', group: 'banners', signal }, z.array(AdminBannerSchema));
 
+/** `GET /admin/banners/:id`: one banner as it is now (the on/off switch builds its body from it). */
+export const getBanner = (bannerId: string, signal?: AbortSignal) =>
+  apiFetch({ path: `/admin/banners/${id(bannerId)}`, group: 'banners', signal }, AdminBannerSchema);
+
 export const createBanner = (body: AdminBannerBody, idempotencyKey: string) =>
   apiFetch(
     { method: 'POST', path: '/admin/banners', body, idempotencyKey, group: 'banners' },

@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
+import { BRAND } from '../brand';
 import {
+  BANNER_EXTERNAL_HOSTS,
   BANNER_HREF_MAX_LENGTH,
   CatalogBannerSchema,
+  isAllowedBannerHost,
   isBannerHref,
 } from '../catalog/banner-schemas';
 import {
@@ -34,12 +37,82 @@ describe('banner link (isBannerHref)', () => {
     '/store/profile',
     '/store/products/telegram-premium',
     '/store?category=games',
-    '/ru/store#top',
+    '/store#top',
+    '/store/products/a%20b',
+    '/russia',
+    '/uzum/store',
     'https://t.me/ggpin_bot',
     'https://ggpin.uz/store',
-    'https://example.com/a?b=c',
+    'https://ggpin.uz/',
+    'https://www.ggpin.uz/a?b=c',
+    'https://shop.ggpin.uz/x#y',
   ])('accepts %s', (href) => {
     expect(isBannerHref(href)).toBe(true);
+  });
+
+  it('takes the allowed domain from the brand constant', () => {
+    expect(BANNER_EXTERNAL_HOSTS).toEqual([
+      { host: BRAND.domain, subdomains: true },
+      { host: 't.me', subdomains: false },
+    ]);
+    expect(isBannerHref(`https://${BRAND.domain}/store`)).toBe(true);
+  });
+
+  // M-1: an external link leads only to the brand's own domain (and its subdomains) or t.me.
+  it.each([
+    ['another site', 'https://example.com/a?b=c'],
+    ['brand domain as a prefix of another host', 'https://ggpin.uz.evil.com/'],
+    ['brand domain inside a label', 'https://evilggpin.uz/'],
+    ['brand domain with a trailing dot', 'https://ggpin.uz./'],
+    ['subdomain with a trailing dot', 'https://www.ggpin.uz./'],
+    ['empty label before the domain', 'https://.ggpin.uz/'],
+    ['empty label inside', 'https://a..ggpin.uz/'],
+    ['localhost with a trailing dot', 'https://localhost./'],
+    ['IP through a wildcard DNS', 'https://127.0.0.1.nip.io/'],
+    ['subdomain of t.me', 'https://evil.t.me/'],
+    ['t.me as a prefix', 'https://t.me.evil.com/'],
+    ['telegram.me (not on the list)', 'https://telegram.me/ggpin_bot'],
+    ['upper-case brand host (not canonical)', 'https://GGPIN.UZ/'],
+    ['user info before the brand', 'https://evil.com@ggpin.uz/'],
+    ['port on the brand host', 'https://ggpin.uz:443x/'],
+  ])('refuses an external host: %s', (_name, href) => {
+    expect(isBannerHref(href)).toBe(false);
+  });
+
+  it('host check: exact match or a dot-suffix subdomain only', () => {
+    expect(isAllowedBannerHost('ggpin.uz')).toBe(true);
+    expect(isAllowedBannerHost('a.b.ggpin.uz')).toBe(true);
+    expect(isAllowedBannerHost('t.me')).toBe(true);
+    expect(isAllowedBannerHost('x.t.me')).toBe(false);
+    expect(isAllowedBannerHost('xggpin.uz')).toBe(false);
+    expect(isAllowedBannerHost('ggpin.uz.')).toBe(false);
+    expect(isAllowedBannerHost('ggpin.uz.evil.com')).toBe(false);
+    expect(isAllowedBannerHost('')).toBe(false);
+  });
+
+  // L-1: an internal path that a decoding hop or the web's locale prefix would turn into another one.
+  it.each([
+    ['escaped slash', '/%2F%2Fevil.test'],
+    ['escaped slash, lower case', '/store%2fprofile'],
+    ['escaped backslash', '/%5Cevil.test'],
+    ['escaped backslash, lower case', '/store%5cx'],
+    ['escaped NUL', '/store%00'],
+    ['escaped control (unit separator)', '/store%1F'],
+    ['escaped control, lower case', '/store%0a'],
+    ['escaped DEL', '/store%7F'],
+    ['escape in the query', '/store?next=%2F%2Fevil.test'],
+    ['broken escape', '/store%'],
+    ['broken escape (one digit)', '/store%A'],
+    ['broken UTF-8 escape', '/store%E0%A4'],
+    ['not hex', '/store%zz'],
+    ['uz locale prefix', '/uz/store'],
+    ['ru locale prefix', '/ru/store#top'],
+    ['locale alone', '/ru'],
+    ['locale with a query', '/uz?x=1'],
+    ['upper-case locale', '/RU/store'],
+    ['escaped locale', '/%72u/store'],
+  ])('refuses an internal path: %s', (_name, href) => {
+    expect(isBannerHref(href)).toBe(false);
   });
 
   it.each([
@@ -68,6 +141,21 @@ describe('banner link (isBannerHref)', () => {
     ['not canonical (no trailing slash)', 'https://ggpin.uz'],
   ])('refuses %s', (_name, href) => {
     expect(isBannerHref(href)).toBe(false);
+  });
+
+  // L-3: the web and the panel run this rule in browsers that lack `URL.canParse`.
+  it('works without URL.canParse (missing before Safari 17)', () => {
+    const original = Object.getOwnPropertyDescriptor(URL, 'canParse');
+    Reflect.deleteProperty(URL, 'canParse');
+    try {
+      expect('canParse' in URL).toBe(false);
+      expect(isBannerHref('https://t.me/ggpin_bot')).toBe(true);
+      expect(isBannerHref('/store/profile')).toBe(true);
+      expect(isBannerHref('https://ggpin.uz:443x/')).toBe(false);
+      expect(isBannerHref('https://')).toBe(false);
+    } finally {
+      if (original !== undefined) Object.defineProperty(URL, 'canParse', original);
+    }
   });
 
   it('refuses a link longer than the limit', () => {

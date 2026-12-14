@@ -3,6 +3,7 @@ import {
   BannerIconSchema,
   BannerThemeSchema,
   MediaMimeSchema,
+  isBannerHref,
   mediaPathOf,
   type CatalogBanner,
   type CatalogLocaleQuery,
@@ -47,6 +48,11 @@ export function toCatalogBanner(
       row.imageSha256 !== null && mime.success ? mediaPathOf(row.imageSha256, mime.data) : null,
     icon: icon === null ? null : icon.data,
     theme: theme.data,
-    cta: row.href === null || label === null ? null : { label, href: row.href },
+    // A stored link the shared rule refuses (the CHECK is looser than the Zod rule: any https host)
+    // loses its button: the store never leads anywhere unchecked.
+    cta:
+      row.href === null || label === null || !isBannerHref(row.href)
+        ? null
+        : { label, href: row.href },
   };
 }

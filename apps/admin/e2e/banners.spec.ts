@@ -48,7 +48,11 @@ test('OWNER creates, edits, switches off and deletes a banner', async ({ page })
   const href = create.getByRole('textbox', { name: 'Tugma havolasi' });
   await href.fill('http://example.com');
   await href.blur();
-  await expect(create.getByText(/to‘liq https:\/\/ manzil bo‘lsin/)).toBeVisible();
+  await expect(create.getByText(/Boshqa saytlarga havola qo‘yib bo‘lmaydi/)).toBeVisible();
+  // Audit M-1: a look-alike of the brand's domain is refused inline too.
+  await href.fill('https://ggpin.uz.evil.com/');
+  await href.blur();
+  await expect(href).toHaveAttribute('aria-invalid', 'true');
   await href.fill('/store/products/telegram-stars');
   await create.getByText('Sariq (aksent)').click();
   await create.getByText('Chaqmoq').click();

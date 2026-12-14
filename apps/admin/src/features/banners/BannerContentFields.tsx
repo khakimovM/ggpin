@@ -3,6 +3,7 @@ import {
   BANNER_HREF_MAX_LENGTH,
   BANNER_TEXT_MAX_LENGTH,
   BANNER_TITLE_MAX_LENGTH,
+  BRAND,
 } from '@repo/shared';
 import { useTranslations } from 'use-intl';
 import { FormField } from '../catalog/FormField';
@@ -45,7 +46,9 @@ export function BannerContentFields({
   };
   const buttonError = (issue: ButtonIssue | null) => {
     if (issue === null || (WAITING_ISSUES.has(issue) && !showWaiting)) return null;
-    if (issue === 'href') return t('admin.banner.form.button.hrefInvalid');
+    if (issue === 'href') {
+      return t('admin.banner.form.button.hrefInvalid', { domain: BRAND.domain });
+    }
     if (issue === 'incomplete') return t('admin.banner.form.button.incomplete');
     return t(`admin.banner.form.issue.${issue}`, { max: BANNER_BUTTON_TEXT_MAX_LENGTH });
   };
@@ -94,7 +97,7 @@ export function BannerContentFields({
             onHrefBlur();
             onBlur();
           }}
-          hint={t('admin.banner.form.button.hrefHint')}
+          hint={t('admin.banner.form.button.hrefHint', { domain: BRAND.domain })}
           error={buttonError(issues.buttonHref)}
           code
           maxLength={BANNER_HREF_MAX_LENGTH}

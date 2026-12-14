@@ -9,7 +9,7 @@ import { meFixture } from '../../../lib/api/mock/fixtures';
 import { BANNER_FIXTURES } from '../../../lib/api/mock/fixtures-banners';
 import { fill } from '../../../test/fill';
 import { renderAdmin } from '../../../test/render';
-import { BannerDeleteDialog, BannerToggleDialog } from '../BannerActionDialogs';
+import { BannerDeleteDialog } from '../BannerActionDialogs';
 import { BannerEditDialog } from '../BannerEditDialog';
 
 vi.mock('../../../lib/api/banners', async (original) => ({
@@ -32,8 +32,8 @@ beforeAll(() => {
 });
 
 const REASON = 'Yangi yil aksiyasi uchun banner';
-const [REFERRAL, , CHANNEL] = BANNER_FIXTURES;
-if (REFERRAL === undefined || CHANNEL === undefined) throw new Error('fixtures');
+const [REFERRAL] = BANNER_FIXTURES;
+if (REFERRAL === undefined) throw new Error('fixtures');
 
 const asOwner = (ui: React.ReactNode) =>
   renderAdmin(
@@ -110,7 +110,13 @@ describe('new banner', { timeout: 30_000 }, () => {
     const href = screen.getByRole('textbox', { name: 'Tugma havolasi' });
     await fill(user, href, '//evil.example');
     await user.tab();
-    expect(screen.getByText(/to‘liq https:\/\/ manzil bo‘lsin/)).toBeInTheDocument();
+    expect(screen.getByText(/Boshqa saytlarga havola qo‘yib bo‘lmaydi/)).toBeInTheDocument();
+    expect(screen.getByText(/https:\/\/ggpin\.uz yoki uning subdomeni/)).toBeInTheDocument();
+    expect(href).toHaveAttribute('aria-invalid', 'true');
+    // Audit M-1: a look-alike of the brand's domain is another site.
+    await user.clear(href);
+    await fill(user, href, 'https://ggpin.uz.evil.com/');
+    await user.tab();
     expect(href).toHaveAttribute('aria-invalid', 'true');
     await user.clear(href);
     await fill(user, href, 'https://t.me/telegram');
@@ -158,19 +164,6 @@ describe('edit, switch and delete', { timeout: 30_000 }, () => {
         textUz: REFERRAL.textUz,
         reason: REASON,
       }),
-      expect.any(String),
-    );
-  });
-
-  it('the list switch turns an inactive banner on with the whole banner', async () => {
-    const user = userEvent.setup();
-    vi.mocked(updateBanner).mockResolvedValue(answer(CHANNEL));
-    asOwner(<BannerToggleDialog banner={CHANNEL} open onOpenChange={vi.fn()} />);
-    await fill(user, screen.getByRole('textbox', { name: /Sabab/ }), REASON);
-    await user.click(screen.getByRole('button', { name: 'Yoqish' }));
-    expect(updateBanner).toHaveBeenCalledWith(
-      CHANNEL.id,
-      expect.objectContaining({ isActive: true, titleUz: CHANNEL.titleUz, reason: REASON }),
       expect.any(String),
     );
   });

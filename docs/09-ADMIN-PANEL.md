@@ -133,12 +133,18 @@ SPA S12).
     API — `docs/04` «Rassilka».
 - **Bannerlar** (do‘kon katalogi ustidagi e’lonlar): ro‘yxat (`sortOrder` tartibida, faol/nofaol), qo‘shish, tahrirlash,
   o‘chirish. Har banner: uz/ru sarlavha va matn, ixtiyoriy rasm (`POST /admin/media`, D-105), ixtiyoriy tugma (uz/ru matn +
-  ichki `/` yo‘l yoki `https://` havola), rang (tayyor ro‘yxatdan: `primary`, `premium`, `accent`, `soft`; erkin CSS yo‘q),
+  ichki `/` yo‘l yoki `https://` havola — tashqi havola faqat brend domeniga, uning subdomenlariga yoki `t.me` ga; boshqa
+  saytga havola qo‘yib bo‘lmaydi, panel buni maydon ostida aytadi), rang (tayyor ro‘yxatdan: `primary`, `premium`, `accent`, `soft`; erkin CSS yo‘q),
   belgi (`percent` «1%», `gift`, `star`, `crown`, `gamepad`, `zap`), tartib (`sortOrder`), yoqish/o‘chirish. Ko‘pi bilan 20 ta.
   Faqat OWNER yozadi; OPERATOR va SUPPORT ko‘radi. Saytda o‘zgarish ~1 daqiqada ko‘rinadi; faol banner bo‘lmasa saytda bannerlar
   qatori umuman ko‘rinmaydi (egasi qarori, 2026-12-14); faqat API xato bersa web ikki standart bannerini ko‘rsatadi.
+  Migratsiya qo‘shgan «Premium sovg‘a» banneri doim faol: eski web uni Premium sotuvda bo‘lmaganda yashirardi, endi bunday
+  avtomatik yashirish yo‘q — Premium sotilmayotgan bo‘lsa, egasi uni panelda o‘chirib qo‘yadi.
   API — `docs/04` «Bannerlar»; panel sahifasi — «Marketing → Bannerlar» (`/banners`): ro‘yxat, saytdagi ko‘rinishning
-  jonli namunasi (uz/ru), qo‘shish/tahrirlash dialogi, yoqish/o‘chirib qo‘yish va o‘chirish (har biri sabab bilan).
+  jonli namunasi (uz/ru), qo‘shish/tahrirlash dialogi, yoqish/o‘chirib qo‘yish va o‘chirish. Panel har yozuvda sabab so‘raydi
+  (API’da `reason` ixtiyoriy — `docs/04` «Bannerlar»). Yoqish/o‘chirib qo‘yish yozishdan oldin bannerni
+  `GET /admin/banners/:id` bilan yangidan o‘qiydi va butun body’ni shundan quradi (ro‘yxatdagi eski nusxa yangi tahrirni
+  bekor qilmasin, rasm yo‘qolmasin).
 - **Referal statistikasi:** top taklif qiluvchilar (taklif qilinganlar soni, net bonus), kunlik cheklovga yetganlar
   (`OrderReward.skipReason = DAILY_CAP`), shubhali faollik.
 - Foydalanuvchi tafsilotida (3-bo‘lim) «Tangalar» (`CoinEntry` tarixi va balans) va «Kodlar» (chegirma kodlari, ishlatilgan bonus kodlar)

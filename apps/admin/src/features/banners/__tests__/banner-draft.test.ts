@@ -83,6 +83,15 @@ describe('banner draft: what the editor checks before a save (mirrors the shared
     ['https://127.0.0.1/', 'href'],
     ['https://xn--80ak6aa92e.com/', 'href'],
     ['/store/../admin', 'href'],
+    ['https://ggpin.uz/store', null],
+    ['https://shop.ggpin.uz/', null],
+    ['https://example.com/', 'href'],
+    ['https://ggpin.uz.evil.com/', 'href'],
+    ['https://evilggpin.uz/', 'href'],
+    ['https://ggpin.uz./', 'href'],
+    ['/%2F%2Fevil.example', 'href'],
+    ['/store%', 'href'],
+    ['/ru/store', 'href'],
   ])('link %s → %s', (href, issue) => {
     const draft = filled({ buttonTextUz: 'Ochish', buttonTextRu: 'Открыть', buttonHref: href });
     expect(draftIssues(draft).buttonHref).toBe(issue);
@@ -121,11 +130,36 @@ describe('banner draft: what the editor checks before a save (mirrors the shared
   });
 
   it('a saved banner round-trips: draftOf → body is the banner unchanged', () => {
-    expect(draftBody(draftOf(first))).toEqual({ ...toggledBody(first), isActive: first.isActive });
+    expect(draftBody(draftOf(first))).toEqual(toggledBody(first, first.isActive));
   });
 
-  it('the list switch sends the whole banner with isActive flipped', () => {
-    expect(toggledBody(first)).toMatchObject({ isActive: !first.isActive, sortOrder: 10 });
+  it('the list switch sends the whole banner with isActive set as asked', () => {
+    expect(toggledBody(first, !first.isActive)).toMatchObject({
+      isActive: !first.isActive,
+      sortOrder: 10,
+    });
+    // Already in that state (another tab switched it): the same body as stored, a no-op edit.
+    expect(toggledBody(first, first.isActive)).toMatchObject({ isActive: first.isActive });
+  });
+
+  it('the list switch keeps the picture by its sha256 (audit L-2)', () => {
+    const sha256 = 'd'.repeat(64);
+    const withPicture = {
+      ...first,
+      image: { sha256, mime: 'image/png' as const, url: `/media/${sha256}.png` },
+    };
+    expect(toggledBody(withPicture, false).imageSha256).toBe(sha256);
+  });
+
+  it('an https link is canonicalised without URL.canParse (missing before Safari 17)', () => {
+    const original = Object.getOwnPropertyDescriptor(URL, 'canParse');
+    Reflect.deleteProperty(URL, 'canParse');
+    try {
+      expect(canonicalHref('https://ggpin.uz')).toBe('https://ggpin.uz/');
+      expect(canonicalHref('https://ggpin.uz:443x')).toBe('https://ggpin.uz:443x');
+    } finally {
+      if (original !== undefined) Object.defineProperty(URL, 'canParse', original);
+    }
   });
 
   it('after an unknown outcome the editor is refilled with what was sent', () => {
