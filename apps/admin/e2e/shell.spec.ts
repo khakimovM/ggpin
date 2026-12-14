@@ -14,8 +14,8 @@ for (const theme of THEMES) {
       await page.goto('/dashboard');
       await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
       const nav = page.getByRole('navigation', { name: 'Admin menyu' });
-      // 14 with «Rassilka» (D-106).
-      await expect(nav.getByRole('link')).toHaveCount(14);
+      // 15 with «Rassilka» (D-106) and «Bannerlar».
+      await expect(nav.getByRole('link')).toHaveCount(15);
       await expect(nav.getByRole('link', { name: 'Dashboard' })).toHaveAttribute(
         'aria-current',
         'page',

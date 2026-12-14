@@ -64,6 +64,10 @@ export const qk = {
     detail: (id: string) => ['broadcasts', 'detail', id] as const,
     audience: (params: Params) => ['broadcasts', 'audience', params] as const,
   },
+  banners: {
+    all: () => ['banners'] as const,
+    list: () => ['banners', 'list'] as const,
+  },
   admins: {
     all: () => ['admins'] as const,
     list: () => ['admins', 'list'] as const,
@@ -88,6 +92,7 @@ export function invalidationsFor(kind: string): readonly (readonly unknown[])[] 
     sessions: [qk.admins.all()],
     queues: [qk.infra.all()],
     broadcasts: [qk.broadcasts.all()],
+    banners: [qk.banners.all()],
   };
   return [...(touched[area] ?? []), qk.audit.all()];
 }

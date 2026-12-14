@@ -60,6 +60,8 @@ export interface ReasonDialogProps {
   onOutcomeFound?: (applied: AppliedOutcome) => void;
   /** The void said VOIDED and a new key replaced the old one: drop what was bound to it (the code). */
   onRestart?: () => void;
+  /** Extra classes of the dialog box (a wider editor, e.g. the banner form with its preview). */
+  className?: string;
   /** Rejects with the API error to keep the dialog open and show it; resolves to close it. */
   onSubmit: (input: ReasonSubmit) => Promise<void>;
 }
@@ -97,6 +99,7 @@ export function ReasonDialog(props: ReasonDialogProps) {
       tone={props.tone}
       closeLabel={t('admin.dialogs.close')}
       dismissible={!busy}
+      className={props.className}
     >
       <ReasonForm {...props} busy={busy} setBusy={setBusy} />
     </Dialog>

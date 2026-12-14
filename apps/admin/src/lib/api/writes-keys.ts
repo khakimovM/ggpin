@@ -29,6 +29,7 @@ const GROUP_OF_AREA: Readonly<Record<Area, MockGroupName>> = {
   sessions: 'admins',
   queues: 'queues',
   broadcasts: 'broadcasts',
+  banners: 'banners',
 };
 
 export function voidGroupOf(action: AdminKeyedWritePermission): MockGroupName {

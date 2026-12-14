@@ -67,6 +67,8 @@ export const ACTION_FIELD_CODES = [
   'BROADCAST_ALREADY_SENDING',
   'BROADCAST_EMPTY_AUDIENCE',
   'CAPTION_TOO_LONG',
+  // Store banners (docs/04 «Bannerlar»): 20 at most; a picture never uploaded is MEDIA_NOT_FOUND.
+  'BANNER_LIMIT',
   'INVALID',
 ] as const;
 export type ActionFieldCode = (typeof ACTION_FIELD_CODES)[number];

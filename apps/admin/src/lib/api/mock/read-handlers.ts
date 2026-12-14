@@ -2,6 +2,7 @@
 // and Fragment reads that arrive in phase 9-B. Each route names its read permission, so the
 // transport answers 404 exactly where the AdminGuard would.
 import { auditCsvRoute } from './audit-csv';
+import { bannerReadRoutes } from './banners-mock';
 import { broadcastReadRoutes } from './broadcasts-views';
 import { listOf, pageOf, since, whereParam } from './data-common';
 import { dashboardFixture } from './fixtures-dashboard';
@@ -217,4 +218,5 @@ export const readRoutes: readonly MockRoute[] = [
   ...catalogRoutes,
   ...opsRoutes,
   ...broadcastReadRoutes,
+  ...bannerReadRoutes,
 ];
