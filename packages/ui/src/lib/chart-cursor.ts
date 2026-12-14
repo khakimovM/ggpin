@@ -83,3 +83,14 @@ export function useChartCursor(count: number, onChange?: (index: number | null) 
   const onBlur = useCallback(() => setIndex(null), [setIndex]);
   return { index, setIndex, onPointerMove, onPointerLeave, onKeyDown, onFocus, onBlur };
 }
+
+/**
+ * The tooltip's left edge in px inside a plot `plotWidth` wide, for a cursor at `x`: right of the
+ * cursor when it fits, else left of it, else pinned to whichever side keeps it inside the plot
+ * (a narrow card: the readout never hangs over the card's edge).
+ */
+export function tooltipLeft(x: number, plotWidth: number, tipWidth: number, gap = 10): number {
+  if (x + gap + tipWidth <= plotWidth) return x + gap;
+  if (x - gap - tipWidth >= 0) return x - gap - tipWidth;
+  return Math.max(0, Math.min(plotWidth - tipWidth, x - tipWidth / 2));
+}

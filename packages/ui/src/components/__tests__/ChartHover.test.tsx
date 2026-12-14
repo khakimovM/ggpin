@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import { keyIndex, nearestIndex } from '../../lib/chart-cursor';
+import { keyIndex, nearestIndex, tooltipLeft } from '../../lib/chart-cursor';
 import { AreaChart } from '../AreaChart';
 import { BarChart } from '../BarChart';
 import { pointText, type ChartPoint } from '../ChartTooltip';
@@ -58,6 +58,17 @@ describe('chart cursor maths', () => {
     expect(keyIndex('ArrowLeft', null, 0)).toBeUndefined();
   });
 
+  it('keeps the tooltip inside the plot: right of the cursor, else left, else pinned', () => {
+    expect(tooltipLeft(100, 1000, 180)).toBe(110);
+    expect(tooltipLeft(900, 1000, 180)).toBe(710);
+    // A 280 px plot (narrow card), cursor in the middle: neither side fits, so it is clamped.
+    expect(tooltipLeft(140, 280, 180)).toBe(50);
+    expect(tooltipLeft(5, 280, 180)).toBe(15);
+    expect(tooltipLeft(275, 280, 180)).toBe(85);
+    // Wider than the plot: from the left edge.
+    expect(tooltipLeft(50, 120, 180)).toBe(0);
+  });
+
   it('reads a point as one sentence', () => {
     expect(pointText(POINTS[0] ?? point('', ''))).toBe('01.12 — Aylanma: 100 so‘m, Foyda: 10 so‘m');
     expect(pointText({ title: 'x', rows: [] })).toBe('x');
@@ -101,6 +112,23 @@ describe('AreaChart hover layer', () => {
     expect(container.querySelector('[data-chart-tooltip]')).toHaveTextContent('01.12');
     fireEvent.keyDown(layer, { key: 'Escape' });
     expect(container.querySelector('[data-chart-tooltip]')).toBeNull();
+  });
+
+  it('places the tooltip by the measured plot width (no overflow on a narrow card)', () => {
+    const plot = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(280);
+    const box = vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(180);
+    try {
+      const { container } = area();
+      fireEvent.focus(screen.getByRole('group', { name: 'Aylanma va foyda' }));
+      fireEvent.keyDown(screen.getByRole('group', { name: 'Aylanma va foyda' }), {
+        key: 'ArrowLeft',
+      });
+      // The middle day of three: cursor at 140 px of 280.
+      expect(container.querySelector('[data-chart-tooltip]')).toHaveStyle({ left: '50px' });
+    } finally {
+      plot.mockRestore();
+      box.mockRestore();
+    }
   });
 
   it('pins x ticks to their positions and keeps the end texts inside', () => {

@@ -93,7 +93,7 @@ export function DonutChart({ label, slices, total, totalCaption, className }: Do
                 strokeDashoffset={start}
                 initial={ready && entering ? { strokeDasharray: `0 ${CIRCUMFERENCE}` } : false}
                 animate={{ strokeDasharray: dash }}
-                transition={{ duration: DURATION.slow, ease: EASE.out }}
+                transition={{ duration: reduced ? 0 : DURATION.slow, ease: EASE.out }}
                 className={cn(
                   CHART_STROKE[slice.tone],
                   'transition-opacity duration-150',

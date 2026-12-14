@@ -1,4 +1,4 @@
-import type { CSSProperties } from 'react';
+import type { CSSProperties, Ref } from 'react';
 import { CHART_BG, type ChartTone } from '../lib/chart-tones';
 import { cn } from '../lib/cn';
 
@@ -22,6 +22,8 @@ export interface ChartTooltipProps {
   point: ChartPoint;
   className?: string;
   style?: CSSProperties;
+  /** The box, for a chart that places it by its measured width. */
+  ref?: Ref<HTMLDivElement>;
 }
 
 /** The text a screen reader hears for a point: "12.11 — Aylanma: 1 250 000 so‘m, Foyda: …". */
@@ -35,9 +37,10 @@ export function pointText(point: ChartPoint): string {
  * and is strong, the series name follows; a short line key, not a box). Purely visual: the chart
  * that shows it also writes `pointText` into a polite live region for keyboard users.
  */
-export function ChartTooltip({ point, className, style }: ChartTooltipProps) {
+export function ChartTooltip({ point, className, style, ref }: ChartTooltipProps) {
   return (
     <div
+      ref={ref}
       aria-hidden="true"
       data-chart-tooltip=""
       style={style}
