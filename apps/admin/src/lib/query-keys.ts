@@ -67,6 +67,7 @@ export const qk = {
   banners: {
     all: () => ['banners'] as const,
     list: () => ['banners', 'list'] as const,
+    detail: (id: string) => ['banners', 'detail', id] as const,
   },
   admins: {
     all: () => ['admins'] as const,

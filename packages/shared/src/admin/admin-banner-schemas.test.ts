@@ -11,6 +11,7 @@ import {
   AdminBannerBodySchema,
   AdminBannerDeleteBodySchema,
   AdminBannerDeleteResponseSchema,
+  AdminBannerSchema,
   type AdminBannerBody,
 } from './admin-banner-schemas';
 
@@ -221,6 +222,38 @@ describe('AdminBannerBodySchema', () => {
     expect(AdminBannerDeleteBodySchema.safeParse({ force: true }).success).toBe(false);
     const answer = { id: 'b1', auditId: null, applied: false };
     expect(AdminBannerDeleteResponseSchema.safeParse(answer).success).toBe(true);
+  });
+});
+
+describe('AdminBannerSchema (the panel reads)', () => {
+  const row = {
+    id: 'banner-default-referral',
+    titleUz: 'Sarlavha',
+    titleRu: 'Заголовок',
+    textUz: null,
+    textRu: null,
+    button: { textUz: 'Ochish', textRu: 'Открыть', href: 'https://example.com/' },
+    image: null,
+    icon: null,
+    theme: 'soft',
+    sortOrder: 10,
+    isActive: true,
+    createdAt: '2026-12-14T10:00:00.000Z',
+    updatedAt: '2026-12-14T10:00:00.000Z',
+  };
+
+  it('a stored link the write rule refuses still parses (one old row never breaks the list)', () => {
+    expect(isBannerHref(row.button.href)).toBe(false);
+    expect(AdminBannerSchema.safeParse(row).success).toBe(true);
+    // The write body keeps the strict rule.
+    expect(ok(body({ button: row.button }))).toBe(false);
+  });
+
+  it('the stored link is still bounded and non-empty', () => {
+    const withHref = (href: string) => ({ ...row, button: { ...row.button, href } });
+    expect(AdminBannerSchema.safeParse(withHref('')).success).toBe(false);
+    const long = `/${'a'.repeat(BANNER_HREF_MAX_LENGTH)}`;
+    expect(AdminBannerSchema.safeParse(withHref(long)).success).toBe(false);
   });
 });
 

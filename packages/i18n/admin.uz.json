@@ -1532,7 +1532,7 @@
       "list": {
         "new": "Yangi banner",
         "sub": "Jami {count} / {max, number} · faol: {active}",
-        "siteNote": "Saytda do‘kon katalogi ustida faqat faol bannerlar, tartib raqami bo‘yicha ko‘rinadi. O‘zgarish saytga ~1 daqiqada yetadi.",
+        "siteNote": "Saytda do‘kon katalogi ustida faqat faol bannerlar, tartib raqami bo‘yicha ko‘rinadi. O‘zgarish saytga ~2 daqiqagacha yetadi.",
         "full": "Bannerlar soni chegarada ({max, number} ta): yangisini qo‘shish uchun keraksizini o‘chiring.",
         "readOnly": "Faqat ko‘rish: bannerlarni faqat OWNER qo‘shadi, tahrirlaydi va o‘chiradi.",
         "empty": "Bannerlar hali yo‘q",
@@ -1540,6 +1540,7 @@
         "active": "Faol",
         "inactive": "O‘chirilgan",
         "noButton": "Tugmasiz",
+        "hrefBroken": "Havola qoidaga mos emas — tahrirlab tuzating",
         "thumb": "Banner ko‘rinishi: {theme}",
         "edit": "Tahrirlash",
         "editOf": "Tahrirlash: «{title}»",
@@ -1629,6 +1630,8 @@
         "titleEdit": "Bannerni tahrirlash",
         "bodyNew": "Banner do‘kon katalogi ustidagi qatorga qo‘shiladi.",
         "bodyEdit": "Bannerning barcha maydonlari shu ko‘rinishda saqlanadi.",
+        "loading": "Banner hozirgi holatida yuklanmoqda…",
+        "notFound": "Bu banner endi yo‘q: uni boshqa oynada o‘chirishgan bo‘lishi mumkin. Ro‘yxat yangilanadi.",
         "cta": "Saqlash"
       },
       "toggle": {

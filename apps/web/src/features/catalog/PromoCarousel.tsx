@@ -7,6 +7,7 @@ import {
   HIT_AREA_44,
   HIT_AREA_44_Y,
   Icon,
+  Skeleton,
 } from '@repo/ui';
 import { ArrowRight } from 'lucide-react';
 import { useTranslations } from 'next-intl';
@@ -153,5 +154,23 @@ export function PromoCarousel({ slides }: PromoCarouselProps) {
         </div>
       ) : null}
     </section>
+  );
+}
+
+/**
+ * The strip's room while its content is still unknown (PR #73 review): the same height as a strip
+ * of two slides (a slide and the dots row), from 768 px only like the strip, so the heading and the
+ * grid below do not jump when the banners arrive. Decorative: the page's own loading text speaks.
+ */
+export function PromoSkeleton() {
+  return (
+    <div
+      aria-hidden="true"
+      className="hidden flex-col gap-2.5 md:flex"
+      data-testid="promo-skeleton"
+    >
+      <Skeleton className="h-[200px] rounded-[24px] lg:h-[220px]" />
+      <div className="h-6" />
+    </div>
   );
 }

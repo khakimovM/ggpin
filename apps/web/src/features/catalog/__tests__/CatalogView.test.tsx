@@ -182,11 +182,27 @@ describe('CatalogView: the admin banners (GET /catalog/banners)', () => {
     expect(screen.queryByText('Havolani olish')).toBeNull();
   });
 
-  it('while the banners load, no strip (the built-in ones do not flash)', async () => {
+  it('while the banners load: their room is kept, no strip (the built-in ones do not flash)', async () => {
     mocks.getBanners.mockReturnValue(new Promise(() => undefined));
     view({ variant: 'web' });
     await screen.findByRole('link', { name: /STARS/ });
     expect(screen.queryByTestId('promo')).toBeNull();
+    expect(screen.getByTestId('promo-skeleton')).toHaveAttribute('aria-hidden', 'true');
+  });
+
+  it('the banners arrive before the products: the strip shows, its room no longer held', async () => {
+    mocks.getBanners.mockResolvedValue([banner]);
+    mocks.getProducts.mockReturnValue(new Promise(() => undefined));
+    view({ variant: 'web' });
+    expect(await screen.findByText('Yangi aksiya')).toBeInTheDocument();
+    expect(screen.queryByTestId('promo-skeleton')).toBeNull();
+  });
+
+  it('once loaded and empty: neither the strip nor its room', async () => {
+    mocks.getBanners.mockResolvedValue([]);
+    view({ variant: 'web' });
+    await screen.findByRole('link', { name: /STARS/ });
+    expect(screen.queryByTestId('promo-skeleton')).toBeNull();
   });
 
   it('the Mini App never asks for banners', async () => {

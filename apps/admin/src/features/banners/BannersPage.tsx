@@ -1,4 +1,4 @@
-import { BANNER_MAX_COUNT, type AdminBanner } from '@repo/shared';
+import { BANNER_MAX_COUNT, isBannerHref, type AdminBanner } from '@repo/shared';
 import { Button, DataTable, Icon, type DataTableColumn } from '@repo/ui';
 import { GalleryHorizontal, Pencil, Plus, Power, PowerOff, Trash2 } from 'lucide-react';
 import { useState } from 'react';
@@ -89,6 +89,10 @@ function Banners() {
           <span className="flex max-w-[240px] flex-col gap-0.5">
             <span className="text-xs font-bold">{row.button.textUz}</span>
             <code className="truncate text-xs text-foreground-secondary">{row.button.href}</code>
+            {/* A link saved under an older, looser rule: the editor refuses it until fixed. */}
+            {isBannerHref(row.button.href) ? null : (
+              <Tag tone="bad">{t('admin.banner.list.hrefBroken')}</Tag>
+            )}
           </span>
         ),
     },

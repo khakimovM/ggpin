@@ -76,6 +76,21 @@ describe('banners list: the four states', () => {
   });
 });
 
+describe('banners list: a stored link the rule refuses (PR #73 review)', () => {
+  it('the list still loads and that row says its link must be fixed', async () => {
+    const [first, ...rest] = BANNER_FIXTURES;
+    if (first === undefined) throw new Error('fixtures');
+    const legacy = {
+      ...first,
+      button: { textUz: 'Ochish', textRu: 'Открыть', href: 'https://example.com/' },
+    };
+    api.listBanners.mockResolvedValue([legacy, ...rest]);
+    renderPage();
+    await screen.findByText('https://example.com/');
+    expect(screen.getAllByText('Havola qoidaga mos emas — tahrirlab tuzating')).toHaveLength(1);
+  });
+});
+
 describe('banners list by role (UX only; the API decides)', () => {
   it.each<AdminRole>(['OPERATOR', 'SUPPORT'])('%s reads without any write button', async (role) => {
     api.listBanners.mockResolvedValue(BANNER_FIXTURES);

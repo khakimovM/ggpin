@@ -89,6 +89,11 @@ export class FakeBannerStore implements BannerStore {
     return Promise.resolve(this.media.has(sha256));
   }
 
+  /** The fake keeps no picture types: an upload is a PNG. */
+  mediaMime(_db: Db, sha256: string): Promise<string | null> {
+    return Promise.resolve(this.media.has(sha256) ? 'image/png' : null);
+  }
+
   create(_tx: Db, data: BannerData): Promise<string> {
     this.calls.push('write');
     const id = `cmbanner${String(this.next++).padStart(17, '0')}`;

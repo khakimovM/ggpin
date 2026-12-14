@@ -1,5 +1,6 @@
 import { BRAND } from '@repo/shared';
 import { expect, test } from '@playwright/test';
+import { EXTERNAL_BANNER } from '../fixtures/catalog-banners';
 import { axeViolations, overflow } from '../tg/support';
 import { SCHEMES, TEXT, openStore } from './catalog-support';
 import { HEADER_ROW, box, desktop, phone } from './layout-support';
@@ -118,7 +119,7 @@ test.describe('the catalog banner', () => {
   test('two announcements, dots that move between them, only the current one reachable', async ({
     page,
   }) => {
-    await openStore(page);
+    const api = await openStore(page);
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
     const banner = page.getByTestId('promo');
     if (phone(page)) {
@@ -131,6 +132,8 @@ test.describe('the catalog banner', () => {
     // Both slides are in the page; the one out of sight is aria-hidden, so a role query skips it.
     const slides = banner.locator('[data-slide]');
     await expect(slides).toHaveCount(2);
+    // The admin's banners (the fake API answers `GET /catalog/banners`), not the error fallback.
+    expect(api.requests.some((url) => url.pathname.endsWith('/catalog/banners'))).toBe(true);
     await expect(
       banner.getByRole('link', { name: TEXT.uz.store.catalog.promo.referral.cta }),
     ).toHaveAttribute('href', '/store/profile');
@@ -168,6 +171,46 @@ test.describe('the catalog banner', () => {
       }
     });
   }
+
+  test('the admin has no active banner: no strip and no room kept for it', async ({ page }) => {
+    await openStore(page, { catalog: { banners: 'empty' } });
+    await expect(
+      page.getByRole('heading', { level: 1, name: TEXT.uz.store.catalog.allProducts }),
+    ).toBeVisible();
+    await expect(page.getByTestId('promo')).toHaveCount(0);
+    await expect(page.getByTestId('promo-skeleton')).toHaveCount(0);
+  });
+
+  test('the banners request fails (500): the two built-in banners', async ({ page }) => {
+    await openStore(page, { catalog: { banners: 'error' } });
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    if (phone(page)) return;
+    const banner = page.getByTestId('promo');
+    await expect(banner.locator('[data-slide]')).toHaveCount(2);
+    await expect(
+      banner.getByRole('link', { name: TEXT.uz.store.catalog.promo.referral.cta }),
+    ).toHaveAttribute('href', '/store/profile');
+  });
+
+  test('a row the shared rule refuses is dropped; an external link opens a new tab', async ({
+    page,
+  }) => {
+    await openStore(page, { catalog: { banners: 'badRow' } });
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    if (phone(page)) return;
+    const banner = page.getByTestId('promo');
+    await expect(banner.locator('[data-slide]')).toHaveCount(2);
+    await expect(banner.getByText('E2E: o‘xshash domen')).toHaveCount(0);
+    await expect(banner.getByText('E2E: erkin rang')).toHaveCount(0);
+    await banner
+      .getByRole('button', { name: TEXT.uz.store.catalog.promo.slide.replace('{number}', '2') })
+      .click();
+    const external = banner.getByRole('link', { name: EXTERNAL_BANNER.label });
+    await expect(external).toBeVisible();
+    await expect(external).toHaveAttribute('href', EXTERNAL_BANNER.href);
+    await expect(external).toHaveAttribute('target', '_blank');
+    await expect(external).toHaveAttribute('rel', 'noopener noreferrer');
+  });
 
   test('it is gone once a category or a search narrows the catalog', async ({ page }) => {
     await openStore(page, { path: '/store?category=games' });

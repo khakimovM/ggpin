@@ -1,84 +1,12 @@
 import { randomUUID } from 'node:crypto';
-import {
-  AdminBannerDeleteResponseSchema,
-  AdminBannerResponseSchema,
-  AdminBannerSchema,
-  BANNER_MAX_COUNT,
-  CSRF_HEADER,
-  CatalogBannerSchema,
-  type AdminBannerResponse,
-} from '@repo/shared';
-import { PNG_1X1, distinctPicture } from '../../media/__tests__/media-fixtures';
-import type { Res } from './admin-e2e.api';
-import { useAdminE2e } from './admin-e2e.harness';
-import { fieldsOf } from './admin-broadcast.e2e-kit';
-import { ACCEPTED_EXTERNAL_BANNER_HREFS, REFUSED_BANNER_HREFS } from './admin-banner.e2e-hrefs';
-import { restoreDefaultBanners } from './admin-banner.e2e-seed';
-import { adminWriteKit, dataOf, errorOf, type Session } from './admin-write.e2e-kit';
+import { AdminBannerDeleteResponseSchema, AdminBannerSchema, CSRF_HEADER } from '@repo/shared';
+import { API, BODY, useBannerE2e } from './admin-banner.e2e-kit';
+import { dataOf, errorOf, type Session } from './admin-write.e2e-kit';
 
 // docs/04 «Bannerlar» + «Katalog» `GET /catalog/banners`: who may do what, CSRF and
-// Idempotency-Key, the audit rows, validation, the BANNER_LIMIT and the public read (active only,
-// by sortOrder, in the asked language). Banner rows are made only by this suite and the void
-// table, so each test starts with none; the migration's two default banners come back at the end.
-const t = useAdminE2e();
-const kit = adminWriteKit(t);
-const API = '/api/v1/admin';
-
-const BODY = {
-  titleUz: 'E2E: yangi aksiya',
-  titleRu: 'E2E: новая акция',
-  textUz: 'Faqat bugun',
-  textRu: 'Только сегодня',
-  button: { textUz: 'Ochish', textRu: 'Открыть', href: '/store/products/telegram-stars' },
-  imageSha256: null,
-  icon: 'star',
-  theme: 'accent',
-  sortOrder: 20,
-  isActive: true,
-} as const;
-
-beforeEach(() => t.db().banner.deleteMany({}));
-t.onClose(async () => {
-  await t.db().banner.deleteMany({});
-  await restoreDefaultBanners(t.db());
-});
-const shas: string[] = [];
-t.onClose(() => t.db().mediaAsset.deleteMany({ where: { sha256: { in: shas } } }));
-
-const send = (
-  who: Session | null,
-  method: 'GET' | 'POST' | 'PATCH',
-  path: string,
-  body?: object,
-  key: string | null = randomUUID(),
-): Promise<Res> =>
-  t.request(
-    method,
-    `${API}/${path}`,
-    t.spa({
-      ...(who === null ? {} : { cookie: who.cookie }),
-      ...(key === null || method === 'GET' ? {} : { 'idempotency-key': key }),
-    }),
-    undefined,
-    body,
-  );
-
-const answer = (res: Res): AdminBannerResponse => {
-  if (res.statusCode !== 200) throw new Error(`banner ${String(res.statusCode)} ${res.body}`);
-  return AdminBannerResponseSchema.parse(dataOf(res));
-};
-const create = async (who: Session, body: object = BODY) =>
-  answer(await send(who, 'POST', 'banners', body)).banner.id;
-const audits = (id: string) =>
-  t.db().auditLog.findMany({
-    where: { targetType: 'Banner', targetId: id },
-    orderBy: { createdAt: 'asc' },
-  });
-const store = async (locale: 'uz' | 'ru') => {
-  const res = await t.request('GET', `/api/v1/catalog/banners?locale=${locale}`);
-  expect(res.statusCode).toBe(200);
-  return CatalogBannerSchema.array().parse(dataOf(res));
-};
+// Idempotency-Key, the audit rows, replays and the public read (active only, by sortOrder, in the
+// asked language). Validation and the BANNER_LIMIT: admin-banner-validation.e2e-spec.ts.
+const { t, kit, send, answer, create, audits, store } = useBannerE2e();
 
 describe('banners: roles, CSRF, idempotency, audit (docs/04 «Bannerlar»)', () => {
   let owner: Session;
@@ -193,88 +121,39 @@ describe('banners: roles, CSRF, idempotency, audit (docs/04 «Bannerlar»)', () 
   });
 });
 
-const withHref = (href: string) => ({ ...BODY, button: { ...BODY.button, href } });
-const hrefCases = REFUSED_BANNER_HREFS.map(([name, href]): [string, object] => [
-  name,
-  withHref(href),
-]);
-
-describe('banners: validation', () => {
+describe('banners: a replay after the banner was deleted (no 4xx after a commit)', () => {
   let owner: Session;
   beforeEach(async () => {
     owner = await kit.session('OWNER');
   });
 
-  it.each<[string, object]>([
-    ['an unknown key', { ...BODY, color: '#ff0000' }],
-    ['a free colour', { ...BODY, theme: 'red' }],
-    ['an unknown glyph', { ...BODY, icon: 'skull' }],
-    ['text in one language', { ...BODY, textRu: null }],
-    ['an http link', { ...BODY, button: { ...BODY.button, href: 'http://ggpin.uz/' } }],
-    ['a javascript link', { ...BODY, button: { ...BODY.button, href: 'javascript:alert(1)' } }],
-    ['a protocol-relative link', { ...BODY, button: { ...BODY.button, href: '//evil.test/' } }],
-    ['an IP literal link', { ...BODY, button: { ...BODY.button, href: 'https://10.0.0.1/' } }],
-    [
-      'a punycode link',
-      { ...BODY, button: { ...BODY.button, href: 'https://xn--80ak6aa92e.com/' } },
-    ],
-    ['a sortOrder above 9999', { ...BODY, sortOrder: 10_000 }],
-    ['a 121-character title', { ...BODY, titleUz: 'x'.repeat(121) }],
-    ...hrefCases,
-  ])('refuses %s: 400, nothing written', async (_name, body) => {
-    const res = await send(owner, 'POST', 'banners', body);
-    expect(res.statusCode).toBe(400);
-    expect(errorOf(res).code).toBe('VALIDATION_ERROR');
+  it('a create replays from its audit row: the banner as it was written, applied false', async () => {
+    const key = randomUUID();
+    const body = { ...BODY, reason: 'Yangi aksiya banneri' };
+    const first = answer(await send(owner, 'POST', 'banners', body, key));
+    answer(await send(owner, 'PATCH', `banners/${first.banner.id}`, { ...BODY, sortOrder: 7 }));
+    expect((await send(owner, 'POST', `banners/${first.banner.id}/delete`, {})).statusCode).toBe(
+      200,
+    );
+    const replay = answer(await send(owner, 'POST', 'banners', body, key));
+    expect(replay).toMatchObject({ applied: false, auditId: first.auditId });
+    const { createdAt: _c, updatedAt: _u, ...written } = first.banner;
+    expect(replay.banner).toMatchObject(written);
     expect(await t.db().banner.count()).toBe(0);
   });
 
-  // Audit M-1: an edit cannot point an existing banner at another host either.
-  it.each(hrefCases)('an edit to %s: 400, the banner unchanged', async (_name, body) => {
+  it('an edit replays from its audit row too', async () => {
     const id = await create(owner);
-    const res = await send(owner, 'PATCH', `banners/${id}`, body);
-    expect(res.statusCode).toBe(400);
-    expect(errorOf(res).code).toBe('VALIDATION_ERROR');
-    const stored = await t.db().banner.findUniqueOrThrow({ where: { id } });
-    expect(stored.href).toBe(BODY.button.href);
-  });
-
-  it('a link to the brand domain, a subdomain of it or t.me is accepted', async () => {
-    for (const href of ACCEPTED_EXTERNAL_BANNER_HREFS) {
-      const made = answer(await send(owner, 'POST', 'banners', withHref(href)));
-      expect(made.banner.button?.href).toBe(href);
-    }
-  });
-
-  it('a picture must be uploaded (MEDIA_NOT_FOUND); an uploaded one is served as /media/', async () => {
-    const missing = await send(owner, 'POST', 'banners', { ...BODY, imageSha256: 'a'.repeat(64) });
-    expect(missing.statusCode).toBe(400);
-    expect(fieldsOf(missing)).toEqual([{ path: 'imageSha256', code: 'MEDIA_NOT_FOUND' }]);
-    const picture = distinctPicture(PNG_1X1).toString('base64');
-    const uploaded = await send(owner, 'POST', 'media', { fileBase64: picture });
-    const sha256 = dataOf<{ media: { sha256: string } }>(uploaded).media.sha256;
-    shas.push(sha256);
-    const made = answer(await send(owner, 'POST', 'banners', { ...BODY, imageSha256: sha256 }));
-    expect(made.banner.image).toEqual({
-      sha256,
-      mime: 'image/png',
-      url: `/media/${sha256}.png`,
+    const key = randomUUID();
+    const edit = { ...BODY, isActive: false, button: null };
+    const first = answer(await send(owner, 'PATCH', `banners/${id}`, edit, key));
+    expect((await send(owner, 'POST', `banners/${id}/delete`, {})).statusCode).toBe(200);
+    const replay = answer(await send(owner, 'PATCH', `banners/${id}`, edit, key));
+    expect(replay).toMatchObject({
+      applied: false,
+      auditId: first.auditId,
+      banner: { id, isActive: false, button: null, titleUz: BODY.titleUz },
     });
-    const [shown] = await store('uz');
-    expect(shown?.imageUrl).toBe(`/media/${sha256}.png`);
-  });
-
-  it(`at ${String(BANNER_MAX_COUNT)} banners a create is BANNER_LIMIT`, async () => {
-    await t.db().banner.createMany({
-      data: Array.from({ length: BANNER_MAX_COUNT }, (_, i) => ({
-        titleUz: `E2E ${String(i)}`,
-        titleRu: `E2E ${String(i)}`,
-        theme: 'soft',
-      })),
-    });
-    const res = await send(owner, 'POST', 'banners', BODY);
-    expect(res.statusCode).toBe(400);
-    expect(fieldsOf(res)).toEqual([{ path: 'banner', code: 'BANNER_LIMIT' }]);
-    expect(await t.db().banner.count()).toBe(BANNER_MAX_COUNT);
   });
 });
 

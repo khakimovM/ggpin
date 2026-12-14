@@ -63,6 +63,7 @@ export type BannerStore = Pick<
   | 'list'
   | 'count'
   | 'mediaExists'
+  | 'mediaMime'
   | 'create'
   | 'update'
   | 'delete'
@@ -112,6 +113,12 @@ export class AdminBannerRepository {
 
   count(tx: Db): Promise<number> {
     return tx.banner.count();
+  }
+
+  /** The stored type of an uploaded picture, or null when it is not (or no longer) there. */
+  async mediaMime(db: Db, sha256: string): Promise<string | null> {
+    const row = await db.mediaAsset.findUnique({ where: { sha256 }, select: { mime: true } });
+    return row?.mime ?? null;
   }
 
   async mediaExists(db: Db, sha256: string): Promise<boolean> {

@@ -7,7 +7,7 @@ import { getBanners } from '../../lib/api/catalog';
 import { qk } from '../../lib/query-keys';
 
 // The API serves the banners with `Cache-Control: public, max-age=60`; the client keeps them for
-// the same minute, so an admin's change reaches the store within about a minute.
+// the same minute, so an admin's change reaches the store within ~2 minutes (docs/04).
 const BANNERS_STALE_MS = 60_000;
 
 /** The store banners in the language of the screen (only asked when `enabled`). Public data. */

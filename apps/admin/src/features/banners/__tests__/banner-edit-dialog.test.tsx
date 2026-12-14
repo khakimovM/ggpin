@@ -3,7 +3,7 @@ import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { AdminContext } from '../../../app/admin-context';
-import { createBanner, deleteBanner, updateBanner } from '../../../lib/api/banners';
+import { createBanner, deleteBanner, getBanner, updateBanner } from '../../../lib/api/banners';
 import { ApiError } from '../../../lib/api/errors';
 import { meFixture } from '../../../lib/api/mock/fixtures';
 import { BANNER_FIXTURES } from '../../../lib/api/mock/fixtures-banners';
@@ -15,6 +15,7 @@ import { BannerEditDialog } from '../BannerEditDialog';
 vi.mock('../../../lib/api/banners', async (original) => ({
   ...(await original<typeof import('../../../lib/api/banners')>()),
   createBanner: vi.fn(),
+  getBanner: vi.fn(),
   updateBanner: vi.fn(),
   deleteBanner: vi.fn(),
 }));
@@ -52,6 +53,7 @@ const answer = (banner = REFERRAL) => ({ banner, auditId: 'mkaud000001', applied
 
 afterEach(() => {
   vi.mocked(createBanner).mockReset();
+  vi.mocked(getBanner).mockReset();
   vi.mocked(updateBanner).mockReset();
   vi.mocked(deleteBanner).mockReset();
 });
@@ -144,11 +146,18 @@ describe('new banner', { timeout: 30_000 }, () => {
 });
 
 describe('edit, switch and delete', { timeout: 30_000 }, () => {
-  it('edit starts from the saved banner and sends every field', async () => {
+  it('edit starts from the banner as the API has it now and sends every field', async () => {
     const user = userEvent.setup();
+    // Another tab changed the text after the list was loaded: the editor starts from that.
+    const fresh = { ...REFERRAL, textUz: 'Boshqa oynada yangilangan', textRu: 'Обновлено' };
+    vi.mocked(getBanner).mockResolvedValue(fresh);
     vi.mocked(updateBanner).mockResolvedValue(answer());
     asOwner(<BannerEditDialog banner={REFERRAL} nextSort={40} open onOpenChange={vi.fn()} />);
-    expect(screen.getByRole('textbox', { name: 'Tugma havolasi' })).toHaveValue('/store/profile');
+    expect(screen.getByRole('status')).toHaveTextContent('Banner hozirgi holatida yuklanmoqda…');
+    expect(await screen.findByRole('textbox', { name: 'Tugma havolasi' })).toHaveValue(
+      '/store/profile',
+    );
+    expect(getBanner).toHaveBeenCalledWith(REFERRAL.id, expect.anything());
     expect(screen.getByRole('radio', { name: '«1%» (referal)' })).toBeChecked();
     const order = screen.getByRole('textbox', { name: 'Tartib raqami' });
     await user.clear(order);
@@ -161,7 +170,8 @@ describe('edit, switch and delete', { timeout: 30_000 }, () => {
         sortOrder: 5,
         icon: 'percent',
         button: REFERRAL.button,
-        textUz: REFERRAL.textUz,
+        textUz: 'Boshqa oynada yangilangan',
+        textRu: 'Обновлено',
         reason: REASON,
       }),
       expect.any(String),

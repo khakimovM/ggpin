@@ -1,12 +1,15 @@
 import { BANNER_SORT_MAX, type AdminBanner } from '@repo/shared';
-import { Switch } from '@repo/ui';
+import { Dialog, Icon, Switch } from '@repo/ui';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ImagePlus, SquarePen } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useTranslations } from 'use-intl';
-import { BANNER_CREATE_TARGET, createBanner, updateBanner } from '../../lib/api/banners';
-import { NotSentError } from '../../lib/api/errors';
+import { BANNER_CREATE_TARGET, createBanner, getBanner, updateBanner } from '../../lib/api/banners';
+import { NotSentError, isApiError } from '../../lib/api/errors';
 import { pendingFields } from '../../lib/idempotency';
+import { qk } from '../../lib/query-keys';
 import { FormField } from '../catalog/FormField';
+import { LoadError } from '../common/ListStates';
 import { ReasonDialog } from '../common/ReasonDialog';
 import { useAdminAction } from '../common/use-admin-action';
 import { BannerContentFields } from './BannerContentFields';
@@ -34,7 +37,61 @@ interface Props {
 }
 
 export function BannerEditDialog(props: Props) {
-  return props.open ? <BannerEditOpen {...props} /> : null;
+  if (!props.open) return null;
+  if (props.banner === null) return <BannerEditOpen {...props} banner={null} />;
+  return <BannerEditFresh {...props} bannerId={props.banner.id} />;
+}
+
+/**
+ * An edit starts from the banner as the API has it NOW (`GET /admin/banners/:id`), never from the
+ * list's cached row (PR #73 review): the save replaces every field and would silently undo what
+ * another tab changed meanwhile. While it loads the dialog says so; a failed read offers a retry
+ * and nothing can be saved; a banner deleted meanwhile is said in words and the list refreshes.
+ */
+function BannerEditFresh({ bannerId, ...props }: Props & { bannerId: string }) {
+  const t = useTranslations();
+  const client = useQueryClient();
+  const fresh = useQuery({
+    queryKey: qk.banners.detail(bannerId),
+    queryFn: ({ signal }) => getBanner(bannerId, signal),
+    // Read on every opening; nothing kept after the dialog closes.
+    staleTime: 0,
+    gcTime: 0,
+    retry: false,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+  });
+  const gone = isApiError(fresh.error) && fresh.error.code === 'NOT_FOUND';
+  useEffect(() => {
+    if (gone) void client.invalidateQueries({ queryKey: qk.banners.list() });
+  }, [gone, client]);
+  if (fresh.isSuccess) return <BannerEditOpen {...props} banner={fresh.data} />;
+  return (
+    <Dialog
+      open
+      onOpenChange={props.onOpenChange}
+      title={t('admin.banner.dialog.titleEdit')}
+      description={t('admin.banner.dialog.bodyEdit')}
+      icon={<Icon icon={SquarePen} size={19} />}
+      closeLabel={t('admin.dialogs.close')}
+    >
+      {gone ? (
+        <p role="alert" className="m-0 text-sm leading-5 font-semibold text-danger-text">
+          {t('admin.banner.dialog.notFound')}
+        </p>
+      ) : fresh.isError ? (
+        <LoadError
+          error={fresh.error}
+          onRetry={() => void fresh.refetch()}
+          retrying={fresh.isFetching}
+        />
+      ) : (
+        <p role="status" className="m-0 text-sm leading-5 text-foreground-muted">
+          {t('admin.banner.dialog.loading')}
+        </p>
+      )}
+    </Dialog>
+  );
 }
 
 /**

@@ -36,7 +36,7 @@ function bannerError(path: string, code: AdminBannerFieldErrorCode): AppError {
  * the create lock, for the count), the rules on the locked state, the write and its AuditLog row
  * (BANNER_CREATE / _UPDATE / _DELETE, `targetType: "Banner"`, the id the key's). An edit that
  * changes nothing writes nothing (`auditId: null`, `applied: false`). Nothing moves money and
- * nothing runs after the commit: the store's public read is cached for at most a minute.
+ * nothing runs after the commit: the store sees it within ~2 minutes (HTTP cache 60 s + web staleTime 60 s).
  */
 @Injectable()
 export class AdminBannerWriteService {

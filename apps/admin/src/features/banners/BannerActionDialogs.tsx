@@ -63,7 +63,7 @@ export function BannerToggleDialog({ banner, open, onOpenChange }: Props) {
   );
 }
 
-/** Delete a banner for good (OWNER, with a reason); the store stops showing it within a minute. */
+/** Delete a banner for good (OWNER, with a reason); the store stops showing it within ~2 minutes (HTTP cache + the page's staleTime). */
 export function BannerDeleteDialog({ banner, open, onOpenChange }: Props) {
   const t = useTranslations();
   const act = useAdminAction();

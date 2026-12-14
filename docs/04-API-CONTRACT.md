@@ -2143,16 +2143,21 @@ theme: BannerTheme, sortOrder, isActive, reason? }`. Matnlar bir qatorli (trim, 
   `percent` (dizayndagi «1%»), `gift`, `star`, `crown`, `gamepad`, `zap`. `theme`: `primary`, `premium`, `accent`, `soft`.
   `sortOrder` 0..9999. `reason` — ixtiyoriy, 10..500 belgi, audit qatoriga.
 - **`AdminBanner`:** `{ id, titleUz, titleRu, textUz, textRu, button, image: { sha256, mime, url } | null, icon, theme,
-sortOrder, isActive, createdAt, updatedAt }`.
+sortOrder, isActive, createdAt, updatedAt }`. O‘qishda `button.href` — chegaralangan satr (1..512), yozish qoidasi
+  (`isBannerHref`) emas: eski, bo‘shroq qoida bilan saqlangan bitta qator butun ro‘yxatni buzmasin. Panel bunday qatorni
+  «havola qoidaga mos emas» deb belgilaydi, tahrir oynasi havola tuzatilmaguncha saqlamaydi.
 - **Yozuvlar** — boshqa admin yozuvlari kabi: CSRF sarlavhasi, `Idempotency-Key` (replay — o‘sha `auditId`, `applied: false`),
   bitta tranzaksiya + `AuditLog` (`BANNER_CREATE`, `_UPDATE`, `_DELETE`; `targetType: "Banner"`, `targetId` — banner id,
   yaratishda ham; tahrirda `before`/`after` — butun banner, o‘chirishda `before` — o‘chirilgan banner). Kod (step-up) yo‘q:
   banner pul harakatlantirmaydi. Faqat OWNER yozadi (marketing, D-72 (12)); OPERATOR/SUPPORT yozuvi — `404`.
 - **Tahrir:** bir xil body — `applied: false`, `auditId: null`, hech narsa yozilmaydi. **Yaratish:** jami 20 ta bannerdan
   ko‘p bo‘lmaydi (`BANNER_LIMIT`, advisory lock ostida sanaladi). **O‘chirish** qatorni olib tashlaydi; uning replay’i
-  `{ id, auditId, applied: false }` (qator yo‘q bo‘lsa ham).
-- Do‘kon `GET /catalog/banners` orqali o‘qiydi (`Cache-Control: public, max-age=60`): o‘zgarish saytda ko‘pi bilan ~1 daqiqada
-  ko‘rinadi.
+  `{ id, auditId, applied: false }` (qator yo‘q bo‘lsa ham). Yaratish yoki tahrir replay’i bannerni hozirgi holatida qaytaradi;
+  banner keyin o‘chirilgan bo‘lsa — o‘sha yozuv qoldirgan holatida, audit qatorining `after`idan tiklab (`createdAt` va
+  `updatedAt` — audit vaqti; rasmi ham o‘chirilgan bo‘lsa `image: null`): commit bo‘lgan yozuv replay’da hech qachon `4xx`
+  bo‘lmaydi.
+- Do‘kon `GET /catalog/banners` orqali o‘qiydi (`Cache-Control: public, max-age=60`): o‘zgarish saytda ~2 daqiqagacha
+  ko‘rinadi (HTTP kesh 60 s + webdagi TanStack `staleTime` 60 s; ochiq sahifa eski ro‘yxatni shu vaqtgacha ko‘rsatishi mumkin).
 
 ### Adminlar (OWNER)
 

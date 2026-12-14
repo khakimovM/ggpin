@@ -6,6 +6,7 @@ import { z } from 'zod';
 import { ResourceIdSchema } from '../common-schemas';
 import {
   BANNER_BUTTON_TEXT_MAX_LENGTH,
+  BANNER_HREF_MAX_LENGTH,
   BANNER_SORT_MAX,
   BANNER_TEXT_MAX_LENGTH,
   BANNER_TITLE_MAX_LENGTH,
@@ -36,6 +37,17 @@ export const AdminBannerButtonSchema = z.strictObject({
   href: BannerHrefSchema,
 });
 export type AdminBannerButton = z.infer<typeof AdminBannerButtonSchema>;
+
+/**
+ * The button as stored, in the panel's reads (PR #73 review): the link is a bounded string, not the
+ * write rule, so one row saved under an older, looser rule never fails the whole list. The panel
+ * flags such a row (`isBannerHref`) and its editor refuses to save it until the link is fixed.
+ */
+export const AdminBannerStoredButtonSchema = z.strictObject({
+  textUz: z.string(),
+  textRu: z.string(),
+  href: z.string().min(1).max(BANNER_HREF_MAX_LENGTH),
+});
 
 const title = adminSingleLine(BANNER_TITLE_MAX_LENGTH);
 const text = adminSingleLine(BANNER_TEXT_MAX_LENGTH);
@@ -85,7 +97,7 @@ export const AdminBannerSchema = z.strictObject({
   titleRu: z.string(),
   textUz: z.string().nullable(),
   textRu: z.string().nullable(),
-  button: AdminBannerButtonSchema.nullable(),
+  button: AdminBannerStoredButtonSchema.nullable(),
   image: AdminBannerImageSchema.nullable(),
   icon: BannerIconSchema.nullable(),
   theme: BannerThemeSchema,

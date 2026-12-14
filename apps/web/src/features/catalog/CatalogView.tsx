@@ -13,7 +13,7 @@ import { CatalogSkeleton } from './CatalogSkeleton';
 import { CategoriesError } from './CategoriesError';
 import { CategoryChips } from './CategoryChips';
 import { OfflineBanner } from './OfflineBanner';
-import { PromoCarousel } from './PromoCarousel';
+import { PromoCarousel, PromoSkeleton } from './PromoCarousel';
 import { apiPromoSlides, chooseSlides, defaultPromoSlides } from './promo-banners';
 import { useBanners } from './use-banners';
 import { useCatalogSearch } from './use-catalog-search';
@@ -78,7 +78,11 @@ export function CatalogView({
     ? t('results')
     : (selected?.name ?? (web ? t('allProducts') : t('title')));
   // The announcements belong to the unfiltered catalog (Store.dc.html `showPromo`).
-  const showPromo = web && !searching && category === undefined && products.data !== undefined;
+  const promoArea = web && !searching && category === undefined;
+  // While the strip's content is unknown its room is kept (PromoSkeleton, md+), so the heading and
+  // the grid do not jump when it arrives: the banners are loading, or they failed and the built-in
+  // ones still wait for the products (the gift needs to know whether Premium is on sale).
+  const promoWaiting = promoArea && (banners.isPending || (banners.isError && products.isPending));
   // Only a Premium that is on sale, and only from the answer for this very filter (not the
   // previous one kept while the new one loads).
   const hasPremium =
@@ -86,30 +90,35 @@ export function CatalogView({
     items.some((item) => item.slug === 'telegram-premium' && item.inStock);
 
   // The admin's banners, none when the admin has no active one; the built-in ones only when the
-  // request fails (nothing while loading).
-  const slides = showPromo
-    ? chooseSlides(
-        banners,
-        (rows) => apiPromoSlides(rows, (path) => localizedPath(locale, path)),
-        () =>
-          defaultPromoSlides(
-            {
-              referral: {
-                title: promo('referral.title'),
-                sub: promo('referral.sub'),
-                cta: promo('referral.cta'),
+  // request fails (while loading only their room, PromoSkeleton).
+  const slides =
+    promoArea && !promoWaiting
+      ? chooseSlides(
+          banners,
+          (rows) => apiPromoSlides(rows, (path) => localizedPath(locale, path)),
+          () =>
+            defaultPromoSlides(
+              {
+                referral: {
+                  title: promo('referral.title'),
+                  sub: promo('referral.sub'),
+                  cta: promo('referral.cta'),
+                },
+                gift: {
+                  title: promo('gift.title'),
+                  sub: promo('gift.sub'),
+                  cta: promo('gift.cta'),
+                },
               },
-              gift: { title: promo('gift.title'), sub: promo('gift.sub'), cta: promo('gift.cta') },
-            },
-            {
-              referralHref: localizedPath(locale, '/store/profile'),
-              giftHref: hasPremium
-                ? localizedPath(locale, '/store/products/telegram-premium')
-                : null,
-            },
-          ),
-      )
-    : null;
+              {
+                referralHref: localizedPath(locale, '/store/profile'),
+                giftHref: hasPremium
+                  ? localizedPath(locale, '/store/products/telegram-premium')
+                  : null,
+              },
+            ),
+        )
+      : null;
 
   let body;
   if (products.isPending) {
@@ -207,6 +216,7 @@ export function CatalogView({
           className={web ? 'lg:hidden' : undefined}
         />
       ) : null}
+      {promoWaiting ? <PromoSkeleton /> : null}
       {slides === null ? null : <PromoCarousel slides={slides} />}
       {web ? (
         <div className="flex items-baseline justify-between gap-3">
