@@ -101,4 +101,28 @@ describe('SiteProductCard', () => {
     expect(container.querySelector('img')).toBeNull();
     expect(container.querySelector('svg')).not.toBeNull();
   });
+
+  // The picture uploaded in the admin panel (D-105) wins over the glyph; the glyph stays under it
+  // as the fallback (no picture, or one that fails to load).
+  it('draws the uploaded picture of Stars over its glyph', () => {
+    const { container } = draw(live({ imageUrl: '/media/products/stars.webp' }));
+    const img = container.querySelector('img');
+    expect(img?.getAttribute('src')).toMatch(/\/media\/products\/stars\.webp$/);
+    expect(img?.getAttribute('alt')).toBe('');
+    expect(container.querySelector('svg.lucide-star')).not.toBeNull();
+  });
+
+  it('draws the uploaded picture of Premium too', () => {
+    const { container } = draw(
+      live({ slug: 'telegram-premium', name: 'Telegram Premium', imageUrl: '/media/p.png' }),
+    );
+    expect(container.querySelector('img')?.getAttribute('src')).toMatch(/\/media\/p\.png$/);
+    expect(container.querySelector('svg.lucide-crown')).not.toBeNull();
+  });
+
+  it('keeps the glyph when the picture path is not one of ours', () => {
+    const { container } = draw(live({ imageUrl: 'https://evil.example/x.png' }));
+    expect(container.querySelector('img')).toBeNull();
+    expect(container.querySelector('svg.lucide-star')).not.toBeNull();
+  });
 });
