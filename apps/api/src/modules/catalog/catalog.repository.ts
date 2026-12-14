@@ -1,6 +1,8 @@
 import { Injectable } from '@nestjs/common';
 import type { Category, Prisma } from '@repo/db';
+import { BANNER_MAX_COUNT } from '@repo/shared';
 import { PrismaService } from '../../infra/prisma/prisma.service';
+import { PUBLIC_BANNER_SELECT, type PublicBannerRow } from './entities/banner.mapper';
 
 /** Hard cap on categories: the endpoint is not paginated (docs/04). */
 export const CATEGORY_LIMIT = 100;
@@ -80,6 +82,16 @@ export class CatalogRepository {
     return this.prisma.client.product.findFirst({
       where: { slug, isActive: true },
       include: PRODUCT_INCLUDE,
+    });
+  }
+
+  /** The active store banners, in the store's order (docs/04 «Katalog» — banners). */
+  listActiveBanners(): Promise<PublicBannerRow[]> {
+    return this.prisma.client.banner.findMany({
+      where: { isActive: true },
+      orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }],
+      take: BANNER_MAX_COUNT,
+      select: PUBLIC_BANNER_SELECT,
     });
   }
 

@@ -6,6 +6,7 @@ import { adminAuditIdFor } from '../write/admin-write-key';
 import { catalogKit } from './admin-catalog-write.e2e-kit';
 import { useAdminE2e } from './admin-e2e.harness';
 import { heldTransaction, waitForLockWaiter } from './admin-e2e.locks';
+import { bannerRow } from './admin-write-void.e2e-banners';
 import { broadcastDraftRow } from './admin-write-void.e2e-broadcasts';
 import { voidLiveCalls, type LiveCall } from './admin-write-void.e2e-live';
 import {
@@ -62,6 +63,7 @@ async function snapshot(targets: VoidTargets, actorId: string, extra?: LiveCall[
     route: await db.productRoute.findUnique({ where: { id: targets.routeId } }),
     broadcast: await db.broadcast.findUnique({ where: { id: targets.broadcastId } }),
     broadcasts: await db.broadcast.count({ where: { createdById: actorId } }),
+    banner: await db.banner.findUnique({ where: { id: targets.bannerId } }),
     admin: await db.adminUser.findUnique({ where: { id: targets.adminId } }),
     adminSessions: await db.adminSession.findMany({
       where: { adminId: targets.adminId },
@@ -98,6 +100,7 @@ beforeAll(async () => {
     adminId: other.id,
     sessionId: otherSession.id,
     broadcastId: await broadcastDraftRow(t.db(), owner.admin.id),
+    bannerId: await bannerRow(t.db()),
   };
 });
 

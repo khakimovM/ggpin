@@ -1,6 +1,11 @@
 import { Controller, Get, Param, Query } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
-import type { CatalogCategory, CatalogProductDetail, CatalogProductListItem } from '@repo/shared';
+import type {
+  CatalogBanner,
+  CatalogCategory,
+  CatalogProductDetail,
+  CatalogProductListItem,
+} from '@repo/shared';
 import { PublicCache } from '../../common/http/public-cache.decorator';
 import type { WithMeta } from '../../common/http/with-meta';
 import { CatalogService } from './catalog.service';
@@ -27,6 +32,13 @@ export class CatalogController {
   @Get('categories')
   categories(@Query() query: CatalogLocaleQueryDto): Promise<CatalogCategory[]> {
     return this.catalog.categories(query.locale);
+  }
+
+  /** The store banners (admin-managed, docs/04 «Bannerlar»): active only, in the asked language. */
+  @PublicCache(CATALOG_CACHE_SEC)
+  @Get('banners')
+  banners(@Query() query: CatalogLocaleQueryDto): Promise<CatalogBanner[]> {
+    return this.catalog.banners(query.locale);
   }
 
   @PublicCache(CATALOG_CACHE_SEC)

@@ -6,6 +6,10 @@ import { ReviewEffects } from '../../payments/review-effects';
 import { WalletUnfreezeService } from '../../wallet/wallet-unfreeze.service';
 import { AdminAccountsWriteController } from '../admins/admin-accounts-write.controller';
 import {
+  ADMIN_BANNER_CONTROLLERS,
+  ADMIN_BANNER_PROVIDERS,
+} from '../banners/admin-banner.providers';
+import {
   ADMIN_BROADCAST_CONTROLLERS,
   ADMIN_BROADCAST_PROVIDERS,
 } from '../broadcast/admin-broadcast.providers';
@@ -52,6 +56,8 @@ export const ADMIN_WRITE_CONTROLLERS: Type[] = [
   AdminWriteVoidController,
   // «Rassilka» (docs/04, D-106): its reads and the owner's writes.
   ...ADMIN_BROADCAST_CONTROLLERS,
+  // Store banners (docs/04 «Bannerlar»): their reads and the owner's writes.
+  ...ADMIN_BANNER_CONTROLLERS,
 ];
 
 export const ADMIN_WRITE_PROVIDERS: Provider[] = [
@@ -79,4 +85,5 @@ export const ADMIN_WRITE_PROVIDERS: Provider[] = [
   ReviewEffects,
   WalletUnfreezeService,
   ...ADMIN_BROADCAST_PROVIDERS,
+  ...ADMIN_BANNER_PROVIDERS,
 ];
