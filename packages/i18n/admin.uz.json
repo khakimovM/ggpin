@@ -512,7 +512,10 @@
       "chart": {
         "title": "Kunlik aylanma va foyda",
         "summary": "{orders} ta buyurtma · {delivered} ta yetkazildi",
-        "allPeriod": "«Hammasi» tanlanganda grafik so‘nggi 30 kunni ko‘rsatadi"
+        "allPeriod": "«Hammasi» tanlanganda grafik so‘nggi 30 kunni ko‘rsatadi",
+        "countTitle": "Kunlik buyurtmalar soni",
+        "createdLegend": "Buyurtmalar",
+        "deliveredLegend": "Yetkazildi"
       }
     },
     "review": {

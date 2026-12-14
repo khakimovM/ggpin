@@ -99,12 +99,12 @@ export class AdminDashboardService {
   }
 
   private async counts(period: DashboardPeriod) {
-    const [ordersCount, finalStates, topups] = await Promise.all([
-      this.repo.ordersCreated(period),
+    const [ordersByDay, finalStates, topups] = await Promise.all([
+      this.repo.ordersByDay(period),
       this.repo.finalStates(period),
       this.repo.topupTotals(period),
     ]);
-    return { ordersCount, finalStates, topups };
+    return { ordersByDay, finalStates, topups };
   }
 
   private async users(period: DashboardPeriod, previous: DashboardPeriod) {

@@ -190,4 +190,46 @@ describe('admin dashboard: users block (real app)', () => {
     expect(data.kpi.deliveredCount).toBeGreaterThanOrEqual(3);
     expect(data.kpi.deliveredCount).toBeGreaterThan(data.users.buyersCount);
   });
+
+  it('orders per day: the database-stamped order lands on its Tashkent day; the end is exclusive', async () => {
+    // Order.createdAt is stamped by the database (no backdating), so the windows are built around
+    // the real stamp. The day expression itself is shared with the users buckets above
+    // (tashkentDaySql), whose fixed April-2001 edges guard the offset.
+    const db = t.db();
+    const catalog = await fixtureCatalog(db, 'ug-');
+    const user = await db.user.create({
+      data: {
+        telegramId: BigInt(nextTestTelegramId()),
+        username: `ug_${hex(5)}`,
+        referralCode: `ug${hex(6)}`,
+        wallet: { create: {} },
+      },
+    });
+    const quote = await fixtureQuote(db, catalog, user.id, {
+      priceTiyin: 1_600_000n,
+      recipient: { username: 'ug_recipient' },
+    });
+    const { id } = await paidOrder(db, quote, 'ug-');
+    const { createdAt } = await db.order.findUniqueOrThrow({
+      where: { id },
+      select: { createdAt: true },
+    });
+    const at = createdAt.getTime();
+    const day = new Date(at + 5 * 60 * 60 * 1000).toISOString().slice(0, 10);
+    const created = (from: number, to: number) =>
+      db.order.count({ where: { createdAt: { gte: new Date(from), lt: new Date(to) } } });
+
+    const inside = await read(new Date(at).toISOString(), new Date(at + 1).toISOString());
+    expect(inside.charts.revenue.map((row) => [row.day, row.ordersCount])).toEqual([
+      [day, await created(at, at + 1)],
+    ]);
+    expect(inside.charts.revenue[0]?.ordersCount).toBeGreaterThanOrEqual(1);
+    expect(inside.kpi.ordersCount).toBe(inside.charts.revenue[0]?.ordersCount);
+
+    // A window ending at the stamp does not count the order.
+    const earlier = await read(new Date(at - 60_000).toISOString(), new Date(at).toISOString());
+    const sum = earlier.charts.revenue.reduce((total, row) => total + row.ordersCount, 0);
+    expect(sum).toBe(await created(at - 60_000, at));
+    expect(earlier.kpi.ordersCount).toBe(sum);
+  });
 });

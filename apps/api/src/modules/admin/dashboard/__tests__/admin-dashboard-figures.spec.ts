@@ -26,7 +26,7 @@ const order = (over: Partial<DeliveredOrder> = {}): DeliveredOrder => ({
 });
 
 const counts = (over: Partial<DashboardCounts> = {}): DashboardCounts => ({
-  ordersCount: 0,
+  ordersByDay: [],
   finalStates: [],
   newUsersCount: 0,
   topups: { amountTiyin: 0n, count: 0, byBank: [] },
@@ -73,7 +73,7 @@ describe('dashboardFigures', () => {
       PERIOD,
       [order(), order({ id: 'o2', fxRate: { pair: 'USDT_UZS', rate: '12500.005' } })],
       counts({
-        ordersCount: 3,
+        ordersByDay: [{ day: '2026-11-17', count: 3 }],
         finalStates: [
           { status: 'DELIVERED', count: 2 },
           { status: 'FAILED', count: 1 },
@@ -86,8 +86,15 @@ describe('dashboardFigures', () => {
     expect(kpi.grossProfitTiyin).toBe(String(250_000 + 249_999));
     expect(kpi.deliveryRateBps).toBe(6666);
     expect(kpi.avgDeliverySec).toBe(90);
+    expect(kpi.ordersCount).toBe(3);
     expect(charts.revenue).toEqual([
-      { day: '2026-11-17', revenueTiyin: '3000000', profitTiyin: '499999' },
+      {
+        day: '2026-11-17',
+        revenueTiyin: '3000000',
+        profitTiyin: '499999',
+        ordersCount: 3,
+        deliveredCount: 2,
+      },
     ]);
     expect(charts.productShare).toEqual([
       { productId: 'p1', productName: 'Stars', revenueTiyin: '3000000', ordersCount: 2 },
@@ -122,8 +129,33 @@ describe('dashboardFigures', () => {
       revenueTiyin: '0',
     });
     expect(empty.charts.revenue).toEqual([
-      { day: '2026-11-17', revenueTiyin: '0', profitTiyin: '0' },
+      { day: '2026-11-17', revenueTiyin: '0', profitTiyin: '0', ordersCount: 0, deliveredCount: 0 },
     ]);
+  });
+
+  it('orders per day: created counted by day, summed into the KPI; a day outside the period is refused', () => {
+    const week = { from: new Date('2026-11-14T19:00:00Z'), to: new Date('2026-11-17T19:00:00Z') };
+    const { kpi, charts } = dashboardFigures(
+      week,
+      [order(), order({ id: 'o2', deliveredAt: new Date('2026-11-15T10:00:00Z') })],
+      counts({
+        ordersByDay: [
+          { day: '2026-11-17', count: 4 },
+          { day: '2026-11-15', count: 1 },
+        ],
+      }),
+      NAMES,
+    );
+    expect(kpi.ordersCount).toBe(5);
+    expect(kpi.deliveredCount).toBe(2);
+    expect(charts.revenue.map((r) => [r.day, r.ordersCount, r.deliveredCount])).toEqual([
+      ['2026-11-15', 1, 1],
+      ['2026-11-16', 0, 0],
+      ['2026-11-17', 4, 1],
+    ]);
+    expect(() =>
+      dashboardFigures(week, [], counts({ ordersByDay: [{ day: '2026-11-20', count: 1 }] }), NAMES),
+    ).toThrow('outside the period');
   });
 
   it('an order the profit formula refuses breaks the figures instead of being skipped', () => {
@@ -161,7 +193,13 @@ describe('dashboardFigures', () => {
     // Each order: revenue 1 500 000, profit 250 000; the first returned 400 000 already.
     expect(kpi).toMatchObject({ revenueTiyin: '2600000', grossProfitTiyin: '100000' });
     expect(charts.revenue).toEqual([
-      { day: '2026-11-17', revenueTiyin: '2600000', profitTiyin: '100000' },
+      {
+        day: '2026-11-17',
+        revenueTiyin: '2600000',
+        profitTiyin: '100000',
+        ordersCount: 0,
+        deliveredCount: 2,
+      },
     ]);
     expect(charts.productShare[0]).toMatchObject({ revenueTiyin: '2600000', ordersCount: 2 });
   });
