@@ -114,7 +114,10 @@ export function orderDetailFixture(id: string): AdminOrderDetailResponse | undef
             : row.status === 'NEEDS_REVIEW'
               ? 'UNKNOWN'
               : 'SENT',
-        externalRef: ton ? 'fr_req_8812' : null,
+        // A Fragment request id is a 64-hex hash: long enough to exercise the cut + expand row.
+        externalRef: ton
+          ? 'f06587bf0b4ca4e7dc820a7c3e157308af0d1de23392b5186df57f3add5d1ea4'
+          : null,
         error: row.status === 'NEEDS_REVIEW' ? 'supplier timeout after 30 s' : null,
         facts: {
           ton: ton

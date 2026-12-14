@@ -1,6 +1,5 @@
 import { PANEL_ASSIGNABLE_ROLES, type PanelAssignableRole } from '@repo/shared';
-import { Icon, cn } from '@repo/ui';
-import { ChevronDown } from 'lucide-react';
+import { Select, cn } from '@repo/ui';
 import { useId, useState } from 'react';
 import { useTranslations } from 'use-intl';
 
@@ -80,7 +79,7 @@ interface RoleProps {
   disabled?: boolean;
 }
 
-/** OPERATOR or SUPPORT only: an OWNER is made with the CLI (D-63 (6)). A native select. */
+/** OPERATOR or SUPPORT only: an OWNER is made with the CLI (D-63 (6)). The shared listbox. */
 export function AdminRoleField({ label, value, onChange, showLabel = false, disabled }: RoleProps) {
   const t = useTranslations();
   const id = useId();
@@ -89,29 +88,19 @@ export function AdminRoleField({ label, value, onChange, showLabel = false, disa
       <label htmlFor={id} className={showLabel ? LABEL : 'sr-only'}>
         {label}
       </label>
-      <span className="relative flex">
-        <select
-          id={id}
-          value={value}
-          disabled={disabled}
-          onChange={(event) => {
-            const next = PANEL_ASSIGNABLE_ROLES.find((role) => role === event.target.value);
-            if (next !== undefined) onChange(next);
-          }}
-          className={cn(BOX, 'cursor-pointer appearance-none border-input-border pr-8')}
-        >
-          {PANEL_ASSIGNABLE_ROLES.map((role) => (
-            <option key={role} value={role}>
-              {t(`admin.role.${role}`)}
-            </option>
-          ))}
-        </select>
-        <Icon
-          icon={ChevronDown}
-          size={13}
-          className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-foreground"
-        />
-      </span>
+      <Select
+        id={id}
+        variant="field"
+        ariaLabel={label}
+        value={value}
+        disabled={disabled}
+        onValueChange={onChange}
+        options={PANEL_ASSIGNABLE_ROLES.map((role) => ({
+          value: role,
+          label: t(`admin.role.${role}`),
+        }))}
+        className="h-10 rounded-[10px] font-bold"
+      />
     </div>
   );
 }

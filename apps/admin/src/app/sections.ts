@@ -112,3 +112,10 @@ export function sectionOf(pathname: string): Section | undefined {
     (section) => pathname === section.path || pathname.startsWith(`${section.path}/`),
   );
 }
+
+/** The sidebar group of the section a pathname belongs to, or null outside every section. */
+export function groupOf(pathname: string): SectionGroupId | null {
+  const section = sectionOf(pathname);
+  if (section === undefined) return null;
+  return SECTION_GROUPS.find((group) => group.sections.includes(section))?.id ?? null;
+}

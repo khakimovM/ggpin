@@ -33,7 +33,7 @@ export function BroadcastComposer({ broadcast, onSaved, aside }: Props) {
   return (
     <div className="grid grid-cols-1 items-start gap-3 xl:grid-cols-[minmax(0,1fr)_360px]">
       <BroadcastForm broadcast={broadcast} draft={draft} setDraft={setDraft} onSaved={onSaved} />
-      <div className="flex min-w-0 flex-col gap-3 xl:sticky xl:top-5">
+      <div className="flex min-w-0 flex-col gap-3 xl:sticky xl:top-[calc(var(--shell-header-h)+20px)]">
         {aside?.(dirty)}
         <BroadcastPreview message={previewOfDraft(draft)} />
       </div>

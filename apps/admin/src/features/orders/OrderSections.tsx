@@ -10,9 +10,9 @@ import { Panel } from '../common/Panel';
 import { camelKey } from '../../lib/camel-key';
 import { UNKNOWN_ENUM_KEY, enumKey, eventActorKey } from '../../lib/enum-text';
 import { Tag } from '../common/Tag';
+import { AttemptsTable } from './AttemptsTable';
 
 type Order = AdminOrderDetailResponse;
-type Attempt = Order['attempts'][number];
 type Entry = Order['ledger'][number];
 
 /** A machine reason code: upper case with at least one underscore. */
@@ -25,6 +25,16 @@ const TONE: Partial<Record<OrderStatus, TimelineTone>> = {
   CANCELLED: 'muted',
   REFUNDED: 'refund',
 };
+
+/**
+ * Statuses that end the order's run: its last step is drawn as finished (a check or its tone's
+ * icon), not as the spinning current step. A delivered order is not "in progress".
+ */
+const SETTLED: ReadonlySet<OrderStatus> = new Set<OrderStatus>([
+  'DELIVERED',
+  'CANCELLED',
+  'REFUNDED',
+]);
 
 /** Timeline, fulfilment attempts and ledger entries of one order (AdminOps.dc.html `order`). */
 export function OrderHistory({ order }: { order: Order }) {
@@ -45,45 +55,6 @@ export function OrderHistory({ order }: { order: Order }) {
       </>
     );
   };
-  const attempts: DataTableColumn<Attempt>[] = [
-    { id: 'no', header: '#', cell: (a) => a.attemptNo },
-    {
-      id: 'adapter',
-      header: t('admin.orders.col.adapter'),
-      cell: (a) => a.adapter,
-      className: 'font-mono text-[11px]',
-    },
-    {
-      id: 'status',
-      header: t('admin.orders.col.status'),
-      cell: (a) => (
-        <Tag
-          tone={
-            a.status === 'CONFIRMED'
-              ? 'ok'
-              : a.status === 'FAILED' || a.status === 'UNKNOWN'
-                ? 'bad'
-                : 'info'
-          }
-        >
-          {t(enumKey('attemptStatus', a.status))}
-        </Tag>
-      ),
-    },
-    {
-      id: 'ref',
-      header: t('admin.orders.detail.externalRef'),
-      cell: (a) => a.externalRef ?? '—',
-      className: 'font-mono text-[11px]',
-    },
-    {
-      id: 'error',
-      header: t('admin.orders.detail.error'),
-      cell: (a) => a.error ?? '—',
-      className: 'text-danger-text',
-    },
-    { id: 'time', header: t('admin.orders.col.date'), cell: (a) => formatDateTime(a.createdAt) },
-  ];
   const ledger: DataTableColumn<Entry>[] = [
     { id: 'time', header: t('admin.ledger.col.date'), cell: (e) => formatDateTime(e.createdAt) },
     {
@@ -116,7 +87,7 @@ export function OrderHistory({ order }: { order: Order }) {
           currentLabel={t('admin.orders.detail.stepCurrent')}
           items={order.events.map((event, index) => ({
             id: `${index}`,
-            state: index === last ? 'active' : 'done',
+            state: index === last && !SETTLED.has(event.to) ? 'active' : 'done',
             tone: index === last ? TONE[event.to] : undefined,
             title: `${t(enumKey('orderStatus', event.to))} · ${t(eventActorKey(event.actor))}`,
             description: describe(event.createdAt, event.note),
@@ -124,17 +95,7 @@ export function OrderHistory({ order }: { order: Order }) {
         />
       </Panel>
       <Panel title={t('admin.orders.detail.attempts')}>
-        <DataTable
-          label={t('admin.orders.detail.attempts')}
-          columns={attempts}
-          rows={order.attempts}
-          rowKey={(a) => a.id}
-          state={order.attempts.length === 0 ? 'empty' : 'data'}
-          framed={false}
-          minWidth={640}
-          loadingLabel={t('admin.states.loading')}
-          empty={<ListEmpty icon={History} title={t('admin.orders.detail.noAttempts')} />}
-        />
+        <AttemptsTable attempts={order.attempts} />
         {order.tonTransfers.map((transfer) => (
           <p
             key={transfer.id}

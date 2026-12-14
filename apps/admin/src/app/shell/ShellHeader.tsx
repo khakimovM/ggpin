@@ -29,7 +29,7 @@ export function ShellHeader() {
   const logout = useLogout();
 
   return (
-    <header className="sticky top-0 z-20 flex h-[60px] flex-none items-center gap-3 border-b border-border bg-background/90 px-4 backdrop-blur-md lg:px-6">
+    <header className="sticky top-0 z-20 flex h-(--shell-header-h) flex-none items-center gap-3 border-b border-border bg-background/90 px-4 backdrop-blur-md lg:px-6">
       <EnvBadge label={env.VITE_ENV_LABEL} />
       <div className="ml-auto flex flex-none items-center gap-2">
         <ThemeToggle />

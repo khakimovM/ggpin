@@ -11,3 +11,15 @@ afterEach(() => {
   // Installed by tests through test/match-media.ts; jsdom itself does not provide it.
   Reflect.deleteProperty(window, 'matchMedia');
 });
+
+// jsdom lacks the pointer-capture and scrollIntoView calls the Radix listbox (Select) makes.
+for (const name of [
+  'hasPointerCapture',
+  'releasePointerCapture',
+  'setPointerCapture',
+  'scrollIntoView',
+] as const) {
+  if (!(name in Element.prototype)) {
+    Object.defineProperty(Element.prototype, name, { configurable: true, value: () => false });
+  }
+}
