@@ -98,7 +98,7 @@ export function BankMessageView({ message }: { message: AdminBankMessageResponse
             : t('admin.payments.message.rawOwnerOnly')}
         </p>
       ) : (
-        <JsonBlock label={t('admin.payments.message.raw')} text={message.text} />
+        <JsonBlock label={t('admin.payments.message.raw')} text={message.text} fit />
       )}
     </>
   );

@@ -96,7 +96,7 @@ function Detail({ product }: { product: AdminProductDetailResponse }) {
           />
           <RouteTable product={product} editable={act.can('catalog.routeUpdate')} />
         </div>
-        <div className="flex min-w-0 flex-col gap-3 xl:sticky xl:top-5 xl:self-start">
+        <div className="flex min-w-0 flex-col gap-3 xl:sticky xl:top-[calc(var(--shell-header-h)+20px)] xl:self-start">
           <PricePreview productId={product.id} skuId={skuId} />
           <Facts product={product} withTexts={!editable} />
         </div>

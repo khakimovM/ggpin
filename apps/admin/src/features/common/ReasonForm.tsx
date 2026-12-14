@@ -5,7 +5,7 @@ import {
   AdminNoteTextSchema,
   AdminReasonSchema,
 } from '@repo/shared';
-import { Button, Icon, cn } from '@repo/ui';
+import { Button, DIALOG_BODY, DIALOG_FOOTER, Icon, cn } from '@repo/ui';
 import { CircleAlert, CircleCheck, CircleHelp, ScrollText } from 'lucide-react';
 import { useEffect, useId, useRef, useState, useSyncExternalStore, type FormEvent } from 'react';
 import { useTranslations } from 'use-intl';
@@ -159,102 +159,108 @@ export function ReasonForm({
         : t(`admin.dialogs.${field}.hint`, { min: ADMIN_REASON_MIN_LENGTH, max });
 
   return (
-    <form noValidate onSubmit={(event) => void submit(event)} className="flex flex-col gap-3.5">
-      {field === null ? null : (
-        <div className="flex flex-col gap-1.5">
-          <label htmlFor={fieldId} className="text-xs leading-4 font-extrabold">
-            {t(`admin.dialogs.${field}.label`)}{' '}
-            <span className="text-danger-text" aria-hidden="true">
-              *
+    <form
+      noValidate
+      onSubmit={(event) => void submit(event)}
+      className="flex min-h-0 flex-1 flex-col"
+    >
+      <div className={DIALOG_BODY}>
+        {field === null ? null : (
+          <div className="flex flex-col gap-1.5">
+            <label htmlFor={fieldId} className="text-xs leading-4 font-extrabold">
+              {t(`admin.dialogs.${field}.label`)}{' '}
+              <span className="text-danger-text" aria-hidden="true">
+                *
+              </span>
+              <span className="sr-only">({t('admin.dialogs.reason.required')})</span>
+            </label>
+            <textarea
+              id={fieldId}
+              value={text}
+              rows={3}
+              maxLength={max + 50}
+              placeholder={placeholder}
+              aria-invalid={showIssue}
+              aria-describedby={`${fieldId}-hint`}
+              onChange={(event) => setText(event.target.value)}
+              onBlur={() => setTouched(true)}
+              className={cn(
+                'min-h-[72px] resize-y rounded-sm border-[1.5px] bg-input px-3 py-2.5 text-[13px] leading-[19px] font-semibold text-foreground',
+                'focus:border-ring focus:ring-[3px] focus:ring-primary-soft focus:outline-none',
+                showIssue ? 'border-danger' : 'border-input-border',
+              )}
+            />
+            <span
+              id={`${fieldId}-hint`}
+              className={cn(
+                'text-[11px] leading-[15px] font-semibold',
+                showIssue ? 'text-danger-text' : 'text-foreground-muted',
+              )}
+            >
+              {hint}
             </span>
-            <span className="sr-only">({t('admin.dialogs.reason.required')})</span>
-          </label>
-          <textarea
-            id={fieldId}
-            value={text}
-            rows={3}
-            maxLength={max + 50}
-            placeholder={placeholder}
-            aria-invalid={showIssue}
-            aria-describedby={`${fieldId}-hint`}
-            onChange={(event) => setText(event.target.value)}
-            onBlur={() => setTouched(true)}
-            className={cn(
-              'min-h-[72px] resize-y rounded-sm border-[1.5px] bg-input px-3 py-2.5 text-[13px] leading-[19px] font-semibold text-foreground',
-              'focus:border-ring focus:ring-[3px] focus:ring-primary-soft focus:outline-none',
-              showIssue ? 'border-danger' : 'border-input-border',
-            )}
-          />
-          <span
-            id={`${fieldId}-hint`}
-            className={cn(
-              'text-[11px] leading-[15px] font-semibold',
-              showIssue ? 'text-danger-text' : 'text-foreground-muted',
-            )}
+          </div>
+        )}
+        {children}
+        {notice !== null ? (
+          <div
+            ref={noticeBox}
+            role={noticeAlert && notice === 'idempotencyConflict' ? 'alert' : 'status'}
+            className={cn(NOTICE_BOX, 'flex-col bg-warning-soft text-warning-text')}
           >
-            {hint}
-          </span>
-        </div>
-      )}
-      {children}
-      {notice !== null ? (
-        <div
-          ref={noticeBox}
-          role={noticeAlert && notice === 'idempotencyConflict' ? 'alert' : 'status'}
-          className={cn(NOTICE_BOX, 'flex-col bg-warning-soft text-warning-text')}
-        >
-          <span className="flex items-start gap-2">
-            <Icon icon={CircleHelp} size={16} className="mt-px flex-none" />
-            {t(`admin.dialogs.${notice}`)}
-          </span>
-          {/* Keyed by the attempt (R-1): a new attempt starts a fresh check, never an old verdict. */}
-          <OutcomeCheck
-            key={pendingAttemptMark(action) ?? 'none'}
-            action={action}
+            <span className="flex items-start gap-2">
+              <Icon icon={CircleHelp} size={16} className="mt-px flex-none" />
+              {t(`admin.dialogs.${notice}`)}
+            </span>
+            {/* Keyed by the attempt (R-1): a new attempt starts a fresh check, never an old verdict. */}
+            <OutcomeCheck
+              key={pendingAttemptMark(action) ?? 'none'}
+              action={action}
+              busy={busy}
+              onApplied={(applied) => {
+                onOutcomeFound?.(applied);
+                onOpenChange(false);
+              }}
+              onVoided={() => {
+                setFailure(null);
+                setVoided(true);
+                onRestart?.();
+              }}
+            />
+          </div>
+        ) : null}
+        {opposite !== null && notice === null ? (
+          <OppositeNotice
+            opposite={opposite}
             busy={busy}
-            onApplied={(applied) => {
-              onOutcomeFound?.(applied);
-              onOpenChange(false);
-            }}
-            onVoided={() => {
-              setFailure(null);
-              setVoided(true);
-              onRestart?.();
-            }}
+            // N-2: the opposite ran; this dialog stays, the data is refreshed and the admin decides
+            // (the server refuses an action the new state does not allow).
+            onApplied={(applied) => onOutcomeFound?.(applied)}
+            onVoided={() => setOppositeVoided(opposite.side.titleKey)}
           />
-        </div>
-      ) : null}
-      {opposite !== null && notice === null ? (
-        <OppositeNotice
-          opposite={opposite}
-          busy={busy}
-          // N-2: the opposite ran; this dialog stays, the data is refreshed and the admin decides
-          // (the server refuses an action the new state does not allow).
-          onApplied={(applied) => onOutcomeFound?.(applied)}
-          onVoided={() => setOppositeVoided(opposite.side.titleKey)}
-        />
-      ) : null}
-      {oppositeVoided !== null && opposite === null && notice === null ? (
-        <div role="status" className={cn(NOTICE_BOX, 'bg-success-soft text-success-text')}>
-          <Icon icon={CircleCheck} size={16} className="mt-px flex-none" />
-          {t('admin.dialogs.oppositeVoided', { action: t(oppositeVoided) })}
-        </div>
-      ) : null}
-      {voided && notice === null && opposite === null ? (
-        <div role="status" className={cn(NOTICE_BOX, 'bg-success-soft text-success-text')}>
-          <Icon icon={CircleCheck} size={16} className="mt-px flex-none" />
-          {t('admin.dialogs.outcome.voided')}
-        </div>
-      ) : null}
-      {failure === null ? null : (
-        <div role="alert" className={cn(NOTICE_BOX, 'bg-danger-soft text-danger-text')}>
-          <Icon icon={CircleAlert} size={16} className="mt-px flex-none" />
-          {failure}
-        </div>
-      )}
-      {/* CR-5: a tall dialog scrolls (the Dialog box is the scroll container), the audit line and
-          the buttons stay pinned to its bottom edge, so "send" is never below the fold. */}
-      <div className="sticky bottom-0 -mx-5 -mb-5 flex flex-col gap-3 border-t border-border bg-elevated px-5 pt-3 pb-5">
+        ) : null}
+        {oppositeVoided !== null && opposite === null && notice === null ? (
+          <div role="status" className={cn(NOTICE_BOX, 'bg-success-soft text-success-text')}>
+            <Icon icon={CircleCheck} size={16} className="mt-px flex-none" />
+            {t('admin.dialogs.oppositeVoided', { action: t(oppositeVoided) })}
+          </div>
+        ) : null}
+        {voided && notice === null && opposite === null ? (
+          <div role="status" className={cn(NOTICE_BOX, 'bg-success-soft text-success-text')}>
+            <Icon icon={CircleCheck} size={16} className="mt-px flex-none" />
+            {t('admin.dialogs.outcome.voided')}
+          </div>
+        ) : null}
+        {failure === null ? null : (
+          <div role="alert" className={cn(NOTICE_BOX, 'bg-danger-soft text-danger-text')}>
+            <Icon icon={CircleAlert} size={16} className="mt-px flex-none" />
+            {failure}
+          </div>
+        )}
+      </div>
+      {/* CR-5: only the fields scroll; the audit line and the buttons sit under them at the box's
+          bottom edge, so "send" is never below the fold and nothing slides under it. */}
+      <div className={DIALOG_FOOTER}>
         <p className="m-0 flex items-center gap-1.5 text-[11px] leading-[15px] font-bold text-foreground-muted">
           <Icon icon={ScrollText} size={13} />
           {t('admin.dialogs.audit', { name: actor.name, role: t(`admin.role.${actor.role}`) })}

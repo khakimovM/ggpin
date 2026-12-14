@@ -11,6 +11,7 @@ import { requestConfirmation } from '../../../lib/api/confirmations';
 import { meFixture } from '../../../lib/api/mock/fixtures';
 import { createAdmin, revokeAdminSession, updateAdmin } from '../../../lib/api/writes-admins';
 import { qk } from '../../../lib/query-keys';
+import { chooseOption } from '../../../test/choose-option';
 import { fill } from '../../../test/fill';
 import { renderAdmin } from '../../../test/render';
 import { AddAdminDialog } from '../AddAdminDialog';
@@ -58,7 +59,7 @@ describe('add an admin: the code step is bound to the new admin', { timeout: 30_
     await user.clear(telegramId);
     await user.type(telegramId, '5550000002');
     await user.type(screen.getByRole('textbox', { name: 'Ism' }), 'Ali V.');
-    await user.selectOptions(screen.getByRole('combobox', { name: 'Rol' }), 'OPERATOR');
+    await chooseOption(user, screen.getByRole('combobox', { name: 'Rol' }), 'OPERATOR');
     await fill(user, screen.getByRole('textbox', { name: /Sabab/ }), REASON);
     expect(screen.getByRole('button', { name: 'Qo‘shish' })).toBeDisabled();
     await typeCode(user);
@@ -122,7 +123,7 @@ describe('change dialog', () => {
     asOwner(<AdminChangeDialog admin={OPERATOR_ROW} mode="change" onOpenChange={vi.fn()} />);
     const dialog = screen.getByRole('dialog');
     expect(within(dialog).getByText(/Hech narsa o‘zgarmagan/)).toBeInTheDocument();
-    await user.selectOptions(screen.getByRole('combobox', { name: 'Rol' }), 'SUPPORT');
+    await chooseOption(user, screen.getByRole('combobox', { name: 'Rol' }), 'SUPPORT');
     await fill(user, screen.getByRole('textbox', { name: /Sabab/ }), REASON);
     await typeCode(user);
     expect(requestConfirmation).toHaveBeenCalledWith({

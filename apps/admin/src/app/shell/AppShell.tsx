@@ -2,8 +2,11 @@ import { BRAND } from '@repo/shared';
 import { Logo, PageTransition, Sidebar, type SidebarGroup } from '@repo/ui';
 import { Link, Outlet, useLocation } from 'react-router';
 import { useTranslations } from 'use-intl';
-import { SECTION_GROUPS, sectionOf } from '../sections';
+import { SECTION_GROUPS, groupOf, sectionOf } from '../sections';
 import { ShellHeader } from './ShellHeader';
+import { useSidebarGroups } from './use-sidebar-groups';
+
+const GROUP_IDS = SECTION_GROUPS.map((group) => group.id);
 
 /**
  * The signed-in frame (Admin.dc.html): sidebar (248px from 1024, a 64px rail below), sticky header
@@ -13,6 +16,7 @@ import { ShellHeader } from './ShellHeader';
 export function AppShell() {
   const t = useTranslations();
   const { pathname } = useLocation();
+  const sidebar = useSidebarGroups(GROUP_IDS, groupOf(pathname));
   const groups: SidebarGroup[] = SECTION_GROUPS.map((group) => ({
     id: group.id,
     title: t(`admin.nav.groups.${group.id}`),
@@ -25,7 +29,8 @@ export function AppShell() {
   }));
 
   return (
-    <div className="grid min-h-dvh grid-cols-[64px_minmax(0,1fr)] bg-background text-[13px] text-foreground lg:grid-cols-[248px_minmax(0,1fr)]">
+    // --shell-header-h: the sticky header height, the one source for every sticky element below it.
+    <div className="grid min-h-dvh grid-cols-[64px_minmax(0,1fr)] [--shell-header-h:60px] bg-background text-[13px] text-foreground lg:grid-cols-[248px_minmax(0,1fr)]">
       <a
         href="#main"
         className="sr-only z-50 rounded-sm bg-primary px-3 py-2 font-bold text-primary-foreground focus:not-sr-only focus:fixed focus:top-2 focus:left-2"
@@ -37,6 +42,8 @@ export function AppShell() {
         className="sticky top-0 h-dvh min-h-0 self-start"
         currentId={sectionOf(pathname)?.id ?? null}
         groups={groups}
+        collapsedGroups={sidebar.collapsed}
+        onToggleGroup={sidebar.toggle}
         header={
           <>
             <Logo variant="mark" size={30} name={BRAND.name} decorative />

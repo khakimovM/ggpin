@@ -116,7 +116,7 @@ function Orders() {
   return (
     <>
       <PageHeader title={t('admin.nav.orders')} />
-      <MockNote />
+      <MockNote group="orders" />
       <Toolbar>
         <FilterPills
           label={t('admin.orders.col.status')}

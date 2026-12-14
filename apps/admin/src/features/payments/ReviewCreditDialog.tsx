@@ -18,6 +18,7 @@ import { ReasonDialog } from '../common/ReasonDialog';
 import { useAdminAction } from '../common/use-admin-action';
 import { useCodeStep } from '../common/use-code-step';
 import { CreditPreviewPanel } from './CreditPreviewPanel';
+import { UserPickerField, type PickedUser } from './UserPickerField';
 import {
   CREDIT_RULES,
   creditBody,
@@ -59,7 +60,14 @@ function ReviewCreditOpen({ review, onOpenChange }: Props) {
     sent?.target === 'user' || review.intentId === null ? 'user' : 'intent',
   );
   const [intentId, setIntentId] = useState(str(sent?.intentId) || (review.intentId ?? ''));
-  const [userId, setUserId] = useState(str(sent?.userId));
+  // The picked user (the search shows name + masked Telegram ID); after an unknown outcome the
+  // same user is refilled from what was sent.
+  const [picked, setPicked] = useState<PickedUser | null>(() =>
+    str(sent?.userId) === ''
+      ? null
+      : { id: str(sent?.userId), name: str(sent?.userName), detail: str(sent?.userDetail) },
+  );
+  const userId = picked?.id ?? '';
   const [override, setOverride] = useState(sent?.override === true);
   const [bankVerified, setBankVerified] = useState(sent?.bankVerified === true);
   const [retype, setRetype] = useState(str(sent?.retype));
@@ -125,6 +133,8 @@ function ReviewCreditOpen({ review, onOpenChange }: Props) {
         target: kind,
         intentId,
         userId,
+        userName: picked?.name ?? '',
+        userDetail: picked?.detail ?? '',
         override,
         bankVerified,
         retype,
@@ -167,12 +177,10 @@ function ReviewCreditOpen({ review, onOpenChange }: Props) {
           spellCheck={false}
         />
       ) : (
-        <Input
+        <UserPickerField
           label={t('admin.payments.review.userIdLabel')}
-          value={userId}
-          onValueChange={setUserId}
-          autoComplete="off"
-          spellCheck={false}
+          value={picked}
+          onChange={setPicked}
         />
       )}
       <CreditPreviewPanel

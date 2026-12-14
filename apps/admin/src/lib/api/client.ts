@@ -18,12 +18,16 @@ async function loadMockTransport(): Promise<Transport> {
   throw new Error('The admin mock transport does not exist in production builds.');
 }
 
-function transportFor(group: MockGroupName | undefined): Promise<Transport> {
-  const mocked = isMockedWith(group, {
+/** True when this endpoint group is answered by the in-browser mock (never in production). */
+export function isGroupMocked(group: MockGroupName | undefined): boolean {
+  return isMockedWith(group, {
     production: import.meta.env.PROD,
     groups: env.VITE_API_MOCKS,
   });
-  return mocked ? loadMockTransport() : Promise.resolve(fetchTransport);
+}
+
+function transportFor(group: MockGroupName | undefined): Promise<Transport> {
+  return isGroupMocked(group) ? loadMockTransport() : Promise.resolve(fetchTransport);
 }
 
 type SessionLostListener = () => void;

@@ -24,7 +24,7 @@ function Fragment() {
   return (
     <>
       <PageHeader title={t('admin.nav.fragment')} sub={t('admin.fragment.sub')} />
-      <MockNote />
+      <MockNote group="fragment" />
       {data ? (
         <Panel>
           <div className="flex items-center gap-3">

@@ -34,7 +34,7 @@ function OrderDetail({ orderId }: { orderId: string }) {
     return (
       <>
         {back}
-        <MockNote />
+        <MockNote group="orders" />
         <PageHeader
           title={`#${order.number} · ${[order.product.name, order.sku?.label].filter(Boolean).join(' · ')}`}
           badges={<OrderStatusTag status={order.status} />}

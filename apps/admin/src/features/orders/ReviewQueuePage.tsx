@@ -95,7 +95,7 @@ function ReviewQueue() {
             : undefined
         }
       />
-      <MockNote />
+      <MockNote group="orders" />
       <FilterPills
         label={t('admin.orders.col.status')}
         value={values.status}
