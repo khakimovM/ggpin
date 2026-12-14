@@ -23,6 +23,8 @@ interface Props {
   presets?: readonly (typeof PRESETS)[number][];
   /** Without the date inputs (a compact picker inside a panel). */
   presetsOnly?: boolean;
+  /** The pill group's name (the users screen names its own: the period of its statistics). */
+  label?: string;
 }
 
 const DATE_INPUT = cn(
@@ -41,6 +43,7 @@ export function DashboardPeriodPicker({
   now,
   presets = PRESETS,
   presetsOnly = false,
+  label,
 }: Props) {
   const t = useTranslations();
   const days = selectionDays(selection, now);
@@ -60,11 +63,16 @@ export function DashboardPeriodPicker({
     <div className="flex flex-col items-end gap-1 max-sm:items-start">
       <div className="flex flex-wrap items-center gap-2">
         <FilterPills
-          label={t('admin.dashboard.period.label')}
+          label={label ?? t('admin.dashboard.period.label')}
           value={selection.period}
-          onChange={(value) =>
-            onChange({ period: presets.find((id) => id === value) ?? 'month', from: '', to: '' })
-          }
+          onChange={(value) => {
+            const period = presets.find((id) => id === value) ?? 'month';
+            // A pill always puts its own days back in the inputs, even the active pill after a
+            // cleared input (the URL does not change then, so nothing else would reset them).
+            const next = selectionDays({ period, from: '', to: '' }, now);
+            setDraft({ ...next, shown: `${next.from}|${next.to}` });
+            onChange({ period, from: '', to: '' });
+          }}
           options={presets.map((id) => ({ value: id, label: t(`admin.dashboard.period.${id}`) }))}
         />
         {presetsOnly ? null : (
