@@ -193,10 +193,18 @@ test('credit to a user: search by Telegram ID, pick, the internal id goes out', 
   const option = dialog.getByRole('option', { name: /Sardor/ });
   await expect(option).toBeVisible();
   await expect(option).toContainText('11******45');
+  // Escape with the list open closes the list, not the dialog (PR #71 review).
+  await page.keyboard.press('Escape');
+  await expect(option).toBeHidden();
+  await expect(dialog).toBeVisible();
+  await picker.press('ArrowDown');
+  await expect(option).toBeVisible();
   await page.keyboard.press('Enter');
   const chosen = dialog.getByRole('group', { name: 'Foydalanuvchi' });
   await expect(chosen).toContainText('Sardor');
   await expect(dialog.getByText('Hisoblashdan oldin')).toBeVisible();
+  // The preview was asked with the internal id (the mock finds users by it only) and names it.
+  await expect(dialog.getByRole('link', { name: 'mkuser000001' })).toBeVisible();
   await dialog.getByRole('textbox', { name: 'Summani qayta kiriting' }).fill('75 000');
   await page.screenshot({ path: shotPath(`fix1214-credit-user-${testInfo.project.name}`) });
   expect(await serious(page)).toEqual([]);
@@ -205,4 +213,9 @@ test('credit to a user: search by Telegram ID, pick, the internal id goes out', 
   if (box === null || viewport === null) throw new Error('no box');
   expect(box.y + box.height).toBeLessThanOrEqual(viewport.height);
   await expect(dialog.getByRole('button', { name: 'Bekor' })).toBeInViewport();
+  // Another user: the preview and the code step of the first one are gone.
+  await dialog.getByRole('button', { name: 'Boshqasini tanlash' }).click();
+  await expect(dialog.getByText('Hisoblashdan oldin')).toBeHidden();
+  await expect(dialog.getByRole('button', { name: 'Kodni olish' })).toBeHidden();
+  await expect(picker).toHaveValue('');
 });
