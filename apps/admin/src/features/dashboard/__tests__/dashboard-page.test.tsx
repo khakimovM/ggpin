@@ -141,9 +141,17 @@ describe('dashboard figures on other screens', () => {
   it('orders screen: daily revenue with the period counts; "all" says it shows 30 days', async () => {
     screenOf(<OrdersChart date="all" />, 'OWNER', '/orders');
     expect(await screen.findByRole('img', { name: 'Aylanma va foyda' })).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: 'Kunlik buyurtmalar soni' })).toBeInTheDocument();
     expect(screen.getByText(/ta buyurtma · .* ta yetkazildi/)).toBeInTheDocument();
     expect(screen.getByText(/so‘nggi 30 kunni ko‘rsatadi/)).toBeInTheDocument();
     expect(dashboard).toHaveBeenCalledWith({ period: 'month' }, expect.anything());
+  });
+
+  it('orders screen, today: both daily charts ask for a longer period instead of a plot', async () => {
+    screenOf(<OrdersChart date="today" />, 'OWNER', '/orders');
+    expect(await screen.findAllByText(/kamida 2 kunlik davrni tanlang/)).toHaveLength(2);
+    expect(screen.queryByRole('img', { name: 'Kunlik buyurtmalar soni' })).toBeNull();
+    expect(dashboard).toHaveBeenCalledWith({ period: 'today' }, expect.anything());
   });
 
   it('SUPPORT cannot read the dashboard: neither block is drawn nor asked for', () => {

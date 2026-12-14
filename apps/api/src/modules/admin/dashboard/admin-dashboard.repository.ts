@@ -34,6 +34,14 @@ const range = (period: DashboardPeriod) => ({ gte: period.from, lt: period.to })
 const utc = (at: Date): Prisma.Sql =>
   Prisma.sql`(${at.toISOString()}::timestamptz AT TIME ZONE 'UTC')`;
 
+/**
+ * The Tashkent day (`YYYY-MM-DD`) of a UTC timestamp column, as `tashkentDay` gives it: the stamp
+ * moved by the fixed offset. One expression for every per-day query, so the users edge e2e
+ * (admin-dashboard-users) guards the orders buckets too.
+ */
+export const tashkentDaySql = (column: Prisma.Sql): Prisma.Sql =>
+  Prisma.sql`to_char(${column} + make_interval(mins => ${TASHKENT_UTC_OFFSET_MINUTES}::int), 'YYYY-MM-DD')`;
+
 // The dashboard's reads (all users: the panel is the owner's view of the whole shop). Sums and
 // counts are done by the database; the per-order profit is not (it needs money-pricing.ts), so
 // those rows come in bounded keyset batches. Indexes `Order(status, deliveredAt)` and
@@ -106,9 +114,8 @@ export class AdminDashboardRepository {
    * order have no row. Their sum is the period's `ordersCount`.
    */
   ordersByDay(period: DashboardPeriod): Promise<{ day: string; count: number }[]> {
-    const offset = Prisma.sql`make_interval(mins => ${TASHKENT_UTC_OFFSET_MINUTES}::int)`;
     return this.db.$queryRaw<{ day: string; count: number }[]>`
-      SELECT to_char(o."createdAt" + ${offset}, 'YYYY-MM-DD') AS "day", COUNT(*)::int AS "count"
+      SELECT ${tashkentDaySql(Prisma.raw('o."createdAt"'))} AS "day", COUNT(*)::int AS "count"
       FROM "Order" o
       WHERE o."createdAt" >= ${utc(period.from)} AND o."createdAt" < ${utc(period.to)}
       GROUP BY 1`;
@@ -138,9 +145,8 @@ export class AdminDashboardRepository {
    * stamp moved by the fixed offset). Days without a user have no row. Index `User(createdAt)`.
    */
   newUsersByDay(period: DashboardPeriod): Promise<{ day: string; count: number }[]> {
-    const offset = Prisma.sql`make_interval(mins => ${TASHKENT_UTC_OFFSET_MINUTES}::int)`;
     return this.db.$queryRaw<{ day: string; count: number }[]>`
-      SELECT to_char(u."createdAt" + ${offset}, 'YYYY-MM-DD') AS "day", COUNT(*)::int AS "count"
+      SELECT ${tashkentDaySql(Prisma.raw('u."createdAt"'))} AS "day", COUNT(*)::int AS "count"
       FROM "User" u
       WHERE u."createdAt" >= ${utc(period.from)} AND u."createdAt" < ${utc(period.to)}
       GROUP BY 1`;
