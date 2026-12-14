@@ -21,6 +21,7 @@ export const qk = {
   catalog: {
     all: ['catalog'] as const,
     categories: (locale: Locale) => ['catalog', 'categories', locale] as const,
+    banners: (locale: Locale) => ['catalog', 'banners', locale] as const,
     products: (params: ProductListParams) => ['catalog', 'products', params] as const,
     product: (slug: string, locale: Locale) => ['catalog', 'product', slug, locale] as const,
   },

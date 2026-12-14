@@ -7,10 +7,15 @@ import { useCatalogSearchStore } from '../../../stores/catalog-search-store';
 import { renderApp } from '../../auth/__tests__/test-utils';
 import { CatalogView } from '../CatalogView';
 
-const mocks = vi.hoisted(() => ({ getCategories: vi.fn(), getProducts: vi.fn() }));
+const mocks = vi.hoisted(() => ({
+  getCategories: vi.fn(),
+  getProducts: vi.fn(),
+  getBanners: vi.fn(),
+}));
 vi.mock('../../../lib/api/catalog', () => ({
   getCategories: mocks.getCategories,
   getProducts: mocks.getProducts,
+  getBanners: mocks.getBanners,
 }));
 
 const CATEGORIES: CatalogCategory[] = [
@@ -57,6 +62,8 @@ const view = (props: Partial<Parameters<typeof CatalogView>[0]> = {}, locale: 'u
 beforeEach(() => {
   mocks.getCategories.mockReset().mockResolvedValue(CATEGORIES);
   mocks.getProducts.mockReset().mockResolvedValue(page(PRODUCTS));
+  // No admin banners: the built-in ones (their own tests below).
+  mocks.getBanners.mockReset().mockResolvedValue([]);
   useCatalogSearchStore.setState({ text: '' });
 });
 afterEach(() => vi.restoreAllMocks());
@@ -132,6 +139,50 @@ describe('CatalogView: the web announcements', () => {
     await screen.findByRole('link', { name: /TELEGRAM-PREMIUM/ });
     expect(screen.getByText('Havolani olish')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '2-eʼlon' })).toBeNull();
+  });
+});
+
+describe('CatalogView: the admin banners (GET /catalog/banners)', () => {
+  const banner = {
+    id: 'b1',
+    title: 'Yangi aksiya',
+    text: null,
+    imageUrl: null,
+    icon: 'star' as const,
+    theme: 'accent' as const,
+    cta: { label: 'Ochish', href: '/store/products/stars' },
+  };
+
+  it('the API banners replace the built-in ones; an internal link gets the page language', async () => {
+    mocks.getBanners.mockResolvedValue([banner]);
+    view({ variant: 'web' }, 'ru');
+    expect(await screen.findByText('Yangi aksiya')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Ochish' })).toHaveAttribute(
+      'href',
+      '/ru/store/products/stars',
+    );
+    expect(screen.queryByText('Получить ссылку')).toBeNull();
+    expect(mocks.getBanners).toHaveBeenCalledWith('ru', expect.anything());
+  });
+
+  it('the API fails: the built-in banners, nothing broken', async () => {
+    mocks.getBanners.mockRejectedValue(new ApiError({ status: 500, code: 'INTERNAL_ERROR' }));
+    view({ variant: 'web' });
+    expect(await screen.findByText('Havolani olish')).toBeInTheDocument();
+    expect(screen.queryByText('Yangi aksiya')).toBeNull();
+  });
+
+  it('while the banners load, no strip (the built-in ones do not flash)', async () => {
+    mocks.getBanners.mockReturnValue(new Promise(() => undefined));
+    view({ variant: 'web' });
+    await screen.findByRole('link', { name: /STARS/ });
+    expect(screen.queryByTestId('promo')).toBeNull();
+  });
+
+  it('the Mini App never asks for banners', async () => {
+    view();
+    await screen.findByRole('link', { name: /STARS/ });
+    expect(mocks.getBanners).not.toHaveBeenCalled();
   });
 });
 

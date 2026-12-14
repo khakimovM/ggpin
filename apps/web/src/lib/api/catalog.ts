@@ -1,7 +1,9 @@
 import {
+  CatalogBannerSchema,
   CatalogCategorySchema,
   CatalogProductDetailSchema,
   CatalogProductListItemSchema,
+  type CatalogBanner,
   type CatalogCategory,
   type CatalogListMeta,
   type CatalogProductDetail,
@@ -32,6 +34,20 @@ export function getCategories(locale: Locale, signal?: AbortSignal): Promise<Cat
       signal,
     },
     CatalogCategorySchema.array(),
+  );
+}
+
+/** The store banners the admin panel manages: active only, in the asked language. */
+export function getBanners(locale: Locale, signal?: AbortSignal): Promise<CatalogBanner[]> {
+  return apiFetch(
+    {
+      path: '/catalog/banners',
+      query: { locale },
+      session: 'anonymous',
+      cache: 'default',
+      signal,
+    },
+    CatalogBannerSchema.array(),
   );
 }
 

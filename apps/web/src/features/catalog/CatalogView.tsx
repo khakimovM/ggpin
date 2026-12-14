@@ -14,6 +14,8 @@ import { CategoriesError } from './CategoriesError';
 import { CategoryChips } from './CategoryChips';
 import { OfflineBanner } from './OfflineBanner';
 import { PromoCarousel } from './PromoCarousel';
+import { apiPromoSlides, chooseSlides, defaultPromoSlides } from './promo-banners';
+import { useBanners } from './use-banners';
 import { useCatalogSearch } from './use-catalog-search';
 import { useCategories } from './use-categories';
 import { useProducts } from './use-products';
@@ -44,6 +46,8 @@ export function CatalogView({
   const search = useCatalogSearch();
   const categories = useCategories();
   const products = useProducts({ category, q: search.query });
+  const promo = useTranslations('store.catalog.promo');
+  const banners = useBanners(variant === 'web');
   // Skeleton → content: only content that replaces a skeleton this mount showed fades in. Fixed
   // at mount on purpose (accepted): a later hard reload of the data inside this mount does not fade.
   const [hadSkeleton] = useState(() => products.isPending);
@@ -80,6 +84,31 @@ export function CatalogView({
   const hasPremium =
     !products.isPlaceholderData &&
     items.some((item) => item.slug === 'telegram-premium' && item.inStock);
+
+  // The admin's banners; the built-in ones when the API fails or has none (nothing while loading).
+  const slides = showPromo
+    ? chooseSlides(
+        banners,
+        (rows) => apiPromoSlides(rows, (path) => localizedPath(locale, path)),
+        () =>
+          defaultPromoSlides(
+            {
+              referral: {
+                title: promo('referral.title'),
+                sub: promo('referral.sub'),
+                cta: promo('referral.cta'),
+              },
+              gift: { title: promo('gift.title'), sub: promo('gift.sub'), cta: promo('gift.cta') },
+            },
+            {
+              referralHref: localizedPath(locale, '/store/profile'),
+              giftHref: hasPremium
+                ? localizedPath(locale, '/store/products/telegram-premium')
+                : null,
+            },
+          ),
+      )
+    : null;
 
   let body;
   if (products.isPending) {
@@ -177,12 +206,7 @@ export function CatalogView({
           className={web ? 'lg:hidden' : undefined}
         />
       ) : null}
-      {showPromo ? (
-        <PromoCarousel
-          referralHref={localizedPath(locale, '/store/profile')}
-          giftHref={hasPremium ? localizedPath(locale, '/store/products/telegram-premium') : null}
-        />
-      ) : null}
+      {slides === null ? null : <PromoCarousel slides={slides} />}
       {web ? (
         <div className="flex items-baseline justify-between gap-3">
           <h1 className="m-0 text-[28px] leading-[34px] font-extrabold tracking-[-.02em]">
