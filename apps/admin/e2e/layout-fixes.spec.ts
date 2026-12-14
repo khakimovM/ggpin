@@ -66,7 +66,7 @@ test('a short window folds the menu groups; the menu never scrolls; the choice i
 test('the full menu fits a 900px window without a scroll', async ({ page }) => {
   await page.goto('/dashboard');
   const nav = page.getByRole('navigation', { name: 'Admin menyu' });
-  await expect(nav.getByRole('link')).toHaveCount(14);
+  await expect(nav.getByRole('link')).toHaveCount(15);
   expect(await verticalScrollers(nav)).toBe(0);
 });
 
