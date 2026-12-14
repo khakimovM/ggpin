@@ -226,6 +226,8 @@ model MediaAsset {
   createdAt   DateTime    @default(now())
   // A broadcast's picture (D-106): the FK keeps a picture a broadcast names from ever going away.
   broadcasts  Broadcast[]
+  // A store banner's picture (migration banner): the FK keeps it from ever going away.
+  banners     Banner[]
 
   @@index([createdById])
 }
@@ -1122,6 +1124,34 @@ model Broadcast {
   // SENDING row), CHECKs on texts, counters and photoFileId.
 
   @@index([createdById])
+  @@index([imageSha256])
+}
+
+// Store banners (docs/04 «Bannerlar», migration banner): the announcement strip above the web
+// store's catalog, written by the OWNER in the admin panel (BANNER_* audit rows), read by everyone
+// at GET /catalog/banners (active only, by sortOrder). Theme and icon are names from fixed lists
+// (design tokens on the web), never CSS. Raw SQL CHECK Banner_values_check: text lengths, the
+// uz/ru text pair, the button triple (two texts + href) together or not at all, the href an
+// internal /path or https://, the theme and icon lists, sortOrder 0..9999.
+model Banner {
+  id           String      @id @default(cuid(2))
+  titleUz      String
+  titleRu      String
+  textUz       String?
+  textRu       String?
+  buttonTextUz String?
+  buttonTextRu String?
+  href         String?
+  imageSha256  String?
+  image        MediaAsset? @relation(fields: [imageSha256], references: [sha256], onDelete: Restrict)
+  icon         String? // percent | gift | star | crown | gamepad | zap
+  theme        String // primary | premium | accent | soft
+  sortOrder    Int         @default(0)
+  isActive     Boolean     @default(true)
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+
+  @@index([isActive, sortOrder])
   @@index([imageSha256])
 }
 
