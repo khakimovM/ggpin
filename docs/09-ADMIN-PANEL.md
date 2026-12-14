@@ -131,6 +131,13 @@ SPA S12).
     yuborilayotganini bekor qilish. Kuniga ≤ 2 ta, istalgan soatda (tinch soatlar yo‘q). Faqat OWNER yozadi; OPERATOR va SUPPORT ko‘radi. Yozuv UX’i — boshqa admin
     yozuvlari kabi (noma’lum natija / kalitni bekor qilish, ikki marta bosishdan himoya). Tafsilot — `docs/07-BOT.md` «Rassilka»,
     API — `docs/04` «Rassilka».
+- **Bannerlar** (do‘kon katalogi ustidagi e’lonlar): ro‘yxat (`sortOrder` tartibida, faol/nofaol), qo‘shish, tahrirlash,
+  o‘chirish. Har banner: uz/ru sarlavha va matn, ixtiyoriy rasm (`POST /admin/media`, D-105), ixtiyoriy tugma (uz/ru matn +
+  ichki `/` yo‘l yoki `https://` havola), rang (tayyor ro‘yxatdan: `primary`, `premium`, `accent`, `soft`; erkin CSS yo‘q),
+  belgi (`percent` «1%», `gift`, `star`, `crown`, `gamepad`, `zap`), tartib (`sortOrder`), yoqish/o‘chirish. Ko‘pi bilan 20 ta.
+  Faqat OWNER yozadi; OPERATOR va SUPPORT ko‘radi. Saytda o‘zgarish ~1 daqiqada ko‘rinadi; faol banner bo‘lmasa yoki API xato
+  bersa web ikki standart bannerini ko‘rsatadi. API — `docs/04` «Bannerlar»; panel sahifasi — keyingi qadam (API va
+  `packages/shared` sxemalari tayyor).
 - **Referal statistikasi:** top taklif qiluvchilar (taklif qilinganlar soni, net bonus), kunlik cheklovga yetganlar
   (`OrderReward.skipReason = DAILY_CAP`), shubhali faollik.
 - Foydalanuvchi tafsilotida (3-bo‘lim) «Tangalar» (`CoinEntry` tarixi va balans) va «Kodlar» (chegirma kodlari, ishlatilgan bonus kodlar)
