@@ -47,7 +47,7 @@ describe('promo banners', () => {
     expect(none?.cta).toBeNull();
   });
 
-  it('chooses: API banners when there are any, nothing while loading, defaults when failed or empty', () => {
+  it('chooses: API banners, nothing while loading or when the admin has none, defaults only on failure', () => {
     const fromApi = (rows: readonly CatalogBanner[]) => apiPromoSlides(rows, localize);
     expect(chooseSlides({ isPending: false, data: [banner()] }, fromApi, defaults)?.[0]?.id).toBe(
       'b1',
@@ -56,8 +56,7 @@ describe('promo banners', () => {
     expect(chooseSlides({ isPending: false, data: undefined }, fromApi, defaults)?.[0]?.id).toBe(
       'referral',
     );
-    expect(chooseSlides({ isPending: false, data: [] }, fromApi, defaults)?.[0]?.id).toBe(
-      'referral',
-    );
+    // Owner decision 2026-12-14: no active banner in the panel means no strip on the site.
+    expect(chooseSlides({ isPending: false, data: [] }, fromApi, defaults)).toBeNull();
   });
 });

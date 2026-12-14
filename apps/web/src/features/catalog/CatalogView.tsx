@@ -85,7 +85,8 @@ export function CatalogView({
     !products.isPlaceholderData &&
     items.some((item) => item.slug === 'telegram-premium' && item.inStock);
 
-  // The admin's banners; the built-in ones when the API fails or has none (nothing while loading).
+  // The admin's banners, none when the admin has no active one; the built-in ones only when the
+  // request fails (nothing while loading).
   const slides = showPromo
     ? chooseSlides(
         banners,

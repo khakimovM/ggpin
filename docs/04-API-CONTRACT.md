@@ -344,7 +344,9 @@ belgi sifatida qidiriladi. Bo‘sh `q` — filtrsiz.
   `null` bo‘lishi mumkin. `theme` — `primary | premium | accent | soft` (webda dizayn tokeni, erkin rang yo‘q).
 - `cta.href` — ichki yo‘l (`/` bilan boshlanadi, tilsiz; web joriy til prefiksini qo‘shadi) yoki ochiq `https://` havola
   (web yangi oynada, `noopener` bilan ochadi).
-- Bo‘sh massiv yoki xato bo‘lsa web o‘zining ikki standart bannerini ko‘rsatadi (referal 1 %, Premium sovg‘a).
+- Bo‘sh massiv bo‘lsa (admin hamma bannerni o‘chirgan yoki o‘chirib qo‘ygan) web bannerlar qatorini umuman
+  ko‘rsatmaydi — buni egasi boshqaradi (egasi qarori, 2026-12-14). Faqat so‘rov xato bersa web o‘zining ikki standart
+  bannerini ko‘rsatadi (referal 1 %, Premium sovg‘a).
 
 ## Qabul qiluvchi va kotirovka
 

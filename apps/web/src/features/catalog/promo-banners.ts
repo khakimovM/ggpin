@@ -27,8 +27,8 @@ export interface DefaultPromoTexts {
 }
 
 /**
- * The banners the store drew before the admin panel managed them, and still draws when the API
- * fails or has no active banner: the referral 1% and, when Premium is on sale, the gift.
+ * The banners the store drew before the admin panel managed them, and still draws when the
+ * banners request fails: the referral 1% and, when Premium is on sale, the gift.
  */
 export function defaultPromoSlides(
   texts: DefaultPromoTexts,
@@ -90,15 +90,20 @@ function isInternal(href: string): href is `/${string}` {
 }
 
 /**
- * What the strip shows: null while the banners load (nothing, so the defaults do not flash and
- * get swapped), the API's banners when it has any, the defaults when it failed or has none.
+ * What the strip shows (owner decision 2026-12-14): null while the banners load (nothing, so the
+ * defaults do not flash and get swapped); the API's banners when it answered, and null (no strip)
+ * when the admin has no active banner, since the owner decides whether the store shows any; the
+ * built-in defaults only when the request failed.
  */
 export function chooseSlides(
   query: { readonly isPending: boolean; readonly data: readonly CatalogBanner[] | undefined },
   fromApi: (banners: readonly CatalogBanner[]) => PromoSlide[],
   defaults: () => PromoSlide[],
 ): PromoSlide[] | null {
-  if (query.data !== undefined && query.data.length > 0) return fromApi(query.data);
+  if (query.data !== undefined) {
+    const slides = fromApi(query.data);
+    return slides.length > 0 ? slides : null;
+  }
   if (query.isPending) return null;
   return defaults();
 }

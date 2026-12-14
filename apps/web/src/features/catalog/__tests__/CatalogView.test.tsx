@@ -62,8 +62,10 @@ const view = (props: Partial<Parameters<typeof CatalogView>[0]> = {}, locale: 'u
 beforeEach(() => {
   mocks.getCategories.mockReset().mockResolvedValue(CATEGORIES);
   mocks.getProducts.mockReset().mockResolvedValue(page(PRODUCTS));
-  // No admin banners: the built-in ones (their own tests below).
-  mocks.getBanners.mockReset().mockResolvedValue([]);
+  // The banners request fails: the built-in ones (the admin banners have their own tests below).
+  mocks.getBanners
+    .mockReset()
+    .mockRejectedValue(new ApiError({ status: 500, code: 'INTERNAL_ERROR' }));
   useCatalogSearchStore.setState({ text: '' });
 });
 afterEach(() => vi.restoreAllMocks());
@@ -170,6 +172,14 @@ describe('CatalogView: the admin banners (GET /catalog/banners)', () => {
     view({ variant: 'web' });
     expect(await screen.findByText('Havolani olish')).toBeInTheDocument();
     expect(screen.queryByText('Yangi aksiya')).toBeNull();
+  });
+
+  it('the admin has no active banner: no strip at all, not the built-in ones', async () => {
+    mocks.getBanners.mockResolvedValue([]);
+    view({ variant: 'web' });
+    await screen.findByRole('link', { name: /STARS/ });
+    expect(screen.queryByTestId('promo')).toBeNull();
+    expect(screen.queryByText('Havolani olish')).toBeNull();
   });
 
   it('while the banners load, no strip (the built-in ones do not flash)', async () => {

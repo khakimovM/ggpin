@@ -1,8 +1,14 @@
 'use client';
 
 import type { BannerIcon, BannerTheme } from '@repo/shared';
-import { HIT_AREA_44, HIT_AREA_44_Y, Icon } from '@repo/ui';
-import { ArrowRight, Crown, Gamepad2, Gift, Star, Zap, type LucideIcon } from 'lucide-react';
+import {
+  BANNER_ICON_GLYPHS,
+  BANNER_THEME_CLASSES,
+  HIT_AREA_44,
+  HIT_AREA_44_Y,
+  Icon,
+} from '@repo/ui';
+import { ArrowRight } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import Link from 'next/link';
 import { useState, type ReactNode } from 'react';
@@ -10,49 +16,16 @@ import { ProductImage } from './ProductImage';
 import type { PromoCta, PromoSlide } from './promo-banners';
 
 export interface PromoCarouselProps {
-  /** At least one slide: the admin's banners, or the built-in ones (promo-banners.ts). */
+  /** At least one slide: the admin's banners, or the built-in ones when the request failed. */
   slides: readonly PromoSlide[];
 }
 
-interface ThemeClasses {
-  surface: string;
-  button: string;
-  glyphSurface: string;
-}
-
-// The banner colours: design-token pairs only (the admin picks a name, never CSS), each checked for
-// contrast in both themes. primary and premium are the design's two banners (Store.dc.html).
-const THEMES: Readonly<Record<BannerTheme, ThemeClasses>> = {
-  primary: {
-    surface: 'bg-primary text-primary-foreground',
-    button: 'bg-primary-foreground text-primary',
-    glyphSurface: 'bg-accent text-accent-foreground',
-  },
-  // White on --premium passes contrast in the light theme only (the dark --premium is pale).
-  premium: {
-    surface: 'bg-premium text-white dark:text-background',
-    button: 'bg-white text-premium dark:bg-background dark:text-premium',
-    glyphSurface: 'bg-white/18 text-white dark:bg-background/18 dark:text-background',
-  },
-  accent: {
-    surface: 'bg-accent text-accent-foreground',
-    button: 'bg-accent-foreground text-accent',
-    glyphSurface: 'bg-primary text-primary-foreground',
-  },
-  soft: {
-    surface: 'bg-primary-soft text-primary-soft-foreground',
-    button: 'bg-primary text-primary-foreground',
-    glyphSurface: 'bg-primary text-primary-foreground',
-  },
-};
-
-const ICONS: Readonly<Record<Exclude<BannerIcon, 'percent'>, LucideIcon>> = {
-  gift: Gift,
-  star: Star,
-  crown: Crown,
-  gamepad: Gamepad2,
-  zap: Zap,
-};
+// The look is shared with the admin panel's preview (@repo/ui banner-look); the names match the
+// shared lists, checked here at compile time.
+const THEMES = BANNER_THEME_CLASSES satisfies Readonly<Record<BannerTheme, unknown>>;
+const ICONS = BANNER_ICON_GLYPHS satisfies Readonly<
+  Record<Exclude<BannerIcon, 'percent'>, unknown>
+>;
 
 function glyphOf(slide: PromoSlide): ReactNode {
   if (slide.imageUrl !== null) {
@@ -95,8 +68,8 @@ function CtaLink({ cta, className }: { cta: PromoCta; className: string }) {
 /**
  * Store.dc.html catalog banner (web, desktop and tablet): the announcements in a strip that slides
  * (dur-slow, ease-standard) with dots under it. The banners come from the admin panel
- * (GET /catalog/banners); when the API fails or has none, the built-in referral and gift banners
- * (promo-banners.ts). Only the current slide is reachable by keyboard and screen reader; under
+ * (GET /catalog/banners); when that request fails, the built-in referral and gift banners
+ * (promo-banners.ts). No active banner: no strip at all (CatalogView does not render it). Only the current slide is reachable by keyboard and screen reader; under
  * reduced motion the strip simply jumps.
  *
  * The strip never turns by itself, only by the dots (owner decision 2026-11-09, WCAG 2.2.2: moving

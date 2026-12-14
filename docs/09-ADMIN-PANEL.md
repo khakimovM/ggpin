@@ -135,9 +135,10 @@ SPA S12).
   o‘chirish. Har banner: uz/ru sarlavha va matn, ixtiyoriy rasm (`POST /admin/media`, D-105), ixtiyoriy tugma (uz/ru matn +
   ichki `/` yo‘l yoki `https://` havola), rang (tayyor ro‘yxatdan: `primary`, `premium`, `accent`, `soft`; erkin CSS yo‘q),
   belgi (`percent` «1%», `gift`, `star`, `crown`, `gamepad`, `zap`), tartib (`sortOrder`), yoqish/o‘chirish. Ko‘pi bilan 20 ta.
-  Faqat OWNER yozadi; OPERATOR va SUPPORT ko‘radi. Saytda o‘zgarish ~1 daqiqada ko‘rinadi; faol banner bo‘lmasa yoki API xato
-  bersa web ikki standart bannerini ko‘rsatadi. API — `docs/04` «Bannerlar»; panel sahifasi — keyingi qadam (API va
-  `packages/shared` sxemalari tayyor).
+  Faqat OWNER yozadi; OPERATOR va SUPPORT ko‘radi. Saytda o‘zgarish ~1 daqiqada ko‘rinadi; faol banner bo‘lmasa saytda bannerlar
+  qatori umuman ko‘rinmaydi (egasi qarori, 2026-12-14); faqat API xato bersa web ikki standart bannerini ko‘rsatadi.
+  API — `docs/04` «Bannerlar»; panel sahifasi — «Marketing → Bannerlar» (`/banners`): ro‘yxat, saytdagi ko‘rinishning
+  jonli namunasi (uz/ru), qo‘shish/tahrirlash dialogi, yoqish/o‘chirib qo‘yish va o‘chirish (har biri sabab bilan).
 - **Referal statistikasi:** top taklif qiluvchilar (taklif qilinganlar soni, net bonus), kunlik cheklovga yetganlar
   (`OrderReward.skipReason = DAILY_CAP`), shubhali faollik.
 - Foydalanuvchi tafsilotida (3-bo‘lim) «Tangalar» (`CoinEntry` tarixi va balans) va «Kodlar» (chegirma kodlari, ishlatilgan bonus kodlar)
