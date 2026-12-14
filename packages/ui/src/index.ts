@@ -27,6 +27,7 @@ export {
 export { OtpInput, type OtpInputProps } from './components/OtpInput';
 export { Stepper, type StepperProps } from './components/Stepper';
 export { Switch, type SwitchProps } from './components/Switch';
+export { Select, type SelectOption, type SelectProps } from './components/Select';
 
 // Selection and badges
 export { Chip, type ChipProps } from './components/Chip';
@@ -44,7 +45,7 @@ export { StockChip, type StockChipProps } from './components/StockChip';
 export { Card, type CardProps } from './components/Card';
 export { Avatar, initialsOf, type AvatarProps } from './components/Avatar';
 export { Sheet, type SheetProps } from './components/Sheet';
-export { Dialog, type DialogProps } from './components/Dialog';
+export { DIALOG_BODY, DIALOG_FOOTER, Dialog, type DialogProps } from './components/Dialog';
 export {
   Sidebar,
   type SidebarGroup,

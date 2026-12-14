@@ -38,6 +38,17 @@ const TONE = {
 } as const;
 
 /**
+ * The scrolling middle of a dialog: takes the room between the header and the action row and is
+ * the only part that scrolls. `pt-1` keeps the first field's focus ring inside the clip.
+ */
+export const DIALOG_BODY =
+  'flex min-h-0 flex-1 flex-col gap-3.5 overflow-y-auto overscroll-contain px-5 pt-1 pb-4 *:flex-none';
+
+/** The pinned action row (audit line + buttons) under DIALOG_BODY, always at the box's bottom. */
+export const DIALOG_FOOTER =
+  'flex flex-none flex-col gap-3 border-t border-border bg-elevated px-5 pt-3 pb-5';
+
+/**
  * The desktop action dialog of the admin panel (Admin.dc.html dialogs): max 480 wide, a 4px accent
  * line on top, icon + title + description, body, and a right-aligned action row. Radix supplies
  * the focus trap, Escape, scroll lock and aria; motion the fade and scale (a fade alone under
@@ -111,14 +122,16 @@ export function Dialog({
                     transition: reduced ? REDUCED_FADE : { duration: DURATION.fast, ease: EASE.in },
                   }}
                   className={cn(
-                    'pointer-events-auto flex max-h-[90dvh] w-full max-w-[480px] flex-col gap-3.5 overflow-y-auto',
-                    'rounded-[18px] border border-t-4 border-border bg-elevated p-5 text-foreground shadow-lg',
+                    // The box itself never scrolls: header and action row stay put, only the body
+                    // between them scrolls, so nothing slides under the buttons.
+                    'pointer-events-auto flex max-h-[min(90dvh,calc(100dvh-32px))] w-full max-w-[480px] flex-col overflow-hidden',
+                    'rounded-[18px] border border-t-4 border-border bg-elevated text-foreground shadow-lg',
                     'focus-visible:outline-none',
                     TONE[tone].accent,
                     className,
                   )}
                 >
-                  <div className="flex items-start gap-3">
+                  <div className="flex flex-none items-start gap-3 px-5 pt-5 pb-3.5">
                     {icon ? (
                       <span
                         className={cn(
@@ -150,8 +163,18 @@ export function Dialog({
                       <Icon icon={X} size={16} />
                     </RadixDialog.Close>
                   </div>
-                  {children}
-                  {footer ? <div className="flex flex-wrap justify-end gap-2">{footer}</div> : null}
+                  {footer ? (
+                    <>
+                      <div className={DIALOG_BODY}>{children}</div>
+                      <div className={cn(DIALOG_FOOTER, 'flex-row flex-wrap justify-end gap-2')}>
+                        {footer}
+                      </div>
+                    </>
+                  ) : (
+                    // Without a footer the children lay out the rest: a form that owns its submit
+                    // row puts DIALOG_BODY and DIALOG_FOOTER inside itself.
+                    <div className="flex min-h-0 flex-1 flex-col">{children}</div>
+                  )}
                 </m.div>
               </RadixDialog.Content>
             </div>
