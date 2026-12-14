@@ -63,7 +63,8 @@ export function UserPickerField({ label, value, onChange }: Props) {
   const rows = q.length > 0 && q === text.trim() ? (search.data?.items ?? []) : [];
   const pending = text.trim().length > 0 && (q !== text.trim() || search.isFetching);
   const expanded = open && rows.length > 0;
-  // While the list is open, Escape closes the list only: the dialog around keeps it (PR #71).
+  // While the list is open (only while the input has focus: blur closes it), Escape closes the
+  // list only and the dialog around stays (PR #71).
   useDialogEscapeClaim(value === null && expanded);
   const choose = (user: AdminUserRow) => {
     onChange(pickedOf(user, t('admin.payments.review.userPicker.noName')));
@@ -162,6 +163,10 @@ export function UserPickerField({ label, value, onChange }: Props) {
             setOpen(true);
           }}
           onFocus={() => setOpen(true)}
+          // Leaving the field (Tab to a button, a click in the dialog) closes the list, which
+          // also drops the Escape claim, so Escape closes the dialog again from anywhere.
+          // Options keep focus on mouse down, so a click on a row never blurs first.
+          onBlur={() => setOpen(false)}
           onKeyDown={onKey}
           className={cn(BOX, pending && 'pr-9')}
         />

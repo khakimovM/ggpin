@@ -1,8 +1,8 @@
 'use client';
 
 import * as m from 'motion/react-m';
-import { useId } from 'react';
-import { useChartCursor } from '../lib/chart-cursor';
+import { useId, useLayoutEffect, useRef } from 'react';
+import { tooltipLeft, useChartCursor } from '../lib/chart-cursor';
 import { CHART_BG, CHART_FILL, CHART_STROKE, clampRatio, type ChartTone } from '../lib/chart-tones';
 import { cn } from '../lib/cn';
 import { DURATION, EASE, useReducedMotion } from '../lib/motion';
@@ -133,6 +133,17 @@ export function AreaChart({
   const active = cursor.index;
   const point = active === null ? undefined : readouts?.[active];
   const at = active === null ? 0 : percentAt(active, count);
+  // The readout is placed by its measured width, so it stays inside a narrow plot (a phone-wide
+  // card): set on the box before paint, never through React state.
+  const layer = useRef<HTMLDivElement>(null);
+  const tip = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const box = tip.current;
+    const plot = layer.current;
+    if (box === null || plot === null) return;
+    const width = plot.clientWidth;
+    box.style.left = `${tooltipLeft((at / 100) * width, width, box.offsetWidth)}px`;
+  }, [at, point]);
   return (
     <div className={cn('grid grid-cols-[40px_minmax(0,1fr)] gap-1.5', className)}>
       <div
@@ -160,7 +171,7 @@ export function AreaChart({
                   height={height}
                   initial={ready && entering ? { width: 0 } : false}
                   animate={{ width: W }}
-                  transition={{ duration: DURATION.slow, ease: EASE.out }}
+                  transition={{ duration: reduced ? 0 : DURATION.slow, ease: EASE.out }}
                 />
               </clipPath>
             </defs>
@@ -205,6 +216,7 @@ export function AreaChart({
           </svg>
           {interactive ? (
             <div
+              ref={layer}
               role="group"
               tabIndex={0}
               aria-label={label}
@@ -241,15 +253,7 @@ export function AreaChart({
                       />
                     );
                   })}
-                  <ChartTooltip
-                    point={point}
-                    className="absolute top-1"
-                    style={
-                      at > 55
-                        ? { right: `${100 - at}%`, marginRight: 10 }
-                        : { left: `${at}%`, marginLeft: 10 }
-                    }
-                  />
+                  <ChartTooltip ref={tip} point={point} className="absolute top-1 left-0" />
                 </>
               ) : null}
               <span role="status" className="sr-only">

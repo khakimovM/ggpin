@@ -83,13 +83,14 @@ for (const theme of ['light', 'dark'] as ThemeName[]) {
   });
 }
 
-test('the dashboard no longer has the users block; SUPPORT has none on the users screen', async ({
-  page,
-}) => {
+test('the dashboard no longer has the users block (its KPI card stays)', async ({ page }) => {
   await seedMock(page, { signedIn: true, role: 'OWNER' });
   await page.goto('/dashboard');
   await expect(page.getByText('Yangi foydalanuvchilar').first()).toBeVisible();
+  await expect(page.getByRole('img', { name: 'Aylanma va foyda' })).toBeVisible();
   await expect(panel(page)).toHaveCount(0);
+  await expect(page.getByText('Foydalanuvchilar statistikasi')).toHaveCount(0);
+  await expect(page.getByRole('img', { name: /^Foydalanuvchilar o‘sishi/ })).toHaveCount(0);
 });
 
 test('SUPPORT sees the users list without the statistics', async ({ page }) => {

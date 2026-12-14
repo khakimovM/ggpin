@@ -79,7 +79,7 @@ export function BarChart({ label, rows, className }: BarChartProps) {
                 )}
                 initial={ready && entering ? { width: '0%' } : false}
                 animate={{ width }}
-                transition={{ duration: DURATION.slow, ease: EASE.out }}
+                transition={{ duration: reduced ? 0 : DURATION.slow, ease: EASE.out }}
               />
             </span>
             {shown && row.point ? (

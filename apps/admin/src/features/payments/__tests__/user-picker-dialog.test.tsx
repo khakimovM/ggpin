@@ -71,6 +71,26 @@ describe('UserPickerField inside a dialog', () => {
     expect(onOpenChange).toHaveBeenCalledWith(false);
   });
 
+  it('focus leaving the open list closes it, so Escape closes the dialog at once', async () => {
+    if (SARDOR === undefined) throw new Error('fixture');
+    vi.mocked(listUsers).mockResolvedValue(found());
+    const onOpenChange = vi.fn();
+    const user = userEvent.setup();
+    renderAdmin(
+      <Dialog open onOpenChange={onOpenChange} title="Hisobga o‘tkazish" closeLabel="Yopish">
+        <Picker onPick={vi.fn()} />
+      </Dialog>,
+    );
+    const box = screen.getByRole('combobox', { name: 'Foydalanuvchi' });
+    await user.type(box, SARDOR.telegramId);
+    await screen.findByRole('option', { name: /Sardor/ });
+    await user.tab();
+    expect(box).not.toHaveFocus();
+    expect(box).toHaveAttribute('aria-expanded', 'false');
+    await user.keyboard('{Escape}');
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+  });
+
   it('a stale answer for the older text is not shown, and Enter picks nothing', async () => {
     if (SARDOR === undefined) throw new Error('fixture');
     const first = SARDOR.telegramId.slice(0, 6);

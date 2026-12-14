@@ -9,6 +9,7 @@ import {
   Wallet,
   type LucideIcon,
 } from 'lucide-react';
+import { useState } from 'react';
 import { useTranslations } from 'use-intl';
 import { useListParams } from '../../lib/list-params';
 import { LoadError } from '../common/ListStates';
@@ -24,6 +25,7 @@ import {
   DEFAULT_DASHBOARD_PERIOD,
   dashboardQuery,
   type DashboardPeriodId,
+  type DashboardQuery,
 } from './dashboard-period';
 import { useDashboard } from './use-dashboard';
 
@@ -53,9 +55,15 @@ function Dashboard() {
   const now = new Date();
   const selection = { period: asPeriod(values.period), from: values.from, to: values.to };
   const apiQuery = dashboardQuery(selection, now);
-  const query = useDashboard(apiQuery, 60_000);
-  // A range still being typed asks nothing: its figures are not shown (the picker says why).
-  const data = apiQuery === null ? undefined : query.data;
+  // A range still being typed (or wrong) asks nothing new: the last good period's figures and the
+  // alerts stay in view, dimmed, while the picker says what is wrong with the range.
+  const [lastGood, setLastGood] = useState<DashboardQuery>({ period: 'month' });
+  if (apiQuery !== null && JSON.stringify(apiQuery) !== JSON.stringify(lastGood)) {
+    setLastGood(apiQuery);
+  }
+  const query = useDashboard(apiQuery ?? lastGood, 60_000);
+  const data = query.data;
+  const dim = apiQuery === null || query.isPlaceholderData;
   const avg = data?.kpi.avgDeliverySec;
   const avgText =
     avg === null || avg === undefined ? '—' : t('admin.dashboard.duration', durationParts(avg));
@@ -65,7 +73,7 @@ function Dashboard() {
         title={t('admin.nav.dashboard')}
         actions={<DashboardPeriodPicker selection={selection} onChange={set} now={now} />}
       />
-      {apiQuery === null ? null : data === undefined ? (
+      {data === undefined ? (
         query.isError ? (
           <div className="rounded-md border border-border bg-card">
             <LoadError
@@ -88,7 +96,7 @@ function Dashboard() {
       ) : (
         <div
           aria-busy={query.isPlaceholderData}
-          className={cn('flex flex-col gap-4', query.isPlaceholderData && REFETCH_DIM)}
+          className={cn('flex flex-col gap-4', dim && REFETCH_DIM)}
         >
           <AlertsPanel alerts={data.alerts} updatedAt={query.dataUpdatedAt} />
           <div className="grid grid-cols-[repeat(auto-fill,minmax(180px,1fr))] gap-2.5">

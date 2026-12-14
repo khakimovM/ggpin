@@ -10,7 +10,7 @@ import { renderAdmin } from '../../../test/render';
 import { OrdersChart } from '../../orders/OrdersChart';
 import { UsersStats } from '../../users/UsersStats';
 import { DashboardPage } from '../DashboardPage';
-import { tashkentToday } from '../dashboard-period';
+import { dayStartIso, shiftDay, tashkentToday } from '../dashboard-period';
 
 vi.mock('../../../lib/api/reads', async (original) => ({
   ...(await original<typeof import('../../../lib/api/reads')>()),
@@ -68,27 +68,56 @@ describe('dashboard period', () => {
       ),
     );
     expect(screen.getByTestId('where')).toHaveTextContent('?period=quarter');
+    // Relative to today, so the range never grows past the 366-day limit as time goes on.
     const today = tashkentToday(new Date());
-    fireEvent.change(screen.getByLabelText('Boshlanish sanasi'), {
-      target: { value: '2026-11-01' },
-    });
-    expect(screen.getByTestId('where')).toHaveTextContent(
-      `?period=range&from=2026-11-01&to=${today}`,
-    );
+    const from = shiftDay(today, -13);
+    fireEvent.change(screen.getByLabelText('Boshlanish sanasi'), { target: { value: from } });
+    expect(screen.getByTestId('where')).toHaveTextContent(`?period=range&from=${from}&to=${today}`);
     await waitFor(() =>
       expect(dashboard).toHaveBeenLastCalledWith(
-        expect.objectContaining({ period: 'range', from: '2026-10-31T19:00:00.000Z' }),
+        expect.objectContaining({ period: 'range', from: dayStartIso(from) }),
         expect.anything(),
       ),
     );
   });
 
-  it('a range ending before it starts asks nothing and says why', () => {
+  it('a range ending before it starts is not asked for and says why; the alerts stay', async () => {
     screenOf(<DashboardPage />, 'OWNER', '/dashboard?period=range&from=2026-12-10&to=2026-12-01');
-    expect(screen.getByRole('alert')).toHaveTextContent(
-      'Boshlanish sanasi tugash sanasidan keyin bo‘lmasin',
+    expect(
+      screen.getByText('Boshlanish sanasi tugash sanasidan keyin bo‘lmasin'),
+    ).toBeInTheDocument();
+    // The last good period (30 days) stays on screen, dimmed: alerts and KPIs included.
+    expect(await screen.findByText('Yangi foydalanuvchilar')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Ogohlantirishlar' })).toBeInTheDocument();
+    expect(dashboard).not.toHaveBeenCalledWith(
+      expect.objectContaining({ period: 'range' }),
+      expect.anything(),
     );
-    expect(dashboard).not.toHaveBeenCalled();
+    expect(dashboard).toHaveBeenCalledWith({ period: 'month' }, expect.anything());
+  });
+
+  it('a wrong range after a good one keeps the good figures, dimmed, without a new request', async () => {
+    const today = tashkentToday(new Date());
+    screenOf(<DashboardPage />);
+    await screen.findByRole('img', { name: 'Aylanma va foyda' });
+    const calls = dashboard.mock.calls.length;
+    fireEvent.change(screen.getByLabelText('Boshlanish sanasi'), {
+      target: { value: shiftDay(today, 1) },
+    });
+    expect(screen.getByRole('alert')).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: 'Aylanma va foyda' })).toBeInTheDocument();
+    expect(dashboard.mock.calls.length).toBe(calls);
+  });
+
+  it('a pill puts its days back in the inputs, also the active pill after a cleared input', () => {
+    const today = tashkentToday(new Date());
+    screenOf(<DashboardPage />);
+    const from = screen.getByLabelText('Boshlanish sanasi');
+    fireEvent.change(from, { target: { value: '' } });
+    expect(from).toHaveValue('');
+    fireEvent.click(screen.getByRole('button', { name: '30 kun' }));
+    expect(from).toHaveValue(shiftDay(today, -29));
+    expect(screen.getByTestId('where')).toHaveTextContent(/^$/);
   });
 
   it('a failed load offers a retry', async () => {
@@ -101,7 +130,7 @@ describe('dashboard period', () => {
 
 describe('dashboard figures on other screens', () => {
   it('users screen: the users block with its growth chart, 30 days by default', async () => {
-    screenOf(<UsersStats period="month" onPeriod={() => {}} />, 'OWNER', '/users');
+    screenOf(<UsersStats />, 'OWNER', '/users');
     expect(
       await screen.findByRole('heading', { name: 'Foydalanuvchilar statistikasi' }),
     ).toBeInTheDocument();
@@ -120,7 +149,7 @@ describe('dashboard figures on other screens', () => {
   it('SUPPORT cannot read the dashboard: neither block is drawn nor asked for', () => {
     screenOf(
       <>
-        <UsersStats period="month" onPeriod={() => {}} />
+        <UsersStats />
         <OrdersChart date="week" />
       </>,
       'SUPPORT',
