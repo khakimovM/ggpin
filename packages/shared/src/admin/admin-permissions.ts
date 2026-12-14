@@ -201,6 +201,13 @@ export const ADMIN_PERMISSIONS: Readonly<Record<AdminPermission, AdminPermission
     // Owner decision 2026-12-13 (D-106): every send to all users takes a fresh code.
     'broadcasts.send': write(OWNER, post('broadcasts/:id/send'), ['BROADCAST_SEND'], ALWAYS),
     'broadcasts.cancel': write(OWNER, post('broadcasts/:id/cancel'), ['BROADCAST_CANCEL']),
+    // Store banners (docs/04 «Bannerlar»): marketing, so OWNER writes and OPERATOR and SUPPORT
+    // read (D-72 (12), docs/09 «Marketing»). No code: a banner moves no money, and every write is
+    // audited. The delete is a POST like the other admin actions (the admin router serves no DELETE).
+    'banners.read': read(ALL, get('banners'), get('banners/:id')),
+    'banners.create': write(OWNER, post('banners'), ['BANNER_CREATE']),
+    'banners.update': write(OWNER, patch('banners/:id'), ['BANNER_UPDATE']),
+    'banners.delete': write(OWNER, post('banners/:id/delete'), ['BANNER_DELETE']),
     'fx.set': write(OWNER, post('fx'), ['FX_SET'], { otp: 'RULE' }),
     'admins.create': write(OWNER, post('admins'), ['ADMIN_CREATE'], ALWAYS),
     'admins.update': write(OWNER, patch('admins/:id'), ['ADMIN_UPDATE'], ALWAYS),

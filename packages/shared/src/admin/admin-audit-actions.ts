@@ -55,6 +55,10 @@ export const ADMIN_AUDIT_ACTIONS = [
   'BROADCAST_TEST',
   'BROADCAST_SEND',
   'BROADCAST_CANCEL',
+  // store banners (docs/04 «Bannerlar»)
+  'BANNER_CREATE',
+  'BANNER_UPDATE',
+  'BANNER_DELETE',
   // settings
   'FX_SET',
   // admins

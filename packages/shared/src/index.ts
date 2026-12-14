@@ -4,6 +4,7 @@ export * from './auth/auth-schemas';
 export * from './auth/locale';
 export * from './auth/start-payload';
 export { BRAND, type Brand } from './brand';
+export * from './catalog/banner-schemas';
 export * from './catalog/catalog-schemas';
 export * from './catalog/input-schema';
 export * from './common-schemas';
