@@ -25,12 +25,13 @@ import { apiFetch, apiFetchList } from './client';
 
 export type Query = Readonly<Record<string, string | number | undefined>>;
 
+/** `from` / `to` only with `period: 'range'` (docs/04 "Dashboard"). */
 export function getDashboard(
-  period: string,
+  query: { period: string; from?: string; to?: string },
   signal?: AbortSignal,
 ): Promise<AdminDashboardResponse> {
   return apiFetch(
-    { path: '/admin/dashboard', query: { period }, group: 'dashboard', signal },
+    { path: '/admin/dashboard', query, group: 'dashboard', signal },
     AdminDashboardResponseSchema,
   );
 }

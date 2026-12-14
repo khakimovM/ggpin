@@ -24,6 +24,7 @@ import { SelectFilter } from '../common/SelectFilter';
 import { tableState } from '../common/table-state';
 import { Toolbar } from '../common/Toolbar';
 import { ROW_LINK } from '../common/link-style';
+import { OrdersChart } from './OrdersChart';
 
 // The design's status pills: the operator's usual views, each one API status filter.
 const STATUS_VIEWS = ['all', 'NEEDS_REVIEW', 'PROCESSING', 'DELIVERED', 'FAILED'] as const;
@@ -116,7 +117,7 @@ function Orders() {
   return (
     <>
       <PageHeader title={t('admin.nav.orders')} />
-      <MockNote />
+      <MockNote group="orders" />
       <Toolbar>
         <FilterPills
           label={t('admin.orders.col.status')}
@@ -142,6 +143,7 @@ function Orders() {
           />
         </span>
       </Toolbar>
+      <OrdersChart date={values.date} />
       <DataTable
         label={t('admin.nav.orders')}
         columns={columns}

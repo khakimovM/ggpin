@@ -1,5 +1,4 @@
-import { KpiCard, Skeleton } from '@repo/ui';
-import { useQuery } from '@tanstack/react-query';
+import { KpiCard, Skeleton, cn } from '@repo/ui';
 import {
   ArrowDownToLine,
   CircleCheck,
@@ -10,20 +9,35 @@ import {
   Wallet,
   type LucideIcon,
 } from 'lucide-react';
+import { useState } from 'react';
 import { useTranslations } from 'use-intl';
-import { getDashboard } from '../../lib/api/reads';
 import { useListParams } from '../../lib/list-params';
-import { qk } from '../../lib/query-keys';
-import { FilterPills } from '../common/FilterPills';
 import { LoadError } from '../common/ListStates';
 import { PageHeader } from '../common/PageHeader';
 import { SectionGate } from '../common/SectionGate';
 import { AlertsPanel } from './AlertsPanel';
 import { DashboardCharts } from './DashboardCharts';
-import { UsersPanel } from './UsersPanel';
-import { DASHBOARD_PERIOD_IDS, durationParts, kpiViews, type KpiView } from './dashboard-model';
+import { DashboardPeriodPicker } from './DashboardPeriodPicker';
+import { REFETCH_DIM } from './DashboardSection';
+import { durationParts, kpiViews, type KpiView } from './dashboard-model';
+import {
+  DASHBOARD_PERIOD_IDS,
+  DEFAULT_DASHBOARD_PERIOD,
+  dashboardQuery,
+  type DashboardPeriodId,
+  type DashboardQuery,
+} from './dashboard-period';
+import { useDashboard } from './use-dashboard';
 
-const SPEC = { period: { default: 'today', values: DASHBOARD_PERIOD_IDS } } as const;
+// The period lives in the URL (a reload and a shared link keep it); 30 days when there is none.
+export const DASHBOARD_SPEC = {
+  period: { default: DEFAULT_DASHBOARD_PERIOD, values: DASHBOARD_PERIOD_IDS },
+  from: { default: '', maxLength: 10 },
+  to: { default: '', maxLength: 10 },
+} as const;
+
+const asPeriod = (value: string): DashboardPeriodId =>
+  DASHBOARD_PERIOD_IDS.find((id) => id === value) ?? DEFAULT_DASHBOARD_PERIOD;
 
 const KPI_ICON: Record<KpiView['id'], LucideIcon> = {
   revenue: TrendingUp,
@@ -37,13 +51,19 @@ const KPI_ICON: Record<KpiView['id'], LucideIcon> = {
 
 function Dashboard() {
   const t = useTranslations();
-  const { values, set } = useListParams(SPEC);
-  const query = useQuery({
-    queryKey: qk.dashboard.summary(values.period),
-    queryFn: ({ signal }) => getDashboard(values.period, signal),
-    refetchInterval: 60_000,
-  });
+  const { values, set } = useListParams(DASHBOARD_SPEC);
+  const now = new Date();
+  const selection = { period: asPeriod(values.period), from: values.from, to: values.to };
+  const apiQuery = dashboardQuery(selection, now);
+  // A range still being typed (or wrong) asks nothing new: the last good period's figures and the
+  // alerts stay in view, dimmed, while the picker says what is wrong with the range.
+  const [lastGood, setLastGood] = useState<DashboardQuery>({ period: 'month' });
+  if (apiQuery !== null && JSON.stringify(apiQuery) !== JSON.stringify(lastGood)) {
+    setLastGood(apiQuery);
+  }
+  const query = useDashboard(apiQuery ?? lastGood, 60_000);
   const data = query.data;
+  const dim = apiQuery === null || query.isPlaceholderData;
   const avg = data?.kpi.avgDeliverySec;
   const avgText =
     avg === null || avg === undefined ? '—' : t('admin.dashboard.duration', durationParts(avg));
@@ -51,17 +71,7 @@ function Dashboard() {
     <>
       <PageHeader
         title={t('admin.nav.dashboard')}
-        actions={
-          <FilterPills
-            label={t('admin.dashboard.period.label')}
-            value={values.period}
-            onChange={(period) => set({ period })}
-            options={DASHBOARD_PERIOD_IDS.map((id) => ({
-              value: id,
-              label: t(`admin.dashboard.period.${id}`),
-            }))}
-          />
-        }
+        actions={<DashboardPeriodPicker selection={selection} onChange={set} now={now} />}
       />
       {data === undefined ? (
         query.isError ? (
@@ -84,7 +94,10 @@ function Dashboard() {
           </div>
         )
       ) : (
-        <>
+        <div
+          aria-busy={query.isPlaceholderData}
+          className={cn('flex flex-col gap-4', dim && REFETCH_DIM)}
+        >
           <AlertsPanel alerts={data.alerts} updatedAt={query.dataUpdatedAt} />
           <div className="grid grid-cols-[repeat(auto-fill,minmax(180px,1fr))] gap-2.5">
             {kpiViews(data.kpi).map((kpi) => (
@@ -104,13 +117,8 @@ function Dashboard() {
               />
             ))}
           </div>
-          <DashboardCharts charts={data.charts} today={values.period === 'today'} />
-          <UsersPanel
-            users={data.users}
-            newUsersCount={data.kpi.newUsersCount}
-            today={values.period === 'today'}
-          />
-        </>
+          <DashboardCharts charts={data.charts} />
+        </div>
       )}
     </>
   );

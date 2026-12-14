@@ -1,10 +1,14 @@
 import type { AdminDashboardResponse } from '@repo/shared';
-import { AreaChart, KpiCard, type ChartTone } from '@repo/ui';
+import { AreaChart, KpiCard, cn, type ChartTone } from '@repo/ui';
 import { ArrowDownToLine, ShoppingCart, UserPlus, Users, type LucideIcon } from 'lucide-react';
+import { useState, type ReactNode } from 'react';
 import { useTranslations } from 'use-intl';
-import { formatCount, formatDay } from '../../lib/format';
+import { formatCount } from '../../lib/format';
 import { Panel } from '../common/Panel';
+import { ChartLegend } from '../dashboard/ChartLegend';
+import { ChartNote } from '../dashboard/ChartNote';
 import {
+  growthPoints,
   newUsersChange,
   userGrowthChart,
   userTiles,
@@ -49,22 +53,23 @@ function ChangeNote({ change }: { change: UserChange }) {
 /** Above this many days the bars touch: a 1 px gap each would not fit a phone-wide panel. */
 const DENSE_BARS = 60;
 
-function Legend({ label, tone }: { label: string; tone: 'bg-chart-7' | 'bg-chart-2' }) {
-  return (
-    <span className="flex items-center gap-[5px]">
-      <span className={`h-[3px] w-2.5 rounded-[2px] ${tone}`} />
-      {label}
-    </span>
-  );
-}
-
 function GrowthChart({ growth }: { growth: AdminDashboardResponse['users']['growth'] }) {
   const t = useTranslations();
+  // The day under the crosshair, so its bar lifts with it (one readout for both marks).
+  const [active, setActive] = useState<number | null>(null);
   const chart = userGrowthChart(growth);
   const last = growth[growth.length - 1];
   const newTotal = growth.reduce((sum, row) => sum + row.newCount, 0);
+  const totalLabel = t('admin.dashboard.users.totalLegend');
+  const newLabel = t('admin.dashboard.users.newLegend');
   return (
     <div className="flex flex-col gap-2">
+      <ChartLegend
+        items={[
+          { label: totalLabel, tone: 7 },
+          { label: newLabel, tone: 2 },
+        ]}
+      />
       <AreaChart
         label={t('admin.dashboard.users.chartLabel', {
           total: formatCount(last?.totalCount ?? 0),
@@ -72,22 +77,30 @@ function GrowthChart({ growth }: { growth: AdminDashboardResponse['users']['grow
         })}
         series={chart.series}
         yLabels={chart.yLabels}
-        xLabels={chart.xLabels}
+        xTicks={chart.xTicks}
+        points={growthPoints(growth, { total: totalLabel, new: newLabel })}
+        onActiveChange={setActive}
         height={150}
       />
-      {/* Daily new users under the same days; the area chart's label already says the totals. */}
+      {/* Daily new users under the same days; their figures are in the chart's readout. */}
       <div aria-hidden="true" className="grid grid-cols-[40px_minmax(0,1fr)] gap-1.5">
         <span className="text-right text-[10px] leading-3 font-semibold text-foreground-muted tabular-nums">
           {formatCount(chart.barTop)}
         </span>
         <div
-          className={`flex h-12 items-end border-b border-border ${chart.bars.length <= DENSE_BARS ? 'gap-px' : ''}`}
+          className={cn(
+            'flex h-12 items-end border-b border-border',
+            chart.bars.length <= DENSE_BARS && 'gap-px',
+          )}
         >
-          {chart.bars.map((bar) => (
+          {chart.bars.map((bar, index) => (
             <span
               key={bar.day}
-              title={`${formatDay(bar.day)}: ${formatCount(bar.count)}`}
-              className="min-w-0 flex-1 rounded-t-[2px] bg-chart-2"
+              data-active={active === index ? '' : undefined}
+              className={cn(
+                'min-w-0 flex-1 rounded-t-[2px] bg-chart-2 transition-opacity duration-150',
+                active !== null && active !== index && 'opacity-40',
+              )}
               style={{ height: `${(Math.min(1, bar.ratio) * 100).toFixed(1)}%` }}
             />
           ))}
@@ -100,27 +113,20 @@ function GrowthChart({ growth }: { growth: AdminDashboardResponse['users']['grow
 interface Props {
   users: AdminDashboardResponse['users'];
   newUsersCount: number;
-  /** The "today" period: one daily point, so the chart gives way to a hint (as the revenue one). */
-  today: boolean;
+  /** The title row's right side (the period picker of the users screen). */
+  aside?: ReactNode;
 }
 
-/** "Foydalanuvchilar statistikasi": the users tiles, the change, and the growth chart. */
-export function UsersPanel({ users, newUsersCount, today }: Props) {
+/**
+ * "Foydalanuvchilar statistikasi" (users screen): the users tiles, the change against the
+ * previous window, and the growth chart with its readout. A one-day period has a single point, so
+ * the chart gives way to the hint (as the revenue one).
+ */
+export function UsersPanel({ users, newUsersCount, aside }: Props) {
   const t = useTranslations();
-  const empty = users.totalCount === 0;
+  const empty = users.totalCount === 0 || users.growth.length === 0;
   return (
-    <Panel
-      id="dashboard-users"
-      title={t('admin.dashboard.users.title')}
-      aside={
-        today || empty ? null : (
-          <span className="flex gap-3 text-[11px] leading-[14px] font-bold text-foreground-secondary">
-            <Legend label={t('admin.dashboard.users.totalLegend')} tone="bg-chart-7" />
-            <Legend label={t('admin.dashboard.users.newLegend')} tone="bg-chart-2" />
-          </span>
-        )
-      }
-    >
+    <Panel id="users-stats" title={t('admin.dashboard.users.title')} aside={aside}>
       <div className="grid grid-cols-[repeat(auto-fill,minmax(180px,1fr))] gap-2.5">
         {userTiles(users, newUsersCount).map((tile) => (
           <KpiCard
@@ -133,14 +139,8 @@ export function UsersPanel({ users, newUsersCount, today }: Props) {
         ))}
       </div>
       <ChangeNote change={newUsersChange(newUsersCount, users.previousNewCount)} />
-      {empty ? (
-        <p className="m-0 py-6 text-center text-xs leading-4 font-semibold text-foreground-muted">
-          {t('admin.dashboard.charts.noData')}
-        </p>
-      ) : today ? (
-        <p className="m-0 py-6 text-center text-xs leading-4 font-semibold text-foreground-muted">
-          {t('admin.dashboard.charts.todayHint')}
-        </p>
+      {empty || users.growth.length === 1 ? (
+        <ChartNote oneDay={!empty} />
       ) : (
         <GrowthChart growth={users.growth} />
       )}

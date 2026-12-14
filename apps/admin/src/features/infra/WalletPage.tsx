@@ -169,7 +169,7 @@ function WalletScreen() {
   return (
     <>
       <PageHeader title={t('admin.nav.wallet')} sub={t('admin.wallet.sub')} />
-      <MockNote />
+      <MockNote group="wallet" />
       {query.data ? (
         <Wallet wallet={query.data} />
       ) : (

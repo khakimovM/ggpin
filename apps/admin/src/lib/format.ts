@@ -181,3 +181,9 @@ export function formatShortDate(iso: string): string {
   const d = tashkent(iso);
   return `${d.day}.${d.month}`;
 }
+
+/** "12******89": a Telegram ID with only its first and last two digits shown (a picked user). */
+export function maskTelegramId(telegramId: string): string {
+  if (telegramId.length <= 4) return '*'.repeat(telegramId.length);
+  return `${telegramId.slice(0, 2)}${'*'.repeat(telegramId.length - 4)}${telegramId.slice(-2)}`;
+}

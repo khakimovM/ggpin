@@ -10,7 +10,7 @@ export const qk = {
   },
   dashboard: {
     all: () => ['dashboard'] as const,
-    summary: (period: string) => ['dashboard', period] as const,
+    summary: (params: Params) => ['dashboard', params] as const,
   },
   orders: {
     all: () => ['orders'] as const,

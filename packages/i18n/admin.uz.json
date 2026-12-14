@@ -103,7 +103,7 @@
         "body": "Havola eskirgan yoki manzilda xato bor.",
         "cta": "Bosh sahifaga"
       },
-      "apiLater": "Bu bo‘limning APIʼsi 9-B bosqichida ulanadi. Hozircha ishlab chiqish serveridagi namuna maʼlumotlar ko‘rsatilmoqda."
+      "apiLater": "Namuna maʼlumotlar: bu bo‘lim ishlab chiqish serverida soxta API bilan ishlamoqda."
     },
     "dialogs": {
       "reason": {
@@ -216,7 +216,8 @@
         "label": "Davr",
         "today": "Bugun",
         "week": "7 kun",
-        "month": "30 kun"
+        "month": "30 kun",
+        "quarter": "90 kun"
       },
       "kpi": {
         "revenue": "Aylanma",
@@ -262,10 +263,16 @@
         "ordersCaption": "buyurtma",
         "banks": "Bank bo‘yicha to‘ldirishlar",
         "noData": "Bu davr uchun maʼlumot yo‘q",
-        "todayHint": "Kunlik grafik uchun «7 kun» yoki «30 kun»ni tanlang",
+        "todayHint": "Kunlik grafik uchun kamida 2 kunlik davrni tanlang",
         "lossDays": "Zarar bilan yopilgan kunlar ({som}): {days}",
         "mln": "{value} mln",
-        "ming": "{value} ming"
+        "ming": "{value} ming",
+        "tip": {
+          "orders": "Buyurtmalar",
+          "count": "{count} ta",
+          "amount": "Summa",
+          "topups": "To‘ldirishlar"
+        }
       },
       "users": {
         "title": "Foydalanuvchilar statistikasi",
@@ -283,7 +290,19 @@
         },
         "totalLegend": "Jami",
         "newLegend": "Kunlik yangi",
-        "chartLabel": "Foydalanuvchilar o‘sishi: davrda {count} ta yangi, jami {total} ta"
+        "chartLabel": "Foydalanuvchilar o‘sishi: davrda {count} ta yangi, jami {total} ta",
+        "period": "Statistika davri"
+      },
+      "range": {
+        "label": "Sana oralig‘i",
+        "from": "Boshlanish sanasi",
+        "to": "Tugash sanasi",
+        "problem": {
+          "incomplete": "Ikkala sanani tanlang",
+          "order": "Boshlanish sanasi tugash sanasidan keyin bo‘lmasin",
+          "future": "Kelajakdagi kunni tanlab bo‘lmaydi",
+          "tooLong": "Oraliq {max} kundan oshmasin"
+        }
       }
     },
     "users": {
@@ -471,6 +490,12 @@
         "attempts": "Bajarish urinishlari",
         "noAttempts": "Hali urinish yo‘q",
         "externalRef": "Tashqi ID",
+        "externalRefFull": "To‘liq tashqi ID",
+        "showFull": "To‘liq ko‘rish",
+        "hideFull": "Yashirish",
+        "copy": "Nusxalash",
+        "copied": "Nusxalandi",
+        "copyFailed": "Nusxalab bo‘lmadi — matnni belgilab oling",
         "error": "Xato",
         "ledger": "Ledger yozuvlari",
         "noLedger": "Ledger yozuvi yo‘q",
@@ -484,6 +509,11 @@
         "markDelivered": "Yetkazildi deb belgilash",
         "cancel": "Bekor qilish",
         "note": "Izoh qo‘shish"
+      },
+      "chart": {
+        "title": "Kunlik aylanma va foyda",
+        "summary": "{orders} ta buyurtma · {delivered} ta yetkazildi",
+        "allPeriod": "«Hammasi» tanlanganda grafik so‘nggi 30 kunni ko‘rsatadi"
       }
     },
     "review": {
@@ -549,9 +579,20 @@
         "creditBody": "{amount} kimning hisobiga o‘tishini tanlang. Kod har doim so‘raladi.",
         "target": "Kimga",
         "targetIntent": "So‘rov bo‘yicha",
-        "targetUser": "Foydalanuvchi ID bo‘yicha",
+        "targetUser": "Foydalanuvchi bo‘yicha",
         "intentIdLabel": "So‘rov ID",
-        "userIdLabel": "Foydalanuvchi ID",
+        "userIdLabel": "Foydalanuvchi",
+        "userPicker": {
+          "placeholder": "Telegram ID yoki @username",
+          "hint": "Telegram ID, @username yoki ichki ID bo‘yicha qidiring va ro‘yxatdan tanlang.",
+          "searching": "Qidirilmoqda…",
+          "empty": "Hech kim topilmadi. Telegram ID yoki @usernameʼni to‘liq yozing.",
+          "failed": "Qidirib bo‘lmadi.",
+          "results": "Topilgan foydalanuvchilar",
+          "selected": "Tanlangan foydalanuvchi",
+          "change": "Boshqasini tanlash",
+          "noName": "Ismsiz"
+        },
         "cliOnly": "Bu turdagi tekshiruv faqat CLI orqali yopiladi.",
         "confirmOverride": "Baribir hisoblash (cheklovni chetlab o‘tish)",
         "bankVerified": "Pul bankda kelganini o‘zim tekshirdim",

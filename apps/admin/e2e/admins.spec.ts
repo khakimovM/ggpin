@@ -37,7 +37,8 @@ test('add an admin whose Telegram id is not allowlisted yet: the owner is told w
   await expect(dialog.getByText(/faqat raqamlardan/)).toHaveCount(0);
   await dialog.getByRole('textbox', { name: 'Telegram ID' }).fill('5550000002');
   await dialog.getByRole('textbox', { name: 'Ism' }).fill('Ali V.');
-  await dialog.getByRole('combobox', { name: 'Rol' }).selectOption('OPERATOR');
+  await dialog.getByRole('combobox', { name: 'Rol' }).click();
+  await page.getByRole('option', { name: 'OPERATOR' }).click();
   await confirm(page, dialog);
   await dialog.getByRole('button', { name: 'Qo‘shish' }).click();
   await expect(dialog).toBeHidden();
@@ -110,7 +111,8 @@ for (const theme of ['light', 'dark'] as ThemeName[]) {
 
     await page.getByRole('button', { name: 'O‘zgartirish: Malika R.' }).click();
     const change = page.getByRole('dialog', { name: 'Adminni o‘zgartirish' });
-    await change.getByRole('combobox', { name: 'Rol' }).selectOption('OPERATOR');
+    await change.getByRole('combobox', { name: 'Rol' }).click();
+    await page.getByRole('option', { name: 'OPERATOR' }).click();
     await page.screenshot({ path: shotPath(`s9b-change-${size}-${theme}`) });
     expect(await serious(page)).toEqual([]);
     await change.getByRole('button', { name: 'Bekor' }).click();

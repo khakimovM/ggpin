@@ -25,7 +25,9 @@ export function UnderlineTabs({ label, tabs, value, param = 'tab' }: Props) {
   return (
     <nav
       aria-label={label}
-      className="flex items-center gap-1 overflow-x-auto border-b border-border"
+      // Sideways scroll only (a narrow screen); the bar sits inside the row, so nothing pokes out
+      // below it and no vertical scroll appears next to the tabs.
+      className="flex items-center gap-1 overflow-x-auto overflow-y-hidden border-b border-border [scrollbar-width:none]"
     >
       {tabs.map((tab, index) => {
         const current = tab.id === value;
@@ -47,7 +49,7 @@ export function UnderlineTabs({ label, tabs, value, param = 'tab' }: Props) {
             <span
               aria-hidden="true"
               className={cn(
-                'absolute right-2 -bottom-px left-2 h-0.5 rounded-[2px] transition-colors duration-base ease-standard',
+                'absolute right-2 bottom-0 left-2 h-0.5 rounded-[2px] transition-colors duration-base ease-standard',
                 current ? 'bg-primary' : 'bg-transparent',
               )}
             />

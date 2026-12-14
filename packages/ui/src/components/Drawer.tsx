@@ -67,7 +67,7 @@ export function Drawer({
                   transition: reduced ? REDUCED_FADE : { duration: DURATION.base, ease: EASE.in },
                 }}
                 className={cn(
-                  'fixed inset-y-0 right-0 z-50 flex h-dvh w-full max-w-[480px] flex-col',
+                  'fixed inset-y-0 right-0 z-50 flex h-dvh w-full max-w-[480px] flex-col overflow-hidden',
                   'border-l border-border bg-elevated text-foreground shadow-lg focus-visible:outline-none',
                   className,
                 )}
@@ -87,7 +87,14 @@ export function Drawer({
                     <Icon icon={X} size={16} />
                   </RadixDialog.Close>
                 </div>
-                <div className="flex flex-1 flex-col gap-3 overflow-auto p-4 tabular-nums">
+                {/* The one scroll of the drawer. Its blocks keep their own height (flex-none): a long block
+                    never shrinks into an inner scroll box of its own. */}
+                <div
+                  // Focusable, so a keyboard can scroll a body that has no control of its own (a
+                  // bank message): axe scrollable-region-focusable.
+                  tabIndex={0}
+                  className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain p-4 tabular-nums *:flex-none focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring"
+                >
                   {children}
                 </div>
               </m.aside>

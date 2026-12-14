@@ -19,6 +19,17 @@ function tashkentDay(ms: number): string {
 
 const tiyin = (som: number) => `${som}00`;
 
+/** The last `days` values of a 30-day sample curve, repeated backwards for longer periods. */
+function sample(curve: readonly number[], days: number): number[] {
+  const size = curve.length;
+  return Array.from(
+    { length: days },
+    (_, index) => curve[(((index - days) % size) + size) % size] ?? 0,
+  );
+}
+
+const sum = (values: readonly number[]) => values.reduce((a, b) => a + b, 0);
+
 // Daily new users (sample curve) and the users registered before the 30 days.
 const NEW_USERS = [
   284, 301, 276, 322, 339, 297, 312, 288, 270, 305, 331, 299, 318, 344, 262, 281, 296, 327, 341,
@@ -26,7 +37,7 @@ const NEW_USERS = [
 ];
 const USERS_BEFORE_MONTH = 9_480;
 
-function usersFixture(days: number, empty: boolean): AdminDashboardResponse['users'] {
+function usersFixture(days: number, end: number, empty: boolean): AdminDashboardResponse['users'] {
   const previousPeriod = { from: ago(2 * days * 24 * 60), to: ago(days * 24 * 60) };
   if (empty) {
     // As the revenue chart of the empty mock: no days at all.
@@ -39,12 +50,12 @@ function usersFixture(days: number, empty: boolean): AdminDashboardResponse['use
       growth: [],
     };
   }
-  const daily = NEW_USERS.slice(-days);
-  let total = USERS_BEFORE_MONTH + NEW_USERS.slice(0, -days).reduce((a, b) => a + b, 0);
+  const daily = sample(NEW_USERS, days);
+  let total = USERS_BEFORE_MONTH + (days < NEW_USERS.length ? sum(NEW_USERS.slice(0, -days)) : 0);
   const growth = daily.map((newCount, index) => {
     total += newCount;
     return {
-      day: tashkentDay(MOCK_NOW - (days - 1 - index) * DAY_MS),
+      day: tashkentDay(end - (days - 1 - index) * DAY_MS),
       newCount,
       totalCount: total,
     };
@@ -59,19 +70,27 @@ function usersFixture(days: number, empty: boolean): AdminDashboardResponse['use
   };
 }
 
-export function dashboardFixture(period: string, empty: boolean): AdminDashboardResponse {
-  const days = DAYS[period] ?? 1;
+/** A `range` (from / to instants) gets one point per day it covers, ending on its last day. */
+export function dashboardFixture(
+  period: string,
+  empty: boolean,
+  range?: { from: string; to: string },
+): AdminDashboardResponse {
+  const days = range
+    ? Math.max(1, Math.round((Date.parse(range.to) - Date.parse(range.from)) / DAY_MS))
+    : (DAYS[period] ?? 1);
+  const end = range ? Date.parse(range.to) - 1 : MOCK_NOW;
   const revenue = empty
     ? []
-    : REVENUE_SOM.slice(-days).map((som, index) => ({
-        day: tashkentDay(MOCK_NOW - (days - 1 - index) * DAY_MS),
+    : sample(REVENUE_SOM, days).map((som, index) => ({
+        day: tashkentDay(end - (days - 1 - index) * DAY_MS),
         revenueTiyin: tiyin(som),
         profitTiyin: tiyin(Math.round(som * (0.092 + 0.02 * Math.sin(index / 3)))),
       }));
   const scale = days;
-  const users = usersFixture(days, empty);
+  const users = usersFixture(days, end, empty);
   return AdminDashboardResponseSchema.parse({
-    period: { from: ago(days * 24 * 60), to: new Date(MOCK_NOW).toISOString() },
+    period: range ?? { from: ago(days * 24 * 60), to: new Date(MOCK_NOW).toISOString() },
     kpi: empty
       ? {
           revenueTiyin: '0',

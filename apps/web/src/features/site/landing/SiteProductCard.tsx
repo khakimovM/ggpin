@@ -26,8 +26,8 @@ export interface SiteProductCardProps {
   labels: SiteProductCardLabels;
 }
 
-// Stars and Premium are drawn with their glyph on their own tint (as in the Mini App's tiles): the
-// seed pictures do not exist yet, and a tile with the glyph reads better than an empty slot.
+// Stars and Premium without an uploaded picture (D-105) are drawn with their glyph on their own
+// tint (as in the Mini App's tiles): a tile with the glyph reads better than an empty slot.
 const GLYPH: Record<string, { icon: typeof Star; box: string; glyph: string }> = {
   'telegram-stars': { icon: Star, box: 'bg-star-soft', glyph: 'text-star' },
   'telegram-premium': { icon: Crown, box: 'bg-premium-soft', glyph: 'text-premium' },
@@ -51,25 +51,25 @@ function Art({ tile, name }: { tile: LandingTile; name: string }) {
     );
   }
   const glyph = GLYPH[tile.slug];
-  if (glyph !== undefined) {
-    return (
-      <span
-        aria-hidden="true"
-        className={cn('absolute inset-0 grid place-items-center', glyph.box, glyph.glyph)}
-      >
-        <Icon icon={glyph.icon} size={44} />
-      </span>
-    );
-  }
   return (
     <>
-      {/* The empty slot of the design, under the picture: it shows while there is none. */}
-      <span
-        aria-hidden="true"
-        className="absolute inset-0 grid place-items-center text-foreground-muted"
-      >
-        <Icon icon={ImageIcon} size={24} />
-      </span>
+      {/* Under the picture: the product's glyph on its tint (Stars, Premium) or the design's empty
+          slot. It shows while there is no picture, or when the picture fails to load. */}
+      {glyph === undefined ? (
+        <span
+          aria-hidden="true"
+          className="absolute inset-0 grid place-items-center text-foreground-muted"
+        >
+          <Icon icon={ImageIcon} size={24} />
+        </span>
+      ) : (
+        <span
+          aria-hidden="true"
+          className={cn('absolute inset-0 grid place-items-center', glyph.box, glyph.glyph)}
+        >
+          <Icon icon={glyph.icon} size={44} />
+        </span>
+      )}
       <ProductImage
         src={tile.imageUrl ?? ''}
         alt={name}
