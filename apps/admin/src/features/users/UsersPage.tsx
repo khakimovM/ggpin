@@ -24,6 +24,7 @@ import { Tag } from '../common/Tag';
 import { Toolbar } from '../common/Toolbar';
 import { USER_STATUS_TONE, userStatus } from './user-status';
 import { camelKey } from '../../lib/camel-key';
+import { UsersStats } from './UsersStats';
 
 const SPEC = {
   status: { default: 'all', values: ['all', ...ADMIN_USER_STATUS_FILTERS] },
@@ -34,7 +35,9 @@ const SPEC = {
 function Users_() {
   const t = useTranslations();
   const navigate = useNavigate();
-  const { values, page, set, setPage, reset } = useListParams(SPEC);
+  const { values, page, set, setPage } = useListParams(SPEC);
+  // Clears the list's filters only: the statistics period above is not a list filter.
+  const clearFilters = () => set({ status: 'all', q: '', joined: 'all' });
   const params = {
     status: values.status === 'all' ? undefined : values.status,
     q: values.q || undefined,
@@ -117,6 +120,7 @@ function Users_() {
             : undefined
         }
       />
+      <UsersStats />
       <Toolbar>
         <FilterPills
           label={t('admin.users.col.status')}
@@ -156,7 +160,7 @@ function Users_() {
             icon={Users}
             title={t('admin.users.emptyList')}
             description={t('admin.list.emptyFiltered')}
-            action={<ClearFilters onClear={reset} />}
+            action={<ClearFilters onClear={clearFilters} />}
           />
         }
         error={

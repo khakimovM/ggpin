@@ -23,9 +23,9 @@ afterEach(() => {
 
 describe('R-3: the dashboard chart on "today"', () => {
   it('explains the daily chart instead of saying there is no data', () => {
-    renderAdmin(<DashboardCharts charts={dashboardFixture('today', false).charts} today />);
+    renderAdmin(<DashboardCharts charts={dashboardFixture('today', false).charts} />);
     expect(
-      screen.getByText('Kunlik grafik uchun «7 kun» yoki «30 kun»ni tanlang'),
+      screen.getByText('Kunlik grafik uchun kamida 2 kunlik davrni tanlang'),
     ).toBeInTheDocument();
   });
 });

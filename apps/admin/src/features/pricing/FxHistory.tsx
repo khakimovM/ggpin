@@ -12,7 +12,7 @@ import { ListEmpty, LoadError } from '../common/ListStates';
 import { Pager } from '../common/Pager';
 import { Panel } from '../common/Panel';
 import { tableState } from '../common/table-state';
-import { rateSeries } from './pricing-model';
+import { rateChart } from './fx-chart-model';
 
 const SPEC = { pair: { default: 'USDT_UZS', values: ADMIN_FX_PAIRS } } as const;
 
@@ -27,7 +27,10 @@ export function FxHistory() {
     placeholderData: keepPreviousData,
   });
   const rows = query.data?.items;
-  const series = rows && rows.length > 1 ? rateSeries(rows) : null;
+  const chart =
+    rows && rows.length > 1
+      ? rateChart(rows, { rate: t('admin.pricing.fx.rate'), source: t('admin.pricing.fx.source') })
+      : null;
   const columns: DataTableColumn<AdminFxRate>[] = [
     {
       id: 'time',
@@ -60,13 +63,14 @@ export function FxHistory() {
         />
       }
     >
-      {series ? (
+      {chart ? (
         <AreaChart
-          label={t('admin.pricing.fx.chart', { pair: values.pair })}
-          series={[{ id: 'rate', ratios: series.ratios, tone: 1, fillOpacity: 0.12 }]}
-          yLabels={series.yLabels}
-          xLabels={series.xLabels}
-          height={140}
+          label={t('admin.pricing.fx.chart', { pair: values.pair.replace('_', '/') })}
+          series={chart.series}
+          yLabels={chart.yLabels}
+          xTicks={chart.xTicks}
+          points={chart.points}
+          height={160}
         />
       ) : null}
       <DataTable

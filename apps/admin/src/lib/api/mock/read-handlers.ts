@@ -1,6 +1,7 @@
 // Read routes of the dev mock: the S4 admin read API (docs/04 "Admin") plus the orders, wallet
 // and Fragment reads that arrive in phase 9-B. Each route names its read permission, so the
 // transport answers 404 exactly where the AdminGuard would.
+import { AdminDashboardQuerySchema } from '@repo/shared';
 import { auditCsvRoute } from './audit-csv';
 import { broadcastReadRoutes } from './broadcasts-views';
 import { listOf, pageOf, since, whereParam } from './data-common';
@@ -127,9 +128,14 @@ const paymentRoutes: MockRoute[] = [
 ];
 
 const catalogRoutes: MockRoute[] = [
-  get('/admin/dashboard', 'dashboard.read', ({ query }) =>
-    ok(dashboardFixture(query.get('period') ?? 'today', empty())),
-  ),
+  get('/admin/dashboard', 'dashboard.read', ({ query }) => {
+    // The API's own query rules (range needs from / to, at most 366 days): a bad one is a 400.
+    const parsed = AdminDashboardQuerySchema.safeParse(Object.fromEntries(query));
+    if (!parsed.success) return fail('VALIDATION_ERROR', { fields: [] });
+    const { period, from, to } = parsed.data;
+    const range = period === 'range' && from && to ? { from, to } : undefined;
+    return ok(dashboardFixture(period, empty(), range));
+  }),
   get('/admin/categories', 'catalog.read', () => listOf(categoriesView())),
   get('/admin/products', 'catalog.read', () => listOf(productRowsView())),
   get('/admin/products/:id', 'catalog.read', ({ params }) => {

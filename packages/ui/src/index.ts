@@ -46,6 +46,7 @@ export { Card, type CardProps } from './components/Card';
 export { Avatar, initialsOf, type AvatarProps } from './components/Avatar';
 export { Sheet, type SheetProps } from './components/Sheet';
 export { DIALOG_BODY, DIALOG_FOOTER, Dialog, type DialogProps } from './components/Dialog';
+export { useDialogEscapeClaim } from './lib/dialog-escape';
 export {
   Sidebar,
   type SidebarGroup,
@@ -79,10 +80,23 @@ export { PageTransition, type PageTransitionProps } from './components/PageTrans
 
 // Admin dashboard figures and charts (plain SVG, no chart library)
 export { KpiCard, type KpiCardProps } from './components/KpiCard';
-export { AreaChart, type AreaChartProps, type AreaSeries } from './components/AreaChart';
+export {
+  AreaChart,
+  type AreaChartProps,
+  type AreaSeries,
+  type AxisTick,
+} from './components/AreaChart';
+export {
+  ChartTooltip,
+  pointText,
+  type ChartPoint,
+  type ChartTooltipProps,
+  type ChartTooltipRow,
+} from './components/ChartTooltip';
+export { keyIndex, nearestIndex, useChartCursor } from './lib/chart-cursor';
 export { DonutChart, type DonutChartProps, type DonutSlice } from './components/DonutChart';
 export { BarChart, type BarChartProps, type BarRow } from './components/BarChart';
-export { type ChartTone } from './lib/chart-tones';
+export { CHART_BG, type ChartTone } from './lib/chart-tones';
 export {
   Timeline,
   type TimelineItem,
