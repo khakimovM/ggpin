@@ -49,12 +49,14 @@ test.describe('view states (loading, empty, error)', () => {
 
       await setScenario('error');
       await page.reload();
-      await expect(page.getByRole('alert').getByText('Maʼlumotni yuklab bo‘lmadi')).toBeVisible(
-        settled,
-      );
+      // The users list and, above it, the users statistics block each show their own error.
+      const usersTable = page.getByRole('table', { name: 'Foydalanuvchilar' });
+      await expect(
+        usersTable.getByRole('alert').getByText('Maʼlumotni yuklab bo‘lmadi'),
+      ).toBeVisible(settled);
       await page.screenshot({ path: name('error', 'users') });
       await setScenario('data');
-      await page.getByRole('button', { name: 'Qayta urinish' }).click();
+      await usersTable.getByRole('button', { name: 'Qayta urinish' }).click();
       await expect(page.getByText('@sardor_r')).toBeVisible();
 
       await setScenario('empty');

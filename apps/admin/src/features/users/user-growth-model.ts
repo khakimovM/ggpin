@@ -1,6 +1,8 @@
 import type { AdminDashboardResponse } from '@repo/shared';
-import type { AreaSeries } from '@repo/ui';
+import type { AreaSeries, AxisTick, ChartPoint } from '@repo/ui';
+import { axisTicks } from '../../lib/chart-ticks';
 import { formatCount, formatDay } from '../../lib/format';
+import { dayTitle } from '../dashboard/dashboard-model';
 
 // Pure mapping of the dashboard's users block to what the screen draws (counts, not money).
 
@@ -50,7 +52,7 @@ export interface UserGrowthChart {
   series: AreaSeries[];
   /** Axis texts top, middle, bottom of the total line. */
   yLabels: [string, string, string];
-  xLabels: string[];
+  xTicks: AxisTick[];
   /** Daily new users as bar heights 0..1 of `barTop`, oldest first. */
   bars: { day: string; ratio: number; count: number }[];
   barTop: number;
@@ -67,8 +69,6 @@ export function userGrowthChart(rows: readonly GrowthRow[]): UserGrowthChart {
   const last = rows[rows.length - 1];
   const span = niceCount((last?.totalCount ?? 0) - floor);
   const barTop = niceCount(Math.max(0, ...rows.map((row) => row.newCount)));
-  const count = rows.length;
-  const picks = count <= 1 ? [0] : [0, Math.floor((count - 1) / 2), count - 1];
   return {
     series: [
       {
@@ -84,11 +84,22 @@ export function userGrowthChart(rows: readonly GrowthRow[]): UserGrowthChart {
       span < 2 ? '' : formatCount(floor + Math.floor(span / 2)),
       formatCount(floor),
     ],
-    xLabels: [...new Set(picks)].flatMap((index) => {
-      const row = rows[index];
-      return row ? [formatDay(row.day)] : [];
-    }),
+    xTicks: axisTicks(rows.map((row) => formatDay(row.day))),
     bars: rows.map((row) => ({ day: row.day, ratio: row.newCount / barTop, count: row.newCount })),
     barTop,
   };
+}
+
+/** The readout of each day: the running total and the day's new users (counts, not money). */
+export function growthPoints(
+  rows: readonly GrowthRow[],
+  labels: { total: string; new: string },
+): ChartPoint[] {
+  return rows.map((row) => ({
+    title: dayTitle(row.day),
+    rows: [
+      { id: 'total', label: labels.total, value: formatCount(row.totalCount), tone: 7 },
+      { id: 'new', label: labels.new, value: `+${formatCount(row.newCount)}`, tone: 2 },
+    ],
+  }));
 }

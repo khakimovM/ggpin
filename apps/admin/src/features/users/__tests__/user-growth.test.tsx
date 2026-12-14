@@ -1,9 +1,15 @@
 import type { AdminDashboardResponse } from '@repo/shared';
-import { screen } from '@testing-library/react';
+import { fireEvent, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { renderAdmin } from '../../../test/render';
 import { UsersPanel } from '../UsersPanel';
-import { newUsersChange, niceCount, userGrowthChart, userTiles } from '../user-growth-model';
+import {
+  growthPoints,
+  newUsersChange,
+  niceCount,
+  userGrowthChart,
+  userTiles,
+} from '../user-growth-model';
 
 const NNBSP = ' ';
 type Users = AdminDashboardResponse['users'];
@@ -55,7 +61,19 @@ describe('user growth mapping', () => {
     expect(chart.series[0]?.ratios).toEqual([0.3, 0.3, 0.75]);
     expect(chart.barTop).toBe(50);
     expect(chart.bars.map((bar) => bar.ratio)).toEqual([0.6, 0, 0.9]);
-    expect(chart.xLabels).toHaveLength(3);
+    expect(chart.xTicks.map((tick) => tick.label)).toEqual(['10.11', '11.11', '12.11']);
+  });
+
+  it('readout: the day, its running total and its new users', () => {
+    expect(growthPoints(GROWTH.slice(0, 1), { total: 'Jami', new: 'Kunlik yangi' })).toEqual([
+      {
+        title: '10.11.2026',
+        rows: [
+          { id: 'total', label: 'Jami', value: `1${NNBSP}030`, tone: 7 },
+          { id: 'new', label: 'Kunlik yangi', value: '+30', tone: 2 },
+        ],
+      },
+    ]);
   });
 
   it('chart: a span of one user has an empty middle label', () => {
@@ -73,7 +91,7 @@ describe('user growth mapping', () => {
 
 describe('UsersPanel', () => {
   it('shows the tiles, the change and the growth chart', () => {
-    renderAdmin(<UsersPanel users={USERS} newUsersCount={75} today={false} />);
+    renderAdmin(<UsersPanel users={USERS} newUsersCount={75} />);
     expect(
       screen.getByRole('heading', { name: 'Foydalanuvchilar statistikasi' }),
     ).toBeInTheDocument();
@@ -89,12 +107,26 @@ describe('UsersPanel', () => {
     ).toBeInTheDocument();
   });
 
-  it('today: a hint instead of a one-point chart', () => {
-    renderAdmin(<UsersPanel users={USERS} newUsersCount={75} today />);
+  it('one day (today): a hint instead of a one-point chart', () => {
+    const today: Users = { ...USERS, growth: GROWTH.slice(-1) };
+    renderAdmin(<UsersPanel users={today} newUsersCount={45} />);
     expect(screen.queryByRole('img')).not.toBeInTheDocument();
     expect(
-      screen.getByText('Kunlik grafik uchun «7 kun» yoki «30 kun»ni tanlang'),
+      screen.getByText('Kunlik grafik uchun kamida 2 kunlik davrni tanlang'),
     ).toBeInTheDocument();
+  });
+
+  it('hovering a day shows its readout and lifts its bar', () => {
+    const { container } = renderAdmin(<UsersPanel users={USERS} newUsersCount={75} />);
+    const layer = screen.getByRole('group', { name: /^Foydalanuvchilar o‘sishi/ });
+    fireEvent.focus(layer);
+    expect(screen.getByRole('status').textContent).toBe(
+      `12.11.2026 — Jami: 1${NNBSP}075, Kunlik yangi: +45`,
+    );
+    const bars = container.querySelectorAll('.bg-chart-2.rounded-t-\\[2px\\]');
+    expect(bars).toHaveLength(3);
+    expect(bars[2]).toHaveAttribute('data-active');
+    expect(bars[0]).toHaveClass('opacity-40');
   });
 
   it('no users yet: the empty text, zeros in the tiles', () => {
@@ -106,7 +138,7 @@ describe('UsersPanel', () => {
       toppedUpCount: 0,
       growth: [],
     };
-    renderAdmin(<UsersPanel users={empty} newUsersCount={0} today={false} />);
+    renderAdmin(<UsersPanel users={empty} newUsersCount={0} />);
     expect(screen.getByText('Bu davr uchun maʼlumot yo‘q')).toBeInTheDocument();
     expect(screen.queryByRole('img')).not.toBeInTheDocument();
     expect(screen.getAllByText('0')).toHaveLength(4);

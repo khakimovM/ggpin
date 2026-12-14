@@ -9,10 +9,22 @@ import {
   niceTop,
   productSlices,
   revenueChart,
+  revenuePoints,
+  type TipText,
   sinceLabel,
 } from '../dashboard-model';
 
 const NNBSP = '\u202F';
+
+const TIP: TipText = {
+  som: 'so‘m',
+  revenue: 'Aylanma',
+  profit: 'Foyda',
+  orders: 'Buyurtmalar',
+  amount: 'Summa',
+  topups: 'To‘ldirishlar',
+  count: (count) => `${count} ta`,
+};
 
 describe('dashboard mapping', () => {
   it('every alert kind leads to a screen of the panel', () => {
@@ -63,7 +75,10 @@ describe('dashboard mapping', () => {
     expect(chart.top).toBe(5_000_000_000n);
     expect(chart.series[0]?.ratios).toEqual([0.5, 1]);
     expect(chart.series[1]?.ratios).toEqual([0, 0.1]);
-    expect(chart.xLabels).toHaveLength(2);
+    expect(chart.xTicks).toEqual([
+      { index: 0, label: '15.11' },
+      { index: 1, label: '16.11' },
+    ]);
   });
 
   it('shares products by order count and banks by amount', () => {
@@ -98,5 +113,40 @@ describe('dashboard mapping', () => {
     const now = '2026-11-17T09:12:00Z';
     expect(sinceLabel('2026-11-17T04:00:00Z', now)).toBe('09:00:00');
     expect(sinceLabel('2026-11-16T04:00:00Z', now)).toBe('16.11.2026 09:00');
+  });
+  it('reads each day out in so‘m through formatMoney, a loss with its sign', () => {
+    const points = revenuePoints(
+      [{ day: '2026-11-16', revenueTiyin: '5000000000', profitTiyin: '-12000000' }],
+      TIP,
+    );
+    expect(points).toEqual([
+      {
+        title: '16.11.2026',
+        rows: [
+          { id: 'revenue', label: 'Aylanma', value: `50${NNBSP}000${NNBSP}000 so‘m`, tone: 1 },
+          { id: 'profit', label: 'Foyda', value: `\u2212120${NNBSP}000 so‘m`, tone: 3 },
+        ],
+      },
+    ]);
+  });
+
+  it('reads a product and a bank out: count and so‘m amount', () => {
+    const { slices } = productSlices(
+      [{ productId: 'a', productName: 'Stars', revenueTiyin: '150000000', ordersCount: 3 }],
+      TIP,
+    );
+    expect(slices[0]?.point).toEqual({
+      title: 'Stars',
+      rows: [
+        { id: 'orders', label: 'Buyurtmalar', value: '3 ta', tone: 2 },
+        { id: 'revenue', label: 'Aylanma', value: `1${NNBSP}500${NNBSP}000 so‘m`, tone: 2 },
+      ],
+    });
+    const [humo] = bankBars([{ bank: 'HUMO', amountTiyin: '100', count: 12 }], 'so‘m', TIP);
+    expect(humo?.point?.rows.map((row) => row.value)).toEqual(['1 so‘m', '12 ta']);
+    // Without the words there is no readout (and no focus stop).
+    expect(bankBars([{ bank: 'HUMO', amountTiyin: '100', count: 12 }], 'so‘m')[0]?.point).toBe(
+      undefined,
+    );
   });
 });

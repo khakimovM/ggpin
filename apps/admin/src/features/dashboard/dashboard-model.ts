@@ -1,9 +1,11 @@
 import type { AdminDashboardResponse, DASHBOARD_ALERT_KINDS } from '@repo/shared';
-import type { AreaSeries, BarRow, ChartTone, DonutSlice } from '@repo/ui';
+import type { AreaSeries, AxisTick, BarRow, ChartPoint, ChartTone, DonutSlice } from '@repo/ui';
+import { axisTicks } from '../../lib/chart-ticks';
 import {
   compactSom,
   formatBps,
   formatCount,
+  formatDate,
   formatDateTime,
   formatDay,
   formatTiyin,
@@ -18,9 +20,6 @@ import {
 
 export type AlertKind = (typeof DASHBOARD_ALERT_KINDS)[number];
 export type AlertTone = 'warn' | 'danger' | 'info';
-
-export const DASHBOARD_PERIOD_IDS = ['today', 'week', 'month'] as const;
-export type DashboardPeriod = (typeof DASHBOARD_PERIOD_IDS)[number];
 
 /** Where each alert leads (the screen that resolves it). */
 export const ALERT_LINK: Record<AlertKind, string> = {
@@ -78,7 +77,48 @@ export interface RevenueChart {
   series: AreaSeries[];
   /** The top of the axis (a round so'm figure), in tiyin. */
   top: bigint;
-  xLabels: string[];
+  xTicks: AxisTick[];
+}
+
+/** The words of the chart readouts (i18n), handed in so the mapping stays pure. */
+export interface TipText {
+  som: string;
+  revenue: string;
+  profit: string;
+  orders: string;
+  amount: string;
+  topups: string;
+  /** "12 ta" */
+  count: (count: number) => string;
+}
+
+/** A Tashkent day "2026-11-17" as the tooltip heading "17.11.2026". */
+export function dayTitle(day: string): string {
+  return formatDate(`${day}T12:00:00+05:00`);
+}
+
+/** The readout of each day: revenue and the signed profit, in so'm through formatMoney. */
+export function revenuePoints(
+  rows: AdminDashboardResponse['charts']['revenue'],
+  tip: TipText,
+): ChartPoint[] {
+  return rows.map((row) => ({
+    title: dayTitle(row.day),
+    rows: [
+      {
+        id: 'revenue',
+        label: tip.revenue,
+        value: `${formatTiyin(row.revenueTiyin)} ${tip.som}`,
+        tone: 1,
+      },
+      {
+        id: 'profit',
+        label: tip.profit,
+        value: `${formatTiyin(row.profitTiyin)} ${tip.som}`,
+        tone: 3,
+      },
+    ],
+  }));
 }
 
 // The axis top: the largest value rounded up to 1, 2 or 5 x 10^n so'm.
@@ -96,18 +136,13 @@ export function revenueChart(rows: AdminDashboardResponse['charts']['revenue']):
   const top = niceTop(maxTiyin(rows.map((row) => row.revenueTiyin)));
   const ratios = (pick: (row: (typeof rows)[number]) => string) =>
     rows.map((row) => ratioOf(pick(row), top));
-  const count = rows.length;
-  const picks = count <= 1 ? [0] : [0, Math.floor((count - 1) / 2), count - 1];
   return {
     top,
     series: [
       { id: 'revenue', ratios: ratios((row) => row.revenueTiyin), tone: 1, fillOpacity: 0.16 },
       { id: 'profit', ratios: ratios((row) => row.profitTiyin), tone: 3, fillOpacity: 0.22 },
     ],
-    xLabels: [...new Set(picks)].flatMap((index) => {
-      const row = rows[index];
-      return row ? [formatDay(row.day)] : [];
-    }),
+    xTicks: axisTicks(rows.map((row) => formatDay(row.day))),
   };
 }
 
@@ -128,7 +163,10 @@ export function axisValues(top: bigint) {
 
 const DONUT_TONES: ChartTone[] = [2, 1, 4, 5, 6, 7, 3, 8];
 
-export function productSlices(rows: AdminDashboardResponse['charts']['productShare']): {
+export function productSlices(
+  rows: AdminDashboardResponse['charts']['productShare'],
+  tip?: TipText,
+): {
   slices: DonutSlice[];
   total: number;
 } {
@@ -137,12 +175,25 @@ export function productSlices(rows: AdminDashboardResponse['charts']['productSha
     total,
     slices: rows.map((row, index) => {
       const ratio = total === 0 ? 0 : row.ordersCount / total;
+      const tone = DONUT_TONES[index % DONUT_TONES.length] ?? 1;
       return {
         id: row.productId,
         label: row.productName,
         ratio,
         share: `${Math.round(ratio * 100)}%`,
-        tone: DONUT_TONES[index % DONUT_TONES.length] ?? 1,
+        tone,
+        point: tip && {
+          title: row.productName,
+          rows: [
+            { id: 'orders', label: tip.orders, value: tip.count(row.ordersCount), tone },
+            {
+              id: 'revenue',
+              label: tip.revenue,
+              value: `${formatTiyin(row.revenueTiyin)} ${tip.som}`,
+              tone,
+            },
+          ],
+        },
       };
     }),
   };
@@ -151,13 +202,25 @@ export function productSlices(rows: AdminDashboardResponse['charts']['productSha
 export function bankBars(
   rows: AdminDashboardResponse['charts']['topupBankShare'],
   somUnit: string,
+  tip?: TipText,
 ): BarRow[] {
   const top = maxTiyin(rows.map((row) => row.amountTiyin));
-  return rows.map((row, index) => ({
-    id: row.bank,
-    label: row.bank,
-    value: `${formatTiyin(row.amountTiyin)} ${somUnit}`,
-    ratio: ratioOf(row.amountTiyin, top),
-    tone: index === 0 ? 1 : 5,
-  }));
+  return rows.map((row, index) => {
+    const tone: ChartTone = index === 0 ? 1 : 5;
+    const value = `${formatTiyin(row.amountTiyin)} ${somUnit}`;
+    return {
+      id: row.bank,
+      label: row.bank,
+      value,
+      ratio: ratioOf(row.amountTiyin, top),
+      tone,
+      point: tip && {
+        title: row.bank,
+        rows: [
+          { id: 'amount', label: tip.amount, value, tone },
+          { id: 'count', label: tip.topups, value: tip.count(row.count), tone },
+        ],
+      },
+    };
+  });
 }

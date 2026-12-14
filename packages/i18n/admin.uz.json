@@ -215,7 +215,8 @@
         "label": "Davr",
         "today": "Bugun",
         "week": "7 kun",
-        "month": "30 kun"
+        "month": "30 kun",
+        "quarter": "90 kun"
       },
       "kpi": {
         "revenue": "Aylanma",
@@ -261,10 +262,16 @@
         "ordersCaption": "buyurtma",
         "banks": "Bank bo‘yicha to‘ldirishlar",
         "noData": "Bu davr uchun maʼlumot yo‘q",
-        "todayHint": "Kunlik grafik uchun «7 kun» yoki «30 kun»ni tanlang",
+        "todayHint": "Kunlik grafik uchun kamida 2 kunlik davrni tanlang",
         "lossDays": "Zarar bilan yopilgan kunlar ({som}): {days}",
         "mln": "{value} mln",
-        "ming": "{value} ming"
+        "ming": "{value} ming",
+        "tip": {
+          "orders": "Buyurtmalar",
+          "count": "{count} ta",
+          "amount": "Summa",
+          "topups": "To‘ldirishlar"
+        }
       },
       "users": {
         "title": "Foydalanuvchilar statistikasi",
@@ -282,7 +289,19 @@
         },
         "totalLegend": "Jami",
         "newLegend": "Kunlik yangi",
-        "chartLabel": "Foydalanuvchilar o‘sishi: davrda {count} ta yangi, jami {total} ta"
+        "chartLabel": "Foydalanuvchilar o‘sishi: davrda {count} ta yangi, jami {total} ta",
+        "period": "Statistika davri"
+      },
+      "range": {
+        "label": "Sana oralig‘i",
+        "from": "Boshlanish sanasi",
+        "to": "Tugash sanasi",
+        "problem": {
+          "incomplete": "Ikkala sanani tanlang",
+          "order": "Boshlanish sanasi tugash sanasidan keyin bo‘lmasin",
+          "future": "Kelajakdagi kunni tanlab bo‘lmaydi",
+          "tooLong": "Oraliq {max} kundan oshmasin"
+        }
       }
     },
     "users": {
@@ -489,6 +508,11 @@
         "markDelivered": "Yetkazildi deb belgilash",
         "cancel": "Bekor qilish",
         "note": "Izoh qo‘shish"
+      },
+      "chart": {
+        "title": "Kunlik aylanma va foyda",
+        "summary": "{orders} ta buyurtma · {delivered} ta yetkazildi",
+        "allPeriod": "«Hammasi» tanlanganda grafik so‘nggi 30 kunni ko‘rsatadi"
       }
     },
     "review": {

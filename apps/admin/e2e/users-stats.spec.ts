@@ -13,19 +13,24 @@ async function seriousViolations(page: Page): Promise<string[]> {
 
 const panel = (page: Page) => page.getByRole('region', { name: 'Foydalanuvchilar statistikasi' });
 
-// The dashboard's users block on the mock API: the tiles, the change against the previous window,
-// the growth chart (7 / 30 days), the "today" hint and the empty state; axe in both themes.
+// The users block (moved from the dashboard to the users screen, owner 2026-12-14) on the mock
+// API: tiles, the change against the previous window, the growth chart with its readout on hover
+// and on focus, 7 / 30 / 90 days, the empty state, SUPPORT without it; axe in both themes.
 for (const theme of ['light', 'dark'] as ThemeName[]) {
-  test.describe(`dashboard users panel, ${theme}`, () => {
+  test.describe(`users screen statistics, ${theme}`, () => {
     test.beforeEach(async ({ page }) => {
       await chooseTheme(page, theme);
     });
 
-    test('week and month: tiles, change and the growth chart', async ({ page }, testInfo) => {
+    test('30 days by default: tiles, change, chart with a readout', async ({ page }, testInfo) => {
       await seedMock(page, { signedIn: true, role: 'OWNER' });
-      await page.goto('/dashboard?period=week');
+      await page.goto('/users');
       const users = panel(page);
       await expect(users).toBeVisible();
+      await expect(users.getByRole('button', { name: '30 kun' })).toHaveAttribute(
+        'aria-pressed',
+        'true',
+      );
       for (const label of [
         'Jami foydalanuvchilar',
         'Yangi foydalanuvchilar',
@@ -35,33 +40,41 @@ for (const theme of ['light', 'dark'] as ThemeName[]) {
         await expect(users.getByText(label, { exact: true })).toBeVisible();
       }
       await expect(users.getByText(/oldingi davrdan \d+% ko‘p/)).toBeVisible();
-      await expect(users.getByRole('img', { name: /^Foydalanuvchilar o‘sishi/ })).toBeVisible();
+      const chart = users.getByRole('group', { name: /^Foydalanuvchilar o‘sishi/ });
+      await expect(chart).toBeVisible();
+      const box = await chart.boundingBox();
+      if (box === null) throw new Error('no box');
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+      const tip = users.locator('[data-chart-tooltip]');
+      await expect(tip).toBeVisible();
+      await expect(tip).toContainText('Jami');
+      await expect(tip).toContainText('Kunlik yangi');
+      await expect(users.locator('[data-active]')).toHaveCount(1);
       expect(await seriousViolations(page)).toEqual([]);
       await users.screenshot({
-        path: shotPath(`users-growth-week-${testInfo.project.name}-${theme}`),
+        path: shotPath(`users-stats-hover-${testInfo.project.name}-${theme}`),
       });
 
-      await page.goto('/dashboard?period=month');
-      await expect(
-        panel(page).getByRole('img', { name: /^Foydalanuvchilar o‘sishi/ }),
-      ).toBeVisible();
-      expect(await seriousViolations(page)).toEqual([]);
-    });
+      // Keyboard: focus shows the last day, arrows move.
+      await page.mouse.move(0, 0);
+      await chart.focus();
+      await expect(tip).toContainText('17.11.2026');
+      await page.keyboard.press('ArrowLeft');
+      await expect(tip).toContainText('16.11.2026');
 
-    test('today: the hint instead of a chart', async ({ page }) => {
-      await seedMock(page, { signedIn: true, role: 'OPERATOR' });
-      await page.goto('/dashboard?period=today');
-      const users = panel(page);
-      await expect(
-        users.getByText('Kunlik grafik uchun «7 kun» yoki «30 kun»ni tanlang'),
-      ).toBeVisible();
-      await expect(users.getByRole('img')).toHaveCount(0);
+      await users.getByRole('button', { name: '7 kun' }).click();
+      await expect(page).toHaveURL(/stats=week/);
+      await expect(users.getByRole('img', { name: /^Foydalanuvchilar o‘sishi/ })).toBeVisible();
+      await users.getByRole('button', { name: '90 kun' }).click();
+      await expect(page).toHaveURL(/stats=quarter/);
+      await expect(users.getByRole('img', { name: /^Foydalanuvchilar o‘sishi/ })).toBeVisible();
+      await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
       expect(await seriousViolations(page)).toEqual([]);
     });
 
     test('empty shop: zeros and the no-data text', async ({ page }) => {
       await seedMock(page, { signedIn: true, role: 'OWNER', scenario: 'empty' });
-      await page.goto('/dashboard?period=week');
+      await page.goto('/users');
       const users = panel(page);
       await expect(users.getByText('Bu davr uchun maʼlumot yo‘q')).toBeVisible();
       await expect(users.getByRole('img')).toHaveCount(0);
@@ -69,3 +82,19 @@ for (const theme of ['light', 'dark'] as ThemeName[]) {
     });
   });
 }
+
+test('the dashboard no longer has the users block; SUPPORT has none on the users screen', async ({
+  page,
+}) => {
+  await seedMock(page, { signedIn: true, role: 'OWNER' });
+  await page.goto('/dashboard');
+  await expect(page.getByText('Yangi foydalanuvchilar').first()).toBeVisible();
+  await expect(panel(page)).toHaveCount(0);
+});
+
+test('SUPPORT sees the users list without the statistics', async ({ page }) => {
+  await seedMock(page, { signedIn: true, role: 'SUPPORT' });
+  await page.goto('/users');
+  await expect(page.getByText('@sardor_r')).toBeVisible();
+  await expect(panel(page)).toHaveCount(0);
+});

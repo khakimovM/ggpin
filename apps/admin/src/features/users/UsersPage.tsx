@@ -24,17 +24,20 @@ import { Tag } from '../common/Tag';
 import { Toolbar } from '../common/Toolbar';
 import { USER_STATUS_TONE, userStatus } from './user-status';
 import { camelKey } from '../../lib/camel-key';
+import { USER_STATS_PERIODS, UsersStats } from './UsersStats';
 
 const SPEC = {
   status: { default: 'all', values: ['all', ...ADMIN_USER_STATUS_FILTERS] },
   q: { default: '', maxLength: 64 },
   joined: { default: 'all', values: DATE_PRESETS },
+  stats: { default: 'month', values: USER_STATS_PERIODS },
 } as const;
 
 function Users_() {
   const t = useTranslations();
   const navigate = useNavigate();
   const { values, page, set, setPage, reset } = useListParams(SPEC);
+  const stats = USER_STATS_PERIODS.find((id) => id === values.stats) ?? 'month';
   const params = {
     status: values.status === 'all' ? undefined : values.status,
     q: values.q || undefined,
@@ -117,6 +120,7 @@ function Users_() {
             : undefined
         }
       />
+      <UsersStats period={stats} onPeriod={(next) => set({ stats: next })} />
       <Toolbar>
         <FilterPills
           label={t('admin.users.col.status')}
