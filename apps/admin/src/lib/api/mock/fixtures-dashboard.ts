@@ -86,6 +86,9 @@ export function dashboardFixture(
         day: tashkentDay(end - (days - 1 - index) * DAY_MS),
         revenueTiyin: tiyin(som),
         profitTiyin: tiyin(Math.round(som * (0.092 + 0.02 * Math.sin(index / 3)))),
+        // About one order per 120 000 so'm of revenue; a few stay undelivered.
+        ordersCount: Math.round(som / 120_000),
+        deliveredCount: Math.round(som / 120_000) - (index % 3),
       }));
   const scale = days;
   const users = usersFixture(days, end, empty);
@@ -105,8 +108,9 @@ export function dashboardFixture(
         }
       : {
           revenueTiyin: tiyin(48_200_000 * scale),
-          ordersCount: 1284 * scale,
-          deliveredCount: 1276 * scale,
+          // The per-day rows add up to the KPIs, as the API guarantees (docs/04).
+          ordersCount: revenue.reduce((sum, row) => sum + row.ordersCount, 0),
+          deliveredCount: revenue.reduce((sum, row) => sum + row.deliveredCount, 0),
           deliveryRateBps: 9940,
           avgDeliverySec: 72,
           grossProfitTiyin: tiyin(4_900_000 * scale),

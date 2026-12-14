@@ -19,7 +19,8 @@ export interface TopupTotals {
 }
 
 export interface DashboardCounts {
-  readonly ordersCount: number;
+  /** Orders created in the period per Tashkent day; days without an order have no row. */
+  readonly ordersByDay: readonly { day: string; count: number }[];
   readonly finalStates: readonly { status: string; count: number }[];
   readonly newUsersCount: number;
   readonly topups: TopupTotals;
@@ -28,6 +29,31 @@ export interface DashboardCounts {
 interface Money {
   revenue: bigint;
   profit: bigint;
+}
+
+interface Day extends Money {
+  delivered: number;
+}
+
+/**
+ * The period's created orders spread over its days. A database day outside the period means the
+ * SQL and JS day buckets disagree: refused, never silently dropped (a wrong count on screen).
+ */
+function createdPerDay(
+  days: readonly string[],
+  rows: DashboardCounts['ordersByDay'],
+): { perDay: Map<string, number>; total: number } {
+  const perDay = new Map(days.map((day): [string, number] => [day, 0]));
+  let total = 0;
+  for (const row of rows) {
+    const current = perDay.get(row.day);
+    if (current === undefined) {
+      throw new Error(`dashboard orders: day ${row.day} is outside the period`);
+    }
+    perDay.set(row.day, current + row.count);
+    total += row.count;
+  }
+  return { perDay, total };
 }
 
 /**
@@ -66,7 +92,7 @@ function deliveryRateBps(finalStates: DashboardCounts['finalStates']): number | 
  * refuses; `failedOrderId` then names it (the caller logs the id only).
  */
 export class DashboardTally {
-  private readonly byDay: Map<string, Money>;
+  private readonly byDay: Map<string, Day>;
   private readonly byProduct = new Map<string, { revenue: bigint; count: number }>();
   private readonly total: Money = { revenue: 0n, profit: 0n };
   private delivered = 0;
@@ -76,7 +102,10 @@ export class DashboardTally {
 
   constructor(period: DashboardPeriod) {
     this.byDay = new Map(
-      periodDays(period).map((day): [string, Money] => [day, { revenue: 0n, profit: 0n }]),
+      periodDays(period).map((day): [string, Day] => [
+        day,
+        { revenue: 0n, profit: 0n, delivered: 0 },
+      ]),
     );
   }
 
@@ -99,6 +128,7 @@ export class DashboardTally {
         if (day !== undefined) {
           day.revenue += money.revenue;
           day.profit += money.profit;
+          day.delivered += 1;
         }
       }
       const product = this.byProduct.get(order.productId) ?? { revenue: 0n, count: 0 };
@@ -117,10 +147,11 @@ export class DashboardTally {
     productNames: ReadonlyMap<string, string>,
   ): { kpi: DashboardKpi; charts: DashboardCharts } {
     const { topups } = counts;
+    const created = createdPerDay([...this.byDay.keys()], counts.ordersByDay);
     return {
       kpi: {
         revenueTiyin: this.total.revenue.toString(),
-        ordersCount: counts.ordersCount,
+        ordersCount: created.total,
         deliveredCount: this.delivered,
         deliveryRateBps: deliveryRateBps(counts.finalStates),
         avgDeliverySec: this.timed === 0 ? null : Math.round(this.deliveryMs / this.timed / 1000),
@@ -130,10 +161,12 @@ export class DashboardTally {
         topupsCount: topups.count,
       },
       charts: {
-        revenue: [...this.byDay].map(([day, money]) => ({
+        revenue: [...this.byDay].map(([day, row]) => ({
           day,
-          revenueTiyin: money.revenue.toString(),
-          profitTiyin: money.profit.toString(),
+          revenueTiyin: row.revenue.toString(),
+          profitTiyin: row.profit.toString(),
+          ordersCount: created.perDay.get(day) ?? 0,
+          deliveredCount: row.delivered,
         })),
         productShare: [...this.byProduct]
           .sort(([, a], [, b]) => (a.revenue === b.revenue ? 0 : a.revenue > b.revenue ? -1 : 1))

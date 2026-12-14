@@ -69,8 +69,20 @@ describe('dashboard mapping', () => {
 
   it('draws revenue as ratios of the axis top, with day labels', () => {
     const chart = revenueChart([
-      { day: '2026-11-15', revenueTiyin: '2500000000', profitTiyin: '-100' },
-      { day: '2026-11-16', revenueTiyin: '5000000000', profitTiyin: '500000000' },
+      {
+        day: '2026-11-15',
+        revenueTiyin: '2500000000',
+        profitTiyin: '-100',
+        ordersCount: 0,
+        deliveredCount: 0,
+      },
+      {
+        day: '2026-11-16',
+        revenueTiyin: '5000000000',
+        profitTiyin: '500000000',
+        ordersCount: 0,
+        deliveredCount: 0,
+      },
     ]);
     expect(chart.top).toBe(5_000_000_000n);
     expect(chart.series[0]?.ratios).toEqual([0.5, 1]);
@@ -101,9 +113,21 @@ describe('dashboard mapping', () => {
 
   it('lists loss days under the chart, which cannot draw below zero (R-14)', () => {
     const rows = [
-      { day: '2026-11-15', revenueTiyin: '100000000', profitTiyin: '9000000' },
-      { day: '2026-11-16', revenueTiyin: '50000000', profitTiyin: '-12000000' },
-      { day: '2026-11-17', revenueTiyin: '0', profitTiyin: '0' },
+      {
+        day: '2026-11-15',
+        revenueTiyin: '100000000',
+        profitTiyin: '9000000',
+        ordersCount: 0,
+        deliveredCount: 0,
+      },
+      {
+        day: '2026-11-16',
+        revenueTiyin: '50000000',
+        profitTiyin: '-12000000',
+        ordersCount: 0,
+        deliveredCount: 0,
+      },
+      { day: '2026-11-17', revenueTiyin: '0', profitTiyin: '0', ordersCount: 0, deliveredCount: 0 },
     ];
     expect(lossDays(rows)).toEqual([`16.11: −120${NNBSP}000`]);
     expect(lossDays(rows.slice(0, 1))).toEqual([]);
@@ -116,7 +140,15 @@ describe('dashboard mapping', () => {
   });
   it('reads each day out in so‘m through formatMoney, a loss with its sign', () => {
     const points = revenuePoints(
-      [{ day: '2026-11-16', revenueTiyin: '5000000000', profitTiyin: '-12000000' }],
+      [
+        {
+          day: '2026-11-16',
+          revenueTiyin: '5000000000',
+          profitTiyin: '-12000000',
+          ordersCount: 0,
+          deliveredCount: 0,
+        },
+      ],
       TIP,
     );
     expect(points).toEqual([
