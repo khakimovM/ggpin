@@ -64,6 +64,10 @@ export const AdminDashboardResponseSchema = z.strictObject({
         day: DaySchema,
         revenueTiyin: TiyinStringSchema,
         profitTiyin: SignedTiyinStringSchema,
+        /** Orders created on this day (their sum is `kpi.ordersCount`). */
+        ordersCount: CountSchema,
+        /** Orders delivered on this day, still DELIVERED (their sum is `kpi.deliveredCount`). */
+        deliveredCount: CountSchema,
       }),
     ),
     productShare: z.array(

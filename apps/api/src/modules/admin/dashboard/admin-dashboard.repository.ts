@@ -101,8 +101,17 @@ export class AdminDashboardRepository {
     return new Map(rows.map((row) => [row.id, row.nameUz]));
   }
 
-  ordersCreated(period: DashboardPeriod): Promise<number> {
-    return this.db.order.count({ where: { createdAt: range(period) } });
+  /**
+   * Orders created in the period per Tashkent day (the `newUsersByDay` buckets); days without an
+   * order have no row. Their sum is the period's `ordersCount`.
+   */
+  ordersByDay(period: DashboardPeriod): Promise<{ day: string; count: number }[]> {
+    const offset = Prisma.sql`make_interval(mins => ${TASHKENT_UTC_OFFSET_MINUTES}::int)`;
+    return this.db.$queryRaw<{ day: string; count: number }[]>`
+      SELECT to_char(o."createdAt" + ${offset}, 'YYYY-MM-DD') AS "day", COUNT(*)::int AS "count"
+      FROM "Order" o
+      WHERE o."createdAt" >= ${utc(period.from)} AND o."createdAt" < ${utc(period.to)}
+      GROUP BY 1`;
   }
 
   /** Orders created in the period that have reached a final state, per state. */

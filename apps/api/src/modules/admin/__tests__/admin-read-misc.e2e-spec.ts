@@ -70,6 +70,11 @@ describe('admin read: dashboard, catalog, settings, infra, admins (real app)', (
       0n,
     );
     expect(chartSum).toBe(1_520_000n);
+    // Per-day counts add up to the KPIs (created by createdAt, delivered by deliveredAt).
+    const countSum = (key: string) =>
+      (charts['revenue'] ?? []).reduce((sum, day) => sum + Number(day[key]), 0);
+    expect(countSum('ordersCount')).toBe(1);
+    expect(countSum('deliveredCount')).toBe(1);
     expect(charts['productShare']).toEqual([
       expect.objectContaining({ productId: w.productId, revenueTiyin: '1520000', ordersCount: 1 }),
     ]);

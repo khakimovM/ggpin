@@ -86,6 +86,9 @@ export function dashboardFixture(
         day: tashkentDay(end - (days - 1 - index) * DAY_MS),
         revenueTiyin: tiyin(som),
         profitTiyin: tiyin(Math.round(som * (0.092 + 0.02 * Math.sin(index / 3)))),
+        // About one order per 120 000 so'm of revenue; a few stay undelivered.
+        ordersCount: Math.round(som / 120_000),
+        deliveredCount: Math.round(som / 120_000) - (index % 3),
       }));
   const scale = days;
   const users = usersFixture(days, end, empty);

@@ -1656,7 +1656,7 @@ Toshkent kalendar kuni.
   bo‘lgan va keyin qaytarilmagan buyurtmalarning `priceTiyin − discountTiyin` yig‘indisi, undan shu buyurtmalarning
   qisman refundlari (`ADMIN_ACTION` REFUND) ayiriladi; foyda — shu tushumdan tannarx (buyurtmaning kurs snapshoti
   bo‘yicha so‘mda) ayirilgani (D-78 (6));
-- `charts`: `revenue: [{ day, revenueTiyin, profitTiyin }]`, `productShare: [{ productId, productName, revenueTiyin,
+- `charts`: `revenue: [{ day, revenueTiyin, profitTiyin, ordersCount, deliveredCount }]` (`ordersCount` — shu Toshkent kunida yaratilgan buyurtmalar, yig‘indisi = `kpi.ordersCount`; `deliveredCount` — shu kuni yetkazilgan va hozir ham `DELIVERED` buyurtmalar, yig‘indisi = `kpi.deliveredCount`), `productShare: [{ productId, productName, revenueTiyin,
 ordersCount }]`, `topupBankShare: [{ bank: "HUMO" | "UZCARD", amountTiyin, count }]`;
 - `users` (foydalanuvchilar statistikasi; hammasi son, pul emas): `totalCount` — `period.to` gacha ro‘yxatdan o‘tganlar
   (preset’da — hozirgacha hammasi); `previousPeriod: { from, to }` — xuddi shu uzunlikdagi oldingi oyna (preset butun

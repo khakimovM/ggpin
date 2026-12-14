@@ -4,7 +4,7 @@ import type { Clock } from '../../../../common/clock/clock';
 import type { AdminDashboardAlerts } from '../admin-dashboard-alerts';
 import type { AdminDashboardCache, DashboardFigures } from '../admin-dashboard.cache';
 import { dashboardFigures, type DashboardCounts } from '../admin-dashboard-figures';
-import type { DashboardPeriod } from '../admin-dashboard-period';
+import { periodDays, type DashboardPeriod } from '../admin-dashboard-period';
 import type {
   AdminDashboardRepository,
   DeliveredCursor,
@@ -32,7 +32,11 @@ function orders(n: number): DeliveredOrder[] {
 }
 
 const COUNTS: DashboardCounts = {
-  ordersCount: 12,
+  // 12 orders over two days of the range.
+  ordersByDay: [
+    { day: '2026-11-12', count: 7 },
+    { day: '2026-11-10', count: 5 },
+  ],
   finalStates: [{ status: 'DELIVERED', count: 11 }],
   newUsersCount: 2,
   topups: { amountTiyin: 900n, count: 1, byBank: [{ bank: 'HUMO', amountTiyin: 900n, count: 1 }] },
@@ -59,9 +63,11 @@ function setup(all: DeliveredOrder[], batchSize: number) {
     },
     productNames: (ids: readonly string[]) =>
       Promise.resolve(new Map(ids.map((id) => [id, `name ${id}`]))),
-    ordersCreated: () => {
+    // Only the rows of the asked period, as the SQL buckets would give them.
+    ordersByDay: (p: DashboardPeriod) => {
       calls.counts += 1;
-      return Promise.resolve(COUNTS.ordersCount);
+      const days = periodDays(p);
+      return Promise.resolve(COUNTS.ordersByDay.filter((row) => days.includes(row.day)));
     },
     finalStates: () => Promise.resolve(COUNTS.finalStates),
     newUsers: (p: DashboardPeriod) => {
@@ -118,6 +124,7 @@ describe('AdminDashboardService', () => {
       expect(got.kpi).toEqual(expected.kpi);
       expect(got.charts).toEqual(expected.charts);
       expect(got.kpi.deliveredCount).toBe(11);
+      expect(got.kpi.ordersCount).toBe(12);
       // Every batch is full except the last, then the loop stops (no extra empty read when short).
       expect(calls.batches.length).toBe(Math.floor(11 / size) + 1);
     },
@@ -156,13 +163,12 @@ describe('AdminDashboardService', () => {
 
   it('single flight: a failed computation is not shared or kept; the next request computes again', async () => {
     const ctx = setup(orders(3), 10);
-    const repo = (ctx.service as unknown as { repo: { ordersCreated: () => Promise<number> } })
-      .repo;
-    const real = repo.ordersCreated;
-    repo.ordersCreated = () => Promise.reject(new Error('db down'));
+    const repo = (ctx.service as unknown as { repo: { ordersByDay: () => Promise<unknown> } }).repo;
+    const real = repo.ordersByDay;
+    repo.ordersByDay = () => Promise.reject(new Error('db down'));
     await expect(ctx.service.dashboard(RANGE)).rejects.toThrow('db down');
     expect(ctx.store.size).toBe(0);
-    repo.ordersCreated = real;
+    repo.ordersByDay = real;
     const again = await ctx.service.dashboard(RANGE);
     expect(again.kpi.deliveredCount).toBe(3);
     expect(ctx.calls.counts).toBe(1);
