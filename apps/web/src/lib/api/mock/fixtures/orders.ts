@@ -65,20 +65,35 @@ const LIST_STATUSES: OrderStatus[] = [
   'CANCELLED',
   'DELIVERED',
 ];
-const LIST_PRODUCTS = [
+const LIST_PRODUCTS: ReadonlyArray<{
+  slug: string;
+  name: string;
+  quantity: number;
+  recipient?: OrderDto['recipient'];
+  skuLabel?: string;
+}> = [
   { slug: 'telegram-stars', name: 'Telegram Stars', quantity: 500 },
   { slug: 'telegram-premium', name: 'Telegram Premium', quantity: 6 },
-  { slug: 'pubg-mobile', name: 'PUBG Mobile', quantity: 660 },
-] as const;
+  {
+    slug: 'pubg-mobile',
+    name: 'PUBG Mobile',
+    quantity: 660,
+    recipient: { displayName: 'SardorPRO', fields: { playerId: '5123456789' } },
+    skuLabel: '660 UC',
+  },
+];
 
 /** 25 orders, newest first, in every status group: enough for two pages of the history. */
 export function mockOrderList(now: Date): OrderDto[] {
   return Array.from({ length: 25 }, (_, index) => {
     const status = LIST_STATUSES[index % LIST_STATUSES.length] ?? 'DELIVERED';
-    const product = LIST_PRODUCTS[index % LIST_PRODUCTS.length] ?? LIST_PRODUCTS[0];
+    const product = LIST_PRODUCTS[index % LIST_PRODUCTS.length];
     const base = mockOrder(status, now, `order_mock_${index + 1}`);
+    if (product === undefined) return base;
     return {
       ...base,
+      recipient: product.recipient ?? base.recipient,
+      skuLabel: product.skuLabel ?? null,
       number: 1100 - index,
       productSlug: product.slug,
       productName: product.name,

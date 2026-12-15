@@ -122,6 +122,18 @@ it('going back and changing only the zone takes the confirmation away', async ()
   expect(api.createQuote.mock.lastCall?.[0]).toMatchObject({ recipientToken: token });
 });
 
+it('a game without zones says its region too, also beside the found player', async () => {
+  const [playerId] = MLBB.inputSchema;
+  if (playerId === undefined) throw new Error('no field');
+  api.getProduct.mockResolvedValue({ ...MLBB, inputSchema: [playerId] });
+  const { user } = await openGame();
+  expect(screen.getByText('Faqat Global serverdagi akkauntlar uchun')).toBeInTheDocument();
+  await user.type(userId(), '12345678');
+  await user.click(checkButton());
+  expect(await screen.findByText('To‘g‘ri akkauntmi? Tasdiqlang')).toBeInTheDocument();
+  expect(screen.getByText('Faqat Global serverdagi akkauntlar uchun')).toBeInTheDocument();
+});
+
 describe('what cannot be sent', () => {
   it('an ambiguous text stays as it is, with an error, and never reaches the server', async () => {
     const { user } = await openGame();

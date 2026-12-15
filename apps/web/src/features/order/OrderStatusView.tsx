@@ -1,7 +1,7 @@
 'use client';
 
 import type { OrderDetail } from '@repo/shared';
-import { HIT_AREA_LINK, Icon, StatusChip, useMediaQuery } from '@repo/ui';
+import { HIT_AREA_LINK, Icon, StatusChip, cn, useMediaQuery } from '@repo/ui';
 import { ChevronRight, Package } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import Link from 'next/link';
@@ -15,6 +15,8 @@ import { OrderWebAside } from './OrderWebAside';
 import { SuccessBurst } from './SuccessBurst';
 import { VoucherBlock } from './VoucherBlock';
 import { chipKeyOf, heroKindOf } from './order-status';
+import { RecipientText } from './RecipientText';
+import { recipientView } from './recipient-view';
 import { useItemLabel } from './use-item-label';
 
 export interface OrderStatusViewProps {
@@ -42,8 +44,16 @@ export function OrderStatusView({ order, homeHref, productHref, web }: OrderStat
 
   const kind = heroKindOf(order.status, order.voucher !== null);
   const item = itemLabel(order);
-  const username = order.recipient.fields['username'] ?? order.recipient.displayName;
+  const to = recipientView(order.recipient);
   const total = formatMoney(order.totalTiyin);
+  const body = () => {
+    if (kind === 'failed' || kind === 'cancelled') return t(`hero.${kind}.body`, { total });
+    if (kind === 'voucher') return t('hero.voucher.body', { item: item.row });
+    if (kind !== 'processing' && kind !== 'delivered') return t(`hero.${kind}.body`);
+    return to.kind === 'telegram'
+      ? t(`hero.${kind}.body`, { username: to.username, item: item.short })
+      : t(`hero.${kind}.gameBody`, { name: to.name, item: item.short });
+  };
   const chipKey = chipKeyOf(order.status);
 
   // From 768 px the web page is the design's two-column one (the product moves into the side
@@ -62,13 +72,18 @@ export function OrderStatusView({ order, homeHref, productHref, web }: OrderStat
           </span>
           <span className="flex min-w-0 flex-1 flex-col gap-1">
             <span className="text-[17px] leading-[22px] font-extrabold break-words">
-              {order.productName}
+              {item.card}
             </span>
             <span className="text-[13px] leading-[18px] font-bold text-foreground-muted tabular-nums">
               {t('number', { number: order.number })} · {userDateTime(new Date(order.createdAt))}
             </span>
-            <span className="truncate text-[13px] leading-[18px] font-semibold text-foreground-secondary">
-              @{username} · {order.recipient.displayName}
+            <span
+              className={cn(
+                'text-[13px] leading-[18px] font-semibold text-foreground-secondary',
+                to.kind === 'telegram' ? 'truncate' : 'tabular-nums',
+              )}
+            >
+              <RecipientText to={to} withName />
             </span>
             <StatusChip
               status={order.status}
@@ -83,11 +98,7 @@ export function OrderStatusView({ order, homeHref, productHref, web }: OrderStat
       <OrderHero
         kind={kind}
         title={t(`hero.${kind}.title`)}
-        body={
-          kind === 'failed' || kind === 'cancelled'
-            ? t(`hero.${kind}.body`, { total })
-            : t(`hero.${kind}.body`, { username, item })
-        }
+        body={body()}
         decoration={kind === 'delivered' ? <SuccessBurst orderId={order.id} /> : undefined}
         layout={wide ? 'row' : 'center'}
       />

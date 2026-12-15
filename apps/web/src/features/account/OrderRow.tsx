@@ -1,14 +1,15 @@
 'use client';
 
 import type { OrderDto } from '@repo/shared';
-import { StatusChip } from '@repo/ui';
+import { StatusChip, cn } from '@repo/ui';
 import { useLocale, useTranslations } from 'next-intl';
 import Link from 'next/link';
 import { formatTime } from '../../lib/format/date';
 import { Money } from '../../lib/format/money';
 import { chipKeyOf } from '../order/order-status';
+import { RecipientText } from '../order/RecipientText';
+import { recipientView } from '../order/recipient-view';
 import { useItemLabel } from '../order/use-item-label';
-import { recipientLabel } from './order-labels';
 import { ProductThumb } from './ProductThumb';
 
 export interface OrderRowProps {
@@ -29,6 +30,9 @@ export function OrderRow({ order, href, withDate }: OrderRowProps) {
   const status = useTranslations('store.order.status');
   const time = formatTime(new Date(order.createdAt), { locale: locale === 'ru' ? 'ru' : 'uz' });
   const chipKey = chipKeyOf(order.status);
+  const to = recipientView(order.recipient);
+  // A pack's name and a player's id must be readable in full, so these rows wrap.
+  const fit = to.kind === 'telegram' ? 'truncate' : 'wrap-anywhere';
 
   return (
     <Link
@@ -37,9 +41,13 @@ export function OrderRow({ order, href, withDate }: OrderRowProps) {
     >
       <ProductThumb slug={order.productSlug} />
       <span className="flex min-w-0 flex-col gap-[3px]">
-        <span className="truncate text-[15px] leading-5 font-extrabold">{itemLabel(order)}</span>
-        <span className="truncate text-xs leading-4 font-semibold text-foreground-muted tabular-nums">
-          {recipientLabel(order)} · #{order.number}
+        <span className={cn('text-[15px] leading-5 font-extrabold', fit)}>
+          {itemLabel(order).row}
+        </span>
+        <span
+          className={cn('text-xs leading-4 font-semibold text-foreground-muted tabular-nums', fit)}
+        >
+          <RecipientText to={to} /> · #{order.number}
           {withDate === undefined ? '' : ` · ${withDate}`}
         </span>
         <StatusChip
