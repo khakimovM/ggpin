@@ -8,12 +8,15 @@ import type { FoundRecipient } from './recipient-machine';
 
 export interface RecipientConfirmedProps {
   recipient: FoundRecipient;
-  username: string;
+  /** "@aziz_k" or "ID 12345678 (1234)". */
+  handle: string;
+  /** A game account: an id that is never cut short. */
+  game: boolean;
   onChange: () => void;
 }
 
 /** Confirmed: the one state in which the page may ask for a price. */
-export function RecipientConfirmed({ recipient, username, onChange }: RecipientConfirmedProps) {
+export function RecipientConfirmed({ recipient, handle, game, onChange }: RecipientConfirmedProps) {
   const t = useTranslations('store.product.recipient');
   return (
     <div className="flex items-center gap-3 rounded-[18px] border-[1.5px] border-border bg-background p-3">
@@ -35,8 +38,10 @@ export function RecipientConfirmed({ recipient, username, onChange }: RecipientC
         <span className="truncate text-[15px] leading-5 font-extrabold">
           {recipient.displayName}
         </span>
-        <span className="truncate text-xs leading-4 font-semibold text-foreground-muted">
-          @{username}
+        <span
+          className={`text-xs leading-4 font-semibold text-foreground-muted ${game ? 'break-words tabular-nums' : 'truncate'}`}
+        >
+          {handle}
         </span>
       </span>
       <Button variant="link" size="sm" onClick={onChange}>

@@ -1,23 +1,27 @@
 'use client';
 
-import type { InputField, RecipientWarning } from '@repo/shared';
+import type { RecipientWarning } from '@repo/shared';
 import { Button, Icon } from '@repo/ui';
-import { Ban, CircleHelp, Info } from 'lucide-react';
+import { Ban, CircleHelp, Globe, Info } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { useCountdown } from '../auth/use-countdown';
+import { GameFields } from './GameFields';
 import { RecipientChecking } from './RecipientChecking';
 import { RecipientConfirmed } from './RecipientConfirmed';
 import { RecipientDown } from './RecipientDown';
 import { RecipientFound } from './RecipientFound';
 import { RecipientWarnings } from './RecipientWarnings';
-import { RecipientInput } from './input-fields';
-import { sameRecipient } from './recipient-machine';
+import { UsernameField } from './UsernameField';
+import type { RecipientFormSpec } from './recipient-form-spec';
+import { useRecipientText } from './use-recipient-text';
 import type { RecipientControls } from './use-validate-recipient';
 
 const NO_WARNINGS: readonly RecipientWarning[] = [];
 
 export interface RecipientFormProps {
-  field: InputField;
+  form: RecipientFormSpec;
+  /** The catalog's region of the product ("GLOBAL"); a game with zones says whose accounts it serves. */
+  region: string | null;
   controls: RecipientControls;
   /** The visitor's own username, for the "O‘zim" shortcut. */
   ownUsername: string | null;
@@ -27,36 +31,33 @@ export interface RecipientFormProps {
 }
 
 /**
- * "Kimga yuboramiz?" (Product.dc.html `recipient`: idle, checking, found, confirmed, notfound,
- * invalid, down, plus the premium notes: the blocking `blocked` and the non-blocking warnings;
- * `busy` reuses the down note with its own text, the handoff has no state of its own for it).
+ * "Kimga yuboramiz?" or, for a game, "O‘yinchi maʼlumotlari" (Product.dc.html `recipient`: idle,
+ * checking, found, confirmed, notfound, invalid, down, plus the premium notes: the blocking
+ * `blocked` and the non-blocking warnings; `busy` reuses the down note with its own text, the
+ * handoff has no state of its own for it).
+ * The two forms differ in their fields (UsernameField, GameFields) and words; the states are one.
  * Every message is text with an icon, never a colour alone.
  */
 export function RecipientForm({
-  field,
+  form,
+  region,
   controls,
   ownUsername,
   hasHelp,
   onHelp,
 }: RecipientFormProps) {
   const t = useTranslations('store.product');
-  const { state, canonical, setValue, check, confirm, reset } = controls;
-  const { phase, found, values } = state;
-  // This form is the one-field Telegram one: its field's value, as typed and as checked.
-  const typed = values[field.key] ?? '';
-  const username = canonical?.[field.key];
+  const { state, canonical, check, confirm, reset } = controls;
+  const { phase, found } = state;
+  const game = form.kind === 'game';
+  const { handle } = useRecipientText(form, canonical);
   const editing = phase !== 'found' && phase !== 'confirmed';
   const checking = phase === 'checking';
   // While the server said "busy", the main button is off too (a tap would do nothing); it comes
   // back with the note's retry button when Retry-After has passed.
   const busyLeftMs = useCountdown(phase === 'busy' ? state.retryAt : null);
   const waiting = phase === 'busy' && busyLeftMs > 0;
-  const fieldError =
-    phase === 'invalid'
-      ? t('recipient.invalid')
-      : phase === 'notfound'
-        ? t('recipient.notFound')
-        : undefined;
+  const zoned = form.kind === 'game' && form.fields.some(({ label }) => label === 'fields.zone');
 
   return (
     <section
@@ -65,49 +66,39 @@ export function RecipientForm({
     >
       <div className="flex items-center justify-between gap-2">
         <h2 id="recipient-title" className="m-0 text-[17px] leading-[22px] font-extrabold">
-          {t('recipient.title')}
+          {game ? t('recipient.game.title') : t('recipient.title')}
         </h2>
         {hasHelp ? (
-          <Button variant="secondary" size="sm" onClick={onHelp} className="min-h-8 rounded-full">
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={onHelp}
+            className={`min-h-8 rounded-full ${game ? 'shrink-0 px-2.5 text-xs whitespace-nowrap' : ''}`}
+          >
             <Icon icon={CircleHelp} size={14} />
-            {t('help.open')}
+            {game ? t('recipient.game.helpOpen') : t('help.open')}
           </Button>
         ) : null}
       </div>
 
       {editing ? (
         <>
-          <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-2">
-            <RecipientInput
-              field={field}
-              value={typed}
-              onValueChange={(raw) => setValue(field.key, raw)}
-              onSubmit={check}
-              error={fieldError}
-              disabled={checking}
+          {form.kind === 'game' ? (
+            <GameFields fields={form.fields} controls={controls} waiting={waiting} />
+          ) : (
+            <UsernameField
+              field={form.field}
+              controls={controls}
+              ownUsername={ownUsername}
+              waiting={waiting}
             />
-            <Button
-              onClick={check}
-              disabled={typed === '' || checking || waiting}
-              loading={checking}
-              className="mt-6 h-12 self-start"
-            >
-              {t('recipient.check')}
-            </Button>
-          </div>
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-[13px] leading-[18px] font-medium text-foreground-muted">
-              {t('recipient.hint')}
-            </span>
-            {ownUsername !== null &&
-            !sameRecipient([field], { [field.key]: ownUsername }, values) ? (
-              <Button variant="link" size="sm" onClick={() => setValue(field.key, ownUsername)}>
-                {t('recipient.self')}
-              </Button>
-            ) : null}
-          </div>
+          )}
           {phase === 'down' || phase === 'busy' ? (
-            <RecipientDown reason={phase} onRetry={check} retryAt={state.retryAt} />
+            <RecipientDown
+              text={game ? t(`recipient.game.${phase}`) : t(`recipient.${phase}`)}
+              onRetry={check}
+              retryAt={state.retryAt}
+            />
           ) : null}
           {phase === 'expired' ? (
             <div
@@ -115,7 +106,9 @@ export function RecipientForm({
               className="flex items-center gap-2.5 rounded-[14px] bg-info-soft py-2.5 pr-2.5 pl-3 text-[13px] leading-[18px] font-bold text-info-text"
             >
               <Icon icon={Info} size={16} className="shrink-0" />
-              <span className="min-w-0 flex-1">{t('recipient.expired')}</span>
+              <span className="min-w-0 flex-1">
+                {game ? t('recipient.game.expired') : t('recipient.expired')}
+              </span>
             </div>
           ) : null}
         </>
@@ -124,16 +117,26 @@ export function RecipientForm({
           skeleton only shows while checking, which is an editing phase, under the field. */}
       <RecipientChecking active={checking} />
 
-      {phase === 'found' && found && username !== undefined ? (
+      {/* Also beside the found player: the API does not check the region, so this is the moment to
+          know the rule. It speaks of the product, never of the account. */}
+      {phase !== 'confirmed' && zoned && region !== null ? (
+        <div className="flex items-start gap-2 rounded-[14px] bg-info-soft px-3 py-2.5 text-[13px] leading-[18px] font-bold text-info-text">
+          <Icon icon={Globe} size={16} className="mt-px shrink-0" />
+          {t('recipient.game.region', { region: region === 'GLOBAL' ? 'Global' : region })}
+        </div>
+      ) : null}
+
+      {phase === 'found' && found && handle !== null ? (
         <RecipientFound
           recipient={found}
-          username={username}
+          handle={handle}
+          game={game}
           onChange={reset}
           onConfirm={confirm}
         />
       ) : null}
-      {phase === 'confirmed' && found && username !== undefined ? (
-        <RecipientConfirmed recipient={found} username={username} onChange={reset} />
+      {phase === 'confirmed' && found && handle !== null ? (
+        <RecipientConfirmed recipient={found} handle={handle} game={game} onChange={reset} />
       ) : null}
       {/* Mounted in every phase, so the live region exists before a warning's text arrives. */}
       <RecipientWarnings warnings={!editing && found ? found.warnings : NO_WARNINGS} />

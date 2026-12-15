@@ -87,6 +87,24 @@ describe('what the page can sell', () => {
     expect(isSupported({ ...stars, inputSchema: [] })).toBe(false);
   });
 
+  it('or a game account whose every field has a name here, sold in packages', () => {
+    const zone = { key: 'zone', type: 'digits', label: 'fields.zone', min: 3, max: 5 } as const;
+    const game = { ...premium, deliveryType: 'GAME_ID', inputSchema: [zone] } as const;
+    const withSchema = (inputSchema: CatalogProductDetail['inputSchema']) => ({
+      ...game,
+      inputSchema,
+    });
+    expect(isSupported(withSchema([zone]))).toBe(true);
+    expect(isSupported(withSchema([zone, { ...zone, key: 'x', label: 'fields.server' }]))).toBe(
+      false,
+    );
+    expect(isSupported(withSchema([zone, ...stars.inputSchema]))).toBe(false);
+    expect(isSupported({ ...withSchema([zone]), deliveryType: 'VOUCHER' })).toBe(false);
+    expect(isSupported({ ...withSchema([zone]), allowCustomQty: true, minQty: 1, maxQty: 9 })).toBe(
+      false,
+    );
+  });
+
   it('stock null is unlimited, 0 is sold out', () => {
     expect(isInStock(stars)).toBe(true);
     expect(isInStock({ ...stars, stock: 3 })).toBe(true);

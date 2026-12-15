@@ -461,7 +461,23 @@
           "title": "Сейчас нельзя подарить Premium этому пользователю",
           "body": "Введите другой username или попробуйте позже."
         },
-        "expired": "Срок подтверждения истёк. Проверьте получателя ещё раз."
+        "expired": "Срок подтверждения истёк. Проверьте получателя ещё раз.",
+        "game": {
+          "title": "Данные игрока",
+          "helpOpen": "Где найти ID?",
+          "format": "Формат: 12345678 (1234)",
+          "length": "{field} — от {min} до {max} цифр",
+          "lengthExact": "{field} — {count, plural, one {# цифра} few {# цифры} many {# цифр} other {# цифры}}",
+          "digitsOnly": "{field}: введите только цифры, без других символов",
+          "invalid": "Этот ID не принят. Проверьте цифры.",
+          "notFound": "Игрок с таким ID не найден. Проверьте ID.",
+          "down": "Проверка временно не работает. Попробуйте чуть позже.",
+          "busy": "Проверка игрока сейчас занята. Подождите немного и попробуйте снова.",
+          "expired": "Срок подтверждения истёк. Проверьте игрока ещё раз.",
+          "prompt": "Это нужный аккаунт? Подтвердите",
+          "id": "ID {id}",
+          "region": "Только для аккаунтов на сервере {region}"
+        }
       },
       "help": {
         "open": "Где найти?",
@@ -507,6 +523,13 @@
         "needRecipient": "Сначала подтвердите получателя",
         "needPackage": "Выберите пакет",
         "needPrice": "Дождитесь расчёта цены"
+      },
+      "tabs": {
+        "uc": "UC быстро",
+        "diamonds": "Алмазы",
+        "bundles": "Наборы",
+        "passes": "Подписки",
+        "other": "Другие"
       }
     },
     "topup": {
@@ -666,7 +689,8 @@
         },
         "processing": {
           "title": "Выполняется",
-          "body": "На аккаунт @{username} отправляется {item}. Обычно 1–2 минуты."
+          "body": "На аккаунт @{username} отправляется {item}. Обычно 1–2 минуты.",
+          "gameBody": "На аккаунт {name} отправляется {item}. Обычно 1–2 минуты."
         },
         "review": {
           "title": "Проверяется",
@@ -674,7 +698,8 @@
         },
         "delivered": {
           "title": "Доставлено! 🎉",
-          "body": "На аккаунт @{username} поступило: {item}"
+          "body": "На аккаунт @{username} поступило: {item}",
+          "gameBody": "На аккаунт {name} поступило: {item}"
         },
         "voucher": {
           "title": "Код готов!",
@@ -729,7 +754,11 @@
         "retry": "Повторить",
         "support": "Написать в поддержку"
       },
-      "leaveNote": "Если закроете страницу, заказ продолжится"
+      "leaveNote": "Если закроете страницу, заказ продолжится",
+      "recipient": {
+        "id": "ID {id}",
+        "idWithZone": "ID {id} ({zone})"
+      }
     }
   },
   "wallet": {
@@ -1251,13 +1280,23 @@
         "name": "<code>{name}</code>",
         "username": "@{username}",
         "nameAndOddUsername": "<code>{name}</code> (<code>@{username}</code>)",
-        "oddUsername": "<code>@{username}</code>"
+        "oddUsername": "<code>@{username}</code>",
+        "nameAndGameId": "<code>{name}</code> (ID <code>{id}</code>)",
+        "nameAndGameIdZone": "<code>{name}</code> (ID <code>{id}</code>, Zone ID <code>{zone}</code>)",
+        "gameId": "ID <code>{id}</code>",
+        "gameIdZone": "ID <code>{id}</code>, Zone ID <code>{zone}</code>"
       }
     }
   },
   "fields": {
     "tgUsername": "Username в Telegram",
-    "tgUsernamePlaceholder": "username"
+    "tgUsernamePlaceholder": "username",
+    "playerId": "Player ID",
+    "playerIdPlaceholder": "5123456789",
+    "userId": "User ID",
+    "userIdPlaceholder": "12345678",
+    "zone": "Zone ID",
+    "zonePlaceholder": "1234"
   },
   "errors": {
     "VALIDATION_ERROR": "В введённых данных есть ошибка. Проверьте их и попробуйте снова.",

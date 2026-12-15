@@ -8,6 +8,7 @@ import {
   type Lang,
   type ProductMode,
 } from './product-detail';
+import { GAME_ID, GAME_NICK, GAME_PRICE, GAME_SLUG, gameDetail } from './product-game';
 
 export { PREMIUM_PRICE, STAR_TIYIN, type ProductMode } from './product-detail';
 
@@ -42,7 +43,7 @@ export interface ProductApiOptions {
   product?: ProductMode;
   /** Give the product a "Qanday topaman?" text (a hostile one, to prove it is only text). */
   help?: boolean;
-  /** Reply per username (default: found). */
+  /** Reply per username, or per player id for a game (default: found). */
   recipients?: Record<string, RecipientReply>;
   quote?: QuoteMode;
 }
@@ -148,6 +149,7 @@ export async function installProductApi(
     if (mode === 'error') return reply(route, 500, failure('INTERNAL_ERROR'));
     if (mode === 'missing') return reply(route, 404, failure('NOT_FOUND'));
     if (mode === 'slow' && gate) await gate;
+    if (slug === GAME_SLUG) return reply(route, 200, envelope(gameDetail(lang)));
     if (slug !== 'telegram-stars' && slug !== 'telegram-premium') {
       return reply(route, 404, failure('NOT_FOUND'));
     }
@@ -157,10 +159,10 @@ export async function installProductApi(
   await routeUntilClosed(page, RECIPIENTS, async (route) => {
     const request = route.request();
     if (request.method() === 'OPTIONS') return route.fallback();
-    const body = request.postDataJSON() as { input: { username: string } };
+    const body = request.postDataJSON() as { input: { username?: string; playerId?: string } };
     api.recipientBodies.push(body);
-    const username = body.input.username;
-    const answer = options.recipients?.[username] ?? 'found';
+    const { username, playerId } = body.input;
+    const answer = options.recipients?.[username ?? playerId ?? ''] ?? 'found';
     const issue = () => {
       const token = tokenN(issued.size + 1);
       issued.set(token, Date.now());
@@ -184,7 +186,8 @@ export async function installProductApi(
           200,
           envelope({
             recipientToken: issue(),
-            displayName: username === 'dilnoza_k' ? 'Dilnoza K.' : 'Aziz',
+            displayName:
+              playerId !== undefined ? GAME_NICK : username === 'dilnoza_k' ? 'Dilnoza K.' : 'Aziz',
             warnings:
               answer === 'hasPremiumExtends'
                 ? [{ code: 'PREMIUM_EXTENDS', message: 'warnings.premiumExtends' }]
@@ -213,23 +216,27 @@ export async function installProductApi(
       return reply(route, 429, failure('RATE_LIMITED'), { 'retry-after': '4' });
     }
     if (quoteMode === 'error') return reply(route, 500, failure('INTERNAL_ERROR'));
+    const game = body.productId === GAME_ID;
     const total =
       body.quantity !== undefined
         ? String(BigInt(body.quantity) * STAR_TIYIN)
-        : (PREMIUM_PRICE[body.skuId ?? ''] ?? '0');
+        : ((game ? GAME_PRICE : PREMIUM_PRICE)[body.skuId ?? ''] ?? '0');
     const quoteId = `quote_${api.quoteBodies.length}`;
     const premium = body.productId === 'id_telegram_premium';
     const sku = premium ? MONTHS.uz.find(([id]) => id === body.skuId) : undefined;
-    api.quotes.set(quoteId, {
-      id: quoteId,
-      totalTiyin: total,
-      productSlug: premium ? 'telegram-premium' : 'telegram-stars',
-      productName: premium ? 'Telegram Premium' : 'Telegram Stars',
-      skuId: body.skuId ?? null,
-      quantity: body.quantity ?? sku?.[1] ?? 1,
-      username: 'aziz_k',
-      displayName: 'Aziz',
-    });
+    // The orders fake knows Telegram products only: no game order is placed in these tests yet.
+    if (!game) {
+      api.quotes.set(quoteId, {
+        id: quoteId,
+        totalTiyin: total,
+        productSlug: premium ? 'telegram-premium' : 'telegram-stars',
+        productName: premium ? 'Telegram Premium' : 'Telegram Stars',
+        skuId: body.skuId ?? null,
+        quantity: body.quantity ?? sku?.[1] ?? 1,
+        username: 'aziz_k',
+        displayName: 'Aziz',
+      });
+    }
     return reply(
       route,
       201,
@@ -239,7 +246,9 @@ export async function installProductApi(
         discountTiyin: '0',
         totalTiyin: total,
         expiresAt: new Date(Date.now() + 600_000).toISOString(),
-        recipient: { username: 'aziz_k', displayName: 'Aziz' },
+        recipient: game
+          ? { displayName: GAME_NICK, fields: { zone: '1234', playerId: '12345678' } }
+          : { username: 'aziz_k', displayName: 'Aziz' },
         currency: 'UZS',
       }),
     );

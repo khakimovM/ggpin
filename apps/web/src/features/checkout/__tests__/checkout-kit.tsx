@@ -67,7 +67,7 @@ export function flow(
       onOpenChange={onOpenChange}
       product={PRODUCT}
       item="Telegram Stars · 50 ⭐"
-      recipient={{ username: 'dilnoza_k', displayName: 'Dilnoza K.' }}
+      recipient="@dilnoza_k · Dilnoza K."
       quote={quoteControls}
     />
   );

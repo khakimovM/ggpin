@@ -15,7 +15,8 @@ import { answerFor, heldApi, setupHook } from './recipient-hook-kit';
 const validateRecipient = vi.hoisted(() => vi.fn());
 vi.mock('../../../lib/api/recipients', () => ({ validateRecipient }));
 
-// The one field type the catalog has today stands in for a game's player id and zone.
+// The machine does not care about a field's type: usernames stand in for an id and a zone here (the
+// real digits form is in ProductScreen.game.test.tsx).
 const FIELDS: ProductInput = [
   { key: 'playerId', type: 'tgUsername', label: 'fields.tgUsername' },
   { key: 'zone', type: 'tgUsername', label: 'fields.tgUsername' },

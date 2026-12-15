@@ -13,6 +13,7 @@ import { ProductHeader } from './ProductHeader';
 import { ProductSkeleton } from './ProductSkeleton';
 import { ProductUnavailable } from './ProductUnavailable';
 import { PurchaseView } from './PurchaseView';
+import { recipientFormOf, type RecipientFormSpec } from './recipient-form-spec';
 import { isInStock, isSupported } from './selection';
 
 export interface ProductScreenProps {
@@ -39,9 +40,8 @@ export function ProductScreen({ variant, slug }: ProductScreenProps) {
   const web = variant === 'web';
   const catalogHref = web ? localizedPath(locale, '/store') : '/tg';
   const product = query.data;
-  const field = product?.inputSchema[0];
-  const sellable =
-    product !== undefined && field !== undefined && isSupported(product) && isInStock(product);
+  const form = product === undefined ? null : recipientFormOf(product);
+  const sellable = product !== undefined && isSupported(product) && isInStock(product);
 
   let body;
   if (query.isPending) {
@@ -58,7 +58,7 @@ export function ProductScreen({ variant, slug }: ProductScreenProps) {
         onRetry={() => void query.refetch()}
       />
     );
-  } else if (!sellable || field === undefined) {
+  } else if (!sellable || form === null) {
     body = (
       <>
         <ProductHeader product={product} size={web ? 'roomy' : 'compact'} dimmed />
@@ -66,7 +66,7 @@ export function ProductScreen({ variant, slug }: ProductScreenProps) {
       </>
     );
   } else {
-    body = <Purchase variant={variant} product={product} field={field} />;
+    body = <Purchase variant={variant} product={product} form={form} />;
   }
 
   if (!web) {
@@ -105,15 +105,14 @@ export function ProductScreen({ variant, slug }: ProductScreenProps) {
   );
 }
 
-function HowToSection({ help }: { help: string }) {
-  const t = useTranslations('store.product.help');
+function HowToSection({ title, help }: { title: string; help: string }) {
   return (
     <section
       aria-labelledby="howto-title"
       className="hidden flex-col gap-3.5 rounded-[24px] border border-border bg-card p-5 [grid-area:howto] md:flex"
     >
       <h2 id="howto-title" className="m-0 text-xl leading-[26px] font-extrabold">
-        {t('title')}
+        {title}
       </h2>
       <HelpSteps help={help} />
     </section>
@@ -123,23 +122,26 @@ function HowToSection({ help }: { help: string }) {
 function Purchase({
   variant,
   product,
-  field,
+  form: recipientForm,
 }: {
   variant: 'tg' | 'web';
   product: CatalogProductDetail;
-  field: NonNullable<CatalogProductDetail['inputSchema'][number]>;
+  form: RecipientFormSpec;
 }) {
+  const t = useTranslations('store.product');
   const web = variant === 'web';
   const header = <ProductHeader product={product} size={web ? 'roomy' : 'compact'} />;
   // The recipient state is kept by field key, so a product that comes back with another form starts
   // it afresh: the old values, confirmation and token are about fields that no longer exist.
-  const fields = product.inputSchema.map(({ key, type }) => `${key}:${type}`).join();
+  const fields = product.inputSchema
+    .map((f) => `${f.key}:${f.type}${f.type === 'digits' ? `:${f.min}-${f.max}` : ''}`)
+    .join();
   const form = (
     <PurchaseView
       key={`${product.id} ${fields}`}
       variant={variant}
       product={product}
-      field={field}
+      form={recipientForm}
     />
   );
   if (!web) {
@@ -157,13 +159,22 @@ function Purchase({
     help === null
       ? "[grid-template-areas:'head'_'panel'] lg:[grid-template-areas:'head_panel']"
       : "[grid-template-areas:'head'_'panel'_'howto'] lg:[grid-template-areas:'head_panel'_'howto_panel']";
+  // A game's panel is taller than the two sections beside it: the spare height goes under the steps,
+  // not between them and the header.
+  const rows =
+    help !== null && recipientForm.kind === 'game' ? 'lg:grid-rows-[auto_minmax(0,1fr)]' : '';
   return (
     <div
-      className={`grid grid-cols-[minmax(0,1fr)] items-start gap-x-8 gap-y-6 lg:grid-cols-[minmax(0,1fr)_420px] ${areas}`}
+      className={`grid grid-cols-[minmax(0,1fr)] items-start gap-x-8 gap-y-6 lg:grid-cols-[minmax(0,1fr)_420px] ${areas} ${rows}`}
     >
       <div className="[grid-area:head]">{header}</div>
       <div className="[grid-area:panel] lg:sticky lg:top-24">{form}</div>
-      {help === null ? null : <HowToSection help={help} />}
+      {help === null ? null : (
+        <HowToSection
+          title={recipientForm.kind === 'game' ? t('recipient.game.helpOpen') : t('help.title')}
+          help={help}
+        />
+      )}
     </div>
   );
 }

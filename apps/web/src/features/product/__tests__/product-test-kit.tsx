@@ -53,6 +53,30 @@ export const PREMIUM: CatalogProductDetail = {
   unitPriceTiyin: null,
 };
 
+const tabbed = (id: string, quantity: number, label: string, tab: string) => ({
+  ...sku(id, quantity, label, '1990000'),
+  tab: `store.product.tabs.${tab}`,
+});
+/** Mobile Legends as the catalog will send it: an id and a zone, packages in two groups. */
+export const MLBB: CatalogProductDetail = {
+  ...PREMIUM,
+  id: 'p_mlbb',
+  slug: 'mobile-legends',
+  name: 'Mobile Legends',
+  deliveryType: 'GAME_ID',
+  help: 'Avatarga bosing.\nNik ostida ID ko‘rinadi.\nQavsdagisi — Zone ID.',
+  inputSchema: [
+    { key: 'playerId', type: 'digits', label: 'fields.userId', min: 6, max: 12 },
+    { key: 'zone', type: 'digits', label: 'fields.zone', min: 3, max: 5 },
+  ],
+  // By quantity, as the API sorts them: the weekly pass comes first.
+  skus: [
+    tabbed('wdp', 1, 'Haftalik olmos', 'passes'),
+    tabbed('d86', 86, '86 olmos', 'diamonds'),
+    tabbed('d172', 172, '172 olmos', 'diamonds'),
+  ],
+};
+
 export const FOUND: ValidateRecipientResponse = {
   recipientToken: TOKEN,
   displayName: 'Aziz',

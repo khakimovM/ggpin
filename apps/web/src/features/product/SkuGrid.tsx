@@ -16,6 +16,8 @@ export interface SkuGridProps {
   ariaLabel: string;
   /** `grid`: two tiles per row (packages). `list`: one wide row each (Telegram products). */
   layout: 'grid' | 'list';
+  /** The web purchase panel's grid: from 768 px three smaller tiles per row (Store.dc.html). */
+  dense?: boolean;
   /**
    * The SKUs are Premium terms whose `quantity` is months: each row gets its price per month and
    * the best one the "Eng foydali" ribbon. A signal of its own, not `layout`: a list of Stars
@@ -38,11 +40,13 @@ export function SkuGrid({
   onSelect,
   ariaLabel,
   layout,
+  dense: compact = false,
   perMonth: months,
 }: SkuGridProps) {
   const formatMoney = useFormatMoney();
   const t = useTranslations('store.product.sku');
   const plans = useMemo(() => (months ? planValues(skus) : NO_PLANS), [months, skus]);
+  const dense = compact && layout === 'grid';
   const refs = useRef<Map<string, HTMLButtonElement>>(new Map());
   const focusable = skus.some((sku) => sku.id === selected) ? selected : (skus[0]?.id ?? null);
 
@@ -66,7 +70,9 @@ export function SkuGrid({
       role="radiogroup"
       aria-label={ariaLabel}
       className={
-        layout === 'grid' ? 'grid grid-cols-2 gap-2.5 pt-1.5' : 'flex flex-col gap-2.5 pt-1.5'
+        layout === 'grid'
+          ? `grid grid-cols-2 gap-2.5 pt-1.5 ${dense ? 'md:grid-cols-3 md:gap-2' : ''}`
+          : 'flex flex-col gap-2.5 pt-1.5'
       }
     >
       {skus.map((sku, index) => {
@@ -96,6 +102,7 @@ export function SkuGrid({
               layout === 'grid'
                 ? 'min-h-[74px] flex-col gap-1 rounded-2xl px-3.5 py-3'
                 : 'min-h-[68px] items-center gap-3 rounded-[18px] px-3.5 py-3',
+              dense ? 'md:min-h-[62px] md:gap-0.5 md:rounded-[14px] md:p-2.5' : '',
             ].join(' ')}
           >
             {plans.best === sku.id ? (
@@ -106,7 +113,7 @@ export function SkuGrid({
             {layout === 'grid' ? (
               <span
                 aria-hidden="true"
-                className={`absolute top-2.5 right-2.5 grid size-5 place-items-center rounded-full bg-primary text-primary-foreground transition-transform duration-slow ease-spring ${on ? 'scale-100' : 'scale-0'}`}
+                className={`absolute top-2.5 right-2.5 grid size-5 place-items-center rounded-full bg-primary text-primary-foreground transition-transform duration-slow ease-spring ${on ? 'scale-100' : 'scale-0'} ${dense ? 'md:hidden' : ''}`}
               >
                 <Icon icon={Check} size={12} />
               </span>
@@ -117,7 +124,9 @@ export function SkuGrid({
               />
             )}
             {layout === 'grid' ? (
-              <span className="pr-6 text-base leading-[21px] font-extrabold tabular-nums">
+              <span
+                className={`pr-6 text-base leading-[21px] font-extrabold tabular-nums ${dense ? 'md:pr-0 md:text-sm md:leading-[19px]' : ''}`}
+              >
                 {sku.label}
               </span>
             ) : (
@@ -136,7 +145,7 @@ export function SkuGrid({
               <span
                 className={
                   layout === 'grid'
-                    ? 'text-[13px] leading-[18px] font-bold text-foreground-secondary tabular-nums'
+                    ? `text-[13px] leading-[18px] font-bold text-foreground-secondary tabular-nums ${dense ? 'md:text-xs md:leading-4' : ''}`
                     : 'text-[15px] leading-5 font-extrabold whitespace-nowrap tabular-nums'
                 }
               >
