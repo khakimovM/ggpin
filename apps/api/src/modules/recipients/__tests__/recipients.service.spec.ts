@@ -12,7 +12,13 @@ import {
 } from '../recipients.service';
 
 const TG_FORM = [{ key: 'username', type: 'tgUsername', label: 'fields.tgUsername' }];
-const PRODUCT: RecipientProduct = { id: 'p1', isActive: true, inputSchema: TG_FORM };
+const TG_KEY_FORM = [{ key: 'tg', type: 'tgUsername', label: 'fields.tgUsername' }];
+const PRODUCT: RecipientProduct = {
+  id: 'p1',
+  isActive: true,
+  deliveryType: 'TG_USERNAME',
+  inputSchema: TG_FORM,
+};
 const TOKEN = 'T'.repeat(43);
 const FOUND: RecipientCheckResult = {
   status: 'FOUND',
@@ -134,9 +140,15 @@ describe('RecipientsService.validate', () => {
     expect(inactive.check).not.toHaveBeenCalled();
   });
 
-  it('a product whose form is not one Telegram username cannot be validated yet', async () => {
-    const { service, check } = setup({ product: { ...PRODUCT, inputSchema: [] } });
-    expect((await failure(service.validate('u1', { productId: 'p1', input: {} }))).code).toBe(
+  it.each<[string, Partial<RecipientProduct>, Record<string, string>]>([
+    ['a Telegram product without a field', { inputSchema: [] }, {}],
+    ['a game without a field', { deliveryType: 'GAME_ID', inputSchema: [] }, {}],
+    ['a game whose form has a username', { deliveryType: 'GAME_ID' }, { username: 'aziz_k' }],
+    ['a Telegram form under another key', { inputSchema: TG_KEY_FORM }, { tg: 'aziz_k' }],
+    ['a voucher with a form', { deliveryType: 'VOUCHER' }, { username: 'aziz_k' }],
+  ])('%s cannot be validated: no lookup', async (_case, over, input) => {
+    const { service, check } = setup({ product: { ...PRODUCT, ...over } });
+    expect((await failure(service.validate('u1', { productId: 'p1', input }))).code).toBe(
       'PRODUCT_UNAVAILABLE',
     );
     expect(check).not.toHaveBeenCalled();

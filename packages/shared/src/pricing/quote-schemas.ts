@@ -2,6 +2,11 @@
 // carries a validated recipient from /recipients/validate (phase 5) to the quote. The quote
 // response never contains cost, maxCost or snapshot ids: those stay server-side.
 import { z } from 'zod';
+import {
+  INPUT_KEY_PATTERN,
+  MAX_INPUT_FIELDS,
+  RECIPIENT_SERVICE_KEYS,
+} from '../catalog/input-schema';
 import { NO_CONTROL_CHARS, ResourceIdSchema } from '../common-schemas';
 import { TiyinStringSchema } from '../money-schemas';
 import { PromoCodeInputSchema } from '../promo/promo-schemas';
@@ -41,20 +46,62 @@ export const VISIBLE_CHAR = new RegExp(
   'u',
 );
 
-export const RecipientSchema = z.strictObject({
-  username: z.string().regex(TG_USERNAME_PATTERN),
-  displayName: z
-    .string()
-    .trim()
-    .min(1)
-    .max(128)
-    .regex(NO_INVISIBLE_CHARS)
-    .refine((name) => VISIBLE_CHAR.test(name), {
-      message: 'a name needs at least one visible character',
-    }),
-  photoUrl: z.httpUrl().max(512).optional(),
-});
+/** A recipient's form values by field key, as a response carries them (`{ playerId, zone }`). */
+export const RecipientFieldsSchema = z.record(
+  z.string().regex(INPUT_KEY_PATTERN),
+  z.string().min(1).max(128),
+);
+export type RecipientFields = z.infer<typeof RecipientFieldsSchema>;
+
+/**
+ * A checked recipient as the token, the quote and the order STORE it: flat, the form's values under
+ * their field keys next to what the provider answered: `{ username, displayName }` for Telegram,
+ * `{ playerId, zone, displayName }` for a game. Flat on purpose: rows and tokens written before
+ * games existed keep their meaning, and the worker reads the form back by leaving out the
+ * RECIPIENT_SERVICE_KEYS. Which keys a product needs is its `inputSchema`'s business; here only
+ * the shape is fixed, plus one meaning: `username` is always a Telegram username.
+ */
+export const RecipientSchema = z
+  .object({
+    username: z.string().regex(TG_USERNAME_PATTERN).optional(),
+    displayName: z
+      .string()
+      .trim()
+      .min(1)
+      .max(128)
+      .regex(NO_INVISIBLE_CHARS)
+      .refine((name) => VISIBLE_CHAR.test(name), {
+        message: 'a name needs at least one visible character',
+      }),
+    photoUrl: z.httpUrl().max(512).optional(),
+  })
+  .catchall(z.string().min(1).max(128).regex(NO_INVISIBLE_CHARS))
+  .refine(
+    (recipient) => {
+      const keys = Object.keys(recipientFieldsOf(recipient));
+      return keys.length >= 1 && keys.length <= MAX_INPUT_FIELDS;
+    },
+    { message: 'a recipient needs its form fields' },
+  )
+  .refine(
+    (recipient) =>
+      !Object.hasOwn(recipient, 'providerRef') &&
+      Object.keys(recipientFieldsOf(recipient)).every((key) => INPUT_KEY_PATTERN.test(key)),
+    { message: 'not a form field key' },
+  );
 export type Recipient = z.infer<typeof RecipientSchema>;
+
+/** The form values of a stored recipient: everything but the RECIPIENT_SERVICE_KEYS. */
+export function recipientFieldsOf(
+  recipient: Readonly<Record<string, string | undefined>>,
+): RecipientFields {
+  return Object.fromEntries(
+    Object.entries(recipient).filter(
+      (entry): entry is [string, string] =>
+        entry[1] !== undefined && !RECIPIENT_SERVICE_KEYS.has(entry[0]),
+    ),
+  );
+}
 
 /**
  * The provider's own handle of a validated recipient (Fragment's `recipient` value, a supplier's
@@ -102,7 +149,19 @@ export const QuoteResponseSchema = z.object({
   discountTiyin: TiyinStringSchema,
   totalTiyin: TiyinStringSchema,
   expiresAt: z.iso.datetime(),
-  recipient: RecipientSchema.pick({ username: true, displayName: true }),
+  // Not strict, so a key added later does not break a tab that is already open.
+  recipient: z.object({
+    /** Only for a Telegram recipient. */
+    username: z.string().regex(TG_USERNAME_PATTERN).optional(),
+    displayName: RecipientSchema.shape.displayName,
+    /**
+     * A game recipient's form values, as in an order's `recipient.fields`. Optional both ways:
+     * - the API leaves it out for Telegram: web tabs opened before D-107 read this object strictly
+     *   ({ username, displayName }), so one more key would fail every Stars and Premium quote there;
+     * - a new web release may meet an API release that does not know the key yet.
+     */
+    fields: RecipientFieldsSchema.optional(),
+  }),
   currency: z.literal('UZS'),
 });
 export type QuoteResponse = z.infer<typeof QuoteResponseSchema>;

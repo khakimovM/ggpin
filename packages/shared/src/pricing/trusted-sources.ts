@@ -34,14 +34,20 @@ export function fxRateTrusted(fx: FxRateSourceRow, parents: readonly FxRateSourc
   );
 }
 
+// The labels each adapter's cost rows may carry. An adapter that is not listed prices nothing: a
+// supplier is added here together with its live cost source (games: the supplier's own label).
+const TRUSTED_COST_LABELS: ReadonlyMap<string, (source: string) => boolean> = new Map([
+  [FRAGMENT_COST_ADAPTER, isLiveFragmentCostSource],
+]);
+
 /**
- * True when a cost row may price where simulated prices are not allowed: a FRAGMENT row only with a
- * live Fragment label (K2). Rows of other adapters keep the earlier rule (anything but the
- * simulator, which `costSnapshotSimulated` refuses): no real supplier source exists yet.
+ * True when a cost row may price where simulated prices are not allowed: its adapter is in the
+ * allowlist above and the row carries one of that adapter's live labels (K2). Any other adapter or
+ * label (a fixture, a typo, a supplier without a live source yet) fails closed.
  */
 export function costSnapshotTrusted(snapshot: {
   readonly adapter: string;
   readonly source: string;
 }): boolean {
-  return snapshot.adapter !== FRAGMENT_COST_ADAPTER || isLiveFragmentCostSource(snapshot.source);
+  return TRUSTED_COST_LABELS.get(snapshot.adapter)?.(snapshot.source) ?? false;
 }

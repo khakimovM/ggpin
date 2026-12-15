@@ -11,6 +11,19 @@ describe('storedRecipientView: the recipient an order stores, read leniently (re
     });
   });
 
+  it('a game recipient: the name and every form value, our own keys left out', () => {
+    const stored = {
+      playerId: '0012345678',
+      zone: '0231',
+      displayName: 'Layla',
+      photoUrl: 'https://x.test/a.png',
+    };
+    expect(storedRecipientView(stored)).toEqual({
+      displayName: 'Layla',
+      fields: { playerId: '0012345678', zone: '0231' },
+    });
+  });
+
   it('a row of an older rule (a username today’s pattern refuses, unknown keys) is still read', () => {
     const stored = { username: 'old-name.1', displayName: 'Eski', legacy: true, v: 1 };
     expect(storedRecipientView(stored)).toEqual({

@@ -7,6 +7,7 @@ import { FixedWindowCounter } from '../../infra/redis/fixed-window-counter';
 import { PriceBookService } from '../pricing/price-book.service';
 import type { PricingSku } from '../pricing/price-book.types';
 import { customQtyRange, pickPricingSku } from '../pricing/pricing-sku';
+import { gameRecipientGap } from '../recipients/game-recipient';
 import { RecipientTokenStore } from '../recipients/recipient-token.store';
 import { toQuoteResponse } from './entities/quote.mapper';
 import { QuotesRepository, type QuoteProduct } from './quotes.repository';
@@ -63,6 +64,14 @@ export class QuotesService {
     // Same answer for unknown / expired / another user's / another product's token.
     const record = await this.tokens.resolve(body.recipientToken, userId, product.id);
     if (record === null) throw new AppError('RECIPIENT_INVALID');
+    // The form changed while the token lived: the purchase would refuse this recipient (410) and a
+    // new quote from the same token would end the same way. The customer checks the recipient again.
+    if (
+      product.deliveryType === 'GAME_ID' &&
+      gameRecipientGap(product.inputSchema, record.recipient) !== null
+    ) {
+      throw new AppError('RECIPIENT_INVALID');
+    }
 
     // Discount codes arrive in phase 10; until then any code is not a valid one.
     if (body.discountCode !== undefined) throw new AppError('CODE_INVALID');

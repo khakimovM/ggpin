@@ -1,4 +1,4 @@
-import { RecipientCheckResultSchema } from '@repo/shared';
+import { RecipientCheckResultSchema, recipientFieldsOf } from '@repo/shared';
 import {
   ADAPTER_CALL_TIMEOUT_MS,
   type FulfillmentAdapter,
@@ -89,11 +89,7 @@ export interface RecheckOptions {
 
 /** The input fields of a stored recipient: what the customer typed, not what we resolved. */
 export function inputOf(fields: Readonly<Record<string, string>>): Record<string, string> {
-  const input: Record<string, string> = {};
-  for (const [key, value] of Object.entries(fields)) {
-    if (key !== 'displayName' && key !== 'photoUrl') input[key] = value;
-  }
-  return input;
+  return recipientFieldsOf(fields);
 }
 
 /** A display name as compared: NFC, inner whitespace runs collapsed to one space, trimmed. */

@@ -1,4 +1,5 @@
 import { Logger } from '@nestjs/common';
+import type { QuoteForOrder } from '../orders.repository';
 import { BODY, IDEM, NOW, TX, failure, orderRow, quoteRow, setup } from './orders.fixtures';
 
 const WRITES = ['insert', 'ledger', 'used', 'commit', 'effects'];
@@ -116,10 +117,64 @@ describe('OrdersService.create: a Telegram quote without its providerRef', () =>
     expect(warn).not.toHaveBeenCalled();
   });
 
-  it('a product that is not delivered to a Telegram username is not held to it', async () => {
-    const quote = quoteRow({ providerRef: null, product: { deliveryType: 'VOUCHER' } });
-    const { service, calls } = setup({ quote });
+  it('a delivery type without a recipient rule is refused, even with a handle and a username', async () => {
+    const warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+    const product: QuoteForOrder['product'] = { deliveryType: 'VOUCHER', inputSchema: [] };
+    const { service, calls } = setup({ quote: quoteRow({ product }) });
+    expect((await failure(service.create('u1', IDEM, BODY))).code).toBe('QUOTE_EXPIRED');
+    expect(warn).toHaveBeenCalledWith(
+      'quote q1 of a VOUCHER product has no recipient rule: refused as expired',
+    );
+    expectNothingWritten(calls);
+  });
+
+  it('a Telegram recipient stored with a photo URL is bought like one without', async () => {
+    const photoUrl = 'https://x.test/a.png';
+    const recipient = { username: 'aziz_k', displayName: 'Aziz', photoUrl };
+    const { service, calls } = setup({ quote: quoteRow({ recipient }) });
     await service.create('u1', IDEM, BODY);
     expect(calls).toContain('commit');
+  });
+});
+
+// D-107: a game quote needs the provider's handle and every value its form asks for.
+describe('OrdersService.create: a game quote', () => {
+  const digits = (key: string, min: number, max: number) => ({
+    key,
+    type: 'digits',
+    min,
+    max,
+    label: `fields.${key}`,
+  });
+  const form = [digits('playerId', 5, 20), digits('zone', 3, 5)];
+  const recipient = { playerId: '0012345678', zone: '0231', displayName: 'Layla' };
+  const gameQuote = (over: Partial<QuoteForOrder> = {}) =>
+    quoteRow({ recipient, product: { deliveryType: 'GAME_ID', inputSchema: form }, ...over });
+
+  it('with its handle and both values is bought', async () => {
+    const { service, calls } = setup({ quote: gameQuote() });
+    await service.create('u1', IDEM, BODY);
+    expect(calls).toContain('commit');
+  });
+
+  it.each<[string, Partial<QuoteForOrder>, string]>([
+    ['no handle', { providerRef: null }, 'has no providerRef'],
+    ['no zone', { recipient: { playerId: '0012345678', displayName: 'L' } }, 'valid input.zone'],
+    ['a zone that is no number', { recipient: { ...recipient, zone: 'x231' } }, 'valid input.zone'],
+    ['a zone with spaces', { recipient: { ...recipient, zone: ' 0231' } }, 'valid input.zone'],
+    ['a key the form lacks', { recipient: { ...recipient, server: '77' } }, 'valid input.server'],
+    ['a key that is no text', { recipient: { ...recipient, server: 77 } }, 'readable recipient'],
+    ['no name', { recipient: { playerId: '0012345678', zone: '0231' } }, 'readable recipient'],
+    ['no form', { product: { deliveryType: 'GAME_ID', inputSchema: [] } }, 'readable form'],
+  ])('with %s: 410 QUOTE_EXPIRED, nothing written', async (_case, over, named) => {
+    const warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+    const { service, calls } = setup({ quote: gameQuote(over) });
+    expect((await failure(service.create('u1', IDEM, BODY))).code).toBe('QUOTE_EXPIRED');
+    expect(warn).toHaveBeenCalledTimes(1);
+    const logged = JSON.stringify(warn.mock.calls);
+    expect(logged).toContain(named);
+    expect(logged).not.toMatch(/0012345678|231|Layla/);
+    expectNothingWritten(calls);
+    expect(calls).not.toContain('balance');
   });
 });

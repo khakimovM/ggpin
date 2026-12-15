@@ -7,17 +7,19 @@
 import { z } from 'zod';
 import { DEFAULT_LOCALE, LOCALES } from '../auth/locale';
 import { SlugSchema } from '../catalog/catalog-schemas';
+import { INPUT_KEY_PATTERN, MAX_INPUT_FIELDS } from '../catalog/input-schema';
 import { NO_CONTROL_CHARS, ResourceIdSchema, pageQueryShape } from '../common-schemas';
 import { SignedTiyinStringSchema, TiyinStringSchema } from '../money-schemas';
 import { ORDER_STATUSES, orderStatusSchema } from '../order-state';
-import { RECIPIENT_TOKEN_PATTERN, RecipientSchema } from '../pricing/quote-schemas';
+import {
+  RECIPIENT_TOKEN_PATTERN,
+  RecipientFieldsSchema,
+  RecipientSchema,
+} from '../pricing/quote-schemas';
 
 const LocaleSchema = z.enum(LOCALES).default(DEFAULT_LOCALE);
 
 // ---- POST /recipients/validate -------------------------------------------------------------
-const INPUT_KEY_PATTERN = /^[a-z][A-Za-z0-9]{0,31}$/;
-const MAX_INPUT_FIELDS = 8;
-
 export const ValidateRecipientBodySchema = z.strictObject({
   productId: ResourceIdSchema,
   // Keys are the product's `inputSchema` field keys (`username` for a tgUsername field,
@@ -66,7 +68,7 @@ export type CreateOrderBody = z.infer<typeof CreateOrderBodySchema>;
  */
 export const OrderRecipientSchema = z.strictObject({
   displayName: z.string().min(1).max(128),
-  fields: z.record(z.string().regex(INPUT_KEY_PATTERN), z.string().min(1).max(128)),
+  fields: RecipientFieldsSchema,
 });
 export type OrderRecipient = z.infer<typeof OrderRecipientSchema>;
 
@@ -84,6 +86,12 @@ export const OrderSchema = z.strictObject({
   /** Localised like the catalog (recommendation Q-B: `?locale=uz|ru`, default uz). */
   productName: z.string().min(1),
   skuId: ResourceIdSchema.nullable(),
+  /**
+   * The pack's name, localised like `productName`; null for a free quantity. Optional because the
+   * API does not send it yet: this schema is strict, so a web release that knows the key must be
+   * live before the API adds it.
+   */
+  skuLabel: z.string().min(1).nullable().optional(),
   quantity: z.number().int().positive(),
   recipient: OrderRecipientSchema,
   priceTiyin: TiyinStringSchema,

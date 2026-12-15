@@ -334,9 +334,9 @@ redirect yo‘q, javob ≤ 256 KiB, har javob Zod bilan tekshiriladi, tanish bo�
 9. SA L1 — API allowlist’i (shared `trusted-sources.ts`, simulyator ruxsat etilmaganda): FX faqat
    `manual` (faqat `USDT_UZS` va `TON_USDT` uchun — ega `TON_UZS` ni o‘zi yozmaydi, SA L-b),
    juftlikning o‘z jonli yorlig‘i yoki ota-kurslari shu sinflardan bo‘lgan `derived:`;
-   `FRAGMENT` adapterining tannarxi faqat `live:fragment-usd:<narx>` yorlig‘i bilan. Boshqa
-   adapterlar (yetkazib beruvchilar, hozircha haqiqiysi yo‘q) uchun avvalgi qoida qoladi: faqat
-   `simulator` rad etiladi. Fixed-price watch (D-87 (5)) bu allowlist’ni qo‘llamaydi: API narx
+   `FRAGMENT` adapterining tannarxi faqat `live:fragment-usd:<narx>` yorlig‘i bilan. Ro‘yxatda
+   yo‘q adapter umuman narx bermaydi (D-107): yangi yetkazib beruvchi ulanganda jonli yorlig‘i
+   shu ro‘yxatga ataylab qo‘shiladi. Fixed-price watch (D-87 (5)) bu allowlist’ni qo‘llamaydi: API narx
    bermagan paket uchun u ko‘pi bilan ortiqcha alert beradi, zarar bermaydi.
 
 **Fragment tannarxi (K2, variant B)** — `adapters/fragment/fragment-cost.source.ts`:
@@ -469,8 +469,8 @@ qaytaradi) bajarilmaydi.
 **Qabul qiluvchi `providerRef`'i (audit L4).** Token yozuvida `providerRef` majburiy (yo‘q bo‘lsa token o‘qilmaydi). Yetkazishda `providerRef` bo‘lmagan
 buyurtma tekshirib bo‘lmaydi: adapter `prepare` da `RECIPIENT_GONE` qaytaradi (`hasProviderRef`), buyurtma FAILED + REFUND bo‘ladi; tekshiruvsiz to‘lov hech qachon.
 Saqlash joyi (ega qarori R3, 2026-11-12): `Quote.providerRef` va `Order.providerRef` (`String?`, ikkalasi o‘zgarmas: INSERT paytida yoziladi, keyin DB trigger'i NULL → qiymatni
-ham, qiymat → boshqasini ham rad etadi). S2: kotirovka yaratilganda token yozuvidagi `providerRef` `Quote.providerRef` ga yoziladi (`Quote.recipient` — strict `RecipientSchema` — ichiga
-**kirmaydi**); buyurtma yaratilganda quote'dan `Order.providerRef` ga ko‘chiriladi. DB INSERT qo‘riqchisi buni majburlaydi (Y6, Z4): buyurtmaning `userId`, `productId`, `skuId`, `quantity`, `recipient`, `providerRef`, `priceTiyin`, `costCurrency`, `costMinor`, `maxCostMinor`, `fxRateId` i kotirovkaniki bilan teng bo‘lmasa buyurtma yaratilmaydi (`GG001`): boshqa foydalanuvchi kotirovkasi bilan yoki boshqa narxda buyurtma ochib bo‘lmaydi, to‘lov mijoz tasdiqlagan odamdan boshqasiga ketmaydi. `Quote` da chegirma summasi ustuni yo‘q (faqat `discountCodeId`): kotirovkada chegirma kodi bo‘lmasa buyurtmaning `discountTiyin` i 0 bo‘lishi shart (`GG001`); kod bo‘lganda summa qanday bog‘lanishi chegirma kodlari bilan (10-bosqich) hal qilinadi. Muddati o‘tgan kotirovkadan (hatto ishlatilmagan bo‘lsa ham) buyurtma yaratilmaydi (`GG001`, R4-3): bu zaxira, xarid yo‘li muddatni o‘zi oldin tekshiradi va kotirovkani o‘sha tranzaksiyada ishlatilgan deb belgilaydi. **S2 mezoni:** `POST /orders` ikkalasini kotirovkadan ko‘chiradi, mijozdan olmaydi. Bu ichki maydon: hech qanday API javobiga va logga chiqmaydi (`quote.mapper.ts` uni tanlamaydi;
+ham, qiymat → boshqasini ham rad etadi). S2: kotirovka yaratilganda token yozuvidagi `providerRef` `Quote.providerRef` ga yoziladi (`Quote.recipient` ichiga **kirmaydi**: `RecipientSchema`
+forma kalitlari orasida `providerRef` ni rad etadi); buyurtma yaratilganda quote'dan `Order.providerRef` ga ko‘chiriladi. DB INSERT qo‘riqchisi buni majburlaydi (Y6, Z4): buyurtmaning `userId`, `productId`, `skuId`, `quantity`, `recipient`, `providerRef`, `priceTiyin`, `costCurrency`, `costMinor`, `maxCostMinor`, `fxRateId` i kotirovkaniki bilan teng bo‘lmasa buyurtma yaratilmaydi (`GG001`): boshqa foydalanuvchi kotirovkasi bilan yoki boshqa narxda buyurtma ochib bo‘lmaydi, to‘lov mijoz tasdiqlagan odamdan boshqasiga ketmaydi. `Quote` da chegirma summasi ustuni yo‘q (faqat `discountCodeId`): kotirovkada chegirma kodi bo‘lmasa buyurtmaning `discountTiyin` i 0 bo‘lishi shart (`GG001`); kod bo‘lganda summa qanday bog‘lanishi chegirma kodlari bilan (10-bosqich) hal qilinadi. Muddati o‘tgan kotirovkadan (hatto ishlatilmagan bo‘lsa ham) buyurtma yaratilmaydi (`GG001`, R4-3): bu zaxira, xarid yo‘li muddatni o‘zi oldin tekshiradi va kotirovkani o‘sha tranzaksiyada ishlatilgan deb belgilaydi. **S2 mezoni:** `POST /orders` ikkalasini kotirovkadan ko‘chiradi, mijozdan olmaydi. Bu ichki maydon: hech qanday API javobiga va logga chiqmaydi (`quote.mapper.ts` uni tanlamaydi;
 `docs/04` o‘zgarmaydi). `NULL` — shu maydon paydo bo‘lishidan oldingi yozuv: yetkazish uni `RECIPIENT_GONE` bilan rad etadi.
 
 **Kuzatuv: `notify` va deploy tartibi (review F10, audit L2).** `ORDER_*` kindlari va fulfillment alertlari `notify` navbatiga tushganda API konsumeri hozircha

@@ -3,7 +3,6 @@ import {
   DEFAULT_LOCALE,
   purchaseShortfall,
   quoteCostWithinTonLimit,
-  storedRecipientView,
   totalAfterDiscount,
   type CreateOrderBody,
   type CreateOrderResponse,
@@ -20,6 +19,7 @@ import { FixedWindowCounter } from '../../infra/redis/fixed-window-counter';
 import { isUniqueViolation } from '../payments/db-errors';
 import { toOrderDetail, toOrderDto } from './entities/order.mapper';
 import { OrderEffects } from './order-effects';
+import { recipientGap } from './order-recipient-gate';
 import { replayOf } from './order-replay';
 import { orderRequestHash } from './order-request-hash';
 import {
@@ -57,8 +57,8 @@ class QuoteUseLostError extends Error {
  * The purchase is ONE transaction under the user's wallet row lock (`SELECT ... FOR UPDATE` on
  * Wallet, rules/20; not Serializable), so every purchase of a user, and the D-41 freeze written
  * under the same lock, runs one at a time: lock -> replay by (user, key) -> own quote (404) ->
- * blocked / frozen (403) -> used (409 + orderId) -> expired, or a Telegram quote without its
- * providerRef (410) -> balance (422, nothing written) -> Order(PAID) + OrderEvent +
+ * blocked / frozen (403) -> used (409 + orderId) -> expired, or a recipient fulfillment could not
+ * re-check (410) -> balance (422, nothing written) -> Order(PAID) + OrderEvent +
  * LedgerEntry(PURCHASE) of what the stored order costs + quote usedAt. The replay comes before
  * every quote check (D-49): a retry whose answer was lost gets its order back even after the quote
  * expired, and a twin request under the same key finds the first one's order once it holds the
@@ -202,20 +202,13 @@ export class OrdersService {
     if (gate.purchaseFrozen) throw new AppError('PURCHASE_FROZEN');
   }
 
-  // Fulfillment re-checks a Telegram recipient by its provider handle before paying (CLAUDE.md
-  // invariant 8). A quote without one (older than S2, or written by hand) cannot be re-checked, so
-  // it is refused like an expired one and the client asks for a new quote (audit L2). A handle of
-  // spaces is no handle (re-audit N2), and a recipient without a readable username has nothing to
-  // re-check it against (review M3). The log names the quote only: nothing of the recipient.
+  // A recipient fulfillment could not re-check before paying (order-recipient-gate.ts) is refused
+  // like an expired quote: the client asks for a new one (audit L2). The log names the quote and
+  // what is missing, nothing of the recipient.
   private assertRecipientCheckable(quote: QuoteForOrder): void {
-    if (quote.product.deliveryType !== 'TG_USERNAME') return;
-    const hasRef = (quote.providerRef ?? '').trim() !== '';
-    const hasUsername = storedRecipientView(quote.recipient)?.fields['username'] !== undefined;
-    if (hasRef && hasUsername) return;
-    const missing = hasRef ? 'username' : 'providerRef';
-    this.logger.warn(
-      `quote ${quote.id} of a Telegram product has no ${missing}: refused as expired`,
-    );
+    const gap = recipientGap(quote);
+    if (gap === null) return;
+    this.logger.warn(`quote ${quote.id} ${gap}: refused as expired`);
     throw new AppError('QUOTE_EXPIRED');
   }
 

@@ -37,12 +37,16 @@ describe('fxRateTrusted', () => {
 });
 
 describe('costSnapshotTrusted', () => {
-  it('a FRAGMENT cost needs a live Fragment label; other adapters keep the old rule', () => {
+  it('a FRAGMENT cost needs a live Fragment label; an adapter not in the allowlist is refused', () => {
     expect(costSnapshotTrusted({ adapter: 'FRAGMENT', source: 'live:fragment-usd:15000' })).toBe(
       true,
     );
     expect(costSnapshotTrusted({ adapter: 'FRAGMENT', source: 'fixture' })).toBe(false);
-    expect(costSnapshotTrusted({ adapter: 'RESELLER_STARS', source: 'fixture' })).toBe(true);
+    for (const adapter of ['RESELLER_STARS', 'MOOGOLD', 'fragment', 'constructor']) {
+      for (const source of ['fixture', 'live:fragment-usd:15000']) {
+        expect(costSnapshotTrusted({ adapter, source })).toBe(false);
+      }
+    }
   });
 });
 

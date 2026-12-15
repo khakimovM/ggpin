@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { ProductInput } from '../catalog/input-schema';
+import { ProductInputSchema, type ProductInput } from '../catalog/input-schema';
 import { RECIPIENT_CHECK_RETENTION_SEC } from '../queues';
 import {
   RECIPIENT_CHECK_REUSE_MS,
@@ -81,6 +81,63 @@ describe('normalizeRecipientInput', () => {
     expect(normalizeRecipientInput(TG, { username: 'aziz_k', constructor: 'x' })).toMatchObject({
       ok: false,
     });
+  });
+});
+
+describe('digits fields (D-107)', () => {
+  const digits = (key: string, min: number, max: number) => ({
+    key,
+    type: 'digits' as const,
+    min,
+    max,
+    label: 'fields.playerId',
+  });
+  const MLBB: ProductInput = [digits('playerId', 5, 20), digits('zone', 3, 5)];
+
+  it('keeps the id as text: leading zeros and more digits than a number holds', () => {
+    const input = { playerId: ' 00123456789012345678 ', zone: '0231' };
+    expect(normalizeRecipientInput(MLBB, input)).toEqual({
+      ok: true,
+      input: { playerId: '00123456789012345678', zone: '0231' },
+    });
+  });
+
+  it('counts digits, both ends included', () => {
+    const ok = (zone: string) => normalizeRecipientInput([digits('zone', 3, 5)], { zone }).ok;
+    expect(['12', '123', '12345', '123456'].map(ok)).toEqual([false, true, true, false]);
+  });
+
+  it('takes ASCII digits only', () => {
+    // The last two: Arabic-Indic and fullwidth digits.
+    for (const zone of [
+      '12a4',
+      '-123',
+      '1.23',
+      '1e3',
+      '12 34',
+      '\u0661\u0662\u0663',
+      '\uff11\uff12\uff13',
+    ]) {
+      expect(normalizeRecipientInput([digits('zone', 3, 5)], { zone })).toEqual({
+        ok: false,
+        issues: [{ path: 'input.zone', code: 'invalid_format' }],
+      });
+    }
+  });
+
+  it('a form refuses our own keys, a non-Telegram "username" and impossible bounds', () => {
+    expect(ProductInputSchema.safeParse(MLBB).success).toBe(true);
+    for (const bad of [
+      digits('displayName', 3, 5),
+      digits('photoUrl', 3, 5),
+      digits('providerRef', 3, 5),
+      digits('username', 3, 5),
+      digits('zone', 5, 3),
+      digits('zone', 0, 3),
+      digits('zone', 3, 33),
+    ]) {
+      expect(ProductInputSchema.safeParse([bad]).success, JSON.stringify(bad)).toBe(false);
+    }
   });
 });
 

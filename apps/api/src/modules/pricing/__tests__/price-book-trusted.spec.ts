@@ -12,8 +12,8 @@ import {
 silenceRefusalLogs();
 
 // SA L1 (K1/K2 audit): where simulated prices are not allowed, only trusted classes price — FX:
-// the owner's `manual`, the pair's live label, or a derived TON_UZS of two such parents; a FRAGMENT
-// cost: a live Fragment label only. Other adapters' costs keep the earlier rule (no simulator).
+// the owner's `manual`, the pair's live label, or a derived TON_UZS of two such parents; a cost: a
+// live Fragment label of the FRAGMENT adapter. An adapter outside the allowlist prices nothing.
 // CR minor 4: the derived TON_UZS is re-checked against its parents (derivedFxProblem).
 const prod = { NODE_ENV: 'production' } as const;
 const tonUsdt = fx({ id: 'p_ton', pair: 'TON_USDT', rate: '3.2', source: 'live:tonapi+binance' });
@@ -52,15 +52,17 @@ describe('PriceBookService: trusted price sources (SA L1)', () => {
     await expectRefused(book.price(request()), 'TON_UZS rate refused: untrusted source');
   });
 
-  it('a FRAGMENT cost must carry a live Fragment label; another adapter keeps the old rule', async () => {
+  it('a cost must carry a live label of an allowlisted adapter', async () => {
     for (const source of ['fixture', 'fragment', 'live:fragment-usd:']) {
       const book = priceBook({ rates: ownerTonUzs(), snapshots: [snapshot({ source })] }, prod);
       await expectRefused(book.price(request()), 'cost snapshot from an untrusted source refused');
     }
-    const reseller = snapshot({ adapter: 'RESELLER_STARS', source: 'fixture' });
-    await expect(
-      priceBook({ rates: ownerTonUzs(), snapshots: [reseller] }, prod).price(request()),
-    ).resolves.toBeDefined();
+    // Not even under Fragment's own live label: the label belongs to the adapter.
+    for (const source of ['fixture', 'live:fragment-usd:15000']) {
+      const other = snapshot({ adapter: 'RESELLER_STARS', source });
+      const book = priceBook({ rates: ownerTonUzs(), snapshots: [other] }, prod);
+      await expectRefused(book.price(request()), 'cost snapshot from an untrusted source refused');
+    }
   });
 
   it('is not applied where simulated prices are allowed (tests, dev opt-in)', async () => {

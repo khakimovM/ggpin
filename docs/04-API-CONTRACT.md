@@ -319,6 +319,9 @@ belgi sifatida qidiriladi. Bo‘sh `q` — filtrsiz.
   kodlar soni. Ro‘yxatda `inStock = stock > 0` (cheksizda `true`).
 - `description` / `help` tarjimasi bo‘lmasa `null` (boshqa tilga almashtirilmaydi).
 - `inputSchema` maydon `label`i — `packages/i18n` kaliti; matn klientda tarjima qilinadi.
+- `inputSchema` maydon turlari: `{ key, type: "tgUsername", label }` va `{ key, type: "digits", min, max, label }` (D-107 (1)).
+  `digits` — faqat ASCII raqamlardan iborat matn, `min..max` — raqamlar soni (qiymat emas). ID hech qachon songa aylantirilmaydi:
+  boshidagi nollar saqlanadi.
 
 **`GET /catalog/banners?locale=ru`** → `data` massiv (sahifalanmaydi, ko‘pi bilan 20; admin boshqaradi — «Admin» →
 «Bannerlar»): faqat `isActive` bannerlar, `sortOrder` o‘sish tartibida (teng bo‘lsa `id`), so‘ralgan tilda:
@@ -378,8 +381,9 @@ domen invarianti 8: foydalanuvchi ko‘rgan ism bilan kotirovka va buyurtma o‘
 - `tgUsername` qiymati tekshiruvdan oldin normallashtiriladi: atrofidagi bo‘shliqlar va bitta boshlang‘ich `@` olib tashlanadi, harflar
   kichik qilinadi (Telegram username katta-kichik harfni farqlamaydi). `@Aziz_K` va `aziz_k` — bitta qabul qiluvchi; kotirovkadagi
   `recipient.username` shu normallashgan shaklda (`aziz_k`) qaytadi.
-- 5-bosqichda mahsulot formasi aynan bitta `tgUsername` maydonidan iborat bo‘lishi kerak; boshqa forma (maydonsiz yoki o‘yin maydonlari)
-  hozircha tekshirilmaydi — `422 PRODUCT_UNAVAILABLE`.
+- `digits` qiymatida atrofidagi bo‘shliqlar olib tashlanadi, qolgani faqat ASCII raqam va `min..max` uzunlikda bo‘lishi shart (D-107 (1)).
+- Tekshiriladigan formalar: `TG_USERNAME` — aynan bitta `tgUsername` maydoni, kaliti `username`; `GAME_ID` — kamida bitta maydon, `username` kalitisiz. Boshqa
+  forma yoki yetkazish turi — `422 PRODUCT_UNAVAILABLE`.
 - Tekshiruv tartibi: body shakli → limit → mahsulot → `input` qiymati → bir vaqtda bitta tekshiruv → ta’minotchi so‘rovi → token.
   Shakli noto‘g‘ri body limitga kirmaydi, qiymati noto‘g‘ri `input` kiradi. Token faqat qabul qiluvchi topilganda yoziladi.
 - Bir foydalanuvchida bir vaqtda faqat **bitta** tekshiruv ishlaydi: birinchisi tugamasdan yuborilgan ikkinchisi — `429 RATE_LIMITED`
@@ -467,6 +471,10 @@ Body `strict`: noma’lum kalit — `400`. `userId` hech qachon body'da emas, fa
 
 - Kotirovka **10 daqiqa** amal qiladi (`expiresAt`) va shu foydalanuvchiga bog‘langan: narx
   shu paytda qulflanadi. Javobda tannarx, kurs, ustama yoki ichki id'lar **yo‘q**.
+- `recipient` (D-107 (2)): `displayName` — tekshiruvda topilgan nom. Telegram mahsulotlarida `username` bor, `fields` **hozircha
+  yuborilmaydi**: eski ochiq web tab’larning sxemasi strict, notanish kalit kotirovkani rad ettiradi. O‘yinda `username` yo‘q,
+  `fields` — mahsulot formasi kalitlari (buyurtmadagi `recipient.fields` bilan bir xil shakl):
+  `{ "displayName": "SardorPRO", "fields": { "playerId": "84512376", "zone": "2051" } }`.
 - `totalTiyin = priceTiyin − discountTiyin`.
 - **Chegirma kodi (10-bosqich S6, D-72 (5)).** `discountCode` — foydalanuvchining o‘z kodi (`POST /discounts/codes` bergani). Kod
   `normalizePromoCode` bilan normallashtiriladi (bo‘shliq, defis, ko‘rinmas format belgilari (Unicode Cf), katta-kichik harf,
@@ -509,7 +517,7 @@ Xatolar:
 | 404    | `NOT_FOUND`                                  | `productId` mavjud emas; cookie sessiyada CSRF sarlavhasi/`Origin` yo‘q yoki noto‘g‘ri (D-26)                                                                         |
 | 422    | `PRODUCT_UNAVAILABLE`                        | mahsulot faol emas; `skuId` shu mahsulotning faol paketi emas (noma’lum, nofaol yoki boshqa mahsulotniki)                                                             |
 | 422    | `QTY_OUT_OF_RANGE` + `details: { min, max }` | erkin miqdor katalogdagi `minQty..maxQty` oralig‘idan tashqarida (`details` — shu amaldagi oraliq). Erkin miqdori yo‘q mahsulotda `details: { min: null, max: null }` |
-| 422    | `RECIPIENT_INVALID`                          | token noma’lum, muddati o‘tgan, boshqa foydalanuvchiniki yoki boshqa mahsulotniki (javob bir xil)                                                                     |
+| 422    | `RECIPIENT_INVALID`                          | token noma’lum, muddati o‘tgan, boshqa foydalanuvchiniki yoki boshqa mahsulotniki; o‘yin formasi token olingandan keyin o‘zgargan (javob bir xil)                     |
 | 422    | `CODE_INVALID`                               | `discountCode` noma’lum, boshqa foydalanuvchiniki (holatidan qat’i nazar) yoki normallashtirib bo‘lmaydi (javob bir xil); S6 gacha — har qanday `discountCode`        |
 | 422    | `CODE_ALREADY_USED`                          | o‘zining kodi boshqa buyurtmada ishlatilgan (S6 dan); muddatdan oldin tekshiriladi                                                                                    |
 | 422    | `CODE_EXPIRED`                               | o‘zining ishlatilmagan kodining muddati o‘tgan (S6 dan)                                                                                                               |
@@ -618,7 +626,7 @@ konvert shaklida (`success:false`) bo‘lmasin (devops). Javob shakli o‘zgarma
 | 404    | `NOT_FOUND`                                               | kotirovka yo‘q yoki boshqa foydalanuvchiniki                                                            |
 | 409    | `IDEMPOTENCY_CONFLICT`                                    | bir xil kalit, boshqa body                                                                              |
 | 409    | `QUOTE_ALREADY_USED` + `{ orderId }` (tavsiya)            | kotirovka boshqa kalit bilan allaqachon ishlatilgan                                                     |
-| 410    | `QUOTE_EXPIRED`                                           | kotirovka muddati tugagan                                                                               |
+| 410    | `QUOTE_EXPIRED`                                           | kotirovka muddati tugagan yoki uning qabul qiluvchisi yetkazishga yaroqsiz (pul yechilmaydi)            |
 | 422    | `INSUFFICIENT_BALANCE` + `{balance, required, shortfall}` | balans yetmaydi; hech narsa yozilmaydi                                                                  |
 | 422    | `CODE_ALREADY_USED`                                       | kotirovkadagi chegirma kodini shu orada boshqa buyurtma ishlatdi; hech narsa yozilmaydi (10-bosqich S6) |
 | 429    | `RATE_LIMITED` + `Retry-After`                            | foydalanuvchiga 10 buyurtma/daqiqa                                                                      |
