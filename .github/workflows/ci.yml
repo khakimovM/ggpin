@@ -6,12 +6,36 @@ on:
 # caches and the artifact upload need no more than contents: read.
 permissions:
   contents: read
+# A new push to a pull request cancels the run of the previous one. Runs on main are never
+# cancelled: the release gate (release.yml) needs a finished run for every commit it releases.
+concurrency:
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
-  verify:
+  # Which e2e suites this change needs (scripts/ci/affected.mjs). A pull request runs only those;
+  # a push to main runs all of them. `verify`, `e2e-web` and `e2e-webkit` are required checks and
+  # release gates, so those jobs always run and fail when this one failed: a skipped required job
+  # would count as green.
+  changes:
     runs-on: ubuntu-latest
-    # A green run takes about 28 minutes (2026-12-07, after phases 10 and 11). The ceiling stops a
-    # hung suite (an open handle keeps Jest alive forever) from holding the PR for the 6-hour default.
-    timeout-minutes: 45
+    timeout-minutes: 5
+    outputs:
+      backend: ${{ steps.affected.outputs.backend }}
+      web: ${{ steps.affected.outputs.web }}
+      admin: ${{ steps.affected.outputs.admin }}
+      webkit: ${{ steps.affected.outputs.webkit }}
+      lighthouse: ${{ steps.affected.outputs.lighthouse }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with: { fetch-depth: 0, persist-credentials: false }
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with: { node-version: 24 }
+      - id: affected
+        run: node scripts/ci/affected.mjs
+  # Lint, typecheck and every unit test, always in full: about 7 minutes.
+  unit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
     services:
       postgres:
         image: postgres:16-alpine
@@ -40,9 +64,69 @@ jobs:
           bash deploy/vps/preflight-witness-test.sh
       - run: npm ci
       - run: npm run verify
+  # The API, worker, flow and DB e2e suites. Each entry has its own Postgres and Redis, so entries
+  # cannot touch each other's rows; inside one entry the files still run one at a time.
+  backend-e2e:
+    name: backend-e2e (${{ matrix.suite.name }})
+    needs: changes
+    if: needs.changes.outputs.backend != '[]'
+    runs-on: ubuntu-latest
+    # The ceiling stops a hung suite (an open handle keeps Jest alive forever).
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: ${{ fromJSON(needs.changes.outputs.backend) }}
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env: { POSTGRES_USER: ggpin, POSTGRES_PASSWORD: ggpin, POSTGRES_DB: ggpin_test }
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U ggpin" --health-interval 5s --health-retries 10
+      redis:
+        image: redis:7.4.12-alpine
+        ports: ['6379:6379']
+    env:
+      DATABASE_URL: postgresql://ggpin:ggpin@localhost:5432/ggpin_test
+      REDIS_URL: redis://localhost:6379
+      FULFILLMENT_DRY_RUN: 'true'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - run: npx turbo run build --filter="@repo/db"
       - run: npm run db:deploy
-      # web e2e (Playwright) has its own job below: it needs browsers, not Postgres/Redis.
-      - run: npx turbo run test:e2e --concurrency=1 --filter="!web"
+      - name: Run the suite
+        env:
+          FILTERS: ${{ matrix.suite.filters }}
+          ARGS: ${{ matrix.suite.args }}
+        # Unquoted on purpose: both are word lists written by scripts/ci/affected.mjs.
+        run: npx turbo run test:e2e --concurrency=1 $FILTERS ${ARGS:+-- $ARGS}
+  # Required check and release gate: the unit job and every selected backend and admin suite are
+  # green.
+  verify:
+    needs: [changes, unit, backend-e2e, e2e-admin]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: All parts are green
+        env:
+          CHANGES: ${{ needs.changes.result }}
+          UNIT: ${{ needs.unit.result }}
+          BACKEND: ${{ needs.backend-e2e.result }}
+          SELECTED: ${{ needs.changes.outputs.backend }}
+          ADMIN: ${{ needs.e2e-admin.result }}
+          ADMIN_SELECTED: ${{ needs.changes.outputs.admin }}
+        run: |
+          echo "changes=$CHANGES unit=$UNIT backend-e2e=$BACKEND selected=$SELECTED"
+          echo "e2e-admin=$ADMIN selected=$ADMIN_SELECTED"
+          [ "$CHANGES" = success ] || exit 1
+          [ "$UNIT" = success ] || exit 1
+          [ "$BACKEND" = success ] || { [ "$BACKEND" = skipped ] && [ "$SELECTED" = '[]' ]; } || exit 1
+          [ "$ADMIN" = success ] || { [ "$ADMIN" = skipped ] && [ "$ADMIN_SELECTED" = '[]' ]; }
   # P11-S6-H: production DB roles + grants (roles.sql, migrate as ggpin_owner, grants.sql,
   # verify-roles) on the pinned Postgres image with the production conf/hba, the forward-only and
   # upgrade-path migration checks against the base commit (code review m4), then the Redis ACL
@@ -77,10 +161,18 @@ jobs:
         run: |
           case "$BASE_SHA" in 0000000000000000000000000000000000000000) BASE_SHA= ;; esac
           BASE_SHA="$BASE_SHA" bash .github/scripts/roles-ci.sh
-  e2e-web:
+  # The full matrix (3,617 tests, 2026-12-15) took an hour on one machine, so it is split into
+  # shards; a change of the API or worker alone runs only the real-API journeys.
+  web-shard:
+    name: web-shard (${{ matrix.part.name }})
+    needs: changes
+    if: needs.changes.outputs.web != '[]'
     runs-on: ubuntu-latest
-    # The full matrix (about 2,500 tests on 2 workers) needs about 55 minutes with the builds (2026-12-07).
-    timeout-minutes: 90
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ${{ fromJSON(needs.changes.outputs.web) }}
     # Journey 4 runs against the real API: it needs Postgres and Redis. The e2e database is
     # created and migrated by the Playwright setup project (it is not ggpin_test, which the backend
     # suites clear); Redis DB 13 is used by the test API.
@@ -121,19 +213,38 @@ jobs:
         if: steps.playwright-cache.outputs.cache-hit == 'true'
         run: npx playwright install-deps chromium
         working-directory: apps/web
-      - run: npm run test:e2e -w web
+      - run: npx playwright test ${{ matrix.part.args }}
+        working-directory: apps/web
       - name: Upload Playwright report
         if: failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: playwright-report
+          name: playwright-report-web-${{ strategy.job-index }}
           path: apps/web/playwright-report
           retention-days: 7
+  # Required check and release gate: every selected shard is green.
+  e2e-web:
+    needs: [changes, web-shard]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: All shards are green
+        env:
+          CHANGES: ${{ needs.changes.result }}
+          SHARDS: ${{ needs.web-shard.result }}
+          SELECTED: ${{ needs.changes.outputs.web }}
+        run: |
+          echo "changes=$CHANGES web-shard=$SHARDS selected=$SELECTED"
+          [ "$CHANGES" = success ] || exit 1
+          [ "$SHARDS" = success ] || { [ "$SHARDS" = skipped ] && [ "$SELECTED" = '[]' ]; }
   # WebKit is the engine behind Safari and Telegram on iOS. It is its own job, not a part of
-  # e2e-web: that job is already near its 60-minute ceiling, and a WebKit run (the component
+  # the web shards: those install Chromium only, and a WebKit run (the component
   # gallery and the public pay page, about 80 tests) needs only the web build, no Postgres and no
   # Redis. The Playwright config adds the `webkit-390` project when PW_WEBKIT=1.
-  e2e-webkit:
+  webkit-run:
+    needs: changes
+    if: needs.changes.outputs.webkit != 'false'
     runs-on: ubuntu-latest
     # About 10 minutes: install, build of web and its packages, then the WebKit project.
     timeout-minutes: 25
@@ -170,12 +281,35 @@ jobs:
           name: playwright-report-webkit
           path: apps/web/playwright-report
           retention-days: 7
+  # Required check and release gate: the WebKit run is green, or this change does not need it.
+  e2e-webkit:
+    needs: [changes, webkit-run]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: The WebKit run is green
+        env:
+          CHANGES: ${{ needs.changes.result }}
+          RUN: ${{ needs.webkit-run.result }}
+          SELECTED: ${{ needs.changes.outputs.webkit }}
+        run: |
+          echo "changes=$CHANGES webkit-run=$RUN selected=$SELECTED"
+          [ "$CHANGES" = success ] || exit 1
+          [ "$RUN" = success ] || { [ "$RUN" = skipped ] && [ "$SELECTED" = false ]; }
   # The admin SPA (phase 9): its production build must refuse the mock API and ship none of it
   # (prod-build-check), and its journeys run on the Vite dev server with the in-browser mock (the
   # only place mocks are allowed). No Postgres, no Redis: the mock answers every admin request.
   e2e-admin:
+    name: e2e-admin (${{ matrix.shard }})
+    needs: changes
+    if: needs.changes.outputs.admin != '[]'
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(needs.changes.outputs.admin) }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -201,75 +335,52 @@ jobs:
         if: steps.playwright-cache.outputs.cache-hit == 'true'
         run: npx playwright install-deps chromium
         working-directory: apps/admin
-      - run: npx playwright test
+      - run: npx playwright test --shard=${{ matrix.shard }}
         working-directory: apps/admin
       - name: Upload Playwright report
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: playwright-report-admin
+          name: playwright-report-admin-${{ strategy.job-index }}
           path: apps/admin/playwright-report
           retention-days: 7
   # Lighthouse gate of the website (phase 8): Performance and Accessibility >= 90 on every page,
   # SEO on every indexable page, uz and ru, mobile and desktop, median of 3 runs. Runs only when
-  # something the website is built from changed (a skipped step still gives a green check, so the
-  # job can be a required check).
+  # something the website is built from changed. Not a required check.
   lighthouse-web:
+    needs: changes
+    if: needs.changes.outputs.lighthouse == 'true'
     runs-on: ubuntu-latest
     # The final 14 pages x 2 form factors x 3 runs are 84 Lighthouse runs, about 15 seconds each
     # (about 20 minutes), plus install and build. The ceiling stops a hung Chrome.
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with: { fetch-depth: 0 }
-      - name: Did the website change
-        id: changes
-        env:
-          EVENT_NAME: ${{ github.event_name }}
-          BASE_REF: ${{ github.base_ref }}
-        run: |
-          if [ "$EVENT_NAME" != "pull_request" ]; then
-            echo "run=true" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          # Fail closed: if the diff cannot be computed the job fails, it never skips silently.
-          files=$(git diff --name-only "origin/$BASE_REF"...HEAD) || exit 1
-          if printf '%s\n' "$files" | grep -qE '^(apps/web/|packages/(ui|i18n|shared)/|package-lock\.json$|\.github/workflows/ci\.yml$)'; then
-            echo "run=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "run=false" >> "$GITHUB_OUTPUT"
-            echo "The website did not change: Lighthouse skipped."
-          fi
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
-        if: steps.changes.outputs.run == 'true'
         with: { node-version: 24, cache: npm }
       - run: npm ci
-        if: steps.changes.outputs.run == 'true'
       # The packages web is built from (shared compiles to dist); the production build of web
       # itself is made by the Lighthouse script (--build) with its own public URLs.
       - run: npx turbo run build --filter="web^..."
-        if: steps.changes.outputs.run == 'true'
       # Same cache key as e2e-web: both need only Chromium.
       - name: Cache Playwright browsers
         id: playwright-cache
-        if: steps.changes.outputs.run == 'true'
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
       - name: Install Playwright browsers
-        if: steps.changes.outputs.run == 'true' && steps.playwright-cache.outputs.cache-hit != 'true'
+        if: steps.playwright-cache.outputs.cache-hit != 'true'
         run: npx playwright install --with-deps chromium
         working-directory: apps/web
       - name: Install Playwright system dependencies
-        if: steps.changes.outputs.run == 'true' && steps.playwright-cache.outputs.cache-hit == 'true'
+        if: steps.playwright-cache.outputs.cache-hit == 'true'
         run: npx playwright install-deps chromium
         working-directory: apps/web
       - name: Lighthouse
-        if: steps.changes.outputs.run == 'true'
         run: npm run lighthouse -w web -- --build
       - name: Upload Lighthouse report
-        if: always() && steps.changes.outputs.run == 'true'
+        if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: lighthouse-report
