@@ -88,7 +88,7 @@ describe('S7 review M2: priced by the first HEALTHY enabled route', () => {
     const pack = candidate({
       productId: 'p-pack',
       routes: [{ adapter: 'RESELLER_STARS', isEnabled: true }],
-      skus: [{ id: 'm-3', quantity: 3, isActive: true }],
+      skus: [{ id: 'm-3', quantity: 3, supplierSku: null, isActive: true }],
     });
     const store = new FakeCostStore([disabled, pack]);
     await runWith(store, ['RESELLER_STARS']);

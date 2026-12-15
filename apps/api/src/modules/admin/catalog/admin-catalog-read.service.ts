@@ -31,6 +31,7 @@ const toPricingSku = (sku: AdminProductDetailSource['skus'][number]): PricingSku
   markupBps: sku.markupBps,
   minMarginTiyin: sku.minMarginTiyin,
   fixedPriceTiyin: sku.fixedPriceTiyin,
+  supplierSku: sku.supplierSku,
 });
 
 /**

@@ -29,6 +29,7 @@ export interface CostCandidate {
   readonly skus: readonly {
     readonly id: string;
     readonly quantity: number;
+    readonly supplierSku: string | null;
     readonly isActive: boolean;
   }[];
 }
@@ -40,6 +41,8 @@ export interface NewCostSnapshot {
   readonly currency: CostCurrency;
   readonly basisQuantity: number;
   readonly costMinor: bigint;
+  /** The supplier code the price was asked for; null when the row is not priced by a code. */
+  readonly supplierSku: string | null;
   readonly source: string;
 }
 
@@ -94,7 +97,10 @@ export class PricingSyncRepository {
           orderBy: [{ priority: 'asc' }, { id: 'asc' }],
           select: { adapter: true, isEnabled: true },
         },
-        skus: { orderBy: { id: 'asc' }, select: { id: true, quantity: true, isActive: true } },
+        skus: {
+          orderBy: { id: 'asc' },
+          select: { id: true, quantity: true, supplierSku: true, isActive: true },
+        },
       },
     });
     return products.map(({ id, ...rest }) => ({ productId: id, ...rest }));

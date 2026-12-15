@@ -8,6 +8,7 @@ import {
 } from '@repo/db';
 import {
   COST_CURRENCIES,
+  costPricedBySupplierSku,
   orderStatusReasonSchema,
   orderStatusSchema,
   type CostCurrency,
@@ -16,6 +17,7 @@ import {
 } from '@repo/shared';
 import { PrismaService } from '../infra/prisma/prisma.service';
 import { latestHeldAtMs } from '../ton/held-at';
+import { isTonPaid, type SupplierCode } from './fulfill-steps';
 
 // Order reads and status moves of the fulfillment core. Every move goes through @repo/db
 // (`transitionOrder`, `failAndRefundOrder`): the state machine of order-state.ts, a compare-and-set
@@ -39,6 +41,8 @@ export interface RunOrder {
   readonly maxCostMinor: bigint;
   readonly priceTiyin: bigint;
   readonly discountTiyin: bigint;
+  /** The supplier code the quote was priced for; null when no code priced it (Fragment, Stars). */
+  readonly supplierCode: SupplierCode | null;
   /** When the order (and with it the customer's recipient confirmation) was made. */
   readonly createdAt: Date;
 }
@@ -73,6 +77,7 @@ export class OrderStateRepository {
       include: { product: { select: { slug: true } } },
     });
     if (row === null) return null;
+    const costCurrency = currencyOf(row.costCurrency);
     return {
       id: row.id,
       userId: row.userId,
@@ -85,12 +90,40 @@ export class OrderStateRepository {
       quantity: row.quantity,
       fields: fieldsOf(row.recipient),
       providerRef: row.providerRef,
-      costCurrency: currencyOf(row.costCurrency),
+      costCurrency,
       costMinor: row.costMinor,
       maxCostMinor: row.maxCostMinor,
       priceTiyin: row.priceTiyin,
       discountTiyin: row.discountTiyin,
+      supplierCode: isTonPaid(costCurrency) ? null : await this.supplierCodeOf(row.id),
       createdAt: row.createdAt,
+    };
+  }
+
+  /**
+   * The code the order's own cost row was asked for (order -> quote -> cost row: all immutable, all
+   * NOT NULL) and the pack's code now (D-108). Asked only for a supplier (USDT) order: a TON order
+   * is Fragment's, which has no codes, and its path must not depend on reading "Quote", of which
+   * the production role may read only these two columns, `id` and `costSnapshotId` (grants.sql).
+   */
+  private async supplierCodeOf(orderId: string): Promise<SupplierCode | null> {
+    const row = await this.prisma.client.order.findUniqueOrThrow({
+      where: { id: orderId },
+      select: {
+        quote: {
+          select: {
+            costSnapshot: { select: { adapter: true, skuId: true, supplierSku: true } },
+          },
+        },
+        sku: { select: { supplierSku: true } },
+      },
+    });
+    const { costSnapshot } = row.quote;
+    if (!costPricedBySupplierSku(costSnapshot)) return null;
+    return {
+      adapter: costSnapshot.adapter,
+      priced: costSnapshot.supplierSku,
+      current: row.sku?.supplierSku ?? null,
     };
   }
 

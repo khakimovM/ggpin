@@ -1,5 +1,10 @@
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
-import { isLiveFragmentCostSource, scrubSecretsInText } from '@repo/shared';
+import {
+  SUPPLIER_SKU_MAX_LENGTH,
+  costPricedBySupplierSku,
+  isLiveFragmentCostSource,
+  scrubSecretsInText,
+} from '@repo/shared';
 import { WORKER_CONFIG, type WorkerConfig } from '../config/config.module';
 import {
   COST_SOURCES,
@@ -63,6 +68,27 @@ function lineProblem(product: CostProduct, line: CostLine): string | null {
 }
 
 /**
+ * The supplier code a line was priced for (D-108): the pack's code as this run handed it to the
+ * source, never re-read at the insert (an admin may have changed it while the price was asked).
+ * Null for a line that is not priced by a code: Fragment, a product-level row.
+ */
+function pricedCode(adapter: string, product: CostProduct, line: CostLine): string | null {
+  if (!costPricedBySupplierSku({ adapter, skuId: line.skuId })) return null;
+  return product.skus.find((sku) => sku.id === line.skuId)?.supplierSku ?? null;
+}
+
+/**
+ * A supplier's pack row needs a code the column accepts. Checked here because all rows of a run go
+ * in one INSERT: a row the CHECK refuses would take every other product's price with it.
+ */
+function codeProblem(adapter: string, product: CostProduct, line: CostLine): string | null {
+  if (!costPricedBySupplierSku({ adapter, skuId: line.skuId })) return null;
+  const code = pricedCode(adapter, product, line);
+  if (code === null || code === '') return 'SKU has no supplier code';
+  return code.length > SUPPLIER_SKU_MAX_LENGTH ? 'supplier code is too long' : null;
+}
+
+/**
  * One cost sync run (docs/06 "Narx sinxronlash"): for every ACTIVE product, store what the adapter
  * that would serve it now charges, as immutable CostSnapshot rows. That adapter is the product's
  * first enabled route whose adapter is HEALTHY (S7 review M2): while the Fragment session is DEAD
@@ -108,7 +134,7 @@ export class CostSyncService {
         allowCustomQty: candidate.allowCustomQty,
         skus: candidate.skus
           .filter((sku) => sku.isActive)
-          .map(({ id, quantity }) => ({ id, quantity })),
+          .map(({ id, quantity, supplierSku }) => ({ id, quantity, supplierSku })),
       };
       const lines = await this.costsOf(source, product);
       const valid = lines.filter((line) => this.isValidLine(source, product, line));
@@ -119,6 +145,7 @@ export class CostSyncService {
           productId: product.productId,
           adapter: source.adapter,
           ...line,
+          supplierSku: pricedCode(source.adapter, product, line),
           source: lineLabel ?? label,
         });
       }
@@ -206,7 +233,9 @@ export class CostSyncService {
       source.live === true
         ? line.source !== undefined && isLiveFragmentCostSource(line.source)
         : line.source === undefined;
-    const problem = labelled ? lineProblem(product, line) : 'row label does not match its source';
+    const problem = labelled
+      ? (lineProblem(product, line) ?? codeProblem(source.adapter, product, line))
+      : 'row label does not match its source';
     if (problem === null) return true;
     this.logger.warn(`cost sync: dropped a line for product ${product.productId}: ${problem}`);
     return false;

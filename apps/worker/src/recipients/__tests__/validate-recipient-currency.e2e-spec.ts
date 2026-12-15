@@ -30,6 +30,8 @@ beforeEach(() => {
   usdtValidate.mockClear();
 });
 
+const PACK_CODE = 'e2e/pack';
+
 /** A Stars-like product routed E2E_TON first, E2E_USDT second. */
 async function product(): Promise<string> {
   const productId = await t.products.create({ adapter: TON_DOWN, allowCustomQty: true });
@@ -47,6 +49,8 @@ function snapshot(productId: string, currency: CostCurrency, ageMs: number, skuI
       currency,
       basisQuantity: 1,
       costMinor: 1_000n,
+      // A supplier's pack row carries the pack's code (D-108), here the same for both packs.
+      supplierSku: skuId === undefined ? null : PACK_CODE,
       source: 'e2e',
       createdAt: new Date(Date.now() - ageMs),
     },
@@ -98,6 +102,7 @@ describe('validate-recipient follows the currency of the current price (S9g)', (
           labelUz: `${quantity} oy`,
           labelRu: `${quantity} мес`,
           quantity,
+          supplierSku: PACK_CODE,
           markupBps: 1_000,
         },
       });

@@ -63,6 +63,7 @@ export * from './pricing/price-sources';
 export * from './pricing/pricing-constants';
 export * from './pricing/quote-schemas';
 export * from './pricing/rate-shape';
+export * from './pricing/supplier-sku';
 export * from './pricing/trusted-sources';
 export * from './promo/promo-codes';
 export * from './promo/promo-schemas';

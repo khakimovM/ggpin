@@ -1956,8 +1956,10 @@ priority, isEnabled, health: "OK" | "DEGRADED" | "DOWN" | "UNKNOWN", healthCheck
   `reorder` — barcha mahsulotlarning to‘liq to‘plami, har biri bir marta, takror ham shu kod (`PRODUCT_SET_MISMATCH`).
   Narx (`markupBps`, `minMarginTiyin`, `fixedPriceTiyin`) yoki mavjudlik (`isActive`, `isEnabled`) o‘zgarsa yoki yangi paket qo‘shilsa,
   commit’dan keyin egalarga `adminAction` alerti ketadi; matn tahrirlarida alert yo‘q. `supplierSku` o‘zgarsa, yangi tannarx kelguncha narx yo‘q
-  (`503 PRICE_UNAVAILABLE`, `quantity` dagi kabi) — 9-B da (narx kodi 5-bosqich bilan birlashgach).
-  O‘zgarish mavjud kotirovkalarga ta’sir qilmaydi (narx kotirovkada qulflangan). Preview hisobi faqat `money-pricing.ts`.
+  (`503 PRICE_UNAVAILABLE`, katalogda shu paketning `fromPriceTiyin` i `null`; D-108 (1)). Fragment mahsulotlarida (Stars, Premium) kod
+  ishlatilmaydi va narxga ta’sir qilmaydi.
+  O‘zgarish mavjud kotirovkalar narxiga ta’sir qilmaydi (narx kotirovkada qulflangan). Istisno: kotirovkadan keyin `supplierSku` o‘zgarsa,
+  o‘sha kotirovkadan berilgan buyurtma ta’minotchiga yuborilmaydi — `HELD`, `ADAPTER_ERROR` (docs/06 «Ta’minotchi kodi»). Preview hisobi faqat `money-pricing.ts`.
 - **Qat’iy narx (D-87).** `fixedPriceTiyin` — paketning egasi qo‘ygan narxi (tiyin qatori, butun so‘m, `100`..`10000000000`,
   ya’ni 1 so‘m..100 mln so‘m) yoki `null` (formula). POST’da ixtiyoriy (yo‘q = `null`); PATCH’da `null` qat’iy narxni olib
   tashlaydi. Noto‘g‘ri qiymat — `400 VALIDATION_ERROR` (`fields[{ path: "fixedPriceTiyin", code: "INVALID" }]`). Faqat OWNER,

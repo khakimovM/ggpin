@@ -64,6 +64,9 @@ DECLARE
     'User|referredById|ggpin_fulfillment|SELECT',
     'User|isBlocked|ggpin_fulfillment|SELECT',
     'User|purchaseFrozen|ggpin_fulfillment|SELECT',
+    -- D-108: the link to the cost row that priced a supplier order (its supplier code is sent).
+    'Quote|id|ggpin_fulfillment|SELECT',
+    'Quote|costSnapshotId|ggpin_fulfillment|SELECT',
     'AdminUser|updatedAt|ggpin_api|UPDATE',
     -- p9 admin panel (grants.sql: AdminUser, AdminSession, admin catalog).
     'AdminUser|name|ggpin_api|UPDATE',

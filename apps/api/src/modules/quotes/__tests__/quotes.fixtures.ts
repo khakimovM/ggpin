@@ -32,7 +32,7 @@ export function sku(id: string, quantity: number): Sku {
     labelUz: String(quantity),
     labelRu: String(quantity),
     quantity,
-    supplierSku: null,
+    supplierSku: `code_${id}`,
     markupBps: 1000 + quantity,
     minMarginTiyin: BigInt(quantity),
     fixedPriceTiyin: null,

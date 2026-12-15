@@ -16,7 +16,9 @@ import { RecipientProductRepository } from '../recipient-product.repository';
 const NOW = new Date('2026-06-01T12:00:00.000Z');
 /** Stars: custom quantity, no packs. Premium: fixed packs sku1 and sku2 (both active). */
 const STARS = { id: 'p1', allowCustomQty: true, skus: [] };
-const PREMIUM = { id: 'p1', allowCustomQty: false, skus: [{ id: 'sku1' }, { id: 'sku2' }] };
+const SKU1 = { id: 'sku1', supplierSku: 'code_sku1' };
+const SKU2 = { id: 'sku2', supplierSku: 'code_sku2' };
+const PREMIUM = { id: 'p1', allowCustomQty: false, skus: [SKU1, SKU2] };
 
 function row(id: string, skuId: string | null, currency = 'TON', adapter = 'FRAGMENT') {
   const snapshot: CostSnapshot = {
@@ -27,6 +29,8 @@ function row(id: string, skuId: string | null, currency = 'TON', adapter = 'FRAG
     currency,
     basisQuantity: 1,
     costMinor: 1n,
+    // As the price sync writes it: a supplier's pack row has the pack's code, Fragment's never.
+    supplierSku: skuId === null || adapter === 'FRAGMENT' ? null : `code_${skuId}`,
     source: 'fixture',
     createdAt: NOW,
   };
@@ -143,10 +147,19 @@ describe('RecipientProductRepository.pricedBy', () => {
   it('custom quantity: an active pack row in another currency than the product row -> mixed', async () => {
     const rows = [row('unit', null, 'USDT', 'RESELLER_STARS'), row('pack', 'sku1', 'TON')];
     const { repository } = repositoryWith(rows);
-    await expect(repository.pricedBy({ ...STARS, skus: [{ id: 'sku1' }] }, NOW)).resolves.toEqual({
+    await expect(repository.pricedBy({ ...STARS, skus: [SKU1] }, NOW)).resolves.toEqual({
       kind: 'mixed',
       currencies: ['USDT', 'TON'],
     });
+  });
+
+  it('a supplier row for another code than the pack has now backs no quote (D-108)', async () => {
+    const { repository } = repositoryWith([row('p1', 'sku1', 'USDT', 'SUPPLIER')]);
+    const withCode = (supplierSku: string | null) =>
+      repository.pricedBy({ ...PREMIUM, skus: [{ id: 'sku1', supplierSku }] }, NOW);
+    await expect(withCode('code_sku1')).resolves.toMatchObject({ snapshotId: 'p1' });
+    await expect(withCode('code_new')).resolves.toBeNull();
+    await expect(withCode(null)).resolves.toBeNull();
   });
 
   it('a currency the API cannot price fails closed (mixed), never null and never a guess (S9g L1)', async () => {

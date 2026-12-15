@@ -33,6 +33,7 @@ export function fixedSku(over: Partial<FixedPriceSku> = {}): FixedPriceSku {
     markupBps: 1_000,
     minMarginTiyin: 75_000n,
     fixedPriceTiyin: 4_000_000n,
+    supplierSku: null,
     ...over,
   };
 }
@@ -46,6 +47,7 @@ export function snapshot(over: Partial<CostSnapshot> = {}): CostSnapshot {
     currency: 'TON',
     basisQuantity: 3,
     costMinor: 1_000_000_000n,
+    supplierSku: null,
     source: 'fragment',
     createdAt: NOW,
     ...over,

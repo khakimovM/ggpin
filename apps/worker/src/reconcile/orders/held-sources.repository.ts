@@ -5,6 +5,8 @@ import {
   MoneyError,
   RECONCILE_BATCH_LIMIT,
   costForQuantity,
+  costMatchesSupplierSku,
+  costPricedBySupplierSku,
 } from '@repo/shared';
 import type { Prisma } from '@repo/db';
 import { PrismaService } from '../../infra/prisma/prisma.service';
@@ -164,7 +166,8 @@ export class HeldSourcesRepository {
   /**
    * The order's quantity at the adapter's newest cost snapshot of the order's currency that is
    * fresh (COST_MAX_AGE_MS, the quote's own rule): the SKU's pack row first, else the product row
-   * scaled (rounded up). Null when none is fresh or the numbers do not fit.
+   * scaled (rounded up). Null when none is fresh, when a supplier's pack row is for another code
+   * than the pack's current one (D-108: no price, as in the API), or the numbers do not fit.
    */
   async freshCost(order: HeldOrder, adapter: string, nowMs: number): Promise<bigint | null> {
     const window = {
@@ -181,11 +184,15 @@ export class HeldSourcesRepository {
           createdAt: window,
         },
         orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-        select: { costMinor: true, basisQuantity: true },
+        select: { costMinor: true, basisQuantity: true, supplierSku: true },
       });
     const pack = order.skuId === null ? null : await latest(order.skuId);
     const row = pack ?? (await latest(null));
     if (row === null) return null;
+    const priced = { adapter, skuId: pack === null ? null : order.skuId, ...row };
+    if (costPricedBySupplierSku(priced)) {
+      if (!costMatchesSupplierSku(priced, await this.supplierSkuOf(priced.skuId))) return null;
+    }
     try {
       return costForQuantity({
         snapshotCostMinor: row.costMinor,
@@ -197,6 +204,16 @@ export class HeldSourcesRepository {
       if (error instanceof MoneyError) return null;
       throw error;
     }
+  }
+
+  /** The pack's supplier code now. */
+  private async supplierSkuOf(skuId: string | null): Promise<string | null> {
+    if (skuId === null) return null;
+    const sku = await this.prisma.client.sku.findUnique({
+      where: { id: skuId },
+      select: { supplierSku: true },
+    });
+    return sku?.supplierSku ?? null;
   }
 
   /** The hot wallet's newest balance reading younger than WALLET_SNAPSHOT_FRESH_MS, or null. */

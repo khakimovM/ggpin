@@ -52,6 +52,7 @@ describe('fixed-price alerts (alerts.fulfillment.fixedPrice*)', () => {
           markupBps: 1_000,
           minMarginTiyin: 100_000n,
           fixedPriceTiyin: 4_000_000n,
+          supplierSku: 'code_cmsku1',
         },
         sku: { id: 'cmsku1' },
         quantity: 3,

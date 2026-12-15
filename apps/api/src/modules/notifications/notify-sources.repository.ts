@@ -238,6 +238,7 @@ export class NotifySourcesRepository {
         markupBps: true,
         minMarginTiyin: true,
         fixedPriceTiyin: true,
+        supplierSku: true,
         product: { select: { id: true, nameUz: true, allowCustomQty: true } },
       },
     });

@@ -36,6 +36,7 @@ export function snapshot(overrides: Partial<CostSnapshot> = {}): CostSnapshot {
     currency: 'TON',
     basisQuantity: 1,
     costMinor: 2_500_000n,
+    supplierSku: null,
     source: 'live:fragment-usd:15000',
     createdAt: NOW,
     ...overrides,
@@ -58,6 +59,7 @@ export function pack(overrides: Partial<PricingSku> = {}): PricingSku {
     markupBps: 1000,
     minMarginTiyin: 0n,
     fixedPriceTiyin: null,
+    supplierSku: null,
     ...overrides,
   };
 }

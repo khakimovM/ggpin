@@ -18,7 +18,7 @@ describe('SimulatedFragmentPrices (fake, dry-run only)', () => {
       productId: 'p',
       slug: 'any-slug',
       allowCustomQty: true,
-      skus: [{ id: 's', quantity: 50 }],
+      skus: [{ id: 's', quantity: 50, supplierSku: null }],
     });
     expect(lines).toEqual([
       { skuId: null, basisQuantity: 1, currency: 'TON', costMinor: SIMULATED_STAR_NANO_TON },
@@ -31,9 +31,9 @@ describe('SimulatedFragmentPrices (fake, dry-run only)', () => {
       slug: 'any-slug',
       allowCustomQty: false,
       skus: [
-        { id: 'm12', quantity: 12 },
-        { id: 'm1', quantity: 1 },
-        { id: 'm3', quantity: 3 },
+        { id: 'm12', quantity: 12, supplierSku: null },
+        { id: 'm1', quantity: 1, supplierSku: null },
+        { id: 'm3', quantity: 3, supplierSku: null },
       ],
     });
     expect(lines).toEqual([

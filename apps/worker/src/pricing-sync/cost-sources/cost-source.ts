@@ -3,6 +3,17 @@ export const FRAGMENT_ADAPTER = 'FRAGMENT';
 
 export type CostCurrency = 'TON' | 'USDT';
 
+/** One active pack of a product, as a cost source sees it. */
+export interface CostSku {
+  readonly id: string;
+  readonly quantity: number;
+  /**
+   * `Sku.supplierSku` as it was read for this run: a supplier source asks the price of exactly this
+   * code, and the sync stores it with the row (D-108). Fragment has no codes and ignores it.
+   */
+  readonly supplierSku: string | null;
+}
+
 /** An active product as a cost source sees it: only its active SKUs. */
 export interface CostProduct {
   readonly productId: string;
@@ -10,7 +21,7 @@ export interface CostProduct {
   readonly slug: string;
   /** Stars-like: the customer picks the quantity; priced from one product-level row. */
   readonly allowCustomQty: boolean;
-  readonly skus: readonly { readonly id: string; readonly quantity: number }[];
+  readonly skus: readonly CostSku[];
 }
 
 /** One future CostSnapshot row: `costMinor` buys `basisQuantity` units. */

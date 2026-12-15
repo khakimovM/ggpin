@@ -46,7 +46,7 @@ function context(
     userId: 'cm0user1',
     attemptNo: 1,
     product: PRODUCT,
-    sku: { id: 's1', quantity: 86 },
+    sku: { id: 's1', quantity: 86, supplierSku: 'mlbb/86' },
     // As the order stores it: the confirmed name beside the form's values.
     recipient: { fields: { ...fields, displayName: 'SimPlayer' }, providerRef },
   };
@@ -73,7 +73,12 @@ describe('validateRecipient and the prepare re-check', () => {
     });
     expect(await games.prepare(context('o', input, providerRef))).toMatchObject({
       status: 'READY',
-      prepared: { costCurrency: 'USDT', costMinor: 1_290_000n, externalRef: 'sim-games-o' },
+      prepared: {
+        costCurrency: 'USDT',
+        costMinor: 1_290_000n,
+        request: { supplierSku: 'mlbb/86' },
+        externalRef: 'sim-games-o',
+      },
     });
     expect(await games.prepare(context('o', input, `${providerRef}9`))).toEqual({
       status: 'RECIPIENT_CHANGED',
@@ -104,10 +109,11 @@ describe('validateRecipient and the prepare re-check', () => {
     await expect(games.prepare(context('o', down))).rejects.toThrow(AdapterTransientError);
   });
 
-  it('a Telegram product or a line without a pack is neither priced nor prepared', async () => {
+  it('a Telegram product, a line without a pack or a pack without a code is neither priced nor prepared', async () => {
     const stars = { ...context('o'), product: { id: 'p2', slug: 'telegram-premium' } };
-    const typed = { ...context('o'), sku: { id: null, quantity: 86 } };
-    for (const ctx of [stars, typed]) {
+    const typed = { ...context('o'), sku: { id: null, quantity: 86, supplierSku: 'mlbb/86' } };
+    const noCode = { ...context('o'), sku: { id: 's1', quantity: 86 } };
+    for (const ctx of [stars, typed, noCode]) {
       expect(await games.prepare(ctx)).toMatchObject({ status: 'REFUSED', code: 'PRODUCT' });
       await expect(games.quote(ctx.product, ctx.sku)).rejects.toThrow('no simulated price');
     }

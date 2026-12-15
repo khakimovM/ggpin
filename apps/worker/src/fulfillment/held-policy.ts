@@ -30,8 +30,9 @@ export { heldAtOrNow } from '../ton/held-at';
 //                    cap, the wallet unusable on the last retry, a refused SENDING row, a job
 //                    failed for good before any attempt, a re-check by another adapter refused
 //                    because the recipient confirmation is older than RECHECK_MAX_AGE_MS (S7 m3,
-//                    an operator decides); TON module (second layer): payee not in
-//                    FRAGMENT_PAY_ADDRESSES
+//                    an operator decides), the pack's supplier code is no longer the one the quote
+//                    was priced for (SUPPLIER_SKU_CHANGED, D-108); TON module (second layer): payee
+//                    not in FRAGMENT_PAY_ADDRESSES
 
 // The attempt cap's rule, the core hold's note and the not-sent error prefix are the shared ones
 // (packages/shared orders/attempt-limit.ts, phase 5 S9b): the owner CLI counts with the same code.

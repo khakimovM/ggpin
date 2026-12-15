@@ -65,6 +65,16 @@ describe('fixedPriceVerdict (D-87 (3))', () => {
     expect(fixedPriceVerdict(fixedSku(), snapshotsOf(odd), TON_ONLY)).toBe('unknown');
   });
 
+  it('a supplier row for another code than the pack has now is unknown (the api has no price)', () => {
+    const usdt = new Map([['USDT', { ...TON_RATE, pair: 'USDT_UZS' }]] as const);
+    const row = snapshot({ adapter: 'SUPPLIER', currency: 'USDT', supplierSku: 'pubg/60' });
+    const verdict = (supplierSku: string | null) =>
+      fixedPriceVerdict(fixedSku({ supplierSku }), snapshotsOf(row), usdt);
+    expect(verdict('pubg/60')).toBe('below');
+    expect(verdict('pubg/325')).toBe('unknown');
+    expect(verdict(null)).toBe('unknown');
+  });
+
   it('inconsistent data (a pack row for another quantity) is unknown, never a guess', () => {
     const other = snapshot({ basisQuantity: 6 });
     expect(fixedPriceVerdict(fixedSku(), snapshotsOf(other), TON_ONLY)).toBe('unknown');

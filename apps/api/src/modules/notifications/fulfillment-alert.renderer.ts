@@ -197,6 +197,7 @@ export class FulfillmentAlertRenderer {
           markupBps: sku.markupBps,
           minMarginTiyin: sku.minMarginTiyin,
           fixedPriceTiyin: sku.fixedPriceTiyin,
+          supplierSku: sku.supplierSku,
         },
         sku: { id: sku.id },
         quantity: sku.quantity,
