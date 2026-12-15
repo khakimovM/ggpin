@@ -14,6 +14,7 @@ import {
   QuoteResponseSchema,
   RecipientSchema,
   RecipientTokenRecordSchema,
+  recipientFieldsOf,
 } from './quote-schemas';
 
 const TOKEN = 'A'.repeat(43);
@@ -151,6 +152,7 @@ describe('CreateQuoteBodySchema', () => {
     expect(Object.keys(QuoteResponseSchema.shape.recipient.shape)).toEqual([
       'username',
       'displayName',
+      'fields',
     ]);
   });
 
@@ -236,6 +238,26 @@ describe('RecipientSchema', () => {
     expect(
       RecipientSchema.safeParse({ username: 'aziz_k', displayName: 'A', extra: 1 }).success,
     ).toBe(false);
+  });
+});
+
+describe('RecipientSchema: a game recipient', () => {
+  const game = { playerId: '0012345678901234567', zone: '0231', displayName: 'Layla' };
+
+  it('is stored flat, ids as text, and gives its form values without our own keys', () => {
+    expect(RecipientSchema.parse(JSON.parse(JSON.stringify(game)))).toEqual(game);
+    const { displayName: _name, ...fields } = game;
+    expect(recipientFieldsOf({ ...game, photoUrl: 'https://x.test/a.png' })).toEqual(fields);
+  });
+
+  it('refuses no form value at all, a number, an odd key and an internal handle', () => {
+    const extras = [{ zone: 231 }, { 'zone id': '1' }, { providerRef: 'x7Gq-2' }];
+    for (const bad of [
+      { displayName: 'Layla' },
+      ...extras.map((extra) => ({ ...game, ...extra })),
+    ]) {
+      expect(RecipientSchema.safeParse(bad).success).toBe(false);
+    }
   });
 });
 

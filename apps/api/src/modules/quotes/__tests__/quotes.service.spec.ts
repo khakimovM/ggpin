@@ -169,6 +169,33 @@ describe('QuotesService.create', () => {
     expect(repository.create).not.toHaveBeenCalled();
   });
 
+  // D-107: the owner changed the form while a token lived. A quote from it could only end in 410.
+  it.each([
+    ['fits the form', ['playerId', 'zone'], null],
+    ['lacks a field added since', ['playerId', 'zone', 'server'], 'RECIPIENT_INVALID'],
+    ['has a field removed since', ['playerId'], 'RECIPIENT_INVALID'],
+  ])('a game token that %s', async (_case, keys, code) => {
+    const inputSchema = keys.map((key) => ({
+      key,
+      type: 'digits',
+      min: 3,
+      max: 12,
+      label: `fields.${key}`,
+    }));
+    const { service, tokens, priceBook } = setup(product({ deliveryType: 'GAME_ID', inputSchema }));
+    tokens.resolve.mockResolvedValueOnce({
+      userId: 'u1',
+      productId: 'p1',
+      recipient: { playerId: '00123456', zone: '0231', displayName: 'Layla' },
+      providerRef: 'game-ref-1',
+      issuedAt: NOW.toISOString(),
+    });
+    const quoted = service.create('u1', bySku());
+    if (code === null) await expect(quoted).resolves.toBeDefined();
+    else expect((await failure(quoted)).code).toBe(code);
+    expect(priceBook.price).toHaveBeenCalledTimes(code === null ? 1 : 0);
+  });
+
   it('the response has exactly the contract fields and no cost data', async () => {
     const { service } = setup();
     const out = await service.create('u1', bySku());

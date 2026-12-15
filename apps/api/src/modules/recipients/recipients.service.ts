@@ -32,7 +32,7 @@ export const recipientCheckLimitKey = (userId: string): string => `rl:rcpt:${use
  *
  * Order: limit, product, input, one-at-a-time slot, provider lookup, token. Nothing is written
  * before the lookup answers FOUND (an allow-list: any other answer, including one added to the
- * job contract later, issues no token). The username and the name never reach a log line (the client logs fixed text).
+ * job contract later, issues no token). The input and the name never reach a log line (the client logs fixed text).
  *
  * Redis outage: the limiter, the slot and the token store throw (500, fail closed); the lookup itself
  * answers 503 RECIPIENT_CHECK_UNAVAILABLE.
@@ -55,15 +55,10 @@ export class RecipientsService {
     if (!product.isActive) throw new AppError('PRODUCT_UNAVAILABLE');
 
     const fields = parseInputSchema(product);
-    const usernameField = fields.length === 1 ? fields[0] : undefined;
-    // A recipient token carries a Telegram username (RecipientSchema); a product whose form is
-    // anything else (no field, game fields) cannot be validated in this phase.
-    if (usernameField?.type !== 'tgUsername') throw new AppError('PRODUCT_UNAVAILABLE');
+    if (!isCheckableForm(product, fields)) throw new AppError('PRODUCT_UNAVAILABLE');
 
     const normalized = normalizeRecipientInput(fields, body.input);
     if (!normalized.ok) throw new AppError('VALIDATION_ERROR', { fields: normalized.issues });
-    const username = normalized.input[usernameField.key];
-    if (username === undefined) throw new AppError('VALIDATION_ERROR');
 
     // One running check per user: a second one at the same time is 429 (audit M-1 (a)).
     const slot = await this.gate.acquire(userId);
@@ -76,7 +71,7 @@ export class RecipientsService {
       const recipientToken = await this.tokens.issue(
         userId,
         product.id,
-        { username, displayName: found.displayName },
+        { ...normalized.input, displayName: found.displayName },
         found.providerRef,
       );
       // No photoUrl in phase 5 (plan Q12): third-party image hosts and CSP.
@@ -104,6 +99,19 @@ function parseInputSchema(product: RecipientProduct): ProductInput {
   const parsed = ProductInputSchema.safeParse(product.inputSchema);
   if (!parsed.success) throw new Error('product input schema does not parse');
   return parsed.data;
+}
+
+// Which forms a token can be issued for: a game's (at least one field, none called `username`: the
+// quote response tells Telegram recipients apart by that key) and the one-field
+// Telegram form, whose key is the `username` the adapters and the purchase gate read. The other
+// delivery types cannot be sold yet (the purchase gate knows only these two): nobody is looked up.
+function isCheckableForm(product: RecipientProduct, fields: ProductInput): boolean {
+  if (product.deliveryType === 'GAME_ID') {
+    return fields.length > 0 && fields.every((field) => field.key !== 'username');
+  }
+  if (product.deliveryType !== 'TG_USERNAME') return false;
+  const [field] = fields;
+  return fields.length === 1 && field?.type === 'tgUsername' && field.key === 'username';
 }
 
 type FoundRecipient = Extract<RecipientCheckResult, { readonly status: 'FOUND' }>;

@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import type { Prisma, Product, Quote, Sku } from '@repo/db';
-import type { CostCurrency, Recipient } from '@repo/shared';
+import { recipientFieldsOf, type CostCurrency, type Recipient } from '@repo/shared';
 import { PrismaService } from '../../infra/prisma/prisma.service';
 
 export type QuoteProduct = Product & { readonly skus: readonly Sku[] };
@@ -25,10 +25,10 @@ export interface NewQuote {
   readonly expiresAt: Date;
 }
 
-// Prisma's Json input rejects `undefined` members: list the fields instead of spreading.
+// Prisma's Json input rejects `undefined` members: the optional photo is added only when present.
 function recipientJson(recipient: Recipient): Prisma.InputJsonObject {
   return {
-    username: recipient.username,
+    ...recipientFieldsOf(recipient),
     displayName: recipient.displayName,
     ...(recipient.photoUrl === undefined ? {} : { photoUrl: recipient.photoUrl }),
   };

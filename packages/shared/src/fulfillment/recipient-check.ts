@@ -8,7 +8,7 @@
 // retention, queues.ts). The display name is untrusted text from a third party: the bot
 // escapes it before it reaches an HTML message, and no photo URL is passed on in phase 5 (Q12).
 import { z } from 'zod';
-import type { ProductInput } from '../catalog/input-schema';
+import type { InputField, ProductInput } from '../catalog/input-schema';
 import { ResourceIdSchema } from '../common-schemas';
 import { ValidateRecipientBodySchema } from '../orders/order-schemas';
 import {
@@ -129,7 +129,7 @@ export function normalizeRecipientInput(
       issues.push({ path: `input.${field.key}`, code: 'invalid_type' });
       continue;
     }
-    const value = normalizeFieldValue(field.type, raw);
+    const value = normalizeFieldValue(field, raw);
     if (value === null) issues.push({ path: `input.${field.key}`, code: 'invalid_format' });
     else normalized.push([field.key, value]);
   }
@@ -138,9 +138,18 @@ export function normalizeRecipientInput(
     : { ok: true, input: Object.fromEntries(normalized) };
 }
 
-function normalizeFieldValue(type: ProductInput[number]['type'], raw: string): string | null {
-  switch (type) {
+const ASCII_DIGITS = /^[0-9]+$/;
+
+function normalizeFieldValue(field: InputField, raw: string): string | null {
+  switch (field.type) {
     case 'tgUsername':
       return normalizeTgUsername(raw);
+    case 'digits': {
+      // Text in, text out, never a number: "0012" and a 20-digit id stay exactly as typed. ASCII
+      // digits only: other scripts' digits look alike but a supplier does not take them.
+      const digits = raw.trim();
+      const fits = digits.length >= field.min && digits.length <= field.max;
+      return fits && ASCII_DIGITS.test(digits) ? digits : null;
+    }
   }
 }

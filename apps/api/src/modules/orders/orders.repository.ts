@@ -48,8 +48,8 @@ const QUOTE_FOR_ORDER = {
   expiresAt: true,
   usedAt: true,
   order: { select: { id: true, userId: true } },
-  // A Telegram product's quote must carry the provider handle of its recipient (audit L2).
-  product: { select: { deliveryType: true } },
+  // The recipient must fit the product's form and carry the provider's handle (audit L2).
+  product: { select: { deliveryType: true, inputSchema: true } },
 } satisfies Prisma.QuoteSelect;
 
 export type OrderView = Prisma.OrderGetPayload<{ select: typeof ORDER_VIEW }>;

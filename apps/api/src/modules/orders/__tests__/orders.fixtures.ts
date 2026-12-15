@@ -39,7 +39,7 @@ export function quoteRow(over: Partial<QuoteForOrder> = {}): QuoteForOrder {
     expiresAt: new Date(NOW.getTime() + 600_000),
     usedAt: null,
     order: null,
-    product: { deliveryType: 'TG_USERNAME' },
+    product: { deliveryType: 'TG_USERNAME', inputSchema: [] },
     ...over,
   };
 }
