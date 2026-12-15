@@ -97,7 +97,7 @@ describe('validate-recipient where real money could be meant', () => {
   it('a non-production dry run has the simulators (the contrast)', async () => {
     const { registry, close } = await lookupIn(buildTestEnv());
     try {
-      expect([...registry.keys()].sort()).toEqual(['FRAGMENT', 'RESELLER_STARS']);
+      expect([...registry.keys()].sort()).toEqual(['FRAGMENT', 'RESELLER_STARS', 'SIM_GAMES']);
     } finally {
       await close();
     }

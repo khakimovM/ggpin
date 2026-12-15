@@ -1,6 +1,7 @@
 import type { AdapterHealth } from '@repo/shared';
 import type { FulfillmentAdapter } from '../adapters/fulfillment-adapter';
 import { SimulatedFragmentAdapter } from '../adapters/simulator/simulated-fragment.adapter';
+import { SimulatedGamesAdapter } from '../adapters/simulator/simulated-games.adapter';
 import { SimulatedResellerAdapter } from '../adapters/simulator/simulated-reseller.adapter';
 import type { SimulatorScript } from '../adapters/simulator/simulator-script';
 import type { WorkerConfig } from '../config/config.module';
@@ -12,7 +13,7 @@ export const SIMULATOR_SCRIPT = Symbol('SIMULATOR_SCRIPT');
 // Which adapters exist is decided here and only here (plan §8):
 //
 // | FULFILLMENT_DRY_RUN | NODE_ENV   | adapters                                             |
-// | true                | dev / test | simulators: FRAGMENT (TON-paid), RESELLER_STARS      |
+// | true                | dev / test | simulators: FRAGMENT, RESELLER_STARS, SIM_GAMES      |
 // | true                | production | none: every order is HELD (NO_ADAPTER), nothing runs |
 // | false (TON mainnet) | any        | the REAL FRAGMENT adapter (S8), built by `live`      |
 // | false (TON testnet) | any        | none: Fragment sells only for mainnet TON (CR #2)    |
@@ -50,6 +51,7 @@ export function buildAdapterRegistry(
   const adapters: FulfillmentAdapter[] = [
     new SimulatedFragmentAdapter(config, script, () => fragmentHealth.simulatedAdapterHealth()),
     new SimulatedResellerAdapter(config, script),
+    new SimulatedGamesAdapter(config, script),
   ];
   return new Map(adapters.map((adapter) => [adapter.code, adapter]));
 }
