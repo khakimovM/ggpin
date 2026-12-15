@@ -131,7 +131,17 @@ function Purchase({
 }) {
   const web = variant === 'web';
   const header = <ProductHeader product={product} size={web ? 'roomy' : 'compact'} />;
-  const form = <PurchaseView key={product.id} variant={variant} product={product} field={field} />;
+  // The recipient state is kept by field key, so a product that comes back with another form starts
+  // it afresh: the old values, confirmation and token are about fields that no longer exist.
+  const fields = product.inputSchema.map(({ key, type }) => `${key}:${type}`).join();
+  const form = (
+    <PurchaseView
+      key={`${product.id} ${fields}`}
+      variant={variant}
+      product={product}
+      field={field}
+    />
+  );
   if (!web) {
     return (
       <>

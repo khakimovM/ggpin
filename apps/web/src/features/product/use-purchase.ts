@@ -1,6 +1,6 @@
 'use client';
 
-import type { CatalogProductDetail, InputField } from '@repo/shared';
+import type { CatalogProductDetail } from '@repo/shared';
 import { useQueryClient } from '@tanstack/react-query';
 import { useLocale, useTranslations } from 'next-intl';
 import { useCallback, useEffect } from 'react';
@@ -31,12 +31,12 @@ export interface Purchase {
  * cause instead of offering a retry that cannot work:
  * - RECIPIENT_INVALID: the recipient token lives 10 minutes, the quote a while longer, so a stale
  *   price is asked for again with a dead token. The recipient goes back to "look up and confirm"
- *   (the username stays); asking the server again for them is not done behind the visitor's back,
+ *   (the typed values stay); asking the server again for them is not done behind the visitor's back,
  *   because confirming the person is the visitor's act.
  * - QTY_OUT_OF_RANGE / PRODUCT_UNAVAILABLE: the catalog moved on. The product is loaded again;
  *   the range, the packages or the "unavailable" page then follow from the fresh data.
  */
-export function usePurchase(product: CatalogProductDetail, field: InputField): Purchase {
+export function usePurchase(product: CatalogProductDetail): Purchase {
   const t = useTranslations('store.product');
   const locale = useLocale();
   const queryClient = useQueryClient();
@@ -45,7 +45,7 @@ export function usePurchase(product: CatalogProductDetail, field: InputField): P
       void queryClient.invalidateQueries({ queryKey: qk.catalog.product(product.slug, locale) }),
     [queryClient, product.slug, locale],
   );
-  const recipient = useValidateRecipient(product.id, field.key, reloadProduct);
+  const recipient = useValidateRecipient(product.id, product.inputSchema, reloadProduct);
   const selectedSku = useProductUiStore((state) => state.selectedSku);
   const customQty = useProductUiStore((state) => state.customQty);
   const selection = selectionOf(product, selectedSku, customQty);

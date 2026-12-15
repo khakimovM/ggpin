@@ -1,10 +1,14 @@
-import { normalizeTgUsername, type ValidateRecipientResponse } from '@repo/shared';
+import {
+  normalizeRecipientInput,
+  type ProductInput,
+  type ValidateRecipientResponse,
+} from '@repo/shared';
 import type { ApiErrorCode } from '../../lib/api/errors';
 import { retryDelaySec } from './retry-delay';
 
 // The recipient form as a state machine (Product.dc.html `recipient`). Invariant 8: nothing can be
 // paid for until the recipient was looked up by the server AND the visitor confirmed who it is,
-// and any edit of the username throws that confirmation (and the token) away.
+// and any edit of what was typed throws that confirmation (and the token) away.
 //
 //   idle -> checking -> found -> confirmed
 //             |  |  |      |        `- (the server says the token is dead) -> expired
@@ -14,8 +18,11 @@ import { retryDelaySec } from './retry-delay';
 //             `- (an edit at any point) -> idle
 //
 // `expired` is `idle` with a note: the token lives 10 minutes (docs/04) and a quote asked for with
-// a dead one answers RECIPIENT_INVALID. The username stays; the visitor looks it up and confirms
+// a dead one answers RECIPIENT_INVALID. The typed values stay; the visitor looks it up and confirms
 // again (the person is shown again, it is never confirmed on the visitor's behalf).
+//
+// What is typed is one value per field of the product's `inputSchema`, under the field's key, and
+// the recipient is all of them together: changing any one value is a change of the recipient.
 //
 // "An edit" means another person: `Aziz_K` and `aziz_k` are one Telegram user (the shared
 // canonical form), so changing one into the other keeps the check, the token and the confirmation.
@@ -39,14 +46,17 @@ export interface FoundRecipient {
   warnings: ValidateRecipientResponse['warnings'];
 }
 
+/** One value per `inputSchema` field, under the field's key. */
+export type RecipientValues = Readonly<Record<string, string>>;
+
 export interface RecipientState {
   phase: RecipientPhase;
   /**
-   * Exactly as typed, so the field never changes under the visitor's cursor. What is sent, shown
-   * on the cards and ordered is `canonicalUsername` of it, derived (never stored twice, so the
-   * two can never drift apart).
+   * Exactly as typed, so a field never changes under the visitor's cursor; a field not touched
+   * yet has no key. What is sent, shown on the cards and ordered is `canonicalInput` of it,
+   * derived (never stored twice, so the two can never drift apart).
    */
-  username: string;
+  values: RecipientValues;
   /** Only in `found` and `confirmed`; it lives in memory and never in storage. */
   token: string | null;
   found: FoundRecipient | null;
@@ -56,36 +66,53 @@ export interface RecipientState {
 
 export const INITIAL_RECIPIENT: RecipientState = {
   phase: 'idle',
-  username: '',
+  values: {},
   token: null,
   found: null,
   retryAt: null,
 };
 
 export type RecipientAction =
-  | { type: 'edit'; username: string }
+  | { type: 'edit'; key: string; value: string }
   | { type: 'invalid' }
   | { type: 'checking' }
-  /** `username`: the canonical name the answer is about; an answer about anyone else is ignored. */
-  | { type: 'found'; username: string; response: ValidateRecipientResponse }
+  /** `input`: the canonical input the answer is about; an answer about any other is ignored. */
+  | { type: 'found'; input: RecipientValues; response: ValidateRecipientResponse }
   /** `at` is the time of the answer (epoch ms), so the reducer itself stays pure. */
-  | { type: 'failed'; username: string; code: ApiErrorCode; at: number; retryAfterSec?: number }
+  | {
+      type: 'failed';
+      input: RecipientValues;
+      code: ApiErrorCode;
+      at: number;
+      retryAfterSec?: number;
+    }
   | { type: 'confirm' }
   | { type: 'expire' }
   | { type: 'reset' };
 
 /**
- * The one canonical form, the server's own (shared `normalizeTgUsername`: spaces and one leading
- * "@" dropped, lower-cased), or null when it is not a username. The page keeps no rule of its own.
+ * The one canonical form, the server's own (shared `normalizeRecipientInput`: a username loses its
+ * spaces and one leading "@" and is lower-cased), or null while any field is missing or malformed.
+ * The page keeps no rule of its own.
  */
-export function canonicalUsername(typed: string): string | null {
-  return normalizeTgUsername(typed);
+export function canonicalInput(
+  fields: ProductInput,
+  values: RecipientValues,
+): RecipientValues | null {
+  const result = normalizeRecipientInput(fields, values);
+  return result.ok ? result.input : null;
 }
 
-/** Both name the same Telegram user (`Aziz_K`, ` @aziz_k`): going from one to the other is no edit. */
-export function sameRecipient(a: string, b: string): boolean {
-  const canonical = canonicalUsername(a);
-  return canonical !== null && canonical === canonicalUsername(b);
+/** Both name the same recipient (`Aziz_K`, ` @aziz_k`): going from one to the other is no edit. */
+export function sameRecipient(
+  fields: ProductInput,
+  a: RecipientValues,
+  b: RecipientValues,
+): boolean {
+  const first = canonicalInput(fields, a);
+  const second = canonicalInput(fields, b);
+  if (first === null || second === null) return false;
+  return fields.every(({ key }) => first[key] === second[key]);
 }
 
 /**
@@ -112,21 +139,28 @@ export function phaseForFailure(code: ApiErrorCode): RecipientPhase {
 }
 
 // Depth behind the hook's generation guard: even an answer that slipped through cannot land on a
-// different person than the one in the field.
-function answersCurrent(state: RecipientState, username: string): boolean {
-  return state.phase === 'checking' && canonicalUsername(state.username) === username;
+// different person than the one in the form.
+function answersCurrent(
+  fields: ProductInput,
+  state: RecipientState,
+  input: RecipientValues,
+): boolean {
+  return state.phase === 'checking' && sameRecipient(fields, state.values, input);
 }
 
-export function recipientReducer(state: RecipientState, action: RecipientAction): RecipientState {
+export function recipientReducer(
+  fields: ProductInput,
+  state: RecipientState,
+  action: RecipientAction,
+): RecipientState {
   switch (action.type) {
     case 'edit': {
-      if (action.username === state.username) return state;
+      if (action.value === (state.values[action.key] ?? '')) return state;
+      const values = { ...state.values, [action.key]: action.value };
       // The same person in another spelling keeps what was learned about them; the field still
       // shows exactly what was typed.
-      if (sameRecipient(action.username, state.username)) {
-        return { ...state, username: action.username };
-      }
-      return { ...INITIAL_RECIPIENT, username: action.username };
+      if (sameRecipient(fields, values, state.values)) return { ...state, values };
+      return { ...INITIAL_RECIPIENT, values };
     }
     case 'invalid':
       return { ...state, phase: 'invalid', token: null, found: null };
@@ -134,7 +168,7 @@ export function recipientReducer(state: RecipientState, action: RecipientAction)
       return { ...state, phase: 'checking', token: null, found: null, retryAt: null };
     case 'found': {
       // An answer only matters to the check that is waiting for it, about the person typed now.
-      if (!answersCurrent(state, action.username)) return state;
+      if (!answersCurrent(fields, state, action.input)) return state;
       const { recipientToken, displayName, photoUrl, warnings } = action.response;
       return {
         ...state,
@@ -144,7 +178,7 @@ export function recipientReducer(state: RecipientState, action: RecipientAction)
       };
     }
     case 'failed': {
-      if (!answersCurrent(state, action.username)) return state;
+      if (!answersCurrent(fields, state, action.input)) return state;
       const phase = phaseForFailure(action.code);
       // Only `busy` waits: the server named when it will take a check again.
       const retryAt =
@@ -164,8 +198,8 @@ export function recipientReducer(state: RecipientState, action: RecipientAction)
     case 'expire':
       // Only a confirmation can expire; a visitor who already edited has nothing to lose.
       if (state.phase !== 'confirmed') return state;
-      return { ...INITIAL_RECIPIENT, phase: 'expired', username: state.username };
+      return { ...INITIAL_RECIPIENT, phase: 'expired', values: state.values };
     case 'reset':
-      return { ...INITIAL_RECIPIENT, username: state.username };
+      return { ...INITIAL_RECIPIENT, values: state.values };
   }
 }

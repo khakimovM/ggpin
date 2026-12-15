@@ -28,7 +28,7 @@ describe('a hanging recipient request', () => {
   it('waits the whole timeout, then says "could not check" and can be retried', async () => {
     const api = heldApi();
     const { result } = setup();
-    act(() => result.current.setUsername('aziz_k'));
+    act(() => result.current.setValue('username', 'aziz_k'));
     act(() => result.current.check());
     await waitFor(() => expect(api.pending).toHaveLength(1));
 
@@ -48,10 +48,10 @@ describe('a hanging recipient request', () => {
   it('a hanging A gives up at the timeout, and the queued B then goes and lands', async () => {
     const api = heldApi();
     const { result } = setup();
-    act(() => result.current.setUsername('aziz_k'));
+    act(() => result.current.setValue('username', 'aziz_k'));
     act(() => result.current.check());
     await waitFor(() => expect(api.pending).toHaveLength(1));
-    act(() => result.current.setUsername('sardor_r'));
+    act(() => result.current.setValue('username', 'sardor_r'));
     act(() => result.current.check());
 
     await advance(RECIPIENT_REQUEST_TIMEOUT_MS + 100);
@@ -70,7 +70,7 @@ describe('a hanging recipient request', () => {
   it('an answer in time clears the timer: nothing fires later', async () => {
     const api = heldApi();
     const { result } = setup();
-    act(() => result.current.setUsername('aziz_k'));
+    act(() => result.current.setValue('username', 'aziz_k'));
     act(() => result.current.check());
     await waitFor(() => expect(api.pending).toHaveLength(1));
     await act(async () => {
@@ -97,7 +97,7 @@ describe('the request promise never rejects', () => {
     process.on('unhandledRejection', unhandled);
     try {
       const { result } = setup(onProductChanged);
-      act(() => result.current.setUsername('aziz_k'));
+      act(() => result.current.setValue('username', 'aziz_k'));
       act(() => result.current.check());
       await waitFor(() => expect(result.current.state.phase).toBe('down'));
       expect(onProductChanged).toHaveBeenCalledTimes(1);

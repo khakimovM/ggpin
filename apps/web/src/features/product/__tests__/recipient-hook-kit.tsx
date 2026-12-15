@@ -1,4 +1,4 @@
-import type { ValidateRecipientResponse } from '@repo/shared';
+import type { ProductInput, ValidateRecipientResponse } from '@repo/shared';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { renderHook } from '@testing-library/react';
 import type { ReactNode } from 'react';
@@ -7,6 +7,10 @@ import { useValidateRecipient } from '../use-validate-recipient';
 
 // Shared by the useValidateRecipient tests that hold requests open. The vi.mock of the API module
 // must live in each test file, so each passes its own mock in.
+
+export const USERNAME_FIELDS: ProductInput = [
+  { key: 'username', type: 'tgUsername', label: 'fields.tgUsername' },
+];
 
 export const answerFor = (name: string): ValidateRecipientResponse => ({
   recipientToken: name.padEnd(43, 'R').slice(0, 43),
@@ -62,12 +66,15 @@ export function heldApi(validateRecipient: Mock) {
   return { pending, maxOpen: () => maxOpen };
 }
 
-export function setupHook(onProductChanged: () => void = vi.fn()) {
+export function setupHook(
+  onProductChanged: () => void = vi.fn(),
+  fields: ProductInput = USERNAME_FIELDS,
+) {
   const client = new QueryClient({ defaultOptions: { mutations: { retry: false } } });
   const wrapper = ({ children }: { children: ReactNode }) => (
     <QueryClientProvider client={client}>{children}</QueryClientProvider>
   );
-  return renderHook(() => useValidateRecipient('p_stars', 'username', onProductChanged), {
+  return renderHook(() => useValidateRecipient('p_stars', fields, onProductChanged), {
     wrapper,
   });
 }
