@@ -1,6 +1,7 @@
 import type { BrowserContext, Page, Route } from '@playwright/test';
 // With the extension: plain Node also loads this file (support/catalog-server-data.ts).
 import { routeUntilClosed } from '../support/route-until-closed.ts';
+import { bannersFor, type BannersMode } from './catalog-banners.ts';
 
 // A fake of the catalog and wallet endpoints, shaped like docs/04 (envelope, `meta`, tiyin
 // strings, product images as paths of the site). It is layered on top of another fake API
@@ -98,6 +99,8 @@ type Mode = 'ok' | 'error' | 'drop' | 'slow';
 export interface CatalogApiOptions {
   products?: Mode | 'empty';
   categories?: Mode | 'empty';
+  /** `GET /catalog/banners` (default `ok`). */
+  banners?: BannersMode;
   wallet?: Mode;
   balanceTiyin?: string;
   coins?: string;
@@ -178,6 +181,11 @@ export async function installCatalogApi(
         coins: state.coins,
         currency: 'UZS',
       }));
+    }
+    if (url.pathname.endsWith('/catalog/banners')) {
+      const mode = options.banners ?? 'ok';
+      if (mode === 'error') return reply(route, 500, failure('INTERNAL_ERROR'));
+      return reply(route, 200, envelope(bannersFor(mode, locale)));
     }
     if (url.pathname.endsWith('/catalog/categories')) {
       const mode = options.categories ?? 'ok';

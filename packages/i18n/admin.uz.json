@@ -43,7 +43,8 @@
       "queues": "Navbatlar",
       "audit": "Audit log",
       "admins": "Adminlar",
-      "broadcasts": "Rassilka"
+      "broadcasts": "Rassilka",
+      "banners": "Bannerlar"
     },
     "login": {
       "title": "Admin panel",
@@ -1200,6 +1201,7 @@
       "broadcastAlreadySending": "Boshqa rassilka hozir yuborilmoqda: u tugashini kuting",
       "broadcastEmptyAudience": "Bu auditoriyada hozir hech kim yo‘q",
       "captionTooLong": "Rasm bilan matn 1024 belgidan oshmasligi kerak",
+      "bannerLimit": "Bannerlar soni chegarada (20 ta): yangisini qo‘shish uchun keraksizini o‘chiring",
       "invalid": "Maʼlumot noto‘g‘ri. Maydonlarni tekshiring.",
       "unknown": "Maʼlumot qabul qilinmadi. Maydonlarni tekshiring."
     },
@@ -1323,7 +1325,10 @@
         "broadcastUpdate": "Rassilka tahrirlandi",
         "broadcastTest": "Rassilka test qilindi",
         "broadcastSend": "Rassilka yuborish boshlandi",
-        "broadcastCancel": "Rassilka bekor qilindi"
+        "broadcastCancel": "Rassilka bekor qilindi",
+        "bannerCreate": "Banner qo‘shildi",
+        "bannerUpdate": "Banner tahrirlandi",
+        "bannerDelete": "Banner o‘chirildi"
       }
     },
     "broadcast": {
@@ -1506,6 +1511,141 @@
           "bodySending": "Yuborish to‘xtatiladi. Kimga yetib borgan bo‘lsa, o‘sha xabar qoladi.",
           "cta": "Bekor qilish"
         }
+      }
+    },
+    "banner": {
+      "theme": {
+        "primary": "Ko‘k (asosiy)",
+        "premium": "Binafsha (Premium)",
+        "accent": "Sariq (aksent)",
+        "soft": "Och ko‘k (yumshoq)"
+      },
+      "icon": {
+        "percent": "«1%» (referal)",
+        "gift": "Sovg‘a",
+        "star": "Yulduz",
+        "crown": "Toj",
+        "gamepad": "O‘yin",
+        "zap": "Chaqmoq",
+        "none": "Belgisiz"
+      },
+      "list": {
+        "new": "Yangi banner",
+        "sub": "Jami {count} / {max, number} · faol: {active}",
+        "siteNote": "Saytda do‘kon katalogi ustida faqat faol bannerlar, tartib raqami bo‘yicha ko‘rinadi. O‘zgarish saytga ~2 daqiqagacha yetadi.",
+        "full": "Bannerlar soni chegarada ({max, number} ta): yangisini qo‘shish uchun keraksizini o‘chiring.",
+        "readOnly": "Faqat ko‘rish: bannerlarni faqat OWNER qo‘shadi, tahrirlaydi va o‘chiradi.",
+        "empty": "Bannerlar hali yo‘q",
+        "emptyBody": "Faol banner bo‘lmasa, saytda bannerlar qatori ko‘rinmaydi.",
+        "active": "Faol",
+        "inactive": "O‘chirilgan",
+        "noButton": "Tugmasiz",
+        "hrefBroken": "Havola qoidaga mos emas — tahrirlab tuzating",
+        "thumb": "Banner ko‘rinishi: {theme}",
+        "edit": "Tahrirlash",
+        "editOf": "Tahrirlash: «{title}»",
+        "turnOn": "Yoqish",
+        "turnOnOf": "Yoqish: «{title}»",
+        "turnOff": "O‘chirib qo‘yish",
+        "turnOffOf": "O‘chirib qo‘yish: «{title}»",
+        "delete": "O‘chirish",
+        "deleteOf": "O‘chirish: «{title}»",
+        "col": {
+          "order": "Tartib",
+          "preview": "Ko‘rinish",
+          "title": "Sarlavha (o‘zbekcha)",
+          "status": "Holat",
+          "link": "Tugma va havola",
+          "actions": "Amallar"
+        }
+      },
+      "preview": {
+        "title": "Saytdagi ko‘rinishi",
+        "lang": "Ko‘rinish tili",
+        "uz": "O‘zbekcha",
+        "ru": "Ruscha",
+        "titlePlaceholder": "Banner sarlavhasi",
+        "imageHidden": "Rasm biriktirilgan, lekin bu yerda ko‘rsatib bo‘lmaydi: saqlangach saytda ko‘rinadi."
+      },
+      "form": {
+        "titleUz": "Sarlavha (o‘zbekcha)",
+        "titleRu": "Sarlavha (ruscha)",
+        "textUz": "Matn (o‘zbekcha, ixtiyoriy)",
+        "textRu": "Matn (ruscha, ixtiyoriy)",
+        "textHint": "Ikkala tilda yoki hech birida",
+        "issue": {
+          "required": "Bu maydonni to‘ldiring",
+          "tooLong": "{max, number} belgigacha bo‘lsin",
+          "invalid": "Bir qatorli matn bo‘lsin, ko‘rinmas belgilarsiz",
+          "pair": "Matn ikkala tilda bo‘lsin: buni ham to‘ldiring yoki ikkalasini bo‘sh qoldiring"
+        },
+        "button": {
+          "title": "Tugma (ixtiyoriy)",
+          "buttonTextUz": "Tugma matni (o‘zbekcha)",
+          "buttonTextRu": "Tugma matni (ruscha)",
+          "buttonHref": "Tugma havolasi",
+          "hrefHint": "Sayt ichidagi yo‘l (/store/profile) yoki https://{domain}, uning subdomeni yoki https://t.me havolasi",
+          "hrefInvalid": "Havola faqat shunday bo‘lishi mumkin: / bilan boshlanadigan sayt yo‘li (/uz yoki /ru bilan emas, %2F kabi belgilarsiz), https://{domain} yoki uning subdomeni (https://shop.{domain}), yoki https://t.me. Boshqa saytlarga havola qo‘yib bo‘lmaydi.",
+          "incomplete": "Tugma uchun uchala maydonni to‘ldiring yoki hammasini bo‘sh qoldiring"
+        },
+        "image": {
+          "label": "Rasm (ixtiyoriy)",
+          "hint": "PNG, JPEG yoki WEBP, {maxKb, number} KB gacha. Rasm belgining o‘rniga dumaloq joyda chiqadi.",
+          "previewAlt": "Banner rasmi",
+          "chosenAlt": "Tanlangan rasm",
+          "none": "Rasm yo‘q",
+          "attached": "Rasm biriktirilgan",
+          "pick": "Fayl tanlash",
+          "pickAnother": "Boshqa fayl",
+          "upload": "Yuklash",
+          "discard": "Tanlovni bekor qilish",
+          "remove": "Rasmni olib tashlash",
+          "restore": "Avvalgi rasmga qaytarish",
+          "chosen": "{name} · {sizeKb, number} KB",
+          "notSaved": "Rasm o‘zgardi, hali saqlanmagan: bannerni saqlang.",
+          "wrongType": "Faqat PNG, JPEG yoki WEBP fayl tanlang (SVG va boshqa turlar qabul qilinmaydi).",
+          "tooLarge": "Fayl {maxKb, number} KB dan katta. Kichikroq rasm tanlang.",
+          "readFailed": "Faylni o‘qib bo‘lmadi. Qayta tanlang.",
+          "uploaded": "Rasm tayyor: uni bannerga biriktirish uchun bannerni saqlang.",
+          "dialog": {
+            "title": "Rasmni yuklash",
+            "body": "{name} ({sizeKb, number} KB) serverga yuklanadi. Bannerga u saqlangandan keyin biriktiriladi.",
+            "cta": "Yuklash"
+          }
+        },
+        "theme": "Rang",
+        "icon": "Belgi",
+        "iconWithImage": "Rasm bor: saytda belgi o‘rniga rasm chiqadi.",
+        "sortOrder": "Tartib raqami",
+        "sortHint": "Kichigi oldinda: 0, 10, 20…",
+        "sortInvalid": "0 dan {max, number} gacha butun son kiriting",
+        "isActive": "Saytda ko‘rsatish",
+        "activeOn": "Saytda ko‘rinadi",
+        "activeOff": "Saytda ko‘rinmaydi",
+        "fillRequired": "Saqlash uchun ikkala sarlavhani to‘ldiring va xato maydonlarni tuzating.",
+        "fixErrors": "Saqlashdan oldin qizil bilan belgilangan maydonlarni tuzating."
+      },
+      "dialog": {
+        "titleNew": "Yangi banner",
+        "titleEdit": "Bannerni tahrirlash",
+        "bodyNew": "Banner do‘kon katalogi ustidagi qatorga qo‘shiladi.",
+        "bodyEdit": "Bannerning barcha maydonlari shu ko‘rinishda saqlanadi.",
+        "loading": "Banner hozirgi holatida yuklanmoqda…",
+        "notFound": "Bu banner endi yo‘q: uni boshqa oynada o‘chirishgan bo‘lishi mumkin. Ro‘yxat yangilanadi.",
+        "cta": "Saqlash"
+      },
+      "toggle": {
+        "onTitle": "Bannerni yoqish",
+        "onBody": "«{title}» saytda yana ko‘rinadi.",
+        "onCta": "Yoqish",
+        "offTitle": "Bannerni o‘chirib qo‘yish",
+        "offBody": "«{title}» saytda ko‘rinmay qoladi, lekin ro‘yxatda saqlanadi.",
+        "offCta": "O‘chirib qo‘yish"
+      },
+      "delete": {
+        "title": "Bannerni o‘chirish",
+        "body": "«{title}» butunlay o‘chiriladi va saytdan yo‘qoladi. Buni qaytarib bo‘lmaydi.",
+        "cta": "O‘chirish"
       }
     }
   }

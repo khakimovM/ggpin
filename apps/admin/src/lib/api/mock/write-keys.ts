@@ -28,6 +28,7 @@ const TARGET_TYPE: Readonly<Record<string, string>> = {
   sessions: 'AdminSession',
   queues: 'QueueJob',
   broadcasts: 'Broadcast',
+  banners: 'Banner',
 };
 
 function takeVoidScenario() {

@@ -1,6 +1,7 @@
 import type { RouteObject } from 'react-router';
 import { AdminsPage } from '../features/admins/AdminsPage';
 import { AuditPage } from '../features/audit/AuditPage';
+import { BannersPage } from '../features/banners/BannersPage';
 import { BroadcastDetailPage } from '../features/broadcasts/BroadcastDetailPage';
 import { BroadcastNewPage } from '../features/broadcasts/BroadcastNewPage';
 import { BroadcastsPage } from '../features/broadcasts/BroadcastsPage';
@@ -38,6 +39,7 @@ export const screenRoutes: RouteObject[] = [
   { path: 'broadcasts', element: <BroadcastsPage /> },
   { path: 'broadcasts/new', element: <BroadcastNewPage /> },
   { path: 'broadcasts/:id', element: <BroadcastDetailPage /> },
+  { path: 'banners', element: <BannersPage /> },
   { path: 'audit', element: <AuditPage /> },
   { path: 'admins', element: <AdminsPage /> },
 ];

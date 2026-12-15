@@ -201,6 +201,14 @@ const REAL_KEYS = [
   'imageSha256',
   'testSentAt',
   'recipientCount',
+  // The store banners (admin-banner-write.service.ts): owner-written content and its placement.
+  'bannerId',
+  'titleUz',
+  'titleRu',
+  'href',
+  'icon',
+  'theme',
+  'sortOrder',
 ] as const;
 
 const VIEW: AuditRedactionView = {

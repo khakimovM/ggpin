@@ -131,6 +131,23 @@ SPA S12).
     yuborilayotganini bekor qilish. Kuniga ≤ 2 ta, istalgan soatda (tinch soatlar yo‘q). Faqat OWNER yozadi; OPERATOR va SUPPORT ko‘radi. Yozuv UX’i — boshqa admin
     yozuvlari kabi (noma’lum natija / kalitni bekor qilish, ikki marta bosishdan himoya). Tafsilot — `docs/07-BOT.md` «Rassilka»,
     API — `docs/04` «Rassilka».
+- **Bannerlar** (do‘kon katalogi ustidagi e’lonlar): ro‘yxat (`sortOrder` tartibida, faol/nofaol), qo‘shish, tahrirlash,
+  o‘chirish. Har banner: uz/ru sarlavha va matn, ixtiyoriy rasm (`POST /admin/media`, D-105), ixtiyoriy tugma (uz/ru matn +
+  ichki `/` yo‘l yoki `https://` havola — tashqi havola faqat brend domeniga, uning subdomenlariga yoki `t.me` ga; boshqa
+  saytga havola qo‘yib bo‘lmaydi, panel buni maydon ostida aytadi), rang (tayyor ro‘yxatdan: `primary`, `premium`, `accent`, `soft`; erkin CSS yo‘q),
+  belgi (`percent` «1%», `gift`, `star`, `crown`, `gamepad`, `zap`), tartib (`sortOrder`), yoqish/o‘chirish. Ko‘pi bilan 20 ta.
+  Faqat OWNER yozadi; OPERATOR va SUPPORT ko‘radi. Saytda o‘zgarish ~2 daqiqagacha ko‘rinadi (HTTP kesh 1 daqiqa + sahifadagi kesh 1 daqiqa); faol banner bo‘lmasa saytda bannerlar
+  qatori umuman ko‘rinmaydi (egasi qarori, 2026-12-14); faqat API xato bersa web ikki standart bannerini ko‘rsatadi.
+  Migratsiya qo‘shgan «Premium sovg‘a» banneri doim faol: eski web uni Premium sotuvda bo‘lmaganda yashirardi, endi bunday
+  avtomatik yashirish yo‘q — Premium sotilmayotgan bo‘lsa, egasi uni panelda o‘chirib qo‘yadi.
+  API — `docs/04` «Bannerlar»; panel sahifasi — «Marketing → Bannerlar» (`/banners`): ro‘yxat, saytdagi ko‘rinishning
+  jonli namunasi (uz/ru), qo‘shish/tahrirlash dialogi, yoqish/o‘chirib qo‘yish va o‘chirish. Panel har yozuvda sabab so‘raydi
+  (API’da `reason` ixtiyoriy — `docs/04` «Bannerlar»). Tahrirlash oynasi ham, yoqish/o‘chirib qo‘yish ham bannerni
+  avval `GET /admin/banners/:id` bilan yangidan o‘qiydi va butun body’ni shundan quradi (ro‘yxatdagi eski nusxa boshqa
+  oynadagi yangi tahrirni bekor qilmasin, rasm yo‘qolmasin). O‘qish davomida tahrir oynasi «yuklanmoqda» deydi va saqlash
+  tugmasi yo‘q; o‘qish xato bersa — «Qayta urinish», banner o‘chirilgan bo‘lsa — shu haqda yozadi va ro‘yxat yangilanadi.
+  Havolasi hozirgi qoidaga mos kelmaydigan (eski) qator ro‘yxatda «havola qoidaga mos emas» deb belgilanadi; tahrir oynasi
+  uni xato deb ko‘rsatadi va havola tuzatilmaguncha saqlamaydi.
 - **Referal statistikasi:** top taklif qiluvchilar (taklif qilinganlar soni, net bonus), kunlik cheklovga yetganlar
   (`OrderReward.skipReason = DAILY_CAP`), shubhali faollik.
 - Foydalanuvchi tafsilotida (3-bo‘lim) «Tangalar» (`CoinEntry` tarixi va balans) va «Kodlar» (chegirma kodlari, ishlatilgan bonus kodlar)

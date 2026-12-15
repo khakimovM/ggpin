@@ -46,7 +46,7 @@ DECLARE
   known_tables CONSTANT text[] := ARRAY[
     '_prisma_migrations', 'AdminSession', 'AdminUser', 'AuditLog', 'BankFeedAccount',
     'BankFeedAuthorization', 'BankFeedCursor', 'BankMessage', 'BankMessageOutcome',
-    'BankMessageText', 'BonusCode', 'BonusRedemption', 'Broadcast', 'Category', 'CoinEntry',
+    'BankMessageText', 'Banner', 'BonusCode', 'BonusRedemption', 'Broadcast', 'Category', 'CoinEntry',
     'CostSnapshot', 'DiscountCode', 'DiscountTier', 'FragmentSession', 'FulfillmentAttempt',
     'FxRate', 'LedgerEntry', 'LoginRequest', 'MediaAsset', 'Order', 'OrderEvent', 'OrderReward',
     'Payment',
@@ -145,6 +145,12 @@ GRANT SELECT, INSERT ON "Broadcast" TO ggpin_api;
 GRANT UPDATE ("textUz", "textRu", "audience", "status", "sentCount", "failCount", "blockedCount",
   "buttonTextUz", "buttonTextRu", "buttonUrl", "cursorUserId", "testSentAt", "startedAt",
   "finishedAt", "imageSha256", "photoFileId", "updatedAt") ON "Broadcast" TO ggpin_api;
+-- Banner (docs/04 «Bannerlar»; modules/admin/banners + catalog): the panel adds, edits and deletes a
+-- store banner (content, not money: the audit row keeps the before image), the public catalog reads
+-- the active ones. Never "id" or "createdAt". The FOR UPDATE row lock rides on these columns.
+GRANT SELECT, INSERT, DELETE ON "Banner" TO ggpin_api;
+GRANT UPDATE ("titleUz", "titleRu", "textUz", "textRu", "buttonTextUz", "buttonTextRu", "href",
+  "imageSha256", "icon", "theme", "sortOrder", "isActive", "updatedAt") ON "Banner" TO ggpin_api;
 -- AdminUser (p9 S1/S9a, admin-users.repository.ts; the ops CLI runs as this role too): the panel's
 -- and the CLI's new admin (create), deactivate / reactivate / role (CLI), name / role / isActive of
 -- a non-OWNER row (panel updateNonOwner) and Prisma's @updatedAt. Never "telegramId" or "id": an

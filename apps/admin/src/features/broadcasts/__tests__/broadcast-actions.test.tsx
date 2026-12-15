@@ -128,6 +128,8 @@ describe('broadcast actions', () => {
       action: 'broadcasts.send',
       targetId: draft().id,
     });
+    // Focus comes in a passive effect: click the box, do not race it (see admins-kit typeCode).
+    await user.click(within(dialog).getByRole('textbox', { name: 'Kod, 1-raqam' }));
     await user.paste('123456');
     await user.click(within(dialog).getByRole('button', { name: 'Yuborish' }));
     expect(await within(dialog).findByRole('alert')).toHaveTextContent(/.+/);

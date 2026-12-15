@@ -2,6 +2,7 @@ import { ADMIN_PERMISSIONS, type AdminPermission, type AdminRole } from '@repo/s
 import {
   ClipboardCheck,
   CreditCard,
+  GalleryHorizontal,
   KeyRound,
   LayoutDashboard,
   Layers,
@@ -18,7 +19,8 @@ import {
 } from 'lucide-react';
 
 // The sections of the panel (Admin.dc.html sidebar, D-63 Q12: Marketing, Voucherlar and
-// Ta’minotchilar stay hidden until their phases; Rassilka opens Marketing, D-72 (11)). Each names
+// Ta’minotchilar stay hidden until their phases; Rassilka opens Marketing, D-72 (11); Bannerlar
+// follow it). Each names
 // the read permission of its screen; the API decides, the panel only shows the lock state (Q13)
 // instead of an empty 404.
 
@@ -35,6 +37,7 @@ export type SectionId =
   | 'fragment'
   | 'queues'
   | 'broadcasts'
+  | 'banners'
   | 'audit'
   | 'admins';
 
@@ -83,6 +86,7 @@ export const SECTION_GROUPS: readonly { id: SectionGroupId; sections: readonly S
     id: 'marketing',
     sections: [
       { id: 'broadcasts', path: '/broadcasts', icon: Megaphone, permission: 'broadcasts.read' },
+      { id: 'banners', path: '/banners', icon: GalleryHorizontal, permission: 'banners.read' },
     ],
   },
   {

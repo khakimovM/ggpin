@@ -31,3 +31,4 @@ export * from './admin-admins-schemas';
 export * from './admin-write-key-schemas';
 export * from './admin-media-schemas';
 export * from './admin-broadcast-schemas';
+export * from './admin-banner-schemas';

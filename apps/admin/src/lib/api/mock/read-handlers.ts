@@ -3,6 +3,7 @@
 // transport answers 404 exactly where the AdminGuard would.
 import { AdminDashboardQuerySchema } from '@repo/shared';
 import { auditCsvRoute } from './audit-csv';
+import { bannerReadRoutes } from './banners-mock';
 import { broadcastReadRoutes } from './broadcasts-views';
 import { listOf, pageOf, since, whereParam } from './data-common';
 import { dashboardFixture } from './fixtures-dashboard';
@@ -223,4 +224,5 @@ export const readRoutes: readonly MockRoute[] = [
   ...catalogRoutes,
   ...opsRoutes,
   ...broadcastReadRoutes,
+  ...bannerReadRoutes,
 ];

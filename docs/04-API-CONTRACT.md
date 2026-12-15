@@ -202,7 +202,7 @@ noma’lum kalit, `limit` 1..100 dan yoki `page` 1..10 000 dan tashqari — `400
 
 ## Katalog
 
-Uchala yo‘l ochiq (sessiyasiz), javob hamma uchun bir xil, shuning uchun `200` javobda
+To‘rttala yo‘l ochiq (sessiyasiz), javob hamma uchun bir xil, shuning uchun `200` javobda
 `Cache-Control: public, max-age=60`; xatolar `no-store`. Har bir IP uchun 600 so‘rov/daqiqa
 (`RATE_LIMITED`). Faqat faol (`isActive`) mahsulotlar ko‘rinadi; faol bo‘lmagan mahsulot
 ro‘yxatda yo‘q, tafsilotda `404 NOT_FOUND`. Hamma so‘rovlarda `?locale=uz|ru` (standart `uz`);
@@ -213,6 +213,7 @@ Stars, PUBG Mobile) ikkala tilda bir xil.
 | --- | -------------------------------------------------------- | ----------------------------------------------------------------------- |
 | GET | `/catalog/products?category=&q=&locale=&page=1&limit=20` | ro‘yxat; `limit` ≤ 100, `category` — slug, `q` ≤ 64 belgi               |
 | GET | `/catalog/products/:slug?locale=`                        | mahsulot + SKU'lar + `inputSchema` + `help` + stok                      |
+| GET | `/catalog/banners?locale=`                               | do‘kon bannerlari: faqat faollari, `sortOrder` tartibida                |
 
 `q` — nomning (uz **yoki** ru) bir qismi, katta-kichik harfga e’tiborsiz; `%` va `_` oddiy
 belgi sifatida qidiriladi. Bo‘sh `q` — filtrsiz.
@@ -318,6 +319,38 @@ belgi sifatida qidiriladi. Bo‘sh `q` — filtrsiz.
   kodlar soni. Ro‘yxatda `inStock = stock > 0` (cheksizda `true`).
 - `description` / `help` tarjimasi bo‘lmasa `null` (boshqa tilga almashtirilmaydi).
 - `inputSchema` maydon `label`i — `packages/i18n` kaliti; matn klientda tarjima qilinadi.
+
+**`GET /catalog/banners?locale=ru`** → `data` massiv (sahifalanmaydi, ko‘pi bilan 20; admin boshqaradi — «Admin» →
+«Bannerlar»): faqat `isActive` bannerlar, `sortOrder` o‘sish tartibida (teng bo‘lsa `id`), so‘ralgan tilda:
+
+```json
+{
+  "success": true,
+  "data": [
+    {
+      "id": "banner-default-referral",
+      "title": "Приглашайте друзей — 1% бонус с каждой покупки",
+      "text": "Ссылку-приглашение возьмите в разделе «Профиль».",
+      "imageUrl": null,
+      "icon": "percent",
+      "theme": "primary",
+      "cta": { "label": "Получить ссылку", "href": "/store/profile" }
+    }
+  ]
+}
+```
+
+- `text`, `imageUrl` (`/media/<sha256>.<ext>`, D-105), `icon` (`percent | gift | star | crown | gamepad | zap`) va `cta` —
+  `null` bo‘lishi mumkin. `theme` — `primary | premium | accent | soft` (webda dizayn tokeni, erkin rang yo‘q).
+- `cta.href` — ichki yo‘l (`/` bilan boshlanadi, tilsiz; web joriy til prefiksini qo‘shadi) yoki ruxsat etilgan xostdagi
+  `https://` havola: brend domeni (`packages/shared/src/brand.ts`), uning subdomenlari yoki `t.me` (web yangi oynada,
+  `noopener` bilan ochadi). Qoida — «Bannerlar» (admin) `href` bilan bir xil (`isBannerHref`). Bazadagi havola bu qoidadan
+  o‘tmasa (masalan, qoida qattiqlashguncha saqlangan), API o‘sha banner uchun `cta: null` qaytaradi. Web har qatorni alohida
+  tekshiradi: sxemaga to‘g‘ri kelmagan qator tashlab yuboriladi, qolganlari ko‘rsatiladi (bitta buzuq qator butun ro‘yxatni
+  yiqitmaydi va standart bannerlarni qaytarmaydi).
+- Bo‘sh massiv bo‘lsa (admin hamma bannerni o‘chirgan yoki o‘chirib qo‘ygan) web bannerlar qatorini umuman
+  ko‘rsatmaydi — buni egasi boshqaradi (egasi qarori, 2026-12-14). Faqat so‘rov xato bersa web o‘zining ikki standart
+  bannerini ko‘rsatadi (referal 1 %, Premium sovg‘a).
 
 ## Qabul qiluvchi va kotirovka
 
@@ -1511,6 +1544,8 @@ tanasida:
 | 400    | `VALIDATION_ERROR`, `fields[{ path: "broadcast", code: "BROADCAST_EMPTY_AUDIENCE" }]`  | auditoriyada hozir hech kim yo‘q                                                                                                                 |
 | 400    | `VALIDATION_ERROR`, `fields[{ path: "textUz", code: "CAPTION_TOO_LONG" }]`             | rasmli rassilka matni 1024 belgidan uzun (`textUz` yoki `textRu`; rasmsiz — 4096)                                                                |
 | 400    | `VALIDATION_ERROR`, `fields[{ path: "imageSha256", code: "MEDIA_NOT_FOUND" }]`         | rassilka rasmi (`imageSha256`) yuklangan rasm emas (D-106)                                                                                       |
+| 400    | `VALIDATION_ERROR`, `fields[{ path: "imageSha256", code: "MEDIA_NOT_FOUND" }]`         | banner rasmi (`imageSha256`) yuklangan rasm emas («Bannerlar»)                                                                                   |
+| 400    | `VALIDATION_ERROR`, `fields[{ path: "banner", code: "BANNER_LIMIT" }]`                 | allaqachon 20 ta banner bor (faol va nofaol), yangisi qo‘shilmaydi («Bannerlar»)                                                                 |
 | 404    | `NOT_FOUND`                                                                            | ruxsatsiz (yuqoridagi barcha holatlar) yoki resurs yo‘q                                                                                          |
 | 409    | `IDEMPOTENCY_CONFLICT`                                                                 | o‘sha `Idempotency-Key`, boshqa body; yoki kalit `POST /admin/write-keys/void` bilan bekor qilingan                                              |
 | 409    | `ORDER_STATE_CONFLICT`                                                                 | buyurtma amal kutgan holatda emas (masalan cancel paytida `PROCESSING` ga o‘tib bo‘lgan); hech narsa yozilmaydi                                  |
@@ -2081,6 +2116,48 @@ code: "OTP_REQUIRED" }]`, hech narsa yozilmaydi. Qolgan yozuvlar kodsiz;
   `SENDING`, `startedAt`; birinchi sahifa job’i commit’dan keyin navbatga qo‘yiladi (yo‘qolsa — 2 daqiqa ichida tiklanadi).
 - **Bekor qilish** — `DRAFT` yoki `SENDING`: `CANCELLED`, `finishedAt`; keyingi sahifa qo‘yilmaydi, navbatdagi xabarlar
   yuborilmaydi (har xabar yuborishdan oldin holatni o‘qiydi). Tugagani — `BROADCAST_FINISHED`.
+
+### Bannerlar — do‘kon e’lonlari
+
+| Metod | Yo‘l                        | Rol      | So‘rov → javob                                             |
+| ----- | --------------------------- | -------- | ---------------------------------------------------------- |
+| GET   | `/admin/banners`            | barchasi | → `AdminBanner[]` (sahifalanmaydi, ko‘pi bilan 20)         |
+| GET   | `/admin/banners/:id`        | barchasi | → `AdminBanner`                                            |
+| POST  | `/admin/banners`            | OWNER    | `AdminBannerBody` → `{ banner, auditId, applied }`         |
+| PATCH | `/admin/banners/:id`        | OWNER    | `AdminBannerBody` → `{ banner, auditId \| null, applied }` |
+| POST  | `/admin/banners/:id/delete` | OWNER    | `{ reason? }` → `{ id, auditId, applied }`                 |
+
+- **`AdminBannerBody`** (`.strict()`, yaratish va tahrir — butun banner): `{ titleUz, titleRu, textUz: string | null,
+textRu: string | null, button: { textUz, textRu, href } | null, imageSha256: string | null, icon: BannerIcon | null,
+theme: BannerTheme, sortOrder, isActive, reason? }`. Matnlar bir qatorli (trim, ko‘rinmas/boshqaruv belgisi yo‘q): sarlavha
+  1..120, matn 1..300 (`textUz` va `textRu` birga yoki ikkalasi `null`), tugma matni 1..32. `href` (≤ 512) — ichki yo‘l
+  (bitta `/` bilan boshlanadi; `//`, `/\`, bo‘shliq, nuqta segmentlari, kanonik bo‘lmagan yozuv, `%2F`, `%5C`, `%00`–`%1F`,
+  `%7F` (katta-kichik harfdan qat’i nazar), buzuq `%` ketma-ketligi va birinchi segment `uz` yoki `ru` (til prefiksini web
+  o‘zi qo‘shadi) rad) yoki kanonik `https://` URL (user-info yo‘q, standart port, xost — IP literal ham, punycode `xn--` ham
+  emas) **faqat ruxsat etilgan xostga**: brend domeni (`BRAND.domain`) aynan yoki uning subdomeni (nuqta bilan tugaydigan
+  qo‘shimcha: `shop.<domen>` — ha; `<domen>.evil.com`, `evil<domen>`, oxirida nuqta `<domen>.`, bo‘sh label — yo‘q) va
+  `t.me` (faqat aynan shu xost). Boshqa xost — `400 VALIDATION_ERROR` (o‘g‘irlangan OWNER sessiyasi barcha mehmonlarni
+  o‘xshash domenga yo‘naltira olmasin; audit M-1). Bazadagi CHECK faqat `https://`/ichki yo‘lni tekshiradi; xost ro‘yxati —
+  Zod qoidasi (`isBannerHref`, API, panel va web uchun bitta). `imageSha256` —
+  `POST /admin/media` bilan yuklangan rasm (D-105); rasm bo‘lsa doira ichida `icon` o‘rniga u chiziladi. `icon`:
+  `percent` (dizayndagi «1%»), `gift`, `star`, `crown`, `gamepad`, `zap`. `theme`: `primary`, `premium`, `accent`, `soft`.
+  `sortOrder` 0..9999. `reason` — ixtiyoriy, 10..500 belgi, audit qatoriga.
+- **`AdminBanner`:** `{ id, titleUz, titleRu, textUz, textRu, button, image: { sha256, mime, url } | null, icon, theme,
+sortOrder, isActive, createdAt, updatedAt }`. O‘qishda `button.href` — chegaralangan satr (1..512), yozish qoidasi
+  (`isBannerHref`) emas: eski, bo‘shroq qoida bilan saqlangan bitta qator butun ro‘yxatni buzmasin. Panel bunday qatorni
+  «havola qoidaga mos emas» deb belgilaydi, tahrir oynasi havola tuzatilmaguncha saqlamaydi.
+- **Yozuvlar** — boshqa admin yozuvlari kabi: CSRF sarlavhasi, `Idempotency-Key` (replay — o‘sha `auditId`, `applied: false`),
+  bitta tranzaksiya + `AuditLog` (`BANNER_CREATE`, `_UPDATE`, `_DELETE`; `targetType: "Banner"`, `targetId` — banner id,
+  yaratishda ham; tahrirda `before`/`after` — butun banner, o‘chirishda `before` — o‘chirilgan banner). Kod (step-up) yo‘q:
+  banner pul harakatlantirmaydi. Faqat OWNER yozadi (marketing, D-72 (12)); OPERATOR/SUPPORT yozuvi — `404`.
+- **Tahrir:** bir xil body — `applied: false`, `auditId: null`, hech narsa yozilmaydi. **Yaratish:** jami 20 ta bannerdan
+  ko‘p bo‘lmaydi (`BANNER_LIMIT`, advisory lock ostida sanaladi). **O‘chirish** qatorni olib tashlaydi; uning replay’i
+  `{ id, auditId, applied: false }` (qator yo‘q bo‘lsa ham). Yaratish yoki tahrir replay’i bannerni hozirgi holatida qaytaradi;
+  banner keyin o‘chirilgan bo‘lsa — o‘sha yozuv qoldirgan holatida, audit qatorining `after`idan tiklab (`createdAt` va
+  `updatedAt` — audit vaqti; rasmi ham o‘chirilgan bo‘lsa `image: null`): commit bo‘lgan yozuv replay’da hech qachon `4xx`
+  bo‘lmaydi.
+- Do‘kon `GET /catalog/banners` orqali o‘qiydi (`Cache-Control: public, max-age=60`): o‘zgarish saytda ~2 daqiqagacha
+  ko‘rinadi (HTTP kesh 60 s + webdagi TanStack `staleTime` 60 s; ochiq sahifa eski ro‘yxatni shu vaqtgacha ko‘rsatishi mumkin).
 
 ### Adminlar (OWNER)
 

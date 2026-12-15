@@ -79,6 +79,16 @@ const JournalSchema = z.object({
    */
   broadcasts: z.record(z.string(), z.record(z.string(), z.unknown())).default({}),
   /**
+   * Store banners written in the mock: the whole stored record by id (a fixture's id overrides the
+   * fixture), and the ids deleted. Loose here; banners-mock.ts parses every record with its schema.
+   */
+  banners: z
+    .object({
+      records: z.record(z.string(), z.record(z.string(), z.unknown())).default({}),
+      deleted: z.array(z.string()).default([]),
+    })
+    .prefault({}),
+  /**
    * Voided keys (9B-3, docs/04 «Kalitni bekor qilish»): `<adminId>|<key>` → the tombstone's audit
    * id and time. A write with such a key is 409, a void again is VOIDED with the same row.
    */

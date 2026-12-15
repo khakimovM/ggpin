@@ -1250,6 +1250,23 @@ Faqat qo‘shimcha: bitta yangi jadval, mavjud qator yoki jadval o‘zgarmaydi.
   borligini (xesh va tur) tekshiradi (`MEDIA_NOT_FOUND`). Rasm baytlari Postgres’da, shuning uchun restic/WAL backup’ga
   avtomatik kiradi. Endpointlar — `docs/04` «Katalog» → «Rasmlar».
 
+### `Banner` — do‘kon bannerlari (migratsiya `20261214100000_banner`, faqat qo‘shish)
+
+- Web do‘kon katalogi ustidagi e’lonlar lentasi; OWNER admin panelda qo‘shadi, tahrirlaydi, o‘chiradi (`docs/04`
+  «Bannerlar»). Ustunlar: `titleUz`, `titleRu` (1..120), `textUz?`, `textRu?` (1..300, ikkalasi birga yoki yo‘q),
+  `buttonTextUz?`, `buttonTextRu?` (1..32), `href?` (≤ 512; tugmaning uchala maydoni birga yoki yo‘q), `imageSha256?` (FK →
+  `MediaAsset.sha256`, `ON DELETE RESTRICT`, indeks), `icon?` (`percent | gift | star | crown | gamepad | zap`), `theme`
+  (`primary | premium | accent | soft` — webda dizayn token juftligi, erkin CSS emas), `sortOrder` (0..9999, standart 0),
+  `isActive` (standart `true`), `createdAt`, `updatedAt`. Indekslar: `(isActive, sortOrder)`, `imageSha256`.
+- **CHECK `Banner_values_check`:** yuqoridagi uzunliklar va juftliklar; `href` — `https://` yoki bitta `/` bilan boshlanadigan
+  ichki yo‘l (`//` va `/\` emas), bo‘shliq/boshqaruv belgisisiz; `theme` va `icon` ro‘yxatlari; `sortOrder` oralig‘i. API
+  qo‘shimcha tekshiradi: kanonik URL, IP literal va punycode (`xn--`) xost rad etiladi.
+- **Boshlang‘ich qatorlar:** migratsiya do‘kon shu kungacha o‘z matnlaridan chizgan ikki bannerni yozadi
+  (`banner-default-referral` — 1 % referal, `/store/profile`; `banner-default-gift` — Premium sovg‘a,
+  `/store/products/telegram-premium`), `ON CONFLICT DO NOTHING`, shuning uchun deploydan keyin sayt o‘zgarmaydi.
+- **Huquqlar:** `ggpin_api` — `SELECT, INSERT, DELETE` va `id`/`createdAt` dan boshqa ustunlarga `UPDATE`; worker rollariga
+  hech narsa. O‘chirilgan bannerning to‘liq holati `AuditLog.before` da qoladi (`BANNER_DELETE`).
+
 ## Seed (boshlang‘ich ma’lumotlar)
 
 `npm run db:seed` → `packages/db`: `tsc -p tsconfig.seed.json` (`dist/seed` ga) → `prisma db seed`

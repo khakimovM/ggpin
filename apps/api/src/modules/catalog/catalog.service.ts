@@ -1,5 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type {
+  CatalogBanner,
   CatalogCategory,
   CatalogLocaleQuery,
   CatalogProductDetail,
@@ -12,6 +13,7 @@ import { paginated, type WithMeta } from '../../common/http/with-meta';
 import { PriceBookService } from '../pricing/price-book.service';
 import type { DisplayProduct } from '../pricing/price-book.types';
 import { CatalogRepository, type CatalogProductRow } from './catalog.repository';
+import { toCatalogBanner } from './entities/banner.mapper';
 import { toCategory, toDetail, toListItem } from './entities/catalog.mapper';
 
 type Locale = CatalogLocaleQuery['locale'];
@@ -42,6 +44,15 @@ export class CatalogService {
   async categories(locale: Locale): Promise<CatalogCategory[]> {
     const rows = await this.repository.listCategories();
     return rows.map((row) => toCategory(row, locale));
+  }
+
+  /** The active store banners in the asked language (the web falls back to its own when empty). */
+  async banners(locale: Locale): Promise<CatalogBanner[]> {
+    const rows = await this.repository.listActiveBanners();
+    return rows.flatMap((row) => {
+      const banner = toCatalogBanner(row, locale);
+      return banner === null ? [] : [banner];
+    });
   }
 
   async products(query: ProductListQuery): Promise<WithMeta<readonly CatalogProductListItem[]>> {

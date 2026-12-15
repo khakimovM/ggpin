@@ -73,15 +73,26 @@ export const BroadcastButtonUrlSchema = z
   .refine(isCanonicalHttpsUrl, { message: 'a canonical https URL without user info' });
 
 export function isCanonicalHttpsUrl(raw: string): boolean {
-  if (!URL.canParse(raw)) return false;
-  const url = new URL(raw);
-  return (
+  return canonicalHttpsUrl(raw) !== null;
+}
+
+/** The parsed URL when `raw` is a canonical https URL without user info (as above), else null. */
+export function canonicalHttpsUrl(raw: string): URL | null {
+  // Not `URL.canParse`: the web and the panel run this too, and it is missing before Safari 17
+  // (the iOS 16 Telegram web view), where it would throw instead of answering false.
+  let url: URL;
+  try {
+    url = new URL(raw);
+  } catch {
+    return null;
+  }
+  const canonical =
     url.protocol === 'https:' &&
     url.href === raw &&
     url.username === '' &&
     url.password === '' &&
-    url.hostname.includes('.')
-  );
+    url.hostname.includes('.');
+  return canonical ? url : null;
 }
 
 export const BroadcastButtonSchema = z.strictObject({

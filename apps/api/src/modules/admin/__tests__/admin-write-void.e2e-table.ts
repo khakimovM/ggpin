@@ -1,5 +1,6 @@
 import type { AdminKeyedWritePermission } from '@repo/shared';
 import { PNG_1X1 } from '../../media/__tests__/media-fixtures';
+import { BANNER_BODY } from './admin-write-void.e2e-banners';
 
 // 9-B SA-1: one row per keyed admin write the API serves (a static test, admin-write-void-routes
 // .spec.ts, keeps it equal to the served handlers). Each row is a request that passes the body
@@ -18,9 +19,10 @@ export interface VoidTargets {
   readonly adminId: string;
   readonly sessionId: string;
   readonly broadcastId: string;
+  readonly bannerId: string;
 }
 
-type Target = keyof VoidTargets | 'products' | 'media' | 'broadcasts';
+type Target = keyof VoidTargets | 'products' | 'media' | 'broadcasts' | 'banners';
 
 export interface VoidCase {
   readonly method: 'POST' | 'PATCH';
@@ -125,6 +127,13 @@ export const VOID_ROUTE_CASES: Readonly<Partial<Record<AdminKeyedWritePermission
   'broadcasts.test': post('broadcasts/:id/test', 'broadcastId', () => ({})),
   'broadcasts.send': post('broadcasts/:id/send', 'broadcastId', () => ({ otp: OTP })),
   'broadcasts.cancel': post('broadcasts/:id/cancel', 'broadcastId', () => ({})),
+  // Store banners (docs/04 «Bannerlar»; a create's runner target is the fixed label `banners`).
+  'banners.create': post('banners', 'banners', () => BANNER_BODY),
+  'banners.update': patch('banners/:id', 'bannerId', () => ({
+    ...BANNER_BODY,
+    titleUz: `${BANNER_BODY.titleUz} tahriri`,
+  })),
+  'banners.delete': post('banners/:id/delete', 'bannerId', () => ({})),
 };
 
 /**
@@ -132,7 +141,10 @@ export const VOID_ROUTE_CASES: Readonly<Partial<Record<AdminKeyedWritePermission
  * broadcast's `broadcasts`: fixed labels).
  */
 export function targetOf(row: VoidCase, t: VoidTargets): string {
-  return row.target === 'products' || row.target === 'media' || row.target === 'broadcasts'
+  return row.target === 'products' ||
+    row.target === 'media' ||
+    row.target === 'broadcasts' ||
+    row.target === 'banners'
     ? row.target
     : t[row.target];
 }
