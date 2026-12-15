@@ -42,7 +42,7 @@ describe('costSnapshotTrusted', () => {
       true,
     );
     expect(costSnapshotTrusted({ adapter: 'FRAGMENT', source: 'fixture' })).toBe(false);
-    for (const adapter of ['RESELLER_STARS', 'MOOGOLD', 'fragment', 'constructor']) {
+    for (const adapter of ['RESELLER_STARS', 'SIM_GAMES', 'MOOGOLD', 'fragment', 'constructor']) {
       for (const source of ['fixture', 'live:fragment-usd:15000']) {
         expect(costSnapshotTrusted({ adapter, source })).toBe(false);
       }

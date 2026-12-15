@@ -44,7 +44,7 @@ describe('simulator guard (plan §8)', () => {
   it('the registry has the simulators only in a non-production dry run', () => {
     const script = new SimulatorScript();
     const dry = buildAdapterRegistry(buildTestEnv(), script, FRAGMENT_UP);
-    expect([...dry.keys()].sort()).toEqual(['FRAGMENT', 'RESELLER_STARS']);
+    expect([...dry.keys()].sort()).toEqual(['FRAGMENT', 'RESELLER_STARS', 'SIM_GAMES']);
     const prodDry = { ...buildTestEnv(), NODE_ENV: 'production' as const };
     expect(buildAdapterRegistry(prodDry, script, FRAGMENT_UP).size).toBe(0);
     const live = { ...buildTestEnv(), FULFILLMENT_DRY_RUN: false };
