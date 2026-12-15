@@ -37,7 +37,8 @@ export interface CheckoutFlowProps {
   product: CatalogProductDetail;
   /** "Telegram Stars · 500 ⭐". */
   item: string;
-  recipient: { username: string; displayName: string };
+  /** Who gets it, as confirmed: "@aziz_k · Aziz", "SardorPRO · ID 12345678 (1234)". */
+  recipient: string;
   quote: QuoteControls;
 }
 
@@ -259,7 +260,7 @@ export function CheckoutFlow({
         nativeAction={native && state !== 'failed'}
         glyph={GLYPH[product.slug] ?? Package}
         item={item}
-        recipient={`@${recipient.username} · ${recipient.displayName}`}
+        recipient={recipient}
         priceTiyin={live?.priceTiyin ?? null}
         totalTiyin={total}
         balanceTiyin={balance}

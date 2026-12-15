@@ -1,4 +1,5 @@
 import type { CatalogProductDetail } from '@repo/shared';
+import { recipientFormOf } from './recipient-form-spec';
 import type { Selection } from './use-quote';
 
 const DIGITS = /^\d{1,9}$/;
@@ -49,11 +50,10 @@ export function selectionOf(
 
 /** Product-level facts the page needs before it can sell anything. */
 export function isSupported(product: CatalogProductDetail): boolean {
-  // Today only a Telegram username form exists (input-fields.tsx). Any other field, or none (a
-  // quote needs a recipient token), is a product this page cannot sell yet: "unavailable".
-  return (
-    product.inputSchema.length === 1 && product.inputSchema.every((f) => f.type === 'tgUsername')
-  );
+  // No form, or one this page cannot show (a quote needs a recipient token): "unavailable".
+  const form = recipientFormOf(product);
+  // A free quantity is laid out and worded for Stars only (CustomQty); games sell packages.
+  return form !== null && (form.kind === 'telegram' || layoutOf(product) === 'skus');
 }
 
 export function isInStock(product: CatalogProductDetail): boolean {

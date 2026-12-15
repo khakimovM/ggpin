@@ -1,6 +1,7 @@
 'use client';
 
-import type { CatalogProductDetail, InputField } from '@repo/shared';
+import type { CatalogProductDetail } from '@repo/shared';
+import { useTranslations } from 'next-intl';
 import { useCallback, useEffect } from 'react';
 import { useProductUiStore } from '../../stores/product-ui-store';
 import { useBackInterceptor } from '../../telegram/use-back-button';
@@ -11,7 +12,9 @@ import { OrderSummary } from './OrderSummary';
 import { PackageSection } from './PackageSection';
 import { PriceBar } from './PriceBar';
 import { RecipientForm } from './RecipientForm';
+import type { RecipientFormSpec } from './recipient-form-spec';
 import { usePurchase } from './use-purchase';
+import { useRecipientText } from './use-recipient-text';
 import { useSelectionLabel } from './use-selection-label';
 
 // Store.dc.html purchase panel, from 768 px: the recipient, the package and the summary are one
@@ -28,7 +31,7 @@ const WEB_PANEL = [
 export interface PurchaseViewProps {
   variant: 'tg' | 'web';
   product: CatalogProductDetail;
-  field: InputField;
+  form: RecipientFormSpec;
 }
 
 /**
@@ -36,7 +39,7 @@ export interface PurchaseViewProps {
  * package or quantity, summary, and the buy action. Mounted once per product (the screen keys
  * it by id), so the recipient and the choice never leak from one product to another.
  */
-export function PurchaseView({ variant, product, field }: PurchaseViewProps) {
+export function PurchaseView({ variant, product, form }: PurchaseViewProps) {
   const purchase = usePurchase(product);
   const me = useMe();
   const { selectedSku, customQty, openSheet } = useProductUiStore();
@@ -53,7 +56,9 @@ export function PurchaseView({ variant, product, field }: PurchaseViewProps) {
 
   const { recipient, selection, quote, totalTiyin, reason } = purchase;
   // The canonical form everywhere (`@aziz_k`), the one the server checked and the order carries.
-  const username = recipient.confirmedToken === null ? undefined : recipient.canonical?.[field.key];
+  const to = useRecipientText(form, recipient.confirmedToken === null ? null : recipient.canonical);
+  const game = form.kind === 'game';
+  const t = useTranslations('store.product');
   const qtyValue = customQty ?? String(product.minQty ?? '');
   const selectionLabel = useSelectionLabel();
   const found = recipient.state.found;
@@ -61,13 +66,15 @@ export function PurchaseView({ variant, product, field }: PurchaseViewProps) {
   return (
     <div className={variant === 'web' ? WEB_PANEL : 'contents'}>
       <RecipientForm
-        field={field}
+        form={form}
+        region={product.regionBadge}
         controls={recipient}
         ownUsername={me.data?.username ?? null}
         hasHelp={help !== null}
         onHelp={() => setSheet('help')}
       />
       <PackageSection
+        variant={variant}
         product={product}
         selectedSku={selectedSku}
         customQty={qtyValue}
@@ -77,7 +84,8 @@ export function PurchaseView({ variant, product, field }: PurchaseViewProps) {
       <OrderSummary
         product={product}
         selection={selection}
-        recipient={username === undefined ? null : `@${username}`}
+        recipientLabel={to.label}
+        recipient={to.value}
         quote={quote.view}
         onRefreshQuote={quote.refresh}
       />
@@ -89,14 +97,16 @@ export function PurchaseView({ variant, product, field }: PurchaseViewProps) {
         onBuy={() => setSheet('checkout')}
         suspended={openSheet === 'checkout'}
       />
-      {found !== null && username !== undefined ? (
+      {found !== null && to.handle !== null ? (
         <CheckoutFlow
           variant={variant}
           open={openSheet === 'checkout'}
           onOpenChange={(open) => setSheet(open ? 'checkout' : null)}
           product={product}
           item={`${product.name} · ${selectionLabel(product, selection)}`}
-          recipient={{ username, displayName: found.displayName }}
+          recipient={
+            game ? `${found.displayName} · ${to.handle}` : `${to.handle} · ${found.displayName}`
+          }
           quote={quote}
         />
       ) : null}
@@ -104,6 +114,7 @@ export function PurchaseView({ variant, product, field }: PurchaseViewProps) {
         <HowToFindSheet
           open={openSheet === 'help'}
           onOpenChange={(open) => setSheet(open ? 'help' : null)}
+          title={game ? t('recipient.game.helpOpen') : t('help.title')}
           help={help}
         />
       ) : null}

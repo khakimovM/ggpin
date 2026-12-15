@@ -13,7 +13,9 @@ import type { Selection, QuoteView } from './use-quote';
 export interface OrderSummaryProps {
   product: CatalogProductDetail;
   selection: Selection | null;
-  /** `@username` of the confirmed recipient, else null. */
+  /** "Kimga", or a game's "User ID". */
+  recipientLabel: string;
+  /** The confirmed recipient ("@aziz_k", "12345678 (1234)"), else null. */
   recipient: string | null;
   quote: QuoteView;
   onRefreshQuote: () => void;
@@ -44,6 +46,7 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
 export function OrderSummary({
   product,
   selection,
+  recipientLabel,
   recipient,
   quote,
   onRefreshQuote,
@@ -61,7 +64,7 @@ export function OrderSummary({
       className="flex flex-col gap-2.5 rounded-[24px] border border-border bg-card p-4 text-sm leading-5 font-semibold tabular-nums"
     >
       <Row label={t('summary.product')}>{productLabel}</Row>
-      <Row label={t('recipient.summary')}>
+      <Row label={recipientLabel}>
         <span className={recipient === null ? 'text-foreground-muted' : undefined}>
           {recipient ?? t('recipient.unconfirmed')}
         </span>

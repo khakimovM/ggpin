@@ -51,6 +51,8 @@ const HTTP_SPECS = /http\.spec\.ts/;
 // Behaviour that differs by layout: sheets are bottom sheets below 768px and modals from 768px.
 const MOBILE_ONLY = /\.mobile\.spec\.ts/;
 const DESKTOP_ONLY = /\.desktop\.spec\.ts/;
+// One journey on one phone: it runs in `mobile-390` and in no other width project.
+const PHONE_ONLY = /\.phone\.spec\.ts/;
 // Journeys that run against the real API (its own database, Redis DB and port 5000), and since
 // phase 7 S12-a the real worker too. They start those themselves, take turns on the one stack
 // (e2e/support/real-lock.ts), so they run once, in their own project, never in the viewport ones.
@@ -113,17 +115,17 @@ const config = defineConfig({
     },
     {
       name: 'w375',
-      testIgnore: [HTTP_SPECS, REAL_API_SPECS, DESKTOP_ONLY, QA_HEAVY, QA_TABLET],
+      testIgnore: [HTTP_SPECS, REAL_API_SPECS, DESKTOP_ONLY, PHONE_ONLY, QA_HEAVY, QA_TABLET],
       use: { ...desktopChrome, viewport: { width: 375, height: 812 } },
     },
     {
       name: 'w768',
-      testIgnore: [HTTP_SPECS, REAL_API_SPECS, MOBILE_ONLY, QA_HEAVY, QA_TABLET],
+      testIgnore: [HTTP_SPECS, REAL_API_SPECS, MOBILE_ONLY, PHONE_ONLY, QA_HEAVY, QA_TABLET],
       use: { ...desktopChrome, viewport: { width: 768, height: 1024 } },
     },
     {
       name: 'w1440',
-      testIgnore: [HTTP_SPECS, REAL_API_SPECS, MOBILE_ONLY, QA_HEAVY],
+      testIgnore: [HTTP_SPECS, REAL_API_SPECS, MOBILE_ONLY, PHONE_ONLY, QA_HEAVY],
       use: { ...desktopChrome, viewport: { width: 1440, height: 900 } },
     },
     ...(process.env.CI && process.env.PW_WEBKIT !== '1' ? [] : [webkitProject]),

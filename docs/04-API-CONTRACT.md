@@ -301,7 +301,8 @@ belgi sifatida qidiriladi. Bo‘sh `q` — filtrsiz.
   (xato emas, javob `200`). Ro‘yxatda `fromPriceTiyin` — eng arzon SKU narxi.
 - `unitPriceTiyin` — eng kichik SKU narxining bir birlikka bo‘lingani (yuqoriga yaxlitlanadi).
 - `skus` — faqat faol SKU'lar, miqdor bo‘yicha o‘sish tartibida. `tab` — guruh i18n kaliti
-  yoki `null`.
+  (`store.product.tabs.uc`, `.diamonds`, `.bundles`, `.passes`; web tablarni shu tartibda chiqaradi) yoki `null` (guruhsiz). Boshqa
+  matn tarjimasiz, o‘z holicha ko‘rinadi.
 - `allowCustomQty` / `minQty` / `maxQty` — **haqiqatan kotirovka qabul qiladigan** erkin miqdor oralig‘i,
   saqlangan ustunlar emas: `minQty` = max(saqlangan `minQty`, eng kichik **faol** paket miqdori), `maxQty` o‘zgarmaydi
   (eng kichik paketdan past miqdorda markup oladigan paket yo‘q, shuning uchun u kotirovkada rad etiladi). Erkin miqdor

@@ -154,6 +154,7 @@ describe('<PackageSection> title, per-month line and ribbon', () => {
   const section = (product: typeof STARS, locale: 'uz' | 'ru' = 'uz') =>
     renderApp(
       <PackageSection
+        variant="web"
         product={product}
         selectedSku={null}
         customQty=""

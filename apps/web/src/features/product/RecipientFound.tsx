@@ -7,13 +7,22 @@ import type { FoundRecipient } from './recipient-machine';
 
 export interface RecipientFoundProps {
   recipient: FoundRecipient;
-  username: string;
+  /** "@aziz_k" or "ID 12345678 (1234)". */
+  handle: string;
+  /** A game account: its own question, and an id that is never cut short. */
+  game: boolean;
   onChange: () => void;
   onConfirm: () => void;
 }
 
 /** The server found someone: the visitor must say it is the right person (invariant 8). */
-export function RecipientFound({ recipient, username, onChange, onConfirm }: RecipientFoundProps) {
+export function RecipientFound({
+  recipient,
+  handle,
+  game,
+  onChange,
+  onConfirm,
+}: RecipientFoundProps) {
   const t = useTranslations('store.product.recipient');
   return (
     <div className="flex flex-col gap-3 rounded-[18px] border-[1.5px] border-primary bg-primary-soft p-3.5">
@@ -23,12 +32,14 @@ export function RecipientFound({ recipient, username, onChange, onConfirm }: Rec
           <span className="truncate text-base leading-[21px] font-extrabold">
             {recipient.displayName}
           </span>
-          <span className="truncate text-[13px] leading-[18px] font-semibold text-foreground-secondary">
-            @{username}
+          <span
+            className={`text-[13px] leading-[18px] font-semibold text-foreground-secondary ${game ? 'break-words tabular-nums' : 'truncate'}`}
+          >
+            {handle}
           </span>
         </span>
       </div>
-      <p className="m-0 text-sm leading-5 font-bold">{t('prompt')}</p>
+      <p className="m-0 text-sm leading-5 font-bold">{game ? t('game.prompt') : t('prompt')}</p>
       <div className="grid grid-cols-2 gap-2">
         <Button variant="outline" onClick={onChange}>
           {t('change')}

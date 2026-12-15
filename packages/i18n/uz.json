@@ -461,7 +461,23 @@
           "title": "Bu foydalanuvchiga hozir Premium sovg‘a qilib bo‘lmaydi",
           "body": "Boshqa username kiriting yoki keyinroq urinib ko‘ring."
         },
-        "expired": "Tasdiq muddati tugadi. Qabul qiluvchini qayta tekshiring."
+        "expired": "Tasdiq muddati tugadi. Qabul qiluvchini qayta tekshiring.",
+        "game": {
+          "title": "O‘yinchi maʼlumotlari",
+          "helpOpen": "IDni qayerdan topaman?",
+          "format": "Format: 12345678 (1234)",
+          "length": "{field} {min}–{max} ta raqamdan iborat bo‘ladi",
+          "lengthExact": "{field} {count} ta raqamdan iborat bo‘ladi",
+          "digitsOnly": "{field}: faqat raqam kiriting, boshqa belgilarsiz",
+          "invalid": "Bu ID qabul qilinmadi. Raqamlarni tekshiring.",
+          "notFound": "Bunday ID bilan o‘yinchi topilmadi. IDni tekshiring.",
+          "down": "Tekshirish vaqtincha ishlamayapti. Birozdan so‘ng urinib ko‘ring.",
+          "busy": "O‘yinchini tekshirish hozir band. Bir oz kutib, qayta urinib ko‘ring.",
+          "expired": "Tasdiq muddati tugadi. O‘yinchini qayta tekshiring.",
+          "prompt": "To‘g‘ri akkauntmi? Tasdiqlang",
+          "id": "ID {id}",
+          "region": "Faqat {region} serverdagi akkauntlar uchun"
+        }
       },
       "help": {
         "open": "Qanday topaman?",
@@ -507,6 +523,13 @@
         "needRecipient": "Avval qabul qiluvchini tasdiqlang",
         "needPackage": "Paketni tanlang",
         "needPrice": "Narx tayyor bo‘lishini kuting"
+      },
+      "tabs": {
+        "uc": "UC tezkor",
+        "diamonds": "Olmoslar",
+        "bundles": "To‘plamlar",
+        "passes": "Obunalar",
+        "other": "Boshqalar"
       }
     },
     "topup": {
@@ -666,7 +689,8 @@
         },
         "processing": {
           "title": "Bajarilmoqda",
-          "body": "@{username} hisobiga {item} yuborilmoqda. Odatda 1–2 daqiqa."
+          "body": "@{username} hisobiga {item} yuborilmoqda. Odatda 1–2 daqiqa.",
+          "gameBody": "{name} hisobiga {item} yuborilmoqda. Odatda 1–2 daqiqa."
         },
         "review": {
           "title": "Tekshirilmoqda",
@@ -674,7 +698,8 @@
         },
         "delivered": {
           "title": "Yetkazildi! 🎉",
-          "body": "@{username} hisobiga {item} tushdi"
+          "body": "@{username} hisobiga {item} tushdi",
+          "gameBody": "{name} hisobiga {item} tushdi"
         },
         "voucher": {
           "title": "Kod tayyor!",
@@ -729,7 +754,11 @@
         "retry": "Qayta urinish",
         "support": "Yordamga yozish"
       },
-      "leaveNote": "Sahifani yopsangiz ham buyurtma davom etadi"
+      "leaveNote": "Sahifani yopsangiz ham buyurtma davom etadi",
+      "recipient": {
+        "id": "ID {id}",
+        "idWithZone": "ID {id} ({zone})"
+      }
     }
   },
   "wallet": {
@@ -1251,13 +1280,23 @@
         "name": "<code>{name}</code>",
         "username": "@{username}",
         "nameAndOddUsername": "<code>{name}</code> (<code>@{username}</code>)",
-        "oddUsername": "<code>@{username}</code>"
+        "oddUsername": "<code>@{username}</code>",
+        "nameAndGameId": "<code>{name}</code> (ID <code>{id}</code>)",
+        "nameAndGameIdZone": "<code>{name}</code> (ID <code>{id}</code>, Zone ID <code>{zone}</code>)",
+        "gameId": "ID <code>{id}</code>",
+        "gameIdZone": "ID <code>{id}</code>, Zone ID <code>{zone}</code>"
       }
     }
   },
   "fields": {
     "tgUsername": "Telegram username",
-    "tgUsernamePlaceholder": "username"
+    "tgUsernamePlaceholder": "username",
+    "playerId": "Player ID",
+    "playerIdPlaceholder": "5123456789",
+    "userId": "User ID",
+    "userIdPlaceholder": "12345678",
+    "zone": "Zone ID",
+    "zonePlaceholder": "1234"
   },
   "errors": {
     "VALIDATION_ERROR": "Kiritilgan maʼlumotlarda xatolik bor. Tekshirib, qayta urinib ko‘ring.",
