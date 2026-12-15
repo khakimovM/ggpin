@@ -21,7 +21,7 @@ const RULES = [
   // Unit test files: nothing imports them, and the unit job always runs.
   [/^apps\/(web|admin)\/src\/.*\.test\.tsx?$/, []],
   [/^apps\/(api|worker)\/src\/.*(?<!\.e2e-spec)(?<=\.spec)\.ts$/, []],
-  [/^packages\/[^/]+\/.*\.test\.tsx?$/, []],
+  [/^packages\/[^/]+\/.*(?<!\.e2e)\.test\.tsx?$/, []],
   // The DB e2e suite applies the production grants.
   [/^deploy\/postgres\//, ['db']],
   // Checked by the jobs that always run (roles, env names, preflight stubs) or only at release.
@@ -35,7 +35,8 @@ const RULES = [
   [/^e2e\/flow\//, ['worker']],
   [/^packages\/db\//, ['db', ...BACKEND]],
   [/^packages\/ui\//, [...SITE, 'admin']],
-  [/^packages\/i18n\//, [...SITE, 'admin', 'api', 'worker']],
+  // `db`: its seed e2e test reads the uz and ru catalogs from disk.
+  [/^packages\/i18n\//, [...SITE, 'admin', 'api', 'worker', 'db']],
   [/^packages\/shared\//, SUITES],
 ];
 
@@ -85,8 +86,12 @@ export function plan(suites) {
 function main() {
   const base = process.env.GITHUB_BASE_REF;
   let suites = new Set(SUITES);
-  if (process.env.GITHUB_EVENT_NAME === 'pull_request') {
-    if (!base) throw new Error('GITHUB_BASE_REF is empty on a pull request');
+  if (process.env.GITHUB_EVENT_NAME === 'pull_request' && !base) {
+    throw new Error('GITHUB_BASE_REF is empty on a pull request');
+  }
+  // A pull request onto another branch runs everything: when its base is changed to main later,
+  // GitHub keeps its green checks and does not run CI again for the larger diff.
+  if (process.env.GITHUB_EVENT_NAME === 'pull_request' && base === 'main') {
     // --no-renames: a moved file counts at its old and at its new path.
     const range = `origin/${base}...HEAD`;
     const diff = execFileSync('git', ['diff', '--name-only', '--no-renames', '-z', range], {

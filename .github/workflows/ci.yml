@@ -104,9 +104,10 @@ jobs:
           ARGS: ${{ matrix.suite.args }}
         # Unquoted on purpose: both are word lists written by scripts/ci/affected.mjs.
         run: npx turbo run test:e2e --concurrency=1 $FILTERS ${ARGS:+-- $ARGS}
-  # Required check and release gate: the unit job and every selected backend suite are green.
+  # Required check and release gate: the unit job and every selected backend and admin suite are
+  # green.
   verify:
-    needs: [changes, unit, backend-e2e]
+    needs: [changes, unit, backend-e2e, e2e-admin]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -117,11 +118,15 @@ jobs:
           UNIT: ${{ needs.unit.result }}
           BACKEND: ${{ needs.backend-e2e.result }}
           SELECTED: ${{ needs.changes.outputs.backend }}
+          ADMIN: ${{ needs.e2e-admin.result }}
+          ADMIN_SELECTED: ${{ needs.changes.outputs.admin }}
         run: |
           echo "changes=$CHANGES unit=$UNIT backend-e2e=$BACKEND selected=$SELECTED"
+          echo "e2e-admin=$ADMIN selected=$ADMIN_SELECTED"
           [ "$CHANGES" = success ] || exit 1
           [ "$UNIT" = success ] || exit 1
-          [ "$BACKEND" = success ] || { [ "$BACKEND" = skipped ] && [ "$SELECTED" = '[]' ]; }
+          [ "$BACKEND" = success ] || { [ "$BACKEND" = skipped ] && [ "$SELECTED" = '[]' ]; } || exit 1
+          [ "$ADMIN" = success ] || { [ "$ADMIN" = skipped ] && [ "$ADMIN_SELECTED" = '[]' ]; }
   # P11-S6-H: production DB roles + grants (roles.sql, migrate as ggpin_owner, grants.sql,
   # verify-roles) on the pinned Postgres image with the production conf/hba, the forward-only and
   # upgrade-path migration checks against the base commit (code review m4), then the Redis ACL
@@ -237,47 +242,37 @@ jobs:
   # the web shards: those install Chromium only, and a WebKit run (the component
   # gallery and the public pay page, about 80 tests) needs only the web build, no Postgres and no
   # Redis. The Playwright config adds the `webkit-390` project when PW_WEBKIT=1.
-  e2e-webkit:
+  webkit-run:
     needs: changes
-    if: always()
+    if: needs.changes.outputs.webkit != 'false'
     runs-on: ubuntu-latest
     # About 10 minutes: install, build of web and its packages, then the WebKit project.
     timeout-minutes: 25
     env:
       PW_WEBKIT: '1'
     steps:
-      # A required check: it must not turn green when the selection itself failed.
-      - name: The selection succeeded
-        if: needs.changes.result != 'success'
-        run: exit 1
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        if: needs.changes.outputs.webkit == 'true'
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
-        if: needs.changes.outputs.webkit == 'true'
         with: { node-version: 24, cache: npm }
       - run: npm ci
-        if: needs.changes.outputs.webkit == 'true'
       # apps/web imports @repo/shared, @repo/ui and @repo/i18n from dist/source; Playwright builds
       # and starts apps/web itself.
       - run: npx turbo run build --filter="web^..."
-        if: needs.changes.outputs.webkit == 'true'
       - name: Cache Playwright browsers
         id: playwright-cache
-        if: needs.changes.outputs.webkit == 'true'
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ~/.cache/ms-playwright
           key: playwright-webkit-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
       - name: Install WebKit
-        if: needs.changes.outputs.webkit == 'true' && steps.playwright-cache.outputs.cache-hit != 'true'
+        if: steps.playwright-cache.outputs.cache-hit != 'true'
         run: npx playwright install --with-deps webkit
         working-directory: apps/web
       - name: Install WebKit system dependencies
-        if: needs.changes.outputs.webkit == 'true' && steps.playwright-cache.outputs.cache-hit == 'true'
+        if: steps.playwright-cache.outputs.cache-hit == 'true'
         run: npx playwright install-deps webkit
         working-directory: apps/web
       - run: npx playwright test --project=webkit-390
-        if: needs.changes.outputs.webkit == 'true'
         working-directory: apps/web
       - name: Upload Playwright report
         if: failure()
@@ -286,6 +281,22 @@ jobs:
           name: playwright-report-webkit
           path: apps/web/playwright-report
           retention-days: 7
+  # Required check and release gate: the WebKit run is green, or this change does not need it.
+  e2e-webkit:
+    needs: [changes, webkit-run]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: The WebKit run is green
+        env:
+          CHANGES: ${{ needs.changes.result }}
+          RUN: ${{ needs.webkit-run.result }}
+          SELECTED: ${{ needs.changes.outputs.webkit }}
+        run: |
+          echo "changes=$CHANGES webkit-run=$RUN selected=$SELECTED"
+          [ "$CHANGES" = success ] || exit 1
+          [ "$RUN" = success ] || { [ "$RUN" = skipped ] && [ "$SELECTED" = false ]; }
   # The admin SPA (phase 9): its production build must refuse the mock API and ship none of it
   # (prod-build-check), and its journeys run on the Vite dev server with the in-browser mock (the
   # only place mocks are allowed). No Postgres, no Redis: the mock answers every admin request.

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { test } from 'node:test';
 import { affectedSuites, plan, SUITES } from './affected.mjs';
 
@@ -30,6 +31,27 @@ test('e2e specs and the helpers the flow suite imports still select their suites
   assert.deepEqual(suitesOf('apps/api/src/a/__tests__/x.e2e-spec.ts'), backend);
   assert.deepEqual(suitesOf('apps/api/src/a/__tests__/payments-e2e.helpers.ts'), backend);
   assert.deepEqual(suitesOf('apps/web/e2e/store/order.spec.ts'), ['lighthouse', 'web', 'webkit']);
+});
+
+test('every e2e test file of the repository selects the suite that runs it', () => {
+  const files = execFileSync('git', ['ls-files', '-z'], { encoding: 'utf8' }).split('\0');
+  const owners = [
+    [/^apps\/api\/.*\.e2e-spec\.ts$/, 'api'],
+    [/^apps\/worker\/.*\.e2e-spec\.ts$/, 'worker'],
+    [/^e2e\/flow\/.*\.e2e-spec\.ts$/, 'worker'],
+    [/^packages\/db\/.*\.e2e\.test\.ts$/, 'db'],
+    [/^apps\/web\/e2e\/.*\.spec\.ts$/, 'web'],
+    [/^apps\/admin\/e2e\/.*\.spec\.ts$/, 'admin'],
+  ];
+  for (const [pattern, suite] of owners) {
+    const own = files.filter((file) => pattern.test(file));
+    assert.ok(own.length > 0, `no file matches ${pattern}`);
+    for (const file of own) assert.ok(affectedSuites([file]).has(suite), `${file} -> ${suite}`);
+  }
+});
+
+test('the message catalogs select the DB suite: its seed test reads them', () => {
+  assert.ok(affectedSuites(['packages/i18n/uz.json']).has('db'));
 });
 
 test('a shared package selects everything built from it', () => {
