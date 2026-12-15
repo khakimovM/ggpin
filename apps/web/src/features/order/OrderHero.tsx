@@ -72,7 +72,7 @@ export function OrderHero({
     >
       {decoration}
       {look.badge === 'spinner' ? (
-        <span className="relative grid size-[72px] place-items-center">
+        <span className="relative grid size-[72px] shrink-0 place-items-center">
           <span
             aria-hidden="true"
             className="absolute inset-0 animate-[gg-pulse_1400ms_var(--ease-out)_infinite] rounded-full bg-info"
@@ -87,21 +87,21 @@ export function OrderHero({
           initial={reduced || !ready ? false : { scale: 0.4, opacity: 0 }}
           animate={{ scale: 1, opacity: 1 }}
           transition={SPRING.success}
-          className="grid size-[72px] place-items-center rounded-full bg-success text-card"
+          className="grid size-[72px] shrink-0 place-items-center rounded-full bg-success text-card"
         >
           <Icon icon={Check} size={34} />
         </m.span>
       ) : (
         <span
           aria-hidden="true"
-          className={`grid size-[72px] place-items-center rounded-full ${look.badge.bg} ${look.badge.fg}`}
+          className={`grid size-[72px] shrink-0 place-items-center rounded-full ${look.badge.bg} ${look.badge.fg}`}
         >
           <Icon icon={look.badge.icon} size={32} />
         </span>
       )}
       <div
         className={cn(
-          'flex flex-col items-center gap-2.5',
+          'flex min-w-0 flex-col items-center gap-2.5',
           row && 'md:items-start md:gap-1.5',
           // Success moment: the text rises 200 ms after the check pops; `motion-reduce:animate-none` (and the data-reduced rule) switch it off.
           look.badge === 'pop' &&
@@ -118,7 +118,7 @@ export function OrderHero({
         </h1>
         <p
           className={cn(
-            'm-0 max-w-[300px] text-[15px] leading-[22px] font-medium text-pretty text-foreground-secondary tabular-nums',
+            'm-0 max-w-[300px] text-[15px] leading-[22px] font-medium text-pretty wrap-anywhere text-foreground-secondary tabular-nums',
             row && 'md:max-w-none md:text-base md:leading-6',
           )}
         >

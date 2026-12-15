@@ -20,7 +20,7 @@ const NO_WARNINGS: readonly RecipientWarning[] = [];
 
 export interface RecipientFormProps {
   form: RecipientFormSpec;
-  /** The catalog's region of the product ("GLOBAL"); a game with zones says whose accounts it serves. */
+  /** The catalog's region of the product ("GLOBAL"); a game says whose accounts it serves. */
   region: string | null;
   controls: RecipientControls;
   /** The visitor's own username, for the "O‘zim" shortcut. */
@@ -57,7 +57,6 @@ export function RecipientForm({
   // back with the note's retry button when Retry-After has passed.
   const busyLeftMs = useCountdown(phase === 'busy' ? state.retryAt : null);
   const waiting = phase === 'busy' && busyLeftMs > 0;
-  const zoned = form.kind === 'game' && form.fields.some(({ label }) => label === 'fields.zone');
 
   return (
     <section
@@ -119,7 +118,7 @@ export function RecipientForm({
 
       {/* Also beside the found player: the API does not check the region, so this is the moment to
           know the rule. It speaks of the product, never of the account. */}
-      {phase !== 'confirmed' && zoned && region !== null ? (
+      {phase !== 'confirmed' && game && region !== null ? (
         <div className="flex items-start gap-2 rounded-[14px] bg-info-soft px-3 py-2.5 text-[13px] leading-[18px] font-bold text-info-text">
           <Icon icon={Globe} size={16} className="mt-px shrink-0" />
           {t('recipient.game.region', { region: region === 'GLOBAL' ? 'Global' : region })}

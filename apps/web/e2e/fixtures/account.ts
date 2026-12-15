@@ -44,7 +44,15 @@ const STATUSES = ['PROCESSING', 'DELIVERED', 'NEEDS_REVIEW', 'DELIVERED', 'FAILE
 const PRODUCTS = [
   { slug: 'telegram-stars', name: 'Telegram Stars', quantity: 500, total: '11000000' },
   { slug: 'telegram-premium', name: 'Telegram Premium', quantity: 6, total: '22000000' },
-  { slug: 'pubg-mobile', name: 'PUBG Mobile', quantity: 660, total: '12075000' },
+  {
+    slug: 'pubg-mobile',
+    name: 'PUBG Mobile',
+    quantity: 660,
+    total: '12075000',
+    // The longest an id can be, so the width checks of the history cover it.
+    recipient: { displayName: 'SardorPRO', fields: { playerId: '51234567890123456789' } },
+    skuLabel: '660 UC',
+  },
 ];
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
@@ -74,7 +82,11 @@ export function fakeOrder(index: number, now = Date.now()) {
     productName: product?.name,
     skuId: null,
     quantity: product?.quantity,
-    recipient: { displayName: 'Dilnoza K.', fields: { username: 'dilnoza_k' } },
+    recipient: product?.recipient ?? {
+      displayName: 'Dilnoza K.',
+      fields: { username: 'dilnoza_k' },
+    },
+    ...(product?.skuLabel === undefined ? {} : { skuLabel: product.skuLabel }),
     priceTiyin: product?.total,
     discountTiyin: '0',
     totalTiyin: product?.total,
