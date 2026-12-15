@@ -39,7 +39,12 @@ export function asOwner(ui: ReactNode, without: readonly AdminPermission[] = [])
 export async function typeCode(user: ReturnType<typeof userEvent.setup>) {
   await user.click(screen.getByRole('button', { name: 'Kodni olish' }));
   expect(await screen.findByText(/amal qiladi/)).toBeInTheDocument();
+  // The box takes its focus in a passive effect, after the paint `findByText` already saw: on a
+  // slow runner a paste could run first and be lost. The click does not depend on that order.
+  const box = screen.getByRole('textbox', { name: 'Kod, 1-raqam' });
+  await user.click(box);
   await user.paste('123456');
+  expect(box).toHaveValue('1');
 }
 
 export function result(admin: AdminAccount, applied = true) {
