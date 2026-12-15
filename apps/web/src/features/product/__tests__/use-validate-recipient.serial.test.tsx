@@ -19,11 +19,11 @@ describe('one check on its way at a time', () => {
   it('edit + check at once: the second request waits for the first; the first answer is ignored', async () => {
     const api = heldApi();
     const { result } = setup();
-    act(() => result.current.setUsername('aziz_k'));
+    act(() => result.current.setValue('username', 'aziz_k'));
     act(() => result.current.check());
     await waitFor(() => expect(api.pending).toHaveLength(1));
 
-    act(() => result.current.setUsername('sardor_r'));
+    act(() => result.current.setValue('username', 'sardor_r'));
     act(() => result.current.check());
     // Shown as checking, but nothing new left the browser while the first is open.
     expect(result.current.state.phase).toBe('checking');
@@ -54,11 +54,11 @@ describe('one check on its way at a time', () => {
   it('several edits and checks while one is open still send only the newest, once', async () => {
     const api = heldApi();
     const { result } = setup();
-    act(() => result.current.setUsername('aziz_k'));
+    act(() => result.current.setValue('username', 'aziz_k'));
     act(() => result.current.check());
     await waitFor(() => expect(api.pending).toHaveLength(1));
     for (const name of ['first_one', 'second_one', 'third_one']) {
-      act(() => result.current.setUsername(name));
+      act(() => result.current.setValue('username', name));
       act(() => result.current.check());
     }
     await act(async () => {
@@ -76,18 +76,21 @@ describe('one check on its way at a time', () => {
   it('an edit back to idle sends nothing when the first request ends', async () => {
     const api = heldApi();
     const { result } = setup();
-    act(() => result.current.setUsername('aziz_k'));
+    act(() => result.current.setValue('username', 'aziz_k'));
     act(() => result.current.check());
     await waitFor(() => expect(api.pending).toHaveLength(1));
-    act(() => result.current.setUsername('sardor_r'));
+    act(() => result.current.setValue('username', 'sardor_r'));
     act(() => result.current.check());
-    act(() => result.current.setUsername('sardor_rr'));
+    act(() => result.current.setValue('username', 'sardor_rr'));
     await act(async () => {
       api.pending[0]?.resolve(answerFor('aziz_k'));
       await new Promise((resolve) => setTimeout(resolve, 20));
     });
     expect(validateRecipient).toHaveBeenCalledTimes(1);
-    expect(result.current.state).toMatchObject({ phase: 'idle', username: 'sardor_rr' });
+    expect(result.current.state).toMatchObject({
+      phase: 'idle',
+      values: { username: 'sardor_rr' },
+    });
   });
 
   it('the ignored request failing (not found, 429) shows nothing; the queued one goes and lands', async () => {
@@ -98,10 +101,10 @@ describe('one check on its way at a time', () => {
       validateRecipient.mockReset();
       const api = heldApi();
       const { result, unmount } = setup();
-      act(() => result.current.setUsername('aziz_k'));
+      act(() => result.current.setValue('username', 'aziz_k'));
       act(() => result.current.check());
       await waitFor(() => expect(api.pending).toHaveLength(1));
-      act(() => result.current.setUsername('sardor_r'));
+      act(() => result.current.setValue('username', 'sardor_r'));
       act(() => result.current.check());
 
       await act(async () => {
@@ -128,11 +131,11 @@ describe('one check on its way at a time', () => {
     // hook's generation guard keeps it from being taken as the answer to the new check.
     const api = heldApi();
     const { result } = setup();
-    act(() => result.current.setUsername('aziz_k'));
+    act(() => result.current.setValue('username', 'aziz_k'));
     act(() => result.current.check());
     await waitFor(() => expect(api.pending).toHaveLength(1));
-    act(() => result.current.setUsername('sardor_r'));
-    act(() => result.current.setUsername('aziz_k'));
+    act(() => result.current.setValue('username', 'sardor_r'));
+    act(() => result.current.setValue('username', 'aziz_k'));
     act(() => result.current.check());
 
     await act(async () => {
@@ -152,11 +155,11 @@ describe('one check on its way at a time', () => {
   it('away and back: an old SUCCESS is ignored too; only the new request confirms', async () => {
     const api = heldApi();
     const { result } = setup();
-    act(() => result.current.setUsername('aziz_k'));
+    act(() => result.current.setValue('username', 'aziz_k'));
     act(() => result.current.check());
     await waitFor(() => expect(api.pending).toHaveLength(1));
-    act(() => result.current.setUsername('sardor_r'));
-    act(() => result.current.setUsername('aziz_k'));
+    act(() => result.current.setValue('username', 'sardor_r'));
+    act(() => result.current.setValue('username', 'aziz_k'));
     act(() => result.current.check());
     await act(async () => {
       api.pending[0]?.resolve(answerFor('old_answer'));
@@ -169,7 +172,7 @@ describe('one check on its way at a time', () => {
   it('unmounting aborts the request on its way', async () => {
     const api = heldApi();
     const { result, unmount } = setup();
-    act(() => result.current.setUsername('aziz_k'));
+    act(() => result.current.setValue('username', 'aziz_k'));
     act(() => result.current.check());
     await waitFor(() => expect(api.pending).toHaveLength(1));
     unmount();
@@ -181,27 +184,30 @@ describe('the canonical username', () => {
   it('Aziz_K -> aziz_k after a confirmation keeps it: same person, same token, no request', async () => {
     validateRecipient.mockResolvedValue(answerFor('Aziz'));
     const { result } = setup();
-    act(() => result.current.setUsername('Aziz_K'));
+    act(() => result.current.setValue('username', 'Aziz_K'));
     act(() => result.current.check());
     await waitFor(() => expect(result.current.state.phase).toBe('found'));
     act(() => result.current.confirm());
     const token = result.current.confirmedToken;
     expect(token).not.toBeNull();
 
-    act(() => result.current.setUsername('aziz_k'));
+    act(() => result.current.setValue('username', 'aziz_k'));
     expect(result.current.confirmedToken).toBe(token);
-    expect(result.current.state).toMatchObject({ phase: 'confirmed', username: 'aziz_k' });
-    expect(result.current.canonical).toBe('aziz_k');
+    expect(result.current.state).toMatchObject({
+      phase: 'confirmed',
+      values: { username: 'aziz_k' },
+    });
+    expect(result.current.canonical).toEqual({ username: 'aziz_k' });
     expect(validateRecipient).toHaveBeenCalledTimes(1);
   });
 
   it('Aziz_K -> aziz_k while checking keeps the check and lets its answer land', async () => {
     const api = heldApi();
     const { result } = setup();
-    act(() => result.current.setUsername('Aziz_K'));
+    act(() => result.current.setValue('username', 'Aziz_K'));
     act(() => result.current.check());
     await waitFor(() => expect(api.pending).toHaveLength(1));
-    act(() => result.current.setUsername('aziz_k'));
+    act(() => result.current.setValue('username', 'aziz_k'));
     await act(async () => {
       api.pending[0]?.resolve(answerFor('Aziz'));
       await Promise.resolve();

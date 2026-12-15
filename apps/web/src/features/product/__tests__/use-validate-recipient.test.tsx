@@ -5,6 +5,7 @@ import type { ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError, type ApiErrorCode } from '../../../lib/api/errors';
 import { useValidateRecipient } from '../use-validate-recipient';
+import { USERNAME_FIELDS } from './recipient-hook-kit';
 
 const validateRecipient = vi.hoisted(() => vi.fn());
 vi.mock('../../../lib/api/recipients', () => ({ validateRecipient }));
@@ -22,7 +23,7 @@ function setup() {
   const wrapper = ({ children }: { children: ReactNode }) => (
     <QueryClientProvider client={client}>{children}</QueryClientProvider>
   );
-  return renderHook(() => useValidateRecipient('p_stars', 'username', onProductChanged), {
+  return renderHook(() => useValidateRecipient('p_stars', USERNAME_FIELDS, onProductChanged), {
     wrapper,
   });
 }
@@ -35,7 +36,7 @@ beforeEach(() => {
 describe('checking a recipient', () => {
   it.each(['dk', '@@aziz'])('%s is invalid (shared rule) and never leaves the browser', (typed) => {
     const { result } = setup();
-    act(() => result.current.setUsername(typed));
+    act(() => result.current.setValue('username', typed));
     act(() => result.current.check());
     expect(result.current.state.phase).toBe('invalid');
     expect(result.current.canonical).toBeNull();
@@ -45,10 +46,10 @@ describe('checking a recipient', () => {
   it('sends the product id and the canonical username under the inputSchema key', async () => {
     validateRecipient.mockResolvedValue(FOUND);
     const { result } = setup();
-    act(() => result.current.setUsername(' @Aziz_K '));
+    act(() => result.current.setValue('username', ' @Aziz_K '));
     // The field keeps the typing; the canonical form is what goes out.
-    expect(result.current.state.username).toBe(' @Aziz_K ');
-    expect(result.current.canonical).toBe('aziz_k');
+    expect(result.current.state.values.username).toBe(' @Aziz_K ');
+    expect(result.current.canonical).toEqual({ username: 'aziz_k' });
     act(() => result.current.check());
     expect(result.current.state.phase).toBe('checking');
     await waitFor(() => expect(result.current.state.phase).toBe('found'));
@@ -61,7 +62,7 @@ describe('checking a recipient', () => {
   it('the token is available only after the visitor confirmed', async () => {
     validateRecipient.mockResolvedValue(FOUND);
     const { result } = setup();
-    act(() => result.current.setUsername('aziz_k'));
+    act(() => result.current.setValue('username', 'aziz_k'));
     act(() => result.current.check());
     await waitFor(() => expect(result.current.state.phase).toBe('found'));
     expect(result.current.confirmedToken).toBeNull();
@@ -79,7 +80,7 @@ describe('checking a recipient', () => {
   it.each(failures)('%s -> %s', async (code, status, phase) => {
     validateRecipient.mockRejectedValue(new ApiError({ status, code }));
     const { result } = setup();
-    act(() => result.current.setUsername('aziz_k'));
+    act(() => result.current.setValue('username', 'aziz_k'));
     act(() => result.current.check());
     await waitFor(() => expect(result.current.state.phase).toBe(phase));
     expect(result.current.confirmedToken).toBeNull();
@@ -96,30 +97,33 @@ describe('checking a recipient', () => {
         }),
     );
     const { result } = setup();
-    act(() => result.current.setUsername('aziz_k'));
+    act(() => result.current.setValue('username', 'aziz_k'));
     act(() => result.current.check());
     await waitFor(() => expect(signal).toBeDefined());
-    act(() => result.current.setUsername('someone_else'));
+    act(() => result.current.setValue('username', 'someone_else'));
     expect(signal?.aborted).toBe(false);
 
     await act(async () => {
       answer(FOUND);
       await Promise.resolve();
     });
-    expect(result.current.state).toMatchObject({ phase: 'idle', username: 'someone_else' });
+    expect(result.current.state).toMatchObject({
+      phase: 'idle',
+      values: { username: 'someone_else' },
+    });
     expect(result.current.confirmedToken).toBeNull();
   });
 
   it('"change" after a confirmation takes the token away again', async () => {
     validateRecipient.mockResolvedValue(FOUND);
     const { result } = setup();
-    act(() => result.current.setUsername('aziz_k'));
+    act(() => result.current.setValue('username', 'aziz_k'));
     act(() => result.current.check());
     await waitFor(() => expect(result.current.state.phase).toBe('found'));
     act(() => result.current.confirm());
     act(() => result.current.reset());
     expect(result.current.confirmedToken).toBeNull();
-    expect(result.current.state).toMatchObject({ phase: 'idle', username: 'aziz_k' });
+    expect(result.current.state).toMatchObject({ phase: 'idle', values: { username: 'aziz_k' } });
   });
 
   it('the same text again (with an @ or spaces) is not an edit: the check on its way stays', async () => {
@@ -131,10 +135,10 @@ describe('checking a recipient', () => {
         }),
     );
     const { result } = setup();
-    act(() => result.current.setUsername('aziz_k'));
+    act(() => result.current.setValue('username', 'aziz_k'));
     act(() => result.current.check());
     await waitFor(() => expect(signal).toBeDefined());
-    act(() => result.current.setUsername('  @aziz_k '));
+    act(() => result.current.setValue('username', '  @aziz_k '));
     expect(signal?.aborted).toBe(false);
     expect(result.current.state.phase).toBe('checking');
   });
@@ -142,7 +146,7 @@ describe('checking a recipient', () => {
   it('PRODUCT_UNAVAILABLE reloads the product, and the visitor can retry', async () => {
     validateRecipient.mockRejectedValue(new ApiError({ status: 422, code: 'PRODUCT_UNAVAILABLE' }));
     const { result } = setup();
-    act(() => result.current.setUsername('aziz_k'));
+    act(() => result.current.setValue('username', 'aziz_k'));
     act(() => result.current.check());
     await waitFor(() => expect(result.current.state.phase).toBe('down'));
     expect(onProductChanged).toHaveBeenCalledTimes(1);
@@ -153,7 +157,7 @@ describe('checking a recipient', () => {
       new ApiError({ status: 429, code: 'RATE_LIMITED', retryAfterSec: 30 }),
     );
     const { result } = setup();
-    act(() => result.current.setUsername('aziz_k'));
+    act(() => result.current.setValue('username', 'aziz_k'));
     act(() => result.current.check());
     await waitFor(() => expect(result.current.state.phase).toBe('busy'));
     const retryAt = result.current.state.retryAt;
@@ -167,7 +171,7 @@ describe('checking a recipient', () => {
   it('expire() after a confirmation asks for the recipient again, keeping the username', async () => {
     validateRecipient.mockResolvedValue(FOUND);
     const { result } = setup();
-    act(() => result.current.setUsername('aziz_k'));
+    act(() => result.current.setValue('username', 'aziz_k'));
     act(() => result.current.check());
     await waitFor(() => expect(result.current.state.phase).toBe('found'));
     act(() => result.current.confirm());
@@ -176,7 +180,7 @@ describe('checking a recipient', () => {
     expect(result.current.confirmedToken).toBeNull();
     expect(result.current.state).toMatchObject({
       phase: 'expired',
-      username: 'aziz_k',
+      values: { username: 'aziz_k' },
       token: null,
     });
   });

@@ -2,7 +2,7 @@ import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '../../../lib/api/errors';
-import { buyButtons, expectBuy, open, resetApi } from './product-test-kit';
+import { buyButtons, expectBuy, open, resetApi, STARS } from './product-test-kit';
 
 // CR #7 (one canonical username on every surface) and N8 (a 429 is "busy", with a countdown).
 
@@ -44,6 +44,29 @@ beforeEach(() => {
 });
 afterEach(() => {
   vi.useRealTimers();
+});
+
+it('a product that comes back with another field key starts the form afresh, not stuck', async () => {
+  const user = userEvent.setup();
+  api.validateRecipient.mockRejectedValueOnce(
+    new ApiError({ status: 422, code: 'PRODUCT_UNAVAILABLE' }),
+  );
+  open();
+  await user.type(await screen.findByRole('textbox', { name: /username/i }), 'aziz_k');
+  api.getProduct.mockResolvedValue({
+    ...STARS,
+    inputSchema: [{ key: 'tg', type: 'tgUsername', label: 'fields.tgUsername' }],
+  });
+  await user.click(screen.getByRole('button', { name: 'Tekshirish' }));
+  await waitFor(() => expect(screen.getByRole('textbox', { name: /username/i })).toHaveValue(''));
+
+  await user.type(screen.getByRole('textbox', { name: /username/i }), 'aziz_k');
+  await user.click(screen.getByRole('button', { name: 'Tekshirish' }));
+  expect(await screen.findByRole('button', { name: 'Ha, shu' })).toBeInTheDocument();
+  expect(api.validateRecipient.mock.lastCall?.[0]).toEqual({
+    productId: 'p_stars',
+    input: { tg: 'aziz_k' },
+  });
 });
 
 describe('a 429 from the recipient check', () => {

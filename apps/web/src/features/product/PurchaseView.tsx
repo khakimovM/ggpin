@@ -37,7 +37,7 @@ export interface PurchaseViewProps {
  * it by id), so the recipient and the choice never leak from one product to another.
  */
 export function PurchaseView({ variant, product, field }: PurchaseViewProps) {
-  const purchase = usePurchase(product, field);
+  const purchase = usePurchase(product);
   const me = useMe();
   const { selectedSku, customQty, openSheet } = useProductUiStore();
   const { selectSku, setCustomQty, setSheet, reset } = useProductUiStore.getState();
@@ -53,10 +53,7 @@ export function PurchaseView({ variant, product, field }: PurchaseViewProps) {
 
   const { recipient, selection, quote, totalTiyin, reason } = purchase;
   // The canonical form everywhere (`@aziz_k`), the one the server checked and the order carries.
-  const confirmedName =
-    recipient.confirmedToken === null || recipient.canonical === null
-      ? null
-      : `@${recipient.canonical}`;
+  const username = recipient.confirmedToken === null ? undefined : recipient.canonical?.[field.key];
   const qtyValue = customQty ?? String(product.minQty ?? '');
   const selectionLabel = useSelectionLabel();
   const found = recipient.state.found;
@@ -80,7 +77,7 @@ export function PurchaseView({ variant, product, field }: PurchaseViewProps) {
       <OrderSummary
         product={product}
         selection={selection}
-        recipient={confirmedName}
+        recipient={username === undefined ? null : `@${username}`}
         quote={quote.view}
         onRefreshQuote={quote.refresh}
       />
@@ -92,14 +89,14 @@ export function PurchaseView({ variant, product, field }: PurchaseViewProps) {
         onBuy={() => setSheet('checkout')}
         suspended={openSheet === 'checkout'}
       />
-      {found !== null && recipient.confirmedToken !== null && recipient.canonical !== null ? (
+      {found !== null && username !== undefined ? (
         <CheckoutFlow
           variant={variant}
           open={openSheet === 'checkout'}
           onOpenChange={(open) => setSheet(open ? 'checkout' : null)}
           product={product}
           item={`${product.name} · ${selectionLabel(product, selection)}`}
-          recipient={{ username: recipient.canonical, displayName: found.displayName }}
+          recipient={{ username, displayName: found.displayName }}
           quote={quote}
         />
       ) : null}

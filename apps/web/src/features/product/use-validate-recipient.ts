@@ -1,29 +1,32 @@
 'use client';
 
-import type { ValidateRecipientResponse } from '@repo/shared';
+import type { ProductInput, ValidateRecipientResponse } from '@repo/shared';
 import { useMutation } from '@tanstack/react-query';
 import { useCallback, useEffect, useReducer, useRef } from 'react';
 import { isApiError, NETWORK_CODE } from '../../lib/api/errors';
 import { validateRecipient } from '../../lib/api/recipients';
 import { anySignal } from '../../lib/api/transport';
 import {
-  canonicalUsername,
+  canonicalInput,
   INITIAL_RECIPIENT,
   recipientReducer,
   sameRecipient,
+  type RecipientAction,
   type RecipientState,
+  type RecipientValues,
 } from './recipient-machine';
 
 export interface RecipientControls {
   state: RecipientState;
   /**
-   * The canonical username (`aziz_k`), the one form the cards, the summary and checkout show and
-   * the server checks; null while what is typed is not a username.
+   * The canonical values (`{ username: 'aziz_k' }`), the one form the cards, the summary and
+   * checkout show and the server checks; null while any field is empty or malformed.
    */
-  canonical: string | null;
+  canonical: RecipientValues | null;
   /** The token of a CONFIRMED recipient, else null: the only thing a quote may be asked with. */
   confirmedToken: string | null;
-  setUsername: (raw: string) => void;
+  /** `key` is the `inputSchema` key of the field typed in. */
+  setValue: (key: string, raw: string) => void;
   check: () => void;
   confirm: () => void;
   reset: () => void;
@@ -52,8 +55,8 @@ interface InFlight {
 }
 
 /**
- * `POST /recipients/validate` behind the recipient state machine. `inputKey` is the product's
- * `inputSchema` field key (`username` for a Telegram product). A badly formed username never
+ * `POST /recipients/validate` behind the recipient state machine. `fields` is the product's
+ * `inputSchema`; its keys are the keys of the request's `input`. A badly formed value never
  * leaves the browser (the server would say 400 anyway). `onProductChanged` runs when the server
  * says the product itself is no longer sellable (PRODUCT_UNAVAILABLE): the page reloads it.
  *
@@ -67,16 +70,19 @@ interface InFlight {
  */
 export function useValidateRecipient(
   productId: string,
-  inputKey: string,
+  fields: ProductInput,
   onProductChanged: () => void,
 ): RecipientControls {
-  const [state, dispatch] = useReducer(recipientReducer, INITIAL_RECIPIENT);
+  const [state, dispatch] = useReducer(
+    (current: RecipientState, action: RecipientAction) => recipientReducer(fields, current, action),
+    INITIAL_RECIPIENT,
+  );
   const inFlight = useRef<InFlight | null>(null);
   // Bumped by every edit, check and unmount: only the newest check may dispatch its answer.
   const generation = useRef(0);
   const { mutateAsync } = useMutation({
-    mutationFn: ({ username, signal }: { username: string; signal: AbortSignal }) =>
-      validateRecipient({ productId, input: { [inputKey]: username } }, signal),
+    mutationFn: ({ input, signal }: { input: RecipientValues; signal: AbortSignal }) =>
+      validateRecipient({ productId, input }, signal),
   });
 
   useEffect(
@@ -89,7 +95,7 @@ export function useValidateRecipient(
   );
 
   const send = useCallback(
-    (username: string, ticket: number) => {
+    (input: RecipientValues, ticket: number) => {
       const controller = new AbortController();
       // A timer of our own (not timeoutSignal): it is cleared when the request ends, so no timer
       // outlives it. Its abort reason is a TimeoutError, which the HTTP client reports as NETWORK.
@@ -100,15 +106,14 @@ export function useValidateRecipient(
       );
       const current = () => ticket === generation.current;
       const onAnswer = (response: ValidateRecipientResponse) => {
-        if (current() && !controller.signal.aborted)
-          dispatch({ type: 'found', username, response });
+        if (current() && !controller.signal.aborted) dispatch({ type: 'found', input, response });
       };
       const onFailure = (error: unknown) => {
         if (!current() || controller.signal.aborted) return;
         const code = isApiError(error) ? error.code : NETWORK_CODE;
         dispatch({
           type: 'failed',
-          username,
+          input,
           code,
           at: Date.now(),
           retryAfterSec: isApiError(error) ? error.retryAfterSec : undefined,
@@ -118,7 +123,7 @@ export function useValidateRecipient(
       };
       const entry: InFlight = {
         controller,
-        settled: mutateAsync({ username, signal: anySignal([controller.signal, timeout.signal]) })
+        settled: mutateAsync({ input, signal: anySignal([controller.signal, timeout.signal]) })
           .then(onAnswer, onFailure)
           // Even a throwing handler must not leave a rejected promise for the next check to wait on.
           .catch(() => undefined)
@@ -132,21 +137,23 @@ export function useValidateRecipient(
     [mutateAsync, onProductChanged],
   );
 
-  const setUsername = useCallback(
-    (raw: string) => {
+  const setValue = useCallback(
+    (key: string, raw: string) => {
       // Another spelling of the same person (`Aziz_K` -> `aziz_k`) is not an edit: a check on its
       // way and a confirmation stay.
-      if (!sameRecipient(raw, state.username)) generation.current += 1;
-      dispatch({ type: 'edit', username: raw });
+      if (!sameRecipient(fields, { ...state.values, [key]: raw }, state.values)) {
+        generation.current += 1;
+      }
+      dispatch({ type: 'edit', key, value: raw });
     },
-    [state.username],
+    [fields, state.values],
   );
 
   const check = useCallback(() => {
     if (state.phase === 'checking') return;
     if (state.retryAt !== null && Date.now() < state.retryAt) return;
-    const username = canonicalUsername(state.username);
-    if (username === null) {
+    const input = canonicalInput(fields, state.values);
+    if (input === null) {
       dispatch({ type: 'invalid' });
       return;
     }
@@ -155,14 +162,14 @@ export function useValidateRecipient(
     dispatch({ type: 'checking' });
     const previous = inFlight.current;
     if (previous === null) {
-      send(username, ticket);
+      send(input, ticket);
       return;
     }
     // The previous request (its answer already ignored) still holds the server's slot: wait.
     void previous.settled.then(() => {
-      if (ticket === generation.current) send(username, ticket);
+      if (ticket === generation.current) send(input, ticket);
     });
-  }, [send, state.phase, state.retryAt, state.username]);
+  }, [fields, send, state.phase, state.retryAt, state.values]);
 
   const confirm = useCallback(() => dispatch({ type: 'confirm' }), []);
   const expire = useCallback(() => dispatch({ type: 'expire' }), []);
@@ -173,9 +180,9 @@ export function useValidateRecipient(
 
   return {
     state,
-    canonical: canonicalUsername(state.username),
+    canonical: canonicalInput(fields, state.values),
     confirmedToken: state.phase === 'confirmed' ? state.token : null,
-    setUsername,
+    setValue,
     check,
     confirm,
     reset,

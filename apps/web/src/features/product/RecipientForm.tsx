@@ -40,8 +40,11 @@ export function RecipientForm({
   onHelp,
 }: RecipientFormProps) {
   const t = useTranslations('store.product');
-  const { state, canonical, setUsername, check, confirm, reset } = controls;
-  const { phase, found, username } = state;
+  const { state, canonical, setValue, check, confirm, reset } = controls;
+  const { phase, found, values } = state;
+  // This form is the one-field Telegram one: its field's value, as typed and as checked.
+  const typed = values[field.key] ?? '';
+  const username = canonical?.[field.key];
   const editing = phase !== 'found' && phase !== 'confirmed';
   const checking = phase === 'checking';
   // While the server said "busy", the main button is off too (a tap would do nothing); it comes
@@ -77,15 +80,15 @@ export function RecipientForm({
           <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-2">
             <RecipientInput
               field={field}
-              value={username}
-              onValueChange={setUsername}
+              value={typed}
+              onValueChange={(raw) => setValue(field.key, raw)}
               onSubmit={check}
               error={fieldError}
               disabled={checking}
             />
             <Button
               onClick={check}
-              disabled={username === '' || checking || waiting}
+              disabled={typed === '' || checking || waiting}
               loading={checking}
               className="mt-6 h-12 self-start"
             >
@@ -96,8 +99,9 @@ export function RecipientForm({
             <span className="text-[13px] leading-[18px] font-medium text-foreground-muted">
               {t('recipient.hint')}
             </span>
-            {ownUsername !== null && !sameRecipient(ownUsername, username) ? (
-              <Button variant="link" size="sm" onClick={() => setUsername(ownUsername)}>
+            {ownUsername !== null &&
+            !sameRecipient([field], { [field.key]: ownUsername }, values) ? (
+              <Button variant="link" size="sm" onClick={() => setValue(field.key, ownUsername)}>
                 {t('recipient.self')}
               </Button>
             ) : null}
@@ -120,16 +124,16 @@ export function RecipientForm({
           skeleton only shows while checking, which is an editing phase, under the field. */}
       <RecipientChecking active={checking} />
 
-      {phase === 'found' && found && canonical !== null ? (
+      {phase === 'found' && found && username !== undefined ? (
         <RecipientFound
           recipient={found}
-          username={canonical}
+          username={username}
           onChange={reset}
           onConfirm={confirm}
         />
       ) : null}
-      {phase === 'confirmed' && found && canonical !== null ? (
-        <RecipientConfirmed recipient={found} username={canonical} onChange={reset} />
+      {phase === 'confirmed' && found && username !== undefined ? (
+        <RecipientConfirmed recipient={found} username={username} onChange={reset} />
       ) : null}
       {/* Mounted in every phase, so the live region exists before a warning's text arrives. */}
       <RecipientWarnings warnings={!editing && found ? found.warnings : NO_WARNINGS} />
