@@ -127,6 +127,10 @@ export const catalogWriteRoutes: readonly MockRoute[] = [
         const current = productDetailView(id, context.journal);
         if (current === undefined) return fail('NOT_FOUND');
         const changed = changes(current, context.body);
+        // D-107 (5): only switching on needs an enabled route.
+        if (changed.isActive === true && !current.routes.some((route) => route.isEnabled)) {
+          return fieldError('isActive', 'ROUTE_REQUIRED');
+        }
         return applied(
           context,
           changed,

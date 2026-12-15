@@ -56,6 +56,8 @@ export const ACTION_FIELD_CODES = [
   'MEDIA_DIMENSIONS',
   'MEDIA_DAILY_LIMIT',
   'MEDIA_NOT_FOUND',
+  // A product switched on without an enabled route (D-107 (5)).
+  'ROUTE_REQUIRED',
   // Admin management (S9a, docs/04 «Adminlar»): a taken Telegram id; an OWNER row is the CLI's (Q7 a).
   'ADMIN_EXISTS',
   'OWNER_ROW',

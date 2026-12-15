@@ -57,7 +57,13 @@ export function orderRow(over: Partial<OrderView> = {}): OrderView {
     discountTiyin: 0n,
     createdAt: NOW,
     deliveredAt: null,
-    product: { slug: 'telegram-stars', nameUz: 'Telegram Stars uz', nameRu: 'Telegram Stars ru' },
+    product: {
+      slug: 'telegram-stars',
+      nameUz: 'Telegram Stars uz',
+      nameRu: 'Telegram Stars ru',
+      deliveryType: 'TG_USERNAME',
+    },
+    sku: { labelUz: '50 ta', labelRu: '50 шт' },
     ...over,
   };
 }

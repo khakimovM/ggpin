@@ -25,6 +25,18 @@ function recipientOf(row: OrderView): OrderRecipient {
   return { displayName: RECIPIENT_PLACEHOLDER, fields: {} };
 }
 
+/**
+ * `skuLabel`, for a game order only (D-107 (3)): web tabs opened before the key existed read an
+ * order with a strict schema, so a Stars or Premium answer keeps exactly the keys it always had,
+ * not even `skuLabel: null`. Decided by the product's delivery type, never by the recipient: a
+ * broken Telegram row without a username must not gain the key.
+ */
+function packLabel(row: OrderView, locale: Locale): Pick<OrderDto, 'skuLabel'> {
+  if (row.product.deliveryType !== 'GAME_ID') return {};
+  if (row.sku === null) return { skuLabel: null };
+  return { skuLabel: locale === 'ru' ? row.sku.labelRu : row.sku.labelUz };
+}
+
 export interface TimelineEvent {
   readonly from: OrderStatus | null;
   readonly to: OrderStatus;
@@ -52,6 +64,7 @@ export function toOrderDto(row: OrderView, locale: Locale): OrderDto {
     productSlug: row.product.slug,
     productName: locale === 'ru' ? row.product.nameRu : row.product.nameUz,
     skuId: row.skuId,
+    ...packLabel(row, locale),
     quantity: row.quantity,
     recipient: recipientOf(row),
     priceTiyin: row.priceTiyin.toString(),

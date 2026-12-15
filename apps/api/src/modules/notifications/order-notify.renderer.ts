@@ -2,8 +2,6 @@ import { randomUUID } from 'node:crypto';
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import {
   RECIPIENT_PLACEHOLDER,
-  TG_USERNAME_PATTERN,
-  storedRecipientView,
   type Locale,
   type OrderNotifyKind,
   isRestoreQuarantined,
@@ -17,6 +15,7 @@ import { translate } from '../../common/i18n/translate';
 import { APP_CONFIG, type AppConfig } from '../../config/config.module';
 import { miniAppUrl } from '../telegram/mini-app-url';
 import { NotifySourcesRepository } from './notify-sources.repository';
+import { orderRecipientHtml } from './order-recipient-html';
 import { moneyText } from './owner-alert.renderer';
 
 /** Why an order message was not queued (the consumer logs it as the job's outcome). */
@@ -64,11 +63,6 @@ const TEXT_KEY: Readonly<Record<OrderNotifyKind, string>> = {
 // An order that already ended: "accepted" or "being checked" would now be false or confusing, and
 // the message of the end itself (delivered / refunded) is on its way.
 const ENDED: readonly OrderStatus[] = ['DELIVERED', 'FAILED', 'CANCELLED', 'REFUNDED'];
-
-const USERNAME_KEY = 'bot.order.recipient.username';
-const ODD_USERNAME_KEY = 'bot.order.recipient.oddUsername';
-const BOTH_KEY = 'bot.order.recipient.nameAndUsername';
-const BOTH_ODD_KEY = 'bot.order.recipient.nameAndOddUsername';
 
 /**
  * Customer messages about an order (docs/07 "Bildirishnomalar"): in the customer's language, from
@@ -189,32 +183,16 @@ export class OrderNotifyRenderer {
     };
   }
 
-  /**
-   * The recipient as HTML (`<code>name</code> (@username)`, `<code>name</code>` or `@username`)
-   * from the name and @username stored on the order (lenient read, S2); an @username that is not
-   * a Telegram username is `<code>` as well; a broken row: a dash.
-   */
+  /** The recipient as HTML (order-recipient-html.ts) behind a token; a broken row: a dash. */
   private recipient(order: OrderRow, locale: Locale): RecipientHtml {
     // A random token stands in for the recipient while the text is rendered (translate escapes
     // every parameter, so the finished HTML cannot be one): letters and digits only, so escaping
     // leaves it as it is, and no product name can contain it by accident.
     const token = `r${randomUUID().replace(/-/g, '')}`;
-    const view = storedRecipientView(order.recipient);
-    if (view === null) {
-      this.logger.warn(`order ${order.id} stores a recipient without a name or username`);
-      return { token, html: escapeHtml(RECIPIENT_PLACEHOLDER) };
-    }
-    const name = view.displayName;
-    const username = view.fields['username'];
-    if (username === undefined) {
-      return { token, html: translate(locale, 'bot.order.recipient.name', { name }) };
-    }
-    const plain = TG_USERNAME_PATTERN.test(username);
-    const html =
-      name === username
-        ? translate(locale, plain ? USERNAME_KEY : ODD_USERNAME_KEY, { username })
-        : translate(locale, plain ? BOTH_KEY : BOTH_ODD_KEY, { name, username });
-    return { token, html };
+    const html = orderRecipientHtml(order.recipient, locale);
+    if (html !== null) return { token, html };
+    this.logger.warn(`order ${order.id} stores a recipient without a name or username`);
+    return { token, html: escapeHtml(RECIPIENT_PLACEHOLDER) };
   }
 
   private viewButton(orderId: string, locale: Locale): TgInlineKeyboard | undefined {

@@ -37,6 +37,20 @@ export async function checkMediaPath(
   }
 }
 
+/**
+ * D-107 (5): a product goes on sale only with an enabled route; without one every paid order would
+ * find no adapter. `changed` is the write's diff, so only switching ON is checked: an active
+ * product stays editable whatever its routes are. The caller holds the Product lock, which a route
+ * write takes too, so the routes read under it cannot change before the commit.
+ */
+export function checkRouteForActivation(
+  changed: { readonly isActive?: unknown },
+  routes: readonly { readonly isEnabled: boolean }[],
+): void {
+  if (changed.isActive !== true || routes.some((route) => route.isEnabled)) return;
+  throw catalogRuleError('isActive', 'ROUTE_REQUIRED');
+}
+
 /** `400 VALIDATION_ERROR` + `fields[{ path, code }]` (mapped by the admin write runner). */
 export function catalogRuleError(path: string, code: AdminCatalogFieldErrorCode | 'INVALID') {
   return validationError(path, code);

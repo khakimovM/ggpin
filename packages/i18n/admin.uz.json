@@ -470,6 +470,14 @@
       "notFound": "Buyurtma topilmadi",
       "search": "Buyurtmani qidirish",
       "searchPlaceholder": "# raqam yoki @username",
+      "recipient": {
+        "gameId": "{name} · ID {id}",
+        "gameIdZone": "{name} · ID {id} · Zone ID {zone}",
+        "field": {
+          "playerId": "O‘yinchi ID",
+          "zone": "Zone ID"
+        }
+      },
       "col": {
         "date": "Sana",
         "user": "Foydalanuvchi",
@@ -834,6 +842,7 @@
         "edit": "{adapter}: sozlash",
         "enabled": "Yo‘nalish yoqilgan",
         "priorityHint": "0–1000: kichik raqamli yo‘nalish birinchi sinaladi",
+        "lastEnabled": "Bu oxirgi yoqilgan yo‘nalish. O‘chirilsa, mahsulot do‘konda ko‘rinib turadi, lekin sotilmaydi. Avval mahsulotni o‘chirgan maʼqul.",
         "dialog": {
           "title": "Yo‘nalishni sozlash",
           "body": "{adapter} · {product}",
@@ -1191,6 +1200,7 @@
       "mediaDimensions": "Rasm o‘lchami noto‘g‘ri: har bir tomoni 1–4096 piksel bo‘lishi kerak",
       "mediaDailyLimit": "Bugungi rasm yuklash limiti tugadi (200 ta yoki 200 MB): ertaga qayta urinib ko‘ring",
       "mediaNotFound": "Bu rasm serverda topilmadi: uni qayta yuklang",
+      "routeRequired": "Mahsulotni yoqib bo‘lmaydi: yoqilgan yetkazish yo‘nalishi yo‘q. Avval yo‘nalishni yoqing.",
       "rateMismatch": "Qayta kiritilgan kurs o‘rnatilayotgan kursga teng emas",
       "adminExists": "Bu Telegram ID bilan admin allaqachon bor",
       "ownerRow": "OWNERʼni panelda o‘zgartirib bo‘lmaydi — faqat CLI orqali",

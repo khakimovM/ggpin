@@ -1,0 +1,17 @@
+// Jest Snapshot v1, https://jestjs.io/docs/snapshot-testing
+
+exports[`game order messages (D-107) ORDER_ACCEPTED in ru: pack, name, id and zone: id 1`] = `"🧾 Заказ #1042 принят: PUBG Mobile (60 UC) → <code>SardorPRO</code> (ID <code>0051234567</code>)"`;
+
+exports[`game order messages (D-107) ORDER_ACCEPTED in ru: pack, name, id and zone: id and zone 1`] = `"🧾 Заказ #1042 принят: Mobile Legends (86 алмазов) → <code>Layla</code> (ID <code>84512376</code>, Zone ID <code>0231</code>)"`;
+
+exports[`game order messages (D-107) ORDER_ACCEPTED in uz: pack, name, id and zone: id 1`] = `"🧾 #1042 buyurtma qabul qilindi: PUBG Mobile (60 UC) → <code>SardorPRO</code> (ID <code>0051234567</code>)"`;
+
+exports[`game order messages (D-107) ORDER_ACCEPTED in uz: pack, name, id and zone: id and zone 1`] = `"🧾 #1042 buyurtma qabul qilindi: Mobile Legends (86 olmos) → <code>Layla</code> (ID <code>84512376</code>, Zone ID <code>0231</code>)"`;
+
+exports[`game order messages (D-107) ORDER_DELIVERED in ru: pack, name, id and zone: id 1`] = `"🎉 Заказ #1042 выполнен! PUBG Mobile (60 UC) → <code>SardorPRO</code> (ID <code>0051234567</code>)"`;
+
+exports[`game order messages (D-107) ORDER_DELIVERED in ru: pack, name, id and zone: id and zone 1`] = `"🎉 Заказ #1042 выполнен! Mobile Legends (86 алмазов) → <code>Layla</code> (ID <code>84512376</code>, Zone ID <code>0231</code>)"`;
+
+exports[`game order messages (D-107) ORDER_DELIVERED in uz: pack, name, id and zone: id 1`] = `"🎉 #1042 yetkazildi! PUBG Mobile (60 UC) → <code>SardorPRO</code> (ID <code>0051234567</code>)"`;
+
+exports[`game order messages (D-107) ORDER_DELIVERED in uz: pack, name, id and zone: id and zone 1`] = `"🎉 #1042 yetkazildi! Mobile Legends (86 olmos) → <code>Layla</code> (ID <code>84512376</code>, Zone ID <code>0231</code>)"`;

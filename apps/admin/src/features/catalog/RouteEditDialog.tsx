@@ -62,6 +62,12 @@ function RouteEditOpen({ product, route, onOpenChange }: Props) {
   );
   const body = routeChange(route, { priority, isEnabled });
   const badPriority = priorityOf(priority) === null;
+  // A warning, not a refusal: switching a route off is also the emergency brake (D-107 (5)).
+  const stopsSales =
+    product.isActive &&
+    route.isEnabled &&
+    !isEnabled &&
+    !product.routes.some((other) => other.id !== route.id && other.isEnabled);
   return (
     <ReasonDialog
       action={action}
@@ -98,6 +104,14 @@ function RouteEditOpen({ product, route, onOpenChange }: Props) {
         checked={isEnabled}
         onChange={setEnabled}
       />
+      {stopsSales ? (
+        <p
+          role="alert"
+          className="m-0 rounded-[10px] bg-warning-soft px-3 py-2 text-xs leading-4 font-bold text-warning-text"
+        >
+          {t('admin.catalog.route.lastEnabled')}
+        </p>
+      ) : null}
       {body === null && !badPriority ? (
         <p className="m-0 text-[11px] leading-[15px] font-semibold text-foreground-muted">
           {t('admin.catalog.form.noChanges')}

@@ -12,6 +12,8 @@ type Order = AdminOrderDetailResponse;
 /** The side cards: customer, recipient and money (price, cost, rate snapshot, profit). */
 export function OrderFacts({ order }: { order: Order }) {
   const t = useTranslations();
+  const fieldLabel = (key: string) =>
+    key === 'playerId' || key === 'zone' ? t(`admin.orders.recipient.field.${key}`) : key;
   return (
     <div className="flex min-w-0 flex-col gap-3">
       <Panel title={t('admin.orders.detail.customer')}>
@@ -39,7 +41,7 @@ export function OrderFacts({ order }: { order: Order }) {
             },
             ...Object.entries(order.recipient.fields).map(([key, value]) => ({
               key,
-              label: key,
+              label: fieldLabel(key),
               value,
             })),
           ]}

@@ -58,7 +58,13 @@ describe('a game order (e2e): validate, quote, order, read', () => {
       });
       productId = product.id;
       const sku = await t.db().sku.create({
-        data: { productId, quantity: 86, labelUz: '86', labelRu: '86', markupBps: 1000 },
+        data: {
+          productId,
+          quantity: 86,
+          labelUz: '86 olmos',
+          labelRu: '86 алмазов',
+          markupBps: 1000,
+        },
       });
       skuId = sku.id;
       // As in recipients-e2e.helpers.ts: the real queue on the e2e Redis starts empty, or the
@@ -145,6 +151,7 @@ describe('a game order (e2e): validate, quote, order, read', () => {
       expect(placed.status).toBe(201);
       const { order } = CreateOrderResponseSchema.parse(placed.body.data);
       expect(order.recipient).toEqual({ displayName: 'Layla', fields: FIELDS });
+      expect(order.skuLabel).toBe('86 olmos');
       // What the worker will read: flat, beside the handle in its own column.
       const row = await t.db().order.findUniqueOrThrow({ where: { id: order.id } });
       expect(row.recipient).toEqual({ ...FIELDS, displayName: 'Layla' });
@@ -154,6 +161,8 @@ describe('a game order (e2e): validate, quote, order, read', () => {
       expect(read.status).toBe(200);
       const detail = OrderDetailSchema.parse(read.body.data);
       expect(detail.recipient).toEqual({ displayName: 'Layla', fields: FIELDS });
+      const russian = await t.get(`/orders/${order.id}?locale=ru`, user);
+      expect(OrderDetailSchema.parse(russian.body.data).skuLabel).toBe('86 алмазов');
       for (const answer of [checked.data, quoted.data, placed.body, read.body]) {
         expect(JSON.stringify(answer)).not.toContain(PROVIDER_REF);
       }

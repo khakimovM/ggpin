@@ -587,6 +587,10 @@ tannarx, kurs, ustama, urinishlar, ichki sabab matni va ichki id’lar **yo‘q*
   `{ playerId, zone }` o‘yin uchun); Telegram username’ga bog‘lanmagan.
 - `totalTiyin = priceTiyin − discountTiyin` (kotirovkadagidek); hamyondan aynan `totalTiyin` yechiladi.
 - `skuId` erkin miqdorli buyurtmada `null` bo‘lishi mumkin; `quantity` har doim bor.
+- `skuLabel` (D-107 (3)) — paket nomi (`"86 olmos"`), `productName` bilan bir xil tilda; paketsiz buyurtmada `null`. Kalit **faqat o‘yin
+  buyurtmasida** (`deliveryType: GAME_ID`) yuboriladi; Telegram Stars va Premium javobida u umuman yo‘q (`null` ham emas), chunki kalitdan
+  oldingi relizda ochilgan tab’lar javobni strict sxema bilan o‘qiydi va notanish kalitda xato beradi. Nom katalogdan **hozirgi** holatda
+  olinadi (buyurtmada nusxasi saqlanmaydi): paket qayta nomlansa, eski buyurtmalarda ham yangi nom ko‘rinadi (`productName` kabi).
 - `productName` — katalogdagidek `?locale=uz|ru` bo‘yicha (standart `uz`); `GET /orders` va `GET /orders/:id` shu parametrni qabul qiladi.
 
 **`POST /orders`** — `Idempotency-Key` majburiy; sessiya (cookie sessiyada `X-CSRF-Token` + `Origin`). Body `.strict()`:
@@ -1543,6 +1547,7 @@ tanasida:
 | 400    | `VALIDATION_ERROR`, `fields[{ path: "fileBase64", code: "MEDIA_DIMENSIONS" }]`         | rasm tomoni 0 yoki 4096 px dan katta, yoki o‘lchami o‘qilmaydi (D-105)                                                                           |
 | 400    | `VALIDATION_ERROR`, `fields[{ path: "fileBase64", code: "MEDIA_DAILY_LIMIT" }]`        | bugun (UTC) barcha adminlar yuklagan yangi rasmlar bilan 200 ta yoki 200 MiB dan oshadi; o‘sha faylning egizagi limitga kirmaydi (D-105, SA L-3) |
 | 400    | `VALIDATION_ERROR`, `fields[{ path: "imageUrl", code: "MEDIA_NOT_FOUND" }]`            | mahsulot `imageUrl` idagi `/media/` yo‘li yuklangan rasm emas (xesh yoki turi) (D-105)                                                           |
+| 400    | `VALIDATION_ERROR`, `fields[{ path: "isActive", code: "ROUTE_REQUIRED" }]`             | nofaol mahsulot yoqilmoqda, lekin unda yoqilgan route yo‘q (D-107 (5))                                                                           |
 | 400    | `VALIDATION_ERROR`, `fields[{ path: "telegramId", code: "ADMIN_EXISTS" }]`             | shu Telegram id bilan admin allaqachon bor                                                                                                       |
 | 400    | `VALIDATION_ERROR`, `fields[{ path: "id", code: "OWNER_ROW" }]`                        | panel OWNER qatorining ismi, roli yoki faolligini o‘zgartirmoqchi (faqat CLI)                                                                    |
 | 400    | `VALIDATION_ERROR`, `fields[{ path: "broadcast", code: "BROADCAST_NOT_DRAFT" }]`       | rassilka endi qoralama emas: tahrir, test yoki yuborish (D-106)                                                                                  |
@@ -1744,7 +1749,7 @@ ordersCount }]`, `topupBankShare: [{ bank: "HUMO" | "UZCARD", amountTiyin, count
   `sku: { id, label } | null`, `quantity`, `recipient: { displayName, fields }`, `priceTiyin`, `discountTiyin`,
   `totalTiyin`, `costCurrency`, `costMinor|null`, `profitTiyin|null` (ishorali, DELIVERED gacha `null`), `status`,
   `statusReason|null`, `adapter|null`, `deliveredAt|null`. `recipient.fields` — faqat allowlist kalitlari (`username`,
-  `playerId`, `zoneId`, `serverId`, `steamLogin`), boshqa kalit ko‘rsatilmaydi (yangi o‘yin kaliti allowlist’ga
+  `playerId`, `zone`, `serverId`, `steamLogin`; D-107 (4)), boshqa kalit ko‘rsatilmaydi (yangi o‘yin kaliti allowlist’ga
   qo‘shilmaguncha). `profitTiyin` — **refunddan oldingi** qiymat (`totalTiyin − tannarx`), qisman refundlar ayirilmaydi
   (ega qarori 2026-11-29); dashboard esa ayiradi (D-78 (6)). Shu qator qoidalari `review-queue` va
   `/admin/users/:id/orders` da ham amal qiladi.
@@ -1954,6 +1959,8 @@ priority, isEnabled, health: "OK" | "DEGRADED" | "DOWN" | "UNKNOWN", healthCheck
   (`DUPLICATE_PACKAGE`; tekshiruv `Product` qatori qulfi ostida). Telegram Premium paketida `quantity` (oy) faqat 3, 6 yoki 12
   (`PREMIUM_MONTHS`). Erkin miqdorli mahsulotda paket `quantity` si mahsulotning `minQty..maxQty` oralig‘ida (`QUANTITY_RANGE`).
   `reorder` — barcha mahsulotlarning to‘liq to‘plami, har biri bir marta, takror ham shu kod (`PRODUCT_SET_MISMATCH`).
+  Nofaol mahsulotni yoqish (`isActive: false → true`) uchun kamida bitta yoqilgan route kerak (`ROUTE_REQUIRED`, D-107 (5); tekshiruv va
+  yozuv bitta tranzaksiyada, `Product` qulfi ostida). Allaqachon faol mahsulotni tahrirlash va o‘chirish bunga bog‘liq emas.
   Narx (`markupBps`, `minMarginTiyin`, `fixedPriceTiyin`) yoki mavjudlik (`isActive`, `isEnabled`) o‘zgarsa yoki yangi paket qo‘shilsa,
   commit’dan keyin egalarga `adminAction` alerti ketadi; matn tahrirlarida alert yo‘q. `supplierSku` o‘zgarsa, yangi tannarx kelguncha narx yo‘q
   (`503 PRICE_UNAVAILABLE`, `quantity` dagi kabi) — 9-B da (narx kodi 5-bosqich bilan birlashgach).

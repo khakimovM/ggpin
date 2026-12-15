@@ -87,9 +87,9 @@ export const OrderSchema = z.strictObject({
   productName: z.string().min(1),
   skuId: ResourceIdSchema.nullable(),
   /**
-   * The pack's name, localised like `productName`; null for a free quantity. Optional because the
-   * API does not send it yet: this schema is strict, so a web release that knows the key must be
-   * live before the API adds it.
+   * The pack's name as the catalog has it now, localised like `productName`; null for an order
+   * without a pack. Only a GAME order carries the key (D-107 (3)): tabs opened before it existed
+   * read this object strictly, so one more key would break every Stars and Premium order there.
    */
   skuLabel: z.string().min(1).nullable().optional(),
   quantity: z.number().int().positive(),
