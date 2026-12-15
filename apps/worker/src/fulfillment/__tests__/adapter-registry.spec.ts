@@ -40,7 +40,7 @@ describe('buildAdapterRegistry', () => {
   it('a non-production dry run: the simulators; the live factory is never called', () => {
     const live = jest.fn();
     const registry = buildAdapterRegistry(buildTestEnv(), new SimulatorScript(), FRAGMENT_UP, live);
-    expect([...registry.keys()].sort()).toEqual(['FRAGMENT', 'RESELLER_STARS']);
+    expect([...registry.keys()].sort()).toEqual(['FRAGMENT', 'RESELLER_STARS', 'SIM_GAMES']);
     expect(registry.get('FRAGMENT')).not.toBeInstanceOf(FragmentAdapter);
     expect(live).not.toHaveBeenCalled();
   });

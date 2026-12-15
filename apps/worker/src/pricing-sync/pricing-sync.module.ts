@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { FragmentCostSource } from '../adapters/fragment/fragment-cost.source';
 import { AdaptersModule } from '../adapters/adapters.module';
 import { SimulatedFragmentPrices } from '../adapters/simulator/simulated-fragment-prices';
+import { SimulatedGamesPrices } from '../adapters/simulator/simulated-games-prices';
 import { SimulatedResellerPrices } from '../adapters/simulator/simulated-reseller-prices';
 import { WORKER_CONFIG, type WorkerConfig } from '../config/config.module';
 import { AdapterRouter } from '../fulfillment/adapter-router';
@@ -53,8 +54,13 @@ function costSources(
   reads: LivePriceRepository,
   alerts: PriceAlerts,
 ): readonly CostSource[] {
-  if (config.FULFILLMENT_DRY_RUN)
-    return [new SimulatedFragmentPrices(), new SimulatedResellerPrices()];
+  if (config.FULFILLMENT_DRY_RUN) {
+    const simulated = [new SimulatedFragmentPrices(), new SimulatedResellerPrices()];
+    // The game simulator prices nothing in production, not even in a dry run (its constructor
+    // refuses too).
+    if (config.NODE_ENV === 'production') return simulated;
+    return [...simulated, new SimulatedGamesPrices(config)];
+  }
   return [
     new FragmentCostSource(
       fragmentUsdPrices(config),
@@ -66,10 +72,10 @@ function costSources(
   ];
 }
 
-// Dry run: the simulators, unchanged. Live (K1/K2): LiveFxSource (tonapi + Binance, the Central
-// Bank of Uzbekistan) and FragmentCostSource (the configured USD prices × the live TON_USDT); the
-// reseller simulator stays bound and the cost sync refuses it, as before (no real reseller,
-// D-56 (13)). Every D-35 guard lives in LiveFxSync / FragmentCostSource, and the sync services
+// Dry run: the simulators (SIM_GAMES outside production only).
+// Live (K1/K2): LiveFxSource (tonapi + Binance, the Central Bank of Uzbekistan) and
+// FragmentCostSource (the configured USD prices × the live TON_USDT); the reseller simulator stays
+// bound and the cost sync refuses it, as before (no real reseller, D-56 (13)). Every D-35 guard lives in LiveFxSync / FragmentCostSource, and the sync services
 // refuse any non-live source in a live worker. The cost sync prices a product from its first
 // HEALTHY route (S7 review M2); the fixed-price watch (D-87 (5)) runs after each cost run.
 @Module({
