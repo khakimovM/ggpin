@@ -63,6 +63,8 @@ it('a product that comes back with another field key starts the form afresh, not
   await user.type(screen.getByRole('textbox', { name: /username/i }), 'aziz_k');
   await user.click(screen.getByRole('button', { name: 'Tekshirish' }));
   expect(await screen.findByRole('button', { name: 'Ha, shu' })).toBeInTheDocument();
+  // The catalog gives Stars a region badge as well; the note is for game accounts only.
+  expect(screen.queryByText(/serverdagi akkauntlar/)).toBeNull();
   expect(api.validateRecipient.mock.lastCall?.[0]).toEqual({
     productId: 'p_stars',
     input: { tg: 'aziz_k' },

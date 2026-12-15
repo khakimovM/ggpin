@@ -1,12 +1,14 @@
 'use client';
 
 import type { OrderDetail } from '@repo/shared';
-import { Icon } from '@repo/ui';
+import { Icon, cn } from '@repo/ui';
 import { Package } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { OrderActions } from './OrderActions';
 import { OrderDetailsCard } from './OrderDetailsCard';
 import type { HeroKind } from './order-status';
+import { RecipientText } from './RecipientText';
+import { recipientView } from './recipient-view';
 import { useItemLabel } from './use-item-label';
 
 export interface OrderWebAsideProps {
@@ -26,9 +28,7 @@ export interface OrderWebAsideProps {
 export function OrderWebAside({ order, kind, homeHref, productHref }: OrderWebAsideProps) {
   const t = useTranslations('store.order');
   const itemLabel = useItemLabel();
-  const label = itemLabel(order);
-  const title = label === order.productName ? label : `${order.productName} · ${label}`;
-  const username = order.recipient.fields['username'] ?? order.recipient.displayName;
+  const to = recipientView(order.recipient);
   return (
     <aside
       aria-labelledby="order-details-title"
@@ -45,9 +45,16 @@ export function OrderWebAside({ order, kind, homeHref, productHref }: OrderWebAs
           <Icon icon={Package} size={22} />
         </span>
         <span className="flex min-w-0 flex-col gap-0.5">
-          <span className="text-base leading-[21px] font-extrabold break-words">{title}</span>
-          <span className="truncate text-[13px] leading-[18px] font-semibold text-foreground-muted">
-            @{username} · {order.recipient.displayName}
+          <span className="text-base leading-[21px] font-extrabold break-words">
+            {itemLabel(order).full}
+          </span>
+          <span
+            className={cn(
+              'text-[13px] leading-[18px] font-semibold text-foreground-muted',
+              to.kind === 'telegram' ? 'truncate' : 'tabular-nums',
+            )}
+          >
+            <RecipientText to={to} withName />
           </span>
         </span>
       </div>
