@@ -91,6 +91,60 @@ describe('CostSnapshot_values_check', () => {
   });
 });
 
+describe('CostSnapshot.supplierSku (migration cost_snapshot_supplier_sku, D-108)', () => {
+  it('NULL stays allowed: a row written without the column (the old worker) keeps NULL', async () => {
+    const id = await productId();
+    await db.$executeRawUnsafe(
+      'INSERT INTO "CostSnapshot" (id, "productId", currency, adapter, source, "costMinor", "basisQuantity") ' +
+        `VALUES ('old-${id}', '${id}', 'TON', 'FRAGMENT', 'live:fragment-usd:15000', 1, 1)`,
+    );
+    const row = await db.costSnapshot.findUniqueOrThrow({ where: { id: `old-${id}` } });
+    expect(row.supplierSku).toBeNull();
+  });
+
+  it('a code is 1..128 characters', async () => {
+    const base = snapshot(await productId());
+    for (const supplierSku of ['a', 'x'.repeat(128)]) {
+      await db.costSnapshot.create({ data: { ...base, supplierSku } });
+    }
+    for (const supplierSku of ['', 'x'.repeat(129)]) {
+      await expectCheck(
+        db.costSnapshot.create({ data: { ...base, supplierSku } }),
+        'CostSnapshot_supplier_sku_check',
+      );
+    }
+  });
+
+  it('a BUYPIN row needs a code, a pack and USDT: each one missing is refused', async () => {
+    const id = await productId();
+    const sku = await db.sku.create({
+      data: { productId: id, labelUz: 'a', labelRu: 'b', quantity: 60, markupBps: 0 },
+    });
+    const good = {
+      ...snapshot(id),
+      adapter: 'BUYPIN',
+      currency: 'USDT',
+      basisQuantity: 60,
+      skuId: sku.id,
+      supplierSku: 'pubg/60',
+    };
+    await db.costSnapshot.create({ data: good });
+    for (const missing of [{ supplierSku: null }, { skuId: null }, { currency: 'TON' }]) {
+      await expectCheck(
+        db.costSnapshot.create({ data: { ...good, ...missing } }),
+        'CostSnapshot_buypin_check',
+      );
+    }
+  });
+
+  it('the code is immutable like the rest of the row', async () => {
+    const cost = await db.costSnapshot.create({ data: snapshot(await productId()) });
+    await expectImmutable(
+      db.costSnapshot.update({ where: { id: cost.id }, data: { supplierSku: 'late' } }),
+    );
+  });
+});
+
 describe('FxRate_pair_check', () => {
   it('accepts the three pairs and rejects anything else or an empty source', async () => {
     for (const pair of ['USDT_UZS', 'TON_USDT', 'TON_UZS']) {

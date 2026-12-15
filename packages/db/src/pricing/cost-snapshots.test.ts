@@ -22,6 +22,7 @@ function row(id: string, skuId: string | null, createdAt: Date): CostSnapshot {
     currency: 'TON',
     basisQuantity: 1,
     costMinor: 1n,
+    supplierSku: null,
     source: 'fixture',
     createdAt,
   };

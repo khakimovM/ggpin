@@ -12,16 +12,16 @@ const stars = candidate({
   productId: 'p-stars',
   allowCustomQty: true,
   skus: [
-    { id: 's-50', quantity: 50, isActive: true },
-    { id: 's-100', quantity: 100, isActive: true },
+    { id: 's-50', quantity: 50, supplierSku: null, isActive: true },
+    { id: 's-100', quantity: 100, supplierSku: null, isActive: true },
   ],
 });
 const premium = candidate({
   productId: 'p-premium',
   skus: [
-    { id: 'm-3', quantity: 3, isActive: true },
-    { id: 'm-6', quantity: 6, isActive: true },
-    { id: 'm-12', quantity: 12, isActive: false },
+    { id: 'm-3', quantity: 3, supplierSku: null, isActive: true },
+    { id: 'm-6', quantity: 6, supplierSku: null, isActive: true },
+    { id: 'm-12', quantity: 12, supplierSku: null, isActive: false },
   ],
 });
 
@@ -65,7 +65,12 @@ describe('CostSyncService', () => {
     const result = await run(store);
 
     expect(result).toEqual({ products: 2, snapshots: 3 });
-    const common = { adapter: 'FRAGMENT', currency: 'TON', source: 'simulator' };
+    const common = {
+      adapter: 'FRAGMENT',
+      currency: 'TON',
+      supplierSku: null,
+      source: 'simulator',
+    };
     expect(store.inserted).toEqual([
       {
         ...common,

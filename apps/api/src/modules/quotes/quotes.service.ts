@@ -30,6 +30,7 @@ function toPricingSku(sku: Sku): PricingSku {
     markupBps: sku.markupBps,
     minMarginTiyin: sku.minMarginTiyin,
     fixedPriceTiyin: sku.fixedPriceTiyin,
+    supplierSku: sku.supplierSku,
   };
 }
 

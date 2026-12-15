@@ -265,3 +265,11 @@ D-98 bilan bekor qilindi (yuqoridagi bo‘lim): unbound talab qilinmaydi, telefo
    `TON_FEE_RESERVE_NANO` standart qiymatiga teng (worker testi `fixed-price-fee.spec.ts` tekshiradi). Env’da
    `TON_FEE_RESERVE_NANO` oshirilsa, konstanta ham shuncha oshirilishi kerak (alohida reliz), aks holda chegara haqiqiy
    zaxiradan past qoladi.
+
+### Taʼminotchi kodi narx qatorida (D-108 (1))
+
+Migratsiya `20261215100000_cost_snapshot_supplier_sku` (faqat qo‘shish) va `ggpin_fulfillment` ga `Quote` ning ikki ustunini
+(`id`, `costSnapshotId`) o‘qish huquqi. Tartib: **migratsiya → `grants.sql` → worker**; `deploy.sh` uni o‘zi saqlaydi (6-qadam —
+migratsiya va grants, 8-qadam — worker), qo‘lda deployda ham shu tartib shart. Huquq bo‘lmasa: Stars va Premium buyurtmalari ishlayveradi
+(worker TON buyurtmasida `Quote` ni o‘qimaydi), USDT (taʼminotchi) buyurtmasi esa yuklanmaydi va hech narsa yuborilmaydi. Migratsiya bo‘lmasa
+yangi worker va API narx qatorlarini o‘qiy olmaydi. Tekshiruv: `deploy/postgres/verify-roles/` (`Quote|id` va `Quote|costSnapshotId`).

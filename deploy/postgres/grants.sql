@@ -186,7 +186,10 @@ GRANT SELECT, INSERT, UPDATE ON "FulfillmentAttempt", "TonTransfer", "FragmentSe
 GRANT SELECT, UPDATE ON "Order" TO ggpin_fulfillment;
 GRANT SELECT, INSERT ON "OrderEvent", "WalletSnapshot", "CostSnapshot", "FxRate", "LedgerEntry",
   "AuditLog" TO ggpin_fulfillment;
--- No Quote: Order_status_guard reads Quote only in its INSERT branch, and only the api inserts orders.
+-- Quote: only the link to the cost row that priced a supplier (USDT) order, whose code is the one
+-- sent (D-108, order-state.repository.ts); never its price, recipient or user. Nothing else needs it:
+-- Order_status_guard reads Quote only in its INSERT branch, and only the api inserts orders.
+GRANT SELECT ("id", "costSnapshotId") ON "Quote" TO ggpin_fulfillment;
 GRANT SELECT ON "Product", "Sku", "ProductRoute" TO ggpin_fulfillment;
 GRANT SELECT ON "Wallet" TO ggpin_fulfillment;
 GRANT UPDATE ("createdAt") ON "Wallet" TO ggpin_fulfillment;

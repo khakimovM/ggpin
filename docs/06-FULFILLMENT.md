@@ -453,6 +453,18 @@ Fragment/taʼminotchi holati (to‘lov chiqmaganiga yoki chiqqaniga dalil), kim 
 tasdiqlagani; isbotsiz `NEEDS_REVIEW → DELIVERED` va `NEEDS_REVIEW → FAILED` o‘tishlari (FAILED pulni
 qaytaradi) bajarilmaydi.
 
+**Ta’minotchi kodi: narxlangan kod = yuboriladigan kod (D-108 (1)).**
+
+- Narx sinxroni har paket uchun o‘sha run’da o‘qilgan `Sku.supplierSku` ni manbaga beradi va shu kodni `CostSnapshot.supplierSku` ga yozadi
+  (qayta o‘qimaydi: narx so‘ralayotganda admin kodni o‘zgartirgan bo‘lishi mumkin). Kodi yo‘q yoki 128 belgidan uzun paketga qator
+  yozilmaydi. Fragment va mahsulot darajasidagi qatorlarda kod doim `NULL`.
+- Yuborishda kod `Order → Quote → CostSnapshot.supplierSku` dan olinadi, paketdan emas. Paketning hozirgi kodi undan farq qilsa yoki birida
+  kod bo‘lmasa — hech bir ta’minotchiga so‘rov ketmasdan HELD `ADAPTER_ERROR`, izoh `SUPPLIER_SKU_CHANGED`. Reconciler uni o‘zi
+  chiqarmaydi (kutish yordam bermaydi): egasi kodni qaytarib `order:retry` qiladi yoki refund; `HELD_MAX_AGE_MS` da avtomatik refund.
+- Kod faqat uni narxlagan adapterga yuboriladi; router boshqasini tanlasa — HELD `NO_ADAPTER`.
+- Boshlangan urinish davom ettirilganda (`confirm`) kod tekshirilmaydi: u allaqachon yuborilgan bo‘lishi mumkin.
+- Faqat USDT buyurtmalari uchun: TON (Fragment) buyurtmasida kod o‘qilmaydi ham, tekshirilmaydi ham.
+
 **Marshrut va tannarx chegarasi (3-faza review M4, I4; 5-faza S1).**
 
 - Buyurtma qaysi adapter tannarxidan narxlanganini sxemadan biladi, yangi ustunsiz: `Order.quoteId` → `Quote.costSnapshotId` → `CostSnapshot.adapter`

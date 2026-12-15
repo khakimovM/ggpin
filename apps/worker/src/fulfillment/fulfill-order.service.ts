@@ -4,7 +4,8 @@ import { MAX_SEND_ATTEMPTS, describeErrorForLog, type OrderStatus } from '@repo/
 import type { LockStore } from '../bank-feed/client/leader-lock';
 import { AdapterRouter } from './adapter-router';
 import { AttemptsRepository, type AttemptRow } from './attempts.repository';
-import { FreshAttempt, contextOf } from './fulfill-fresh';
+import { contextOf } from './fulfill-context';
+import { FreshAttempt } from './fulfill-fresh';
 import { attemptProviderRef } from './fulfill-recipient';
 import { FulfillReplay } from './fulfill-replay';
 import { FulfillReviewer } from './fulfill-review';

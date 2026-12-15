@@ -13,6 +13,7 @@ export interface FixedPriceSku {
   readonly markupBps: number;
   readonly minMarginTiyin: bigint;
   readonly fixedPriceTiyin: bigint;
+  readonly supplierSku: string | null;
 }
 
 /** The FX rate a price is converted with, with what the simulated-data rule reads. */
@@ -54,6 +55,7 @@ export class FixedPriceWatchRepository {
         markupBps: true,
         minMarginTiyin: true,
         fixedPriceTiyin: true,
+        supplierSku: true,
         product: { select: { allowCustomQty: true } },
       },
     });

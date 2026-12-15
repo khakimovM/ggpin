@@ -22,6 +22,7 @@ import { TON_PAY_ADDRESSES, type TonPayAddresses } from '../ton/ton-tokens';
 import { AdapterRouter } from './adapter-router';
 import { toAttemptJson } from './attempt-json';
 import { AttemptsRepository, type AttemptRow } from './attempts.repository';
+import { contextOf } from './fulfill-context';
 import { FulfillReviewer } from './fulfill-review';
 import { FulfillSupplierRunner } from './fulfill-supplier.runner';
 import {
@@ -33,6 +34,8 @@ import {
   prepareFailureHold,
   purchaseAmountOf,
   refusedHold,
+  supplierCodeHold,
+  supplierCodeRouteHold,
   TON_PAYLOAD_UNREADABLE,
 } from './fulfill-steps';
 import { FulfillTonRunner, type RunStep } from './fulfill-ton.runner';
@@ -70,22 +73,6 @@ type Decision =
       /** The TON payload's hash (TON-paid orders), checked for duplicates at the SENDING commit. */
       readonly tonPayloadHash: string | null;
     };
-
-/** `providerRef`: the handle the adapter compares (default: the stored one). */
-export function contextOf(
-  order: RunOrder,
-  attemptNo: number,
-  providerRef: string | null = order.providerRef,
-): PrepareContext {
-  return {
-    orderId: order.id,
-    userId: order.userId,
-    attemptNo,
-    product: { id: order.productId, slug: order.productSlug },
-    sku: { id: order.skuId, quantity: order.quantity },
-    recipient: { fields: order.fields, providerRef },
-  };
-}
 
 @Injectable()
 export class FreshAttempt {
@@ -181,6 +168,8 @@ export class FreshAttempt {
     previousAdapter: string | null,
     context: PrepareContext,
   ): Promise<Decision> {
+    const codeHold = supplierCodeHold(order.supplierCode);
+    if (codeHold !== null) return codeHold;
     const stored = order.providerRef ?? '';
     const issuer = parseProviderRef(stored)?.adapter ?? null;
     const currency = order.costCurrency;
@@ -188,6 +177,8 @@ export class FreshAttempt {
     if (adapter === null) {
       return { kind: 'HOLD', reason: 'NO_ADAPTER', why: `no healthy ${order.costCurrency} route` };
     }
+    const routeHold = supplierCodeRouteHold(order.supplierCode, adapter.code);
+    if (routeHold !== null) return routeHold;
     const recipient = await recipientFor(adapter, context.product, {
       fields: order.fields,
       providerRef: stored,

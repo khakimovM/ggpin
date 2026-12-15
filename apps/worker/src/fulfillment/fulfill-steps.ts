@@ -127,6 +127,38 @@ export function judgePrepared(
   return { kind: 'SEND' };
 }
 
+/** The supplier code of an order priced by one (D-108; order-state.repository.ts reads it). */
+export interface SupplierCode {
+  /** The adapter whose price it was: a code means nothing to another supplier. */
+  readonly adapter: string;
+  /** The code of the cost row that priced the quote: the only one ever sent. Null: not recorded. */
+  readonly priced: string | null;
+  /** `Sku.supplierSku` now. */
+  readonly current: string | null;
+}
+
+/**
+ * Nothing is sent while the pack's code is not the one the customer's price was made for: the owner
+ * changed it because the old one is wrong, or the new one costs something else. ADAPTER_ERROR, not
+ * a releasable reason: waiting does not fix it. The owner puts the code back and retries the order,
+ * or refunds it (after HELD_MAX_AGE_MS the reconciler does).
+ */
+export function supplierCodeHold(
+  code: SupplierCode | null,
+): Extract<PreparedVerdict, { kind: 'HOLD' }> | null {
+  if (code === null || (code.priced !== null && code.priced === code.current)) return null;
+  return hold('ADAPTER_ERROR', 'SUPPLIER_SKU_CHANGED');
+}
+
+/** A code goes only to the supplier that priced it; its route may come back (NO_ADAPTER). */
+export function supplierCodeRouteHold(
+  code: SupplierCode | null,
+  adapter: string,
+): Extract<PreparedVerdict, { kind: 'HOLD' }> | null {
+  if (code === null || code.adapter === adapter) return null;
+  return hold('NO_ADAPTER', 'the supplier that priced the code is not the one available');
+}
+
 /**
  * The same checks the TON module makes before it signs (audit L-4), made BEFORE the SENDING row
  * exists, so a bad instruction is a core hold and never an attempt: the payee parses as a

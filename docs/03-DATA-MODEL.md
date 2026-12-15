@@ -1250,6 +1250,21 @@ Faqat qo‘shimcha: bitta yangi jadval, mavjud qator yoki jadval o‘zgarmaydi.
   borligini (xesh va tur) tekshiradi (`MEDIA_NOT_FOUND`). Rasm baytlari Postgres’da, shuning uchun restic/WAL backup’ga
   avtomatik kiradi. Endpointlar — `docs/04` «Katalog» → «Rasmlar».
 
+### `CostSnapshot.supplierSku` — narxlangan ta’minotchi kodi (migratsiya `20261215100000_cost_snapshot_supplier_sku`, D-108 (1), faqat qo‘shish)
+
+- `supplierSku TEXT?` — narx so‘ralgan paytdagi `Sku.supplierSku`. `NULL` — kod bilan narxlanmagan qator: Fragment (Stars, Premium),
+  mahsulot darajasidagi qator (`skuId` NULL) va migratsiyadan oldingi hamma qator. Mavjud qatorlar o‘zgarmaydi (jadval o‘zgarmas).
+- **Qoida bitta joyda:** `costMatchesSupplierSku` (`packages/shared/src/pricing/supplier-sku.ts`). Fragment bo‘lmagan adapterning paket
+  qatori faqat kodi paketning **hozirgi** kodiga aynan teng bo‘lsa narx beradi; birida kod yo‘q bo‘lsa — narx yo‘q. Eski qatorga qaytilmaydi.
+  Uni API narx kitobi (kotirovka, katalog, admin preview, narx alerti), worker’ning qat’iy narx kuzatuvi, qabul qiluvchi tekshiruvi va
+  HELD reconciler’i ishlatadi.
+- CHECK’lar: `CostSnapshot_supplier_sku_check` — `NULL` yoki 1..128 belgi; `CostSnapshot_buypin_check` — `BUYPIN` qatorida `supplierSku` va
+  `skuId` bor, valyuta `USDT` (ikkalasi ham hech qachon NULL bo‘lmaydi).
+- Huquq: `ggpin_fulfillment` ga `Quote` ning faqat `id` va `costSnapshotId` ustunlarini o‘qish (`grants.sql`, `03-privileges.sql`). Worker
+  ularni faqat USDT buyurtmada o‘qiydi; TON buyurtmasi (Stars, Premium) `Quote` ga umuman murojaat qilmaydi.
+- Isbot: `packages/db/test/check-constraints-pricing.e2e.test.ts`, `price-book-supplier-sku.spec.ts`, `fulfill-supplier-code.spec.ts`, `order-load-quote-grant.e2e-spec.ts`,
+  `e2e/flow/src/games-order-flow.e2e-spec.ts`.
+
 ### `Banner` — do‘kon bannerlari (migratsiya `20261214100000_banner`, faqat qo‘shish)
 
 - Web do‘kon katalogi ustidagi e’lonlar lentasi; OWNER admin panelda qo‘shadi, tahrirlaydi, o‘chiradi (`docs/04`

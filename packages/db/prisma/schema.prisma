@@ -366,6 +366,9 @@ model CostSnapshot {
   currency      String // TON | USDT
   basisQuantity Int // costMinor shu miqdor uchun (Stars: 1, Premium: SKU miqdori)
   costMinor     BigInt // nanoTON yoki microUSDT
+  // The supplier code (Sku.supplierSku) this price was asked for (D-108). NULL: not priced by a code
+  // (Fragment, a product-level row, rows before the column). BUYPIN rows always have it (CHECK).
+  supplierSku   String?
   source        String // 'simulator' | 'fragment' | ...
   createdAt     DateTime @default(now())
   quotes        Quote[]

@@ -9,6 +9,8 @@ export interface PricingSku {
   readonly minMarginTiyin: bigint;
   /** `Sku.fixedPriceTiyin` (D-87): the owner's price of this pack, or null (cost formula). */
   readonly fixedPriceTiyin: bigint | null;
+  /** `Sku.supplierSku` now: a supplier's cost row for another code does not price it (D-108). */
+  readonly supplierSku: string | null;
 }
 
 export interface PriceRequest {

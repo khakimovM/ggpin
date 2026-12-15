@@ -44,6 +44,12 @@ export interface SkuRef {
   readonly id: string | null;
   /** Units of the product the SKU (or the custom quantity) stands for. */
   readonly quantity: number;
+  /**
+   * The supplier's code of the pack. For an order: the code its quote was priced for (the cost
+   * row's, D-108), never `Sku.supplierSku` as it is now. Absent for what has no code (Fragment, a
+   * product-level price); a supplier that sells by code refuses a missing one.
+   */
+  readonly supplierSku?: string | null;
 }
 
 /**

@@ -96,6 +96,7 @@ export class SimulatedGamesAdapter implements FulfillmentAdapter {
         request: {
           simulated: true,
           supplierRef: externalRef,
+          supplierSku: context.sku.supplierSku ?? null,
           amountMicroUsdt: costMinor.toString(),
         },
         externalRef,

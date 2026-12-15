@@ -14,12 +14,13 @@ export const SIM_GAMES_ADAPTER = 'SIM_GAMES';
 export const SIMULATED_GAME_UNIT_MICRO_USDT = 15_000n;
 
 /**
- * The simulated cost of one game pack, from its quantity alone (`Sku.supplierSku` is not read by
- * the worker yet, D-107). Null for what this supplier does not sell: a Telegram product (a route
- * set by mistake must not price Stars or Premium) and anything that is not a pack.
+ * The simulated cost of one game pack. The number comes from its quantity, but like a real supplier
+ * it sells by code (D-108): null without one, and for what it does not sell: a Telegram product (a
+ * route set by mistake must not price Stars or Premium) and anything that is not a pack.
  */
 export function simulatedGameCost(slug: string, sku: SkuRef): bigint | null {
   if (fragmentProductKind(slug) !== null || sku.id === null) return null;
+  if (sku.supplierSku === undefined || sku.supplierSku === null) return null;
   if (!Number.isSafeInteger(sku.quantity) || sku.quantity <= 0) return null;
   return SIMULATED_GAME_UNIT_MICRO_USDT * BigInt(sku.quantity);
 }

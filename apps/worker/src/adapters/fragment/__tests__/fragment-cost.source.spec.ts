@@ -53,17 +53,17 @@ const stars: CostProduct = {
   productId: 'pstars',
   slug: 'telegram-stars',
   allowCustomQty: true,
-  skus: [{ id: 's50', quantity: 50 }],
+  skus: [{ id: 's50', quantity: 50, supplierSku: null }],
 };
 const premium: CostProduct = {
   productId: 'pprem',
   slug: 'telegram-premium',
   allowCustomQty: false,
   skus: [
-    { id: 'm3', quantity: 3 },
-    { id: 'm6', quantity: 6 },
-    { id: 'm12', quantity: 12 },
-    { id: 'm1', quantity: 1 },
+    { id: 'm3', quantity: 3, supplierSku: null },
+    { id: 'm6', quantity: 6, supplierSku: null },
+    { id: 'm12', quantity: 12, supplierSku: null },
+    { id: 'm1', quantity: 1, supplierSku: null },
   ],
 };
 const ton = (rate: string): StoredFxRate => ({

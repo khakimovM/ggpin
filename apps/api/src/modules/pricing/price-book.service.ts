@@ -114,7 +114,7 @@ export class PriceBookService {
     const { product, pricingSku, sku, quantity, now } = request;
     const snapshot = await this.inputs.snapshotFor(product, sku?.id ?? null, now);
     if (snapshot === null) throw this.unavailable(request, 'no cost snapshot');
-    const checkedSnapshot = this.inputs.checkSnapshot(snapshot, now);
+    const checkedSnapshot = this.inputs.checkSnapshot(snapshot, pricingSku.supplierSku, now);
     if (!checkedSnapshot.ok) throw this.unavailable(request, checkedSnapshot.reason);
     const currency = checkedSnapshot.value;
     const fx = await this.inputs.usableFx(COST_FX_PAIR[currency], now);
@@ -166,7 +166,7 @@ export class PriceBookService {
           snapshots.get(costSnapshotKey(product.id, sku.id)) ??
           (product.allowCustomQty ? snapshots.get(costSnapshotKey(product.id, null)) : undefined);
         if (snapshot === undefined) continue;
-        const checked = this.inputs.checkSnapshot(snapshot, now);
+        const checked = this.inputs.checkSnapshot(snapshot, sku.supplierSku, now);
         if (!checked.ok) continue;
         const fx = await fxFor(checked.value);
         if (fx === null) continue;

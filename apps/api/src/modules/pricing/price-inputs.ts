@@ -3,6 +3,7 @@ import {
   COST_CURRENCIES,
   COST_MAX_AGE_MS,
   FX_MAX_AGE_MS,
+  costMatchesSupplierSku,
   costSnapshotSimulated,
   costSnapshotTrusted,
   derivedFxParentIds,
@@ -64,11 +65,20 @@ export class PriceInputs {
     return this.repository.latestCostSnapshot(product.id, null, notAfter);
   }
 
-  checkSnapshot(snapshot: CostSnapshot, now: Date): Checked<CostCurrency> {
+  /** `supplierSku`: the code of the pack being priced, as it is now (D-108). */
+  checkSnapshot(
+    snapshot: CostSnapshot,
+    supplierSku: string | null,
+    now: Date,
+  ): Checked<CostCurrency> {
     const currency = costCurrencyOf(snapshot);
     if (currency === null) return { ok: false, reason: 'cost snapshot has an unknown currency' };
     if (!isFresh(snapshot.createdAt, now, COST_MAX_AGE_MS)) {
       return { ok: false, reason: 'cost snapshot is stale' };
+    }
+    // No fallback to an older row: after a code change there is no price until the next price sync.
+    if (!costMatchesSupplierSku(snapshot, supplierSku)) {
+      return { ok: false, reason: 'cost snapshot is for another supplier code' };
     }
     if (!this.allowSimulated && costSnapshotSimulated(snapshot)) {
       return {

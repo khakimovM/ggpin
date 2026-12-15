@@ -77,7 +77,7 @@ let skuId = '';
 let fxRateId = '';
 
 const checkQueue = (): Queue => e2e.app().get<Queue>(getQueueToken(QUEUES.VALIDATE_RECIPIENT));
-const { buyer, placed, detail, ledgerOf } = fixedPriceFlowKit({
+const { buyer, catalogOf, placed, detail, ledgerOf } = fixedPriceFlowKit({
   e2e,
   productId: () => productId,
   userIds,
@@ -85,6 +85,8 @@ const { buyer, placed, detail, ledgerOf } = fixedPriceFlowKit({
 });
 
 const DIAMONDS = 86;
+/** The supplier's code of the pack (D-108): priced with it, sent with it. */
+const CODE = 'sim-mlbb/86';
 /** 86 x 0.015 USDT = 1.29 USDT. */
 const COST_MICRO_USDT = 1_290_000n;
 /** 1.29 USDT x 12 650 so'm + 10 % = 17 950.35 so'm, up to a whole so'm. */
@@ -110,7 +112,13 @@ async function createProduct(): Promise<void> {
       allowCustomQty: false,
       routes: { create: { adapter: 'SIM_GAMES', priority: 1 } },
       skus: {
-        create: { quantity: DIAMONDS, labelUz: '86 💎', labelRu: '86 💎', markupBps: 1000 },
+        create: {
+          quantity: DIAMONDS,
+          labelUz: '86 💎',
+          labelRu: '86 💎',
+          supplierSku: CODE,
+          markupBps: 1000,
+        },
       },
     },
     include: { skus: true },
@@ -135,7 +143,7 @@ async function syncPrices(): Promise<void> {
           isActive: true,
           allowCustomQty: false,
           routes: [{ adapter: 'SIM_GAMES', isEnabled: true }],
-          skus: [{ id: skuId, quantity: DIAMONDS, isActive: true }],
+          skus: [{ id: skuId, quantity: DIAMONDS, supplierSku: CODE, isActive: true }],
         },
       ]),
     insertCostSnapshots: async (rows) =>
@@ -157,6 +165,20 @@ beforeAll(async () => {
   checksBefore = await queueJobIds(checkQueue());
   worker = await FlowWorkerSide.boot();
 });
+
+/** The recipient check, then POST /quotes for the pack: the raw answer. */
+async function quoteReply(bearer: Record<string, string>) {
+  const checked = await e2e.send('POST', '/recipients/validate', bearer, {
+    productId,
+    input: FIELDS,
+  });
+  expect(checked.status).toBe(200);
+  const { recipientToken } = ValidateRecipientResponseSchema.parse(checked.body.data);
+  return e2e.send('POST', '/quotes', bearer, { productId, skuId, recipientToken });
+}
+
+const setCode = (supplierSku: string) =>
+  e2e.db().sku.update({ where: { id: skuId }, data: { supplierSku } });
 
 describe('a game order, the whole flow (simulated game supplier)', () => {
   it('player id + zone: validate -> quote -> order -> worker -> DELIVERED, one top-up, one PURCHASE', async () => {
@@ -216,6 +238,7 @@ describe('a game order, the whole flow (simulated game supplier)', () => {
       status: 'CONFIRMED',
       externalRef: `sim-games-${created.id}`,
       costMinor: COST_MICRO_USDT,
+      request: { supplierSku: CODE },
       tonTransfer: null,
     });
     expect(worker.executedOnChain()).toBe(chainBefore); // a supplier order never touches TON
@@ -223,5 +246,35 @@ describe('a game order, the whole flow (simulated game supplier)', () => {
     const [topup] = await ledgerOf(user.id);
     expect(await ledgerOf(user.id)).toEqual([topup, ['PURCHASE', -PRICE, 'ORDER', created.id]]);
     expect(await ledgerSum(user.id)).toBe(user.funded - PRICE);
+  });
+
+  it('the pack code changes after the quote: HELD, nothing sent; no price until the code is priced', async () => {
+    if (worker === undefined) throw new Error('the worker side is not booted');
+    const user = await buyer('uz', 5_000_000n);
+    const quoted = await quoteReply(user.bearer);
+    expect(quoted.status).toBe(201);
+    const { quoteId } = QuoteResponseSchema.parse(quoted.body.data);
+    const created = await placed(user, quoteId);
+
+    await setCode('sim-mlbb/172');
+    try {
+      await expect(worker.fulfil(created.id)).resolves.toBe('DONE');
+      const order = await e2e.db().order.findUniqueOrThrow({
+        where: { id: created.id },
+        include: { attempts: true, events: { where: { to: 'HELD' } } },
+      });
+      expect([order.status, order.statusReason]).toEqual(['HELD', 'ADAPTER_ERROR']);
+      expect(order.attempts).toEqual([]);
+      expect(order.events.map((event) => event.note)).toEqual([
+        expect.stringContaining('SUPPLIER_SKU_CHANGED'),
+      ]);
+      // The old code's price sells nothing under the new code: neither quoted nor shown.
+      const refused = await quoteReply(user.bearer);
+      expect([refused.status, refused.body.error?.code]).toEqual([503, 'PRICE_UNAVAILABLE']);
+      expect((await catalogOf()).priceOf(skuId)).toBeNull();
+    } finally {
+      await setCode(CODE);
+    }
+    expect((await catalogOf()).priceOf(skuId)).toBe(PRICE.toString());
   });
 });
