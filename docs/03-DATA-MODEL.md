@@ -1314,6 +1314,44 @@ Faqat qo‘shimcha: bitta yangi jadval, mavjud qator yoki jadval o‘zgarmaydi.
   Qaror `prisma/seed/activation.ts` dagi `shouldActivateProducts` da; unit-test: `packages/db/src/seed-activation.test.ts`.
 - Isbot: `packages/db/test/seed.e2e.test.ts`.
 
+### O‘yinlar: `catalog-games` buyrug‘i (D-108)
+
+Seed o‘yinlarni qo‘shmaydi. Ular alohida buyruq bilan, **nofaol** holda qo‘shiladi: `apps/api/src/cli/catalog-games.ts`, ma’lumot —
+`apps/api/src/modules/catalog/games/games-catalog.ts` (9 mahsulot, 68 paket, har birining BuyPin kodi).
+
+- `--apply` bo‘lmasa faqat nima qo‘shilishini ko‘rsatadi; o‘sha tranzaksiya `READ ONLY`. `--apply` ga `--markup-bps`, `--reason` va `--operator` majburiy.
+  `NODE_ENV=production` bo‘lmasa `--apply` faqat dev belgisi bor yoki `_test` bazaga yozadi.
+- **Faqat yaratadi:** shu slug’li mahsulot bor bo‘lsa, unga butunlay tegmaydi (paket va route’lariga ham, yetishmayotgan paketni ham qo‘shmaydi).
+  BuyPin kodi boshqa mahsulotda ishlatilgan bo‘lsa, o‘sha o‘yin qo‘shilmaydi. Yangi mahsulotlar tartibda mavjudlaridan keyin turadi.
+- Mahsulot, har bir paket va `BUYPIN` route’i o‘chiq. Yoqish admin panelda: route → paketlar → mahsulot. Har mahsulotga `PRODUCT_CREATE`, yangi
+  kategoriyaga `CATEGORY_CREATE` audit qatori shu tranzaksiyada (`actorType` `CLI`).
+- `--markup-bps` — yangi paketlar ustamasi; standart qiymati yo‘q, chunki keyin har paketda alohida tasdiqlab o‘zgartiriladi. `--sim-route` — yoqilgan `SIM_GAMES` route’i ham; faqat dev
+  belgisi bor yoki `_test` bazada, production’da rad etiladi.
+- **ID formasi.** Egasining qarori (2026-12-16): ID uzunligi cheklanmaydi (1–32 raqam), to‘lovdan oldin BuyPin tekshiruvi hal qiladi. ID’da harf
+  bo‘lishi kalit ulangach haqiqiy ID bilan tekshiriladi. Formani panel tahrirlamaydi, buning yo‘li — `--sync-form`: **nofaol** o‘yinning
+  `inputSchema` sini `games-catalog.ts` dagiga tenglaydi, boshqa ustunga tegmaydi. Standart holda faqat ko‘rsatadi, `--apply` bilan yozadi
+  (`PRODUCT_UPDATE` audit, `before`/`after`). Yoqilgan mahsulot va maydon kalitlari boshqa bo‘lgan forma o‘tkazib yuboriladi. Harfli ID uchun avval
+  `InputFieldSchema` ga yangi maydon turi kerak (docs/04 kontrakti).
+- **Production.** `ggpin_api` mahsulot qo‘sha olmaydi (`grants.sql`, ataylab), shuning uchun `ops-cli` buyrug‘i emas: API image’i bir martalik
+  `migrate` konteynerida, jadval egasi (`migrate.env`) bilan ishlaydi. Tartib:
+  1. Deploy yoki rollback ketayotgan paytda ishlatilmaydi; u tugagach boshlanadi, buyruq tugaguncha yangi deploy boshlanmaydi.
+  2. Avval backup. Xato bilan tugasa, davom etilmaydi.
+  3. `--apply` siz yurgizib, ro‘yxat o‘qiladi, keyin `--apply` bilan.
+
+```bash
+sudo /opt/ggpin/backup/pre-deploy.sh --project ggpin --reason "catalog-games"
+IMG=$(sudo sed -n 's/^API_IMAGE=//p' /etc/ggpin/compose.env)
+sudo --preserve-env=SSH_CONNECTION env MIGRATE_IMAGE="$IMG" docker compose -p ggpin --env-file /etc/ggpin/compose.env \
+  --profile migrate run --rm --no-deps -T -e SSH_CONNECTION migrate node dist/cli/catalog-games.js
+# keyin oxiriga: --apply --markup-bps <ustama> --reason "<sabab>" --operator <ism>
+```
+
+- **Noto‘g‘ri kiritilsa.** Buyruq bitta tranzaksiya: xato bilan to‘xtasa, hech narsa yozilmagan. Yozilgani noto‘g‘ri bo‘lsa, mahsulot nofaol
+  qoladi: do‘konda ko‘rinmaydi va sotilmaydi. Bazadan qo‘lda o‘chirilmaydi, backup ham tiklanmaydi (backupdan keyingi to‘lov va buyurtmalar
+  yo‘qoladi). Matn, paket, narx va kod admin panelda tuzatiladi, ID formasi `--sync-form` bilan; kerak bo‘lmagan mahsulot o‘chiq turaveradi.
+- Isbot: `games-form.e2e-spec.ts`, `games-catalog.spec.ts` (kodlar va miqdorlar BuyPin’ning yozib olingan javobi bilan solishtiriladi), `games-import.e2e-spec.ts`,
+  `catalog-games.spec.ts`, `e2e/flow/src/games-catalog-sim.e2e-spec.ts`.
+
 ## Nima qayerda hisoblanadi
 
 | Ko‘rsatkich              | Qayerda                                                                                                                             |
