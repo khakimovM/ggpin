@@ -16,6 +16,8 @@ export const ERROR_CODES = [
   'IDEMPOTENCY_CONFLICT',
   // Admin action on an order whose state changed meanwhile (phase 9, D-63 (2)).
   'ORDER_STATE_CONFLICT',
+  // Admin bulk markup: the product's packages are not what the admin saw (nothing written).
+  'CATALOG_CHANGED',
   'QUOTE_EXPIRED',
   'QUOTE_ALREADY_USED',
   'PAYLOAD_TOO_LARGE',
@@ -58,6 +60,7 @@ export const ERROR_HTTP_STATUS: Record<ErrorCode, number> = {
   NOT_FOUND: 404,
   IDEMPOTENCY_CONFLICT: 409,
   ORDER_STATE_CONFLICT: 409,
+  CATALOG_CHANGED: 409,
   QUOTE_EXPIRED: 410,
   QUOTE_ALREADY_USED: 409,
   PAYLOAD_TOO_LARGE: 413,

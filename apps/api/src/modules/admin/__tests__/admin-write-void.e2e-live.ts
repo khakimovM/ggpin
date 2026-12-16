@@ -182,6 +182,13 @@ export function voidLiveCalls(
         db().product.findMany({ select: { id: true, sort: true }, orderBy: { id: 'asc' } });
       return { targets: rows, body: { productIds: ids }, extra };
     },
+    'catalog.productMarkup': async (who) => {
+      const targets = await catalog.product();
+      const bound = { markupBps: 1000, packages: [{ id: targets.skuId, markupBps: 1500 }] };
+      const targetId = targets.productId;
+      const otp = await kit.code(who, { action: 'catalog.productMarkup', targetId, ...bound });
+      return { targets, body: { ...bound, reason: REASON, otp } };
+    },
     // K15 A-3 + SA M-2: every new package carries the code, bound to the whole body.
     'catalog.skuCreate': async (who) => {
       const targets = await catalog.product();

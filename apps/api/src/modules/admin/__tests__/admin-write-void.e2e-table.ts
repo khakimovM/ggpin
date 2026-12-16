@@ -88,6 +88,12 @@ export const VOID_ROUTE_CASES: Readonly<Partial<Record<AdminKeyedWritePermission
   'catalog.productReorder': post('products/reorder', 'products', (t) => ({
     productIds: [t.productId],
   })),
+  'catalog.productMarkup': post('products/:id/markup', 'productId', (t) => ({
+    markupBps: 1000,
+    packages: [{ id: t.skuId, markupBps: 1500 }],
+    reason: REASON,
+    otp: OTP,
+  })),
   'catalog.skuCreate': post('products/:id/skus', 'productId', () => ({
     labelUz: '75 ta',
     labelRu: '75 шт',

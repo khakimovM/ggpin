@@ -1,5 +1,5 @@
 import { Body, HttpCode, Ip, Param, Patch, Post } from '@nestjs/common';
-import type { AdminPermission } from '@repo/shared';
+import type { AdminPermission, AdminProductMarkupResponse } from '@repo/shared';
 import type { AdminActor } from '../../../common/admin/audit-actor';
 import { IdempotencyKey } from '../../payments/idempotency-key.decorator';
 import { AdminAction } from '../common/admin-action.decorator';
@@ -10,8 +10,11 @@ import { RequestReceivedAt } from '../../../common/http/request-received';
 import { adminResourceId } from '../read/admin-read-view';
 import type { AdminAuditRow } from '../write/admin-write.repository';
 import { AdminWriteRunner } from '../write/admin-write.runner';
+import { AdminCatalogMarkupService } from './admin-catalog-markup.service';
+import { markupBound } from './admin-catalog-markup.step-up';
 import {
   AdminCategoryUpdateBodyDto,
+  AdminProductMarkupBodyDto,
   AdminProductReorderBodyDto,
   AdminProductUpdateBodyDto,
   AdminRouteUpdateBodyDto,
@@ -38,7 +41,7 @@ const REORDER_TARGET = 'products';
 
 // The catalog writes (docs/04 «Katalog», D-63 (8)): OWNER only (matrix `catalog.*`), each on
 // AdminWriteRunner (Idempotency-Key replay before any check) and one service transaction. No
-// step-up code (docs/04 matrix: «Katalog yozuvi — kod yo‘q»), except a SKU price change (K15 A-3). Two path roots and `skus` /
+// step-up code (docs/04 matrix: «Katalog yozuvi — kod yo‘q»), except a SKU price change (K15 A-3) and the bulk markup. Two path roots and `skus` /
 // `routes`, so the class sits on the admin segment itself, like the catalog reads.
 @AdminController('')
 export class AdminCatalogWriteController {
@@ -46,6 +49,7 @@ export class AdminCatalogWriteController {
     private readonly runner: AdminWriteRunner,
     private readonly replays: AdminCatalogWriteReplays,
     private readonly catalog: AdminCatalogWriteService,
+    private readonly markups: AdminCatalogMarkupService,
   ) {}
 
   @AdminAction('catalog.categoryUpdate')
@@ -102,6 +106,38 @@ export class AdminCatalogWriteController {
       },
       (row) => this.replays.reorder(row, body.productIds),
       (actor) => this.catalog.reorder(actor, body.productIds),
+    );
+  }
+
+  /** One markup for every formula package; the code binds the product, the markup and the packages. */
+  @AdminAction('catalog.productMarkup')
+  @Post('products/:id/markup')
+  @HttpCode(200)
+  applyMarkup(
+    @CurrentAdmin() principal: AdminPrincipal,
+    @Ip() ip: string,
+    @IdempotencyKey() key: string,
+    @RequestReceivedAt() receivedAtMs: number,
+    @Param('id') id: string,
+    @Body() body: AdminProductMarkupBodyDto,
+  ): Promise<AdminProductMarkupResponse> {
+    const targetId = adminResourceId(id);
+    return this.runner.run(
+      {
+        ...{
+          principal,
+          ip,
+          receivedAtMs,
+          key,
+          targetId,
+          body,
+          permission: 'catalog.productMarkup',
+        },
+        otp: body.otp,
+        confirmation: () => ({ action: 'catalog.productMarkup', targetId, ...markupBound(body) }),
+        replay: (row) => this.replays.markup(row),
+      },
+      (actor) => this.markups.apply(actor, targetId, body),
     );
   }
 

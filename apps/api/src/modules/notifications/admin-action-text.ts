@@ -2,12 +2,14 @@ import ru from '@repo/i18n/ru.json';
 import uz from '@repo/i18n/uz.json';
 import { ManualFxPairSchema, ManualFxRateSchema, fxRateMoveBps } from '@repo/shared';
 import { adminRoleText } from '../../common/i18n/admin-role-text';
+import { bpsPercent } from '../../common/i18n/bps-percent';
 
 // The `{action}` of the owner's adminAction alert. Most audited actions are named by their code
 // (`WALLET_ADJUST`, `ORDER_RETRY`): the owner opens the audit row by its id. An FX_SET also says what
 // changed (audit L-2): the pair, the previous rate, the new one and the move in basis points, read
-// from its own AuditLog row (an exchange rate is not a secret). A row that does not fit falls back
-// to the bare code: the alert is never lost over its detail.
+// from its own AuditLog row (an exchange rate is not a secret); a PRODUCT_MARKUP names the product,
+// the new markup and how many packages it changed. A row that does not fit falls back to the bare
+// code: the alert is never lost over its detail.
 
 type Json = { readonly [key: string]: unknown };
 
@@ -35,6 +37,7 @@ export interface AuditForAlert {
  * translate() escapes exactly once.
  */
 export function adminActionText(audit: AuditForAlert, locale: 'uz' | 'ru' = 'uz'): string {
+  if (audit.action === 'PRODUCT_MARKUP') return markupText(audit, locale);
   if (audit.action !== 'FX_SET') return audit.action;
   const after = objectOf(audit.after);
   const pair = ManualFxPairSchema.safeParse(after?.['pair']);
@@ -48,6 +51,28 @@ export function adminActionText(audit: AuditForAlert, locale: 'uz' | 'ru' = 'uz'
     bps: from === null ? '-' : fxRateMoveBps(pair.data, from, to).toString(),
   });
 }
+
+/** «Ustamani hammaga qo‘llash»: the product, the new markup and how many packages changed. */
+function markupText(audit: AuditForAlert, locale: 'uz' | 'ru'): string {
+  const after = objectOf(audit.after);
+  const name = textOf(after?.['nameUz']);
+  const bps = after?.['markupBps'];
+  const changed = after?.['markups'];
+  const validBps = typeof bps === 'number' && Number.isInteger(bps) && bps >= 0 && bps <= 10_000;
+  if (name === null || !validBps || !Array.isArray(changed) || changed.length === 0) {
+    return audit.action;
+  }
+  return fillPlain(PRODUCT_MARKUP_DETAIL[locale], {
+    name,
+    percent: bpsPercent(bps),
+    count: String(changed.length),
+  });
+}
+
+const PRODUCT_MARKUP_DETAIL: Readonly<Record<'uz' | 'ru', string>> = {
+  uz: uz.alerts.adminActionDetail.PRODUCT_MARKUP,
+  ru: ru.alerts.adminActionDetail.PRODUCT_MARKUP,
+};
 
 // The FX_SET detail templates, typed from the catalogs (a renamed key fails the build).
 const FX_SET_DETAIL: Readonly<Record<'uz' | 'ru', string>> = {
@@ -63,7 +88,7 @@ const FX_SET_DETAIL: Readonly<Record<'uz' | 'ru', string>> = {
 function fillPlain(template: string, params: Readonly<Record<string, string>>): string {
   return template.replace(/\{(\w+)\}/g, (_whole, name: string) => {
     const value = Object.hasOwn(params, name) ? params[name] : undefined;
-    if (value === undefined) throw new Error(`FX_SET detail needs param "${name}"`);
+    if (value === undefined) throw new Error(`admin action detail needs param "${name}"`);
     return value;
   });
 }

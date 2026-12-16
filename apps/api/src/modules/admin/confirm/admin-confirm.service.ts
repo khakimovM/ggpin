@@ -21,6 +21,7 @@ import { broadcastStatusOf } from '../broadcast/admin-broadcast.mapper';
 import { AdminBroadcastRepository } from '../broadcast/admin-broadcast.repository';
 import { broadcastError } from '../broadcast/admin-broadcast.rules';
 import type { AdminPrincipal } from '../common/admin-request';
+import { markupConfirmSubject } from '../catalog/admin-catalog-markup.step-up';
 import { AdminSkuStepUpView } from '../catalog/admin-catalog-sku-step-up';
 import { AdminCatalogWriteRepository } from '../catalog/admin-catalog-write.repository';
 import { AdminPaymentsReadService } from '../payments/admin-payments-read.service';
@@ -64,7 +65,7 @@ export class AdminConfirmService {
     @Inject(CLOCK) private readonly clock: Clock,
     private readonly admins: AdminConfirmAdminsView,
     private readonly userActions: AdminUserActionsRepository,
-    catalog: AdminCatalogWriteRepository,
+    private readonly catalog: AdminCatalogWriteRepository,
     private readonly broadcasts: AdminBroadcastRepository,
   ) {
     this.skus = new AdminSkuStepUpView(catalog);
@@ -217,6 +218,11 @@ export class AdminConfirmService {
         // K15 A-3 + SA M-2: every new package; the product must exist.
         const sku = await this.skus.create(body.targetId, body);
         return { otp: { thresholdTiyin }, flags: [], subject: { sku } };
+      }
+      case 'catalog.productMarkup': {
+        // Always the code; the packages must still be the ones the admin saw (409 otherwise).
+        const product = await markupConfirmSubject(this.catalog, body.targetId, body.packages);
+        return { otp: { thresholdTiyin }, flags: [], subject: { product } };
       }
       case 'broadcasts.send': {
         // D-106: always the code. None for a broadcast that cannot be sent as it stands (unknown,

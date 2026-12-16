@@ -1,5 +1,6 @@
 import {
   AdminCategoryUpdateBodySchema,
+  AdminProductMarkupBodySchema,
   AdminProductReorderBodySchema,
   AdminProductUpdateBodySchema,
   AdminRouteUpdateBodySchema,
@@ -13,6 +14,7 @@ import { createZodDto } from 'nestjs-zod';
 export class AdminCategoryUpdateBodyDto extends createZodDto(AdminCategoryUpdateBodySchema) {}
 export class AdminProductUpdateBodyDto extends createZodDto(AdminProductUpdateBodySchema) {}
 export class AdminProductReorderBodyDto extends createZodDto(AdminProductReorderBodySchema) {}
+export class AdminProductMarkupBodyDto extends createZodDto(AdminProductMarkupBodySchema) {}
 export class AdminSkuCreateBodyDto extends createZodDto(AdminSkuCreateBodySchema) {}
 export class AdminSkuUpdateBodyDto extends createZodDto(AdminSkuUpdateBodySchema) {}
 export class AdminRouteUpdateBodyDto extends createZodDto(AdminRouteUpdateBodySchema) {}

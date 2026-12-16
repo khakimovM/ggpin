@@ -833,6 +833,25 @@
           }
         }
       },
+      "markupAll": {
+        "open": "Ustamani hammaga qo‘llash",
+        "title": "Barcha paketlar ustamasi",
+        "body": "{product}: yangi ustama narxi ustama bilan hisoblanadigan barcha paketlarga qo‘yiladi.",
+        "cta": "Qo‘llash",
+        "field": "Yangi ustama",
+        "group": "{from}% → {to}%: {count} ta paket",
+        "more": "Boshqa ustamalar → {to}%: {count} ta paket",
+        "same": "{count} ta paketda ustama allaqachon {percent}%",
+        "inactive": "Shulardan {count} tasi nofaol: ularning ham ustamasi o‘zgaradi.",
+        "nothing": "Barcha paketlarda ustama allaqachon {percent}%. O‘zgartiradigan narsa yo‘q.",
+        "noFormula": "Bu mahsulotda narxi ustama bilan hisoblanadigan paket qolmagan.",
+        "low": "Ustama {percent}% dan past. Mukofotlar (referal, keshbek, chegirma) va komissiyalar foydani yeb qo‘yishi, hatto zarar bo‘lishi mumkin.",
+        "lowNoMargin": "O‘zgaradigan paketlardan {count} tasida minimal marja 0: ular zarardan himoyalanmagan.",
+        "fixed": "Qatʼiy narxli {count} ta paket o‘zgarmaydi: ularning narxi ustamaga bog‘liq emas.",
+        "keeps": "Minimal marja va mijozlarga berilgan narxlar (ochiq kotirovkalar) o‘zgarmaydi.",
+        "ack": "{count} ta paket narxi o‘zgarishini tasdiqlayman",
+        "result": "{product}: {count} ta paket, ustama {percent}%"
+      },
       "route": {
         "title": "Yetkazish yo‘nalishlari",
         "adapter": "Adapter",
@@ -1311,6 +1330,7 @@
         "categoryUpdate": "Kategoriya tahrirlandi",
         "productUpdate": "Mahsulot tahrirlandi",
         "productReorder": "Mahsulotlar tartibi o‘zgardi",
+        "productMarkup": "Barcha paketlar ustamasi o‘zgardi",
         "skuCreate": "SKU qo‘shildi",
         "skuUpdate": "SKU tahrirlandi",
         "routeUpdate": "Yo‘nalish o‘zgardi",

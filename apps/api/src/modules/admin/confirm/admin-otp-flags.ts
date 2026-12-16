@@ -1,6 +1,7 @@
 import { ADMIN_CODELESS_BUDGET_FLAG, type AdminConfirmationBody } from '@repo/shared';
 import { adminRoleText } from '../../../common/i18n/admin-role-text';
 import { escapeHtml } from '../../../common/i18n/html';
+import { bpsPercent } from '../../../common/i18n/bps-percent';
 import { translate } from '../../../common/i18n/translate';
 import { moneyText } from '../../notifications/owner-alert.renderer';
 
@@ -69,14 +70,6 @@ function adminLabels(locale: Locale, body: AdminConfirmationBody): string[] {
 const SKU = `${FLAG}.sku`;
 const DASH = '—';
 
-/** Basis points as a percent with up to two decimals, no float: 1500 → "15", 1525 → "15.25". */
-export function bpsPercent(bps: number): string {
-  const whole = Math.trunc(bps / 100);
-  const cents = bps % 100;
-  if (cents === 0) return String(whole);
-  return `${String(whole)}.${String(cents).padStart(2, '0').replace(/0$/, '')}`;
-}
-
 /**
  * A package write (K15 A-3): every price-relevant field the code binds, in the admin's language
  * (the catalog escapes the values); markup as a percent, money in so‘m. A removed fixed price or
@@ -102,6 +95,16 @@ function skuPriceLabels(locale: Locale, body: AdminConfirmationBody): string[] {
   return labels;
 }
 
+/** The bulk markup: the new markup, and how many packages it changes (as the code binds them). */
+function markupLabels(locale: Locale, body: AdminConfirmationBody): string[] {
+  if (body.action !== 'catalog.productMarkup') return [];
+  const count = body.packages.filter((sku) => sku.markupBps !== body.markupBps).length;
+  return [
+    translate(locale, `${SKU}.markup`, { value: bpsPercent(body.markupBps) }),
+    translate(locale, `${SKU}.markupPackages`, { count }),
+  ];
+}
+
 /**
  * The body's own confirmations (the binding holds them) and the server's flags, in words. One
  * server flag may hold several joined by `; ` (`override: blocked; bank-verified`): each is shown.
@@ -111,7 +114,11 @@ export function adminConfirmFlagLabels(
   body: AdminConfirmationBody,
   serverFlags: readonly string[],
 ): string[] {
-  const labels: string[] = [...adminLabels(locale, body), ...skuPriceLabels(locale, body)];
+  const labels: string[] = [
+    ...adminLabels(locale, body),
+    ...skuPriceLabels(locale, body),
+    ...markupLabels(locale, body),
+  ];
   // A review credit's and an adjustment's override are in the server's flags already.
   if (body.action === 'cards.resume') {
     if (body.confirmOverride) labels.push(translate(locale, `${FLAG}.confirmOverride`));

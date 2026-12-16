@@ -28,6 +28,7 @@ implementatsiya bilan birga shu yerga yoziladi. Shakl o‘zgarishi — egadan so
 | 409  | `IDEMPOTENCY_CONFLICT` (to‘lov so‘rovida `details: {intentId}`)                | bir xil kalit, boshqa body; to‘lov so‘rovida yana: bir xil body, lekin so‘rov endi `PENDING`/muddatli emas                                                                                           |
 | 409  | `TOPUP_ALREADY_PENDING` (`details: {intentId}`)                                | foydalanuvchida kutilayotgan to‘ldirish so‘rovi bor                                                                                                                                                  |
 | 409  | `ORDER_STATE_CONFLICT`                                                         | faqat admin: buyurtma amal kutgan holatda emas (masalan worker uni allaqachon o‘tkazgan); hech narsa yozilmaydi (D-63 (2))                                                                           |
+| 409  | `CATALOG_CHANGED`                                                              | faqat admin: paketlar ko‘rilgan holatda emas (barcha paketlar ustamasi); hech narsa yozilmaydi                                                                                                       |
 | 410  | `QUOTE_EXPIRED`                                                                | kotirovka muddati tugagan                                                                                                                                                                            |
 | 413  | `PAYLOAD_TOO_LARGE`                                                            | so‘rov tanasi ruxsat etilgan hajmdan katta                                                                                                                                                           |
 | 422  | `INSUFFICIENT_BALANCE` (`details: {balance, required, shortfall}`)             | balans yetmaydi                                                                                                                                                                                      |
@@ -1425,7 +1426,7 @@ emas, faqat UX):
 | Karta: limitni pasaytirish                                               | yo‘q                     | yo‘q                                         | ha               | **har doim** (2026-11-18)                                             |
 | Karta: retire (oddiy va favqulodda)                                      | yo‘q                     | yo‘q                                         | ha               | **har doim** (2026-11-18)                                             |
 | Karta: davom (resume)                                                    | yo‘q                     | yo‘q                                         | ha               | SECURITY pauzani ochishda (D-65 D3)                                   |
-| Katalog yozuvi                                                           | yo‘q                     | yo‘q                                         | ha               | yangi paket — har doim; narx, miqdor yoki kod o‘zgarsa (K15, D-109)   |
+| Katalog yozuvi                                                           | yo‘q                     | yo‘q                                         | ha               | yangi paket, umumiy ustama — har doim; narx, miqdor, kod (K15, D-109) |
 | Rassilka (yaratish, tahrir, test, yuborish, bekor qilish; D-106)         | yo‘q (faqat ko‘radi)     | yo‘q (faqat ko‘radi)                         | ha               | yuborish — har doim (ega qarori 2026-12-13)                           |
 | Qo‘lda kurs                                                              | yo‘q                     | yo‘q                                         | ha               | sakrash qoidasi (D-56 (3))                                            |
 | Adminlar (qo‘shish, o‘zgartirish, sessiyalar)                            | yo‘q                     | yo‘q                                         | ha               | har doim                                                              |
@@ -1442,7 +1443,8 @@ narsani sotardi, masalan «60 UC» kodi «8100 UC» paketida — D-109 (2), (3);
 tasdiq kodi yuborilgan `markupBps`, `minMarginTiyin`, `fixedPriceTiyin`, `quantity`,
 `supplierSku` ga bog‘lanadi. `POST /admin/products/:id/skus` — **har doim** (K15 delta review SA M-2: ustama 0 / marja 0
 formula paketi va eski paketni o‘chirish narxni kodsiz o‘zgartirardi); kod so‘rov tanasining `reason` va `otp` dan
-boshqa barcha maydoniga aynan yuborilganidek bog‘lanadi. Qat’iy narxi ham, `supplierSku` si ham yo‘q paketning o‘lchami va birinchi
+boshqa barcha maydoniga aynan yuborilganidek bog‘lanadi. `POST /admin/products/:id/markup` — **har doim**; kod mahsulotga,
+`markupBps` ga va ko‘rilgan paketlar ro‘yxatiga (`packages`) bog‘lanadi. Qat’iy narxi ham, `supplierSku` si ham yo‘q paketning o‘lchami va birinchi
 `supplierSku` si, nom, tartib, mahsulot va route yozuvlari — kodsiz. Kod xabarida obyekt — mahsulot va paket nomi, maydonlar admin tilida (ustama foizda). Kodsiz, lekin ega xabari bilan:
 telefonni to‘liq ko‘rish (`users.phoneFull`, `GET /admin/users/:id` da telefon bor bo‘lsa) va bank xabarining xom
 maydonlari (`payments.bankMessageRaw`, review detali va `GET /admin/payments/bank-messages/:id`) — har biri `AuditLog`
@@ -1566,6 +1568,7 @@ tanasida:
 | 404    | `NOT_FOUND`                                                                            | ruxsatsiz (yuqoridagi barcha holatlar) yoki resurs yo‘q                                                                                          |
 | 409    | `IDEMPOTENCY_CONFLICT`                                                                 | o‘sha `Idempotency-Key`, boshqa body; yoki kalit `POST /admin/write-keys/void` bilan bekor qilingan                                              |
 | 409    | `ORDER_STATE_CONFLICT`                                                                 | buyurtma amal kutgan holatda emas (masalan cancel paytida `PROCESSING` ga o‘tib bo‘lgan); hech narsa yozilmaydi                                  |
+| 409    | `CATALOG_CHANGED`                                                                      | `packages` hozirgi formula paketlariga aynan mos emas (boshqa admin o‘zgartirgan); hech narsa yozilmaydi, kod ketmaydi                           |
 | 422    | `CODE_INVALID` + `details.attemptsLeft`                                                | kod noto‘g‘ri yoki boshqa binding uchun chiqarilgan (ikkalasi bir xil javob — oracle yo‘q)                                                       |
 | 422    | `CODE_EXPIRED`                                                                         | challenge noma’lum, muddati o‘tgan yoki ishlatilgan; login’da — fayldagi «Auth» qoidasi                                                          |
 | 429    | `RATE_LIMITED` + `Retry-After`                                                         | throttler; kunlik kod limiti                                                                                                                     |
@@ -1664,6 +1667,7 @@ bilan; har maydon binding’ga kiradi:
 | `broadcasts.send`                                           | `targetId` (rassilka; noma’lum — `404`; `DRAFT` emas yoki oxirgi tahrirdan keyin test yo‘q — kod chiqarilmaydi, `400 fields[{ path: "broadcast", code: "BROADCAST_NOT_DRAFT" \| "BROADCAST_TEST_REQUIRED" }]`; D-106)                         |
 | `catalog.skuUpdate`                                         | `targetId` (paket) va PATCH yuboradigan `markupBps?`, `minMarginTiyin?`, `fixedPriceTiyin?`, `quantity?`, `supplierSku?` (kamida bittasi); kod qoidasi qo‘llanmasa `OTP_NOT_REQUIRED`                                                         |
 | `catalog.skuCreate`                                         | `targetId` (mahsulot) va POST tanasining `reason`/`otp` dan boshqa hamma maydoni (`tab?`, `labelUz`, `labelRu`, `quantity`, `supplierSku?`, `markupBps`, `minMarginTiyin`, `fixedPriceTiyin?`, `isActive`, `sort`); noma’lum mahsulot — `404` |
+| `catalog.productMarkup`                                     | `targetId` (mahsulot), `markupBps`, `packages: [{ id, markupBps }]` (POST tanasidagidek); noma’lum mahsulot — `404`, ro‘yxat eskirgan — `409 CATALOG_CHANGED` (kod yuborilmaydi)                                                              |
 
 Javob: `{ challengeId, expiresInSec }` — `challengeId` 128 bit (32 hex) brauzerga qaytadi (D-46 dagi «faqat CLI
 xotirasida» qoidasining HTTP varianti): yolg‘iz o‘zi yetmaydi, kod, o‘sha sessiya va o‘sha binding kerak. Xatolar: `404`,
@@ -1943,6 +1947,7 @@ auditId|null, applied }`. Servislar ega CLI’siniki (D-46), amal nomlari bir xi
 | PATCH | `/admin/categories/:id`             | OWNER     | `{ nameUz?, nameRu?, sort?, reason? }` → `{ category, auditId \| null, applied }`                                                                                                                                                                                     |
 | PATCH | `/admin/products/:id`               | OWNER     | `{ nameUz?, nameRu?, descriptionUz?, descriptionRu?, helpUz?, helpRu?, regionBadge?, imageUrl?, isActive?, isFeatured?, sort?, reason? }` → `{ product, auditId \| null, applied }`                                                                                   |
 | POST  | `/admin/products/reorder`           | OWNER     | `{ productIds: [...] }` (har biri bir marta, tartib = indeks) → `{ products: [{ id, sort }], auditId \| null, applied }`                                                                                                                                              |
+| POST  | `/admin/products/:id/markup`        | OWNER     | `{ markupBps, packages: [{ id, markupBps }], reason, otp }` (`otp` — har doim) → `{ product, changedCount, unchangedCount, fixedPriceCount, auditId \| null, applied }` («Barcha paketlar ustamasi» pastda)                                                           |
 | POST  | `/admin/products/:id/skus`          | OWNER     | `{ tab?, labelUz, labelRu, quantity, supplierSku?, markupBps, minMarginTiyin, fixedPriceTiyin?, isActive, sort, reason?, otp? }` (`otp` — har doim, K15 A-3 + SA M-2) → `{ sku, auditId \| null, applied }`                                                           |
 | PATCH | `/admin/skus/:id`                   | OWNER     | yuqoridagilarning ixtiyoriy qismi + `otp?` (narx yoki qat’iy narxli paket o‘lchami o‘zgarsa, K15 A-3) → `{ sku, auditId \| null, applied }`                                                                                                                           |
 | PATCH | `/admin/routes/:id`                 | OWNER     | `{ priority?, isEnabled?, reason? }` → `{ route, auditId \| null, applied }`                                                                                                                                                                                          |
@@ -1974,6 +1979,18 @@ priority, isEnabled, health: "OK" | "DEGRADED" | "DOWN" | "UNKNOWN", healthCheck
   O‘zgarish mavjud kotirovkalar narxiga ta’sir qilmaydi (narx kotirovkada qulflangan). Istisno: kotirovkadan keyin `supplierSku` o‘zgarsa,
   o‘sha kotirovka sotilmaydi — `POST /orders` `410 QUOTE_EXPIRED`, pul yechilmaydi (D-109 (1)). Kod buyurtma to‘langandan keyin o‘zgarsa, u ta’minotchiga
   yuborilmaydi — `HELD`, `ADAPTER_ERROR` (docs/06 «Ta’minotchi kodi»). Preview hisobi faqat `money-pricing.ts`.
+- **Barcha paketlar ustamasi** (`POST /admin/products/:id/markup`, faqat OWNER; Stars va Premium uchun ham). Mahsulotning formula
+  bilan narxlanadigan barcha paketlariga (nofaollari ham) bitta `markupBps` (0–10 000) qo‘yadi. `packages` — admin ko‘rgan
+  formula paketlari va ularning o‘sha paytdagi ustamasi (1..500 ta, tartib muhim emas, takror mumkin emas): `Product` qulfi ostida
+  hozirgi formula paketlariga aynan mos kelmasa — `409 CATALOG_CHANGED`, hech narsa yozilmaydi. Qat’iy narxli paketlar ro‘yxatga
+  kirmaydi va o‘zgarmaydi (soni — `fixedPriceCount`); `minMarginTiyin` ham o‘zgarmaydi. `reason` majburiy (10–500 belgi).
+  `product` — `GET /admin/products/:id` shakli; `changedCount` — ustamasi o‘zgargan, `unchangedCount` — allaqachon shu ustamadagi formula
+  paketlari. Bitta tranzaksiya, bitta `AuditLog` (`PRODUCT_MARKUP`, `Product`): `before.markups` va `after.markups` —
+  har o‘zgargan paket uchun `{ id, labelUz, markupBps }`, ikkalasida mahsulot nomi (`nameUz`), yana `after.markupBps`, `unchangedCount`, `fixedPriceCount`, `otpVerified`;
+  commit’dan keyin egalarga bitta `adminAction` alerti (mahsulot nomi, yangi foiz, o‘zgargan paketlar soni). `409 CATALOG_CHANGED` olgan yozuvning
+  kodi ham sarflangan bo‘ladi: yangi ro‘yxat uchun yangi kod olinadi. Hamma paket allaqachon shu ustamada bo‘lsa — audit va alert yo‘q
+  (`auditId: null`, `applied: false`). Shu kalit bilan takror — birinchi natijaning sonlari va `auditId` si, mahsulotning hozirgi holati,
+  `applied: false`. Mavjud kotirovkalar narxi o‘zgarmaydi.
 - **Qat’iy narx (D-87).** `fixedPriceTiyin` — paketning egasi qo‘ygan narxi (tiyin qatori, butun so‘m, `100`..`10000000000`,
   ya’ni 1 so‘m..100 mln so‘m) yoki `null` (formula). POST’da ixtiyoriy (yo‘q = `null`); PATCH’da `null` qat’iy narxni olib
   tashlaydi. Noto‘g‘ri qiymat — `400 VALIDATION_ERROR` (`fields[{ path: "fixedPriceTiyin", code: "INVALID" }]`). Faqat OWNER,

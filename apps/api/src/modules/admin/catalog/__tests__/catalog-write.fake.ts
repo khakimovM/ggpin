@@ -4,7 +4,7 @@ import type {
   AdminCategorySource,
   AdminProductDetailSource,
 } from '../admin-catalog-read.repository';
-import type { CatalogAlerts } from '../admin-catalog-write.service';
+import type { CatalogAlerts } from '../admin-catalog-write.frame';
 import type {
   AdminRouteSource,
   AdminSkuSource,

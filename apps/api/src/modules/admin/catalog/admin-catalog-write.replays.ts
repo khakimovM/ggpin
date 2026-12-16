@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import type { AdminMediaUploadResponse } from '@repo/shared';
+import type { AdminMediaUploadResponse, AdminProductMarkupResponse } from '@repo/shared';
 import { AppError } from '../../../common/exceptions/app-error';
 import { afterField, type AdminAuditRow } from '../write/admin-write.repository';
 import { AdminCatalogWriteRepository } from './admin-catalog-write.repository';
@@ -44,6 +44,23 @@ export class AdminCatalogWriteReplays {
       return { id, sort };
     });
     return { products, auditId: row.id, applied: false };
+  }
+
+  /** PRODUCT_MARKUP: the product now, with the first call's counts (its audit row keeps them). */
+  async markup(row: AdminAuditRow): Promise<AdminProductMarkupResponse> {
+    const changed = afterField(row, 'markups');
+    const unchangedCount = afterField(row, 'unchangedCount');
+    const fixedPriceCount = afterField(row, 'fixedPriceCount');
+    if (
+      !Array.isArray(changed) ||
+      typeof unchangedCount !== 'number' ||
+      typeof fixedPriceCount !== 'number'
+    ) {
+      throw new AppError('INTERNAL_ERROR');
+    }
+    const product = await this.results.product(this.repo.client(), row.targetId);
+    const counts = { changedCount: changed.length, unchangedCount, fixedPriceCount };
+    return { product, ...counts, auditId: row.id, applied: false };
   }
 
   /** SKU_CREATE targets the product; the new package id is in `after.skuId`. */

@@ -1310,6 +1310,7 @@
     "NOT_FOUND": "Topilmadi.",
     "IDEMPOTENCY_CONFLICT": "Bu so‘rov kaliti boshqa maʼlumot bilan allaqachon ishlatilgan.",
     "ORDER_STATE_CONFLICT": "Buyurtma holati o‘zgardi. Sahifani yangilang.",
+    "CATALOG_CHANGED": "Mahsulot paketlari shu orada o‘zgargan, hech narsa yozilmadi. Ro‘yxatni qayta tekshirib, yangi kod oling.",
     "QUOTE_EXPIRED": "Narx muddati tugadi. Narxni yangilab, qayta urinib ko‘ring.",
     "QUOTE_ALREADY_USED": "Bu narx bilan buyurtma allaqachon yaratilgan. Buyurtmalaringizni tekshiring.",
     "PAYLOAD_TOO_LARGE": "So‘rov hajmi juda katta.",
@@ -1419,6 +1420,7 @@
           "quantity": "Miqdor: {value}",
           "supplierSku": "Taʼminotchi SKU: {value}",
           "markup": "Ustama: {value}%",
+          "markupPackages": "O‘zgaradigan paketlar: {count} ta",
           "minMargin": "Minimal marja: {value}",
           "fixedPrice": "Qatʼiy narx: {value}",
           "active": "Paket darhol faol",
@@ -1458,6 +1460,7 @@
           "revoke": "Sessiyani yopish"
         },
         "catalog": {
+          "productMarkup": "Mahsulotning barcha paketlariga bitta ustama qo‘yish",
           "skuCreate": "Yangi paket qo‘shish",
           "skuUpdate": "Paket narxi yoki o‘lchamini o‘zgartirish"
         },
@@ -1476,7 +1479,8 @@
       "failed": "bajarilmadi, xato bilan tugadi"
     },
     "adminActionDetail": {
-      "FX_SET": "FX_SET {pair}: {from} → {to} ({bps} bps)"
+      "FX_SET": "FX_SET {pair}: {from} → {to} ({bps} bps)",
+      "PRODUCT_MARKUP": "PRODUCT_MARKUP {name}: yangi ustama {percent}%, o‘zgargan paketlar: {count} ta"
     },
     "limitReason": {
       "DAILY_LIMIT": "barcha akkaunt: kuniga {cap}",

@@ -124,6 +124,7 @@ describe('SKU table', () => {
         onSelect={() => {}}
         canCreate={false}
         canEdit={false}
+        canMarkup={false}
       />,
     );
     expect(screen.getByText('qatʼiy')).toBeInTheDocument();

@@ -35,6 +35,7 @@ export const ADMIN_KEYED_WRITE_PERMISSIONS = Object.freeze([
   'catalog.categoryUpdate',
   'catalog.productUpdate',
   'catalog.productReorder',
+  'catalog.productMarkup',
   'catalog.skuCreate',
   'catalog.skuUpdate',
   'catalog.routeUpdate',

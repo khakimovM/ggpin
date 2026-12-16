@@ -41,6 +41,7 @@ function renderAs(role: AdminRole) {
           onSelect={() => {}}
           canCreate={role === 'OWNER'}
           canEdit={role === 'OWNER'}
+          canMarkup={role === 'OWNER'}
         />
         <RouteTable product={product} editable={role === 'OWNER'} />
       </AdminContext.Provider>

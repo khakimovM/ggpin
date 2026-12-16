@@ -87,6 +87,13 @@ Interfeys tili — o‘zbekcha.
   miqdori egalarga `adminAction` alerti bilan boradi. SKU shakli faqat u o‘zgarganda tekshiriladi: eski shakldagi SKU’li paketning
   narxini o‘zgartirish va o‘chirish mumkin (D-109 (4)). Server baribir kod so‘rasa (sahifadagi paket eskirgan), dialog kod bosqichini
   ochadi.
+- «Ustamani hammaga qo‘llash» (faqat OWNER): mahsulotning formula bilan narxlanadigan barcha paketlariga bitta ustama. Oyna
+  eski → yangi ustamani paketlar soni bilan ko‘rsatadi («15% → 10%: 40 ta paket»), qat’iy narxli paketlar o‘zgarmasligini aytadi,
+  «N ta paket narxi o‘zgarishini tasdiqlayman» belgisi, sabab va botga kelgan bitta kodni so‘raydi. Bitta audit qatori (har
+  paketning oldingi va yangi ustamasi) va bitta `adminAction` alerti (mahsulot, yangi foiz, paketlar soni). Ustama 5 %
+  (`PROMO_TOTAL_MAX_BPS`) dan past bo‘lsa, oyna mukofot va komissiyalar sababli zarar bo‘lishi mumkinligini va minimal marjasi 0 bo‘lgan
+  o‘zgaradigan paketlar sonini aytadi (faqat ogohlantirish, saqlashga to‘sqinlik qilmaydi). Boshqa admin paketlarni shu orada o‘zgartirgan bo‘lsa hech narsa yozilmaydi:
+  panel ro‘yxatni yangilaydi, belgi va kod qaytadan olinadi (`CATALOG_CHANGED`).
 - Mahsulot rasmi (D-105, faqat OWNER): faylni yuklash — PNG, JPEG yoki WEBP (turi baytlaridan aniqlanadi, SVG yo‘q), ≤ 1 MiB,
   har tomoni ≤ 4096 px; kuniga (UTC) jami ≤ 200 ta yangi rasm va ≤ 200 MiB (`MEDIA_DAILY_LIMIT`). Yuklangan rasm forma qoralamasiga
   tushadi va do‘konda faqat «Saqlash» dan keyin ko‘rinadi; qo‘lda yo‘l yozish maydoni endi yo‘q.

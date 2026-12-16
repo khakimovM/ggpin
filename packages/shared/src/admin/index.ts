@@ -20,6 +20,7 @@ export * from './admin-users-schemas';
 export * from './admin-payments-schemas';
 export * from './admin-payment-actions-schemas';
 export * from './admin-catalog-schemas';
+export * from './admin-markup-schemas';
 export * from './admin-supplier-sku';
 export * from './admin-sku-step-up-fields';
 export * from './admin-catalog-rules';

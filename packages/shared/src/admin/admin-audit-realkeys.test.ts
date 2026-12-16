@@ -177,6 +177,9 @@ const REAL_KEYS = [
   'priority',
   'isEnabled',
   'sorts',
+  'markups', // the bulk markup: each changed package's markup, and how many it left
+  'unchangedCount',
+  'fixedPriceCount',
   'id',
   // Phase 9 S9a, the panel's admin management (admin-panel-accounts.service.ts).
   'currentRevoked',

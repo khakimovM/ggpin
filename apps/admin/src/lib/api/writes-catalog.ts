@@ -1,15 +1,17 @@
-// Catalog writes (docs/04 «Katalog», plan S8b, D-63 (8)): OWNER only, no step-up code. Every one
+// Catalog writes (docs/04 «Katalog», plan S8b, D-63 (8)): OWNER only; price writes carry the step-up code. Every one
 // carries the registry's Idempotency-Key (the CSRF header is added by http.ts); the bodies come
 // from the editors' builders and are typed by the shared schemas.
 import {
   AdminCategoryUpdateResponseSchema,
   AdminMediaUploadResponseSchema,
+  AdminProductMarkupResponseSchema,
   AdminProductReorderResponseSchema,
   AdminProductUpdateResponseSchema,
   AdminRouteUpdateResponseSchema,
   AdminSkuResponseSchema,
   type AdminCategoryUpdateBody,
   type AdminMediaUploadBody,
+  type AdminProductMarkupBody,
   type AdminProductReorderBody,
   type AdminProductUpdateBody,
   type AdminRouteUpdateBody,
@@ -65,6 +67,23 @@ export const reorderProducts = (body: AdminProductReorderBody, idempotencyKey: s
       group: 'catalog',
     },
     AdminProductReorderResponseSchema,
+  );
+
+/** One markup for every formula package of the product; always with the step-up code. */
+export const updateProductMarkup = (
+  productId: string,
+  body: AdminProductMarkupBody,
+  idempotencyKey: string,
+) =>
+  apiFetch(
+    {
+      method: 'POST',
+      path: `/admin/products/${id(productId)}/markup`,
+      body,
+      idempotencyKey,
+      group: 'catalog',
+    },
+    AdminProductMarkupResponseSchema,
   );
 
 export const createSku = (productId: string, body: AdminSkuCreateBody, idempotencyKey: string) =>

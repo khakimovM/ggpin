@@ -175,6 +175,9 @@ export const ADMIN_PERMISSIONS: Readonly<Record<AdminPermission, AdminPermission
     'catalog.categoryUpdate': write(OWNER, patch('categories/:id'), ['CATEGORY_UPDATE']),
     'catalog.productUpdate': write(OWNER, patch('products/:id'), ['PRODUCT_UPDATE']),
     'catalog.productReorder': write(OWNER, post('products/reorder'), ['PRODUCT_REORDER']),
+    // One markup for every formula package of a product: a price change like `skuUpdate`'s, so
+    // always the code, bound to the product, the markup and the packages the admin saw.
+    'catalog.productMarkup': write(OWNER, post('products/:id/markup'), ['PRODUCT_MARKUP'], ALWAYS),
     // K15 A-3 + delta review SA M-2: every new package needs the code (a formula package at
     // markup 0 / margin 0 is a price change too).
     'catalog.skuCreate': write(OWNER, post('products/:id/skus'), ['SKU_CREATE'], ALWAYS),

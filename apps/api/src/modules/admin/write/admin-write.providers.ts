@@ -15,6 +15,8 @@ import {
 } from '../broadcast/admin-broadcast.providers';
 import { AdminAccountsWriteReplays } from '../admins/admin-accounts-write.replays';
 import { AdminPanelAccountsService } from '../admins/admin-panel-accounts.service';
+import { AdminCatalogMarkupRepository } from '../catalog/admin-catalog-markup.repository';
+import { AdminCatalogMarkupService } from '../catalog/admin-catalog-markup.service';
 import { AdminCatalogWriteController } from '../catalog/admin-catalog-write.controller';
 import { AdminCatalogWriteReplays } from '../catalog/admin-catalog-write.replays';
 import { AdminCatalogWriteRepository } from '../catalog/admin-catalog-write.repository';
@@ -74,6 +76,8 @@ export const ADMIN_WRITE_PROVIDERS: Provider[] = [
   AdminCatalogWriteRepository,
   AdminCatalogWriteService,
   AdminCatalogWriteReplays,
+  AdminCatalogMarkupRepository,
+  AdminCatalogMarkupService,
   AdminMediaService,
   AdminConfirmAdminsView,
   AdminPanelAccountsService,
