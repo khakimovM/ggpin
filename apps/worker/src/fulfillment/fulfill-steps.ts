@@ -2,6 +2,7 @@ import type { AttemptStatus } from '@repo/db';
 import {
   exceedsCostCeiling,
   proofIsOperatorOnly,
+  proofIsReconcilerOnly,
   proofJustifies,
   type CostCurrency,
   type NeedsReviewProof,
@@ -244,12 +245,16 @@ export function refusedHold(
 /**
  * Whether a supplier's "not sent" proof lets the core fail the attempt and try again by itself
  * (CR M2, audit L-1). Never an operator-only proof (MANUAL needs an OWNER with the OTP) nor a TON
- * proof (a supplier cannot speak for our chain). No supplier proof kind exists yet (S8; adding one
- * changes the proof schema and needs the owner), so today every supplier NOT_SENT is NEEDS_REVIEW.
+ * proof (a supplier cannot speak for our chain). Nor a SUPPLIER_STATUS one (D-108): it is bound to the
+ * stored supplier order id and refunds (fulfill-supplier-order.runner.ts), it never allows a second
+ * payout. No other supplier proof kind exists, so every supplier NOT_SENT is NEEDS_REVIEW.
  */
 export function supplierNotSentProven(proof: NeedsReviewProof): boolean {
   return (
-    proofJustifies(proof, 'FAILED') && !proofIsOperatorOnly(proof) && !proof.kind.startsWith('TON_')
+    proofJustifies(proof, 'FAILED') &&
+    !proofIsOperatorOnly(proof) &&
+    !proofIsReconcilerOnly(proof) &&
+    !proof.kind.startsWith('TON_')
   );
 }
 

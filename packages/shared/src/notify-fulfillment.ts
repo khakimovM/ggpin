@@ -50,6 +50,9 @@ export const FULFILLMENT_ALERT_PARAMS = {
   supplierAdapterDown: ['supplier', 'cause'],
   supplierLowBalance: ['supplier'],
   supplierTariffExpiring: ['supplier', 'tariff'],
+  // D-108 (audit M-1): the order, and what the customer got back.
+  supplierOrderRefunded: ['number', 'product', 'amount', 'ref'],
+  supplierRefundLimit: ['number', 'product', 'ref'],
 } as const satisfies Readonly<Record<FulfillmentAlertKind, readonly string[]>>;
 
 /**
@@ -92,6 +95,8 @@ export const CRITICAL_OWNER_ALERTS: readonly OwnerAlertKind[] = Object.freeze([
   'orderNoPurchase',
   'reconcileGuardRefused',
   'tonLateConfirmed',
+  // D-108 (audit M-1): a supplier reports unusually many orders as not delivered.
+  'supplierRefundLimit',
 ]);
 
 /**

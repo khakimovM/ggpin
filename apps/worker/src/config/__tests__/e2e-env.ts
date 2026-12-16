@@ -21,5 +21,12 @@ export function buildE2eEnv(): Env {
   }
   const redisUrl = new URL(process.env['REDIS_URL'] ?? 'redis://localhost:6379');
   redisUrl.pathname = `/${E2E_REDIS_DB}`;
-  return buildTestEnv({ DATABASE_URL: databaseUrl, REDIS_URL: redisUrl.toString() });
+  return buildTestEnv({
+    DATABASE_URL: databaseUrl,
+    REDIS_URL: redisUrl.toString(),
+    // The rolling 24 h sum covers every suite that ran on this database today; the limits have their
+    // own suites (fulfill-supplier-limit, fulfill-supplier-refund-cap).
+    SUPPLIER_MAX_DAILY_MICRO_USDT: '1000000000000000',
+    SUPPLIER_MAX_AUTO_REFUND_DAILY_MICRO_USDT: '1000000000000000',
+  });
 }

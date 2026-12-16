@@ -17,6 +17,7 @@ import {
 import { bankFeedKeySource, forgetBankFeedKey, type SecretFileReader } from './secret-file';
 import { apiSecretProblems, isBlank, productionSecretProblems } from './env-security';
 import { workerOrderReconcileShape } from './order-reconcile-env';
+import { workerSupplierShape } from './supplier-env';
 import { livePricingProblems, workerPricingShape } from './pricing-env';
 import { simulatedPayeeProblems } from './simulated-payee';
 import { forgetWalletSecrets, walletKeySource, workerTonProblems, workerTonShape } from './ton-env';
@@ -86,6 +87,8 @@ const EnvSchema = z.object({
   ...tonWitnessShape,
   // Phase 5 S9: the order reconciler's period and the HELD age limit (order-reconcile-env.ts).
   ...workerOrderReconcileShape,
+  // D-108 (7): the suppliers' daily limit and how long their orders are followed (supplier-env.ts).
+  ...workerSupplierShape,
   // K1/K2: the live FX and Fragment cost sources' bounds and prices (pricing-env.ts).
   ...workerPricingShape,
   // Phase 4 (P2P top-ups): matcher knobs, equal to the API's (topup-env.ts).

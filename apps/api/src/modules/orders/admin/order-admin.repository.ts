@@ -64,6 +64,8 @@ const DETAIL = {
       adapter: true,
       status: true,
       externalRef: true,
+      // The supplier's own order id (D-108): the CLI shows it; no admin API response carries it.
+      supplierOrderId: true,
       error: true,
       response: true,
       createdAt: true,

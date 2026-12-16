@@ -19,6 +19,7 @@
 import { z } from 'zod';
 import { NO_CONTROL_CHARS, ResourceIdSchema } from '../common-schemas';
 import { RawTonAddressSchema, TonHashSchema } from './address-format';
+import { isSupplierNotDelivered, supplierStatusProof } from './supplier-status-proof';
 
 const ReasonSchema = z.string().trim().min(1).max(500).regex(NO_CONTROL_CHARS);
 const OpaqueRefSchema = z.string().min(1).max(256).regex(NO_CONTROL_CHARS);
@@ -220,6 +221,7 @@ export const NeedsReviewProofSchema = z.discriminatedUnion('kind', [
   tonBouncedProof,
   tonUnmatchedResolvedProof,
   fragmentStatusProof,
+  supplierStatusProof,
   manualProof,
 ]);
 export type NeedsReviewProof = z.infer<typeof NeedsReviewProofSchema>;
@@ -233,19 +235,25 @@ export type NeedsReviewOutcome = 'DELIVERED' | 'FAILED';
 // exit is refused, so a TON_TX can never be used to refund an order that was in fact paid out.
 const PROOF_KINDS: Readonly<Record<NeedsReviewOutcome, readonly NeedsReviewProofKind[]>> =
   Object.freeze({
-    DELIVERED: Object.freeze(['TON_TX', 'FRAGMENT_STATUS', 'MANUAL'] as const),
+    DELIVERED: Object.freeze(['TON_TX', 'FRAGMENT_STATUS', 'SUPPLIER_STATUS', 'MANUAL'] as const),
     FAILED: Object.freeze([
       'TON_NOT_SENT',
       'TON_NOT_DEBITED',
       'TON_BOUNCED',
       'TON_UNMATCHED_RESOLVED',
+      'SUPPLIER_STATUS',
       'MANUAL',
     ] as const),
   });
 
-/** True when `proof` is of a kind that may justify leaving NEEDS_REVIEW as `outcome`. */
+/**
+ * True when `proof` may justify leaving NEEDS_REVIEW as `outcome`: by its kind, and a supplier's
+ * answer by what it says (COMPLETED only delivers, FAILED / REFUNDED only refund).
+ */
 export function proofJustifies(proof: NeedsReviewProof, outcome: NeedsReviewOutcome): boolean {
-  return PROOF_KINDS[outcome].includes(proof.kind);
+  if (!PROOF_KINDS[outcome].includes(proof.kind)) return false;
+  if (proof.kind !== 'SUPPLIER_STATUS') return true;
+  return isSupplierNotDelivered(proof.status) === (outcome === 'FAILED');
 }
 
 // Carrying a proof of these kinds needs an OWNER whose OTP was verified (rules/60: a refund or a
@@ -270,4 +278,12 @@ export function proofNeedsOwnerOtp(proof: NeedsReviewProof): boolean {
  */
 export function proofIsOperatorOnly(proof: NeedsReviewProof): boolean {
   return proof.kind === 'FRAGMENT_STATUS' || proofNeedsOwnerOtp(proof);
+}
+
+/**
+ * True when only the worker itself may carry this proof: a supplier's status is read from the
+ * supplier by the process that holds its key. A person who knows better has MANUAL (OWNER + OTP).
+ */
+export function proofIsReconcilerOnly(proof: NeedsReviewProof): boolean {
+  return proof.kind === 'SUPPLIER_STATUS';
 }

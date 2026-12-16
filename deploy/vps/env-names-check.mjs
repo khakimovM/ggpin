@@ -40,6 +40,7 @@ const ROLES = {
     `${W}order-reconcile-env.ts`,
     `${W}pricing-env.ts`,
     `${W}simulated-payee.ts`,
+    `${W}supplier-env.ts`,
     `${W}ton-env.ts`,
     `${W}ton-env-live.ts`,
     `${W}ton-witness-env.ts`,
@@ -68,6 +69,7 @@ const IGNORED = {
   [`${W}wallet-secret.ts`]: 'reads the key file env.ts named',
   [`${W}network-env.ts`]:
     'lists proxy/TLS names only to REFUSE them at boot (they are DENY in preflight too)',
+  [`${W}dev-database-guard.ts`]: 'NODE_ENV and DATABASE_URL as env.ts parsed them',
   [`${W}inject-guard.ts`]: 'lists names only to REFUSE them (PGOPTIONS, the other role)',
   [`${W}fragment-import-env.ts`]: 'one-off CLI in the keytool container (worker.env names)',
   [`${W}fragment-record-env.ts`]: 'local recorder CLI; refuses NODE_* names, never in production',
@@ -114,6 +116,7 @@ const REFUSED = {
     ...(
       'WALLET_ENC_KEY_FILE TON_MNEMONIC_ENC TON_API_KEY TON_API_ENDPOINT TON_NETWORK TON_MAX_PER_ORDER_NANO ' +
       'TON_MAX_DAILY_NANO TON_MIN_BALANCE_ALERT_NANO RESELLER_STARS_API_KEY RESELLER_STARS_API_URL ' +
+      'SUPPLIER_MAX_DAILY_MICRO_USDT SUPPLIER_MAX_AUTO_REFUND_DAILY_MICRO_USDT SUPPLIER_CONFIRM_TIMEOUT_MS ' +
       'SUPPLIER_MAX_PER_ORDER_MICRO_USDT PRICE_TOLERANCE_BPS TON_WITNESS_ENDPOINT TON_WITNESS_API_KEY_FILE ' +
       // K1/K2 live price sources (pricing-env.ts): fulfillment only.
       'FX_USDT_UZS_MIN FX_USDT_UZS_MAX FX_TON_USDT_MIN FX_TON_USDT_MAX FX_USDT_UZS_SPREAD_BPS ' +

@@ -37,6 +37,17 @@ export interface FulfillTiming {
    * reconciler's short leases end within seconds, so the count is not lost to one of them.
    */
   readonly settleBusyPauseMs: number;
+  /**
+   * SUPPLIER_CONFIRM_TIMEOUT_MS: how long an order of a supplier without an idempotency key is
+   * followed (supplier-orders.ts), from its SENDING commit. Such an order waits as a delayed job.
+   */
+  readonly supplierConfirmTimeoutMs: number;
+  /** How long the run that sent such an order waits for it before it gives the queue back. */
+  readonly supplierInlineWaitMs: number;
+  /** An order missing from the supplier's list is "not there" only this long after it was sent. */
+  readonly supplierLookupSettleMs: number;
+  /** After a status call that failed, the supplier is not asked again for this long. */
+  readonly supplierReadPauseMs: number;
 }
 
 export const DEFAULT_SUPPLIER_POLL_MS = 3_000;
@@ -47,6 +58,9 @@ export const DEFAULT_SUPPLIER_POLL_MS = 3_000;
  */
 export const DEFAULT_ORDER_LOCK_TTL_MS = 60_000;
 export const DEFAULT_SETTLE_BUSY_PAUSE_MS = 1_000;
+export const DEFAULT_SUPPLIER_INLINE_WAIT_MS = 15_000;
+export const DEFAULT_SUPPLIER_LOOKUP_SETTLE_MS = 120_000;
+export const DEFAULT_SUPPLIER_READ_PAUSE_MS = 30_000;
 
 export function fulfillTimingOf(config: WorkerConfig): FulfillTiming {
   return {
@@ -54,6 +68,10 @@ export function fulfillTimingOf(config: WorkerConfig): FulfillTiming {
     confirmTimeoutMs: config.TON_CONFIRM_TIMEOUT_MS,
     orderLockTtlMs: DEFAULT_ORDER_LOCK_TTL_MS,
     settleBusyPauseMs: DEFAULT_SETTLE_BUSY_PAUSE_MS,
+    supplierConfirmTimeoutMs: config.SUPPLIER_CONFIRM_TIMEOUT_MS,
+    supplierInlineWaitMs: DEFAULT_SUPPLIER_INLINE_WAIT_MS,
+    supplierLookupSettleMs: DEFAULT_SUPPLIER_LOOKUP_SETTLE_MS,
+    supplierReadPauseMs: DEFAULT_SUPPLIER_READ_PAUSE_MS,
   };
 }
 

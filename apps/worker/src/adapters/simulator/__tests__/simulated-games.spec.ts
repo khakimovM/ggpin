@@ -1,12 +1,7 @@
-import { Logger } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { RecipientCheckResultSchema } from '@repo/shared';
 import { buildTestEnv } from '../../../config/__tests__/test-env';
 import { WorkerConfigModule, type WorkerConfig } from '../../../config/config.module';
-import type { AttemptRow, AttemptsRepository } from '../../../fulfillment/attempts.repository';
-import type { FulfillReviewer } from '../../../fulfillment/fulfill-review';
-import { FulfillSupplierRunner } from '../../../fulfillment/fulfill-supplier.runner';
-import type { FulfillmentNotifier } from '../../../fulfillment/fulfillment-notifier';
 import { PrismaModule } from '../../../infra/prisma/prisma.module';
 import { RedisModule } from '../../../infra/redis/redis.module';
 import { COST_SOURCES, type CostSource } from '../../../pricing-sync/cost-sources/cost-source';
@@ -21,17 +16,19 @@ import { SimulatedGamesAdapter } from '../simulated-games.adapter';
 import { SimulatorRefusedError } from '../simulator-guard';
 import { SimulatorScript } from '../simulator-script';
 
-// The simulated game supplier (D-107): its scenarios, one top-up per order id whatever is repeated,
-// and that it does not exist where real money could be meant.
+// The simulated game supplier (D-107, D-108): its scenarios, a new order for every `send` (no
+// idempotency key, like the real one), and that it does not exist where real money could be meant.
+// What the core makes of its answers: fulfill-supplier-orders.e2e-spec.ts.
 
 const DRY = { NODE_ENV: 'test', FULFILLMENT_DRY_RUN: true };
 const PRODUCT = { id: 'p1', slug: 'some-game' };
 const MLBB = { playerId: '0012345678901234567', zone: '0231' };
 const signal = new AbortController().signal;
 
-const script = new SimulatorScript();
+let script: SimulatorScript;
 let games: SimulatedGamesAdapter;
 beforeEach(() => {
+  script = new SimulatorScript();
   games = new SimulatedGamesAdapter(DRY, script);
 });
 afterEach(() => jest.restoreAllMocks());
@@ -120,15 +117,33 @@ describe('validateRecipient and the prepare re-check', () => {
   });
 });
 
-describe('send: the order id is the idempotency key', () => {
-  it('a repeated send (a later attempt number too) answers the same and tops up once', async () => {
+/** `confirm` as the core calls it: about the order id the supplier gave. */
+const ask = (ctx: PrepareContext, supplierOrderId: string) =>
+  games.confirm(ctx, `sim-games-${ctx.orderId}`, { signal, supplierOrderId });
+
+const listFor = (ctx: PrepareContext) =>
+  games.lookup({ context: ctx, sentAfter: new Date(), sentBefore: new Date(), signal });
+
+async function sendOne(ctx: PrepareContext) {
+  const answer = await games.send(ctx, await prepared(ctx));
+  const id = script.gameOrders.all().at(-1)?.id ?? '';
+  return { answer, id };
+}
+
+describe('send: no idempotency key, every call is another order', () => {
+  it('a repeated send tops up twice, under two ids: only the core can prevent it', async () => {
     const ctx = context('o-1');
-    const payout = await prepared(ctx);
-    const sent = { status: 'SENT', externalRef: 'sim-games-o-1', response: { simulated: true } };
-    expect(await games.send(ctx, payout)).toEqual(sent);
-    expect(await games.send({ ...ctx, attemptNo: 2 }, payout)).toEqual(sent);
-    expect(games.carriedOut()).toEqual(['sim-games-o-1']);
-    expect(await games.confirm(ctx, 'sim-games-o-1')).toMatchObject({ status: 'DELIVERED' });
+    const first = await sendOne(ctx);
+    const second = await sendOne(ctx);
+    expect(first.answer).toEqual({
+      status: 'SENT',
+      externalRef: 'sim-games-o-1',
+      response: { simulated: true },
+      supplierOrderId: first.id,
+    });
+    expect(second.id).not.toBe(first.id);
+    expect(games.carriedOut()).toEqual(['sim-games-o-1', 'sim-games-o-1']);
+    expect(await ask(ctx, first.id)).toMatchObject({ status: 'DELIVERED' });
   });
 
   it('NOT_SENT and a foreign reference top up nothing', async () => {
@@ -148,54 +163,73 @@ describe('send: the order id is the idempotency key', () => {
     expect((await prepared(context('o-up'))).costMinor).toBe(2_580_000n);
   });
 
-  it('a reference it never took is UNKNOWN, not delivered and not "not sent"', async () => {
-    expect(await games.confirm(context('o-2'), 'sim-games-o-2')).toMatchObject({
-      status: 'UNKNOWN',
-    });
+  it('an order id it never gave is UNKNOWN: not delivered, not "not sent"', async () => {
+    expect(await ask(context('o-2'), 'sim-order-9')).toMatchObject({ status: 'UNKNOWN' });
   });
 });
 
-describe('sent, then no answer: the real supplier runner sends the order to NEEDS_REVIEW', () => {
-  const attempt = (orderId: string) =>
-    ({ id: `a-${orderId}`, externalRef: `sim-games-${orderId}` }) as AttemptRow;
+describe('the D-108 scenarios, by the player id', () => {
+  beforeEach(() => {
+    script.gameOrders.slowTopupMs = 60_000;
+    script.gameOrders.lateIdMs = 60_000;
+  });
+  afterEach(() => jest.useRealTimers());
 
-  function runnerWith() {
-    const review = jest.fn(() => Promise.resolve(true));
-    const attempts = {
-      markSent: jest.fn(() => Promise.resolve()),
-      deliver: jest.fn(() => Promise.resolve(true)),
-      failProven: jest.fn(() => Promise.resolve(true)),
-      ageMs: () => Promise.resolve(1_000),
-    };
-    const runner = new FulfillSupplierRunner(
-      attempts as unknown as AttemptsRepository,
-      { send: jest.fn() } as unknown as FulfillmentNotifier,
-      { review } as unknown as FulfillReviewer,
-      { pollMs: 1, confirmTimeoutMs: 1_000, orderLockTtlMs: 1, settleBusyPauseMs: 1 },
-    );
-    return { runner, review, attempts };
-  }
+  const later = () => jest.useFakeTimers({ now: Date.now() + 61_000, doNotFake: ['nextTick'] });
 
-  it.each([
-    ['the answer to send is lost (40800*)', 'o-lost', '4080012345', 'ADAPTER_ERROR'],
-    ['the status never becomes final (TIMEOUT)', 'o-slow', '5123456789', 'CONFIRM_TIMEOUT'],
-  ])('%s: review, no next attempt; a resumed run never sends again', async (...row) => {
-    const [, orderId, playerId, reason] = row;
-    jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
-    script.set('o-slow', 'TIMEOUT');
-    const { runner, review, attempts } = runnerWith();
-    const ctx = context(orderId, { playerId });
-    const payout = await prepared(ctx);
-    const send = jest.spyOn(games, 'send');
+  it('40800*: no answer and never in the list; 40801*: no answer, but in the list', async () => {
+    const gone = context('o-gone', { playerId: '4080012345' });
+    expect((await sendOne(gone)).answer).toMatchObject({ status: 'UNKNOWN' });
+    expect(await listFor(gone)).toEqual({ status: 'FOUND', supplierOrderIds: [] });
 
-    await expect(runner.run(ctx, attempt(orderId), games, payout)).resolves.toBe('DONE');
-    expect(review).toHaveBeenLastCalledWith(orderId, `a-${orderId}`, reason, expect.anything());
-    await expect(runner.run(ctx, attempt(orderId), games, null)).resolves.toBe('DONE');
-    expect(review).toHaveBeenCalledTimes(2);
-    expect(send).toHaveBeenCalledTimes(1);
-    expect(games.carriedOut()).toEqual([`sim-games-${orderId}`]);
-    expect(attempts.deliver).not.toHaveBeenCalled();
-    expect(attempts.failProven).not.toHaveBeenCalled();
+    const lost = context('o-lost', { playerId: '4080112345' });
+    const { answer, id } = await sendOne(lost);
+    expect(answer).toMatchObject({ status: 'UNKNOWN' });
+    expect(await listFor(lost)).toEqual({ status: 'FOUND', supplierOrderIds: [id] });
+    expect(games.carriedOut()).toHaveLength(2);
+  });
+
+  it('20200*: PENDING first, delivered later', async () => {
+    const ctx = context('o-slow', { playerId: '2020012345' });
+    const { answer, id } = await sendOne(ctx);
+    expect(answer).toMatchObject({ status: 'SENT', supplierOrderId: id });
+    expect(await ask(ctx, id)).toEqual({ status: 'PENDING', supplierOrderId: id });
+    later();
+    expect(await ask(ctx, id)).toMatchObject({ status: 'DELIVERED', supplierOrderId: id });
+  });
+
+  it('20201*: taken without an id, in the list only later', async () => {
+    const ctx = context('o-late', { playerId: '2020112345' });
+    const sentAt = new Date();
+    const { answer, id } = await sendOne(ctx);
+    expect(answer).toEqual({
+      status: 'SENT',
+      externalRef: 'sim-games-o-late',
+      response: { simulated: true },
+    });
+    expect(await listFor(ctx)).toEqual({ status: 'FOUND', supplierOrderIds: [] });
+    later();
+    const query = { context: ctx, sentAfter: sentAt, sentBefore: new Date(), signal };
+    expect(await games.lookup(query)).toEqual({ status: 'FOUND', supplierOrderIds: [id] });
+  });
+
+  it('50000*: named, then finally FAILED', async () => {
+    const ctx = context('o-failed', { playerId: '5000012345' });
+    const { id } = await sendOne(ctx);
+    expect(await ask(ctx, id)).toMatchObject({
+      status: 'NOT_DELIVERED',
+      supplierStatus: 'FAILED',
+    });
+  });
+
+  it('lookup lists only the same code, player and zone', async () => {
+    const ctx = context('o-a');
+    const { id } = await sendOne(ctx);
+    await sendOne(context('o-b', { ...MLBB, zone: '0232' }));
+    await sendOne(context('o-c', { playerId: MLBB.playerId }));
+    const other = { ...context('o-d'), sku: { id: 's2', quantity: 172, supplierSku: 'mlbb/172' } };
+    await sendOne(other);
+    expect(await listFor(ctx)).toEqual({ status: 'FOUND', supplierOrderIds: [id] });
   });
 });
 

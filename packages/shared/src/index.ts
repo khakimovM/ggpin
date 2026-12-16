@@ -43,6 +43,7 @@ export * from './orders/reconcile-config';
 export * from './orders/restore-evidence';
 export * from './orders/review-proof';
 export * from './orders/stored-recipient';
+export * from './orders/supplier-status-proof';
 export * from './orders/tx-hint';
 export * from './orders/wallet-rotation';
 export * from './orders/address-format';

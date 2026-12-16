@@ -23,7 +23,8 @@ export { heldAtOrNow } from '../ton/held-at';
 //   NO_ADAPTER       core: no enabled, healthy route in the order's cost currency (the router
 //                    filters by currency first, S7 M1), or prepared in another currency
 //   LIMIT_PER_ORDER  core: SUPPLIER_MAX_PER_ORDER_MICRO_USDT; TON module: TON_MAX_PER_ORDER_NANO
-//   LIMIT_DAILY      TON module: TON_MAX_DAILY_NANO (rolling 24 h)
+//   LIMIT_DAILY      TON module: TON_MAX_DAILY_NANO (rolling 24 h); core: the supplier's rolling 24 h
+//                    sum over SUPPLIER_MAX_DAILY_MICRO_USDT, at the SENDING commit (D-108 (7))
 //   LOW_BALANCE      TON module: balance below amount + fee reserve
 //   ADAPTER_ERROR    core: prepare failed on the last retry, prepare REFUSED, a bad instruction
 //                    (payee outside FRAGMENT_PAY_ADDRESSES included), no PURCHASE, the attempt
@@ -67,6 +68,21 @@ export function holdNotices(
   return heldNotices(orderId, reason, heldAtMs);
 }
 
+/**
+ * The same for a hold the CORE made, before any attempt. Its LIMIT_DAILY is a supplier's USDT limit
+ * (SUPPLIER_MAX_DAILY_MICRO_USDT), so the hot wallet's `tonDailyLimit` alert would be false: the
+ * grouped `held` alert names the reason.
+ */
+export function coreHoldNotices(
+  orderId: string,
+  reason: OrderStatusReason,
+  heldAtMs: number,
+): TonNotice[] {
+  return holdNotices(orderId, reason, heldAtMs).filter(
+    (notice) => notice.kind !== 'ALERT' || notice.alert !== 'tonDailyLimit',
+  );
+}
+
 /** An order left PROCESSING with an unknown outcome (the TON module's shape for the same event). */
 export function reviewNotices(orderId: string): TonNotice[] {
   return [
@@ -81,6 +97,16 @@ export function reviewNotices(orderId: string): TonNotice[] {
  */
 export function noPurchaseNotice(orderId: string): TonNotice {
   return { kind: 'ALERT', alert: 'orderNoPurchase', refId: orderId };
+}
+
+/** The customer was refunded on the supplier's word alone: the owner may check it (audit M-1). */
+export function supplierRefundedNotice(orderId: string): TonNotice {
+  return { kind: 'ALERT', alert: 'supplierOrderRefunded', refId: orderId };
+}
+
+/** Over the daily cap of such refunds: this one waits for a person (supplier-refund-cap.ts). */
+export function supplierRefundCapNotice(orderId: string): TonNotice {
+  return { kind: 'ALERT', alert: 'supplierRefundLimit', refId: orderId };
 }
 
 export function deliveredNotice(orderId: string): TonNotice {

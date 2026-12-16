@@ -139,7 +139,7 @@ function deployTemplate(file: string): Record<string, string> {
 // them was copied from the wrong container (D-76: one side never reads the other's values).
 const BANKFEED_SETTING = /^(TOPUP_[A-Z_]+|BANK_TIME_SKEW_SEC|BANK_FEED_[A-Z_]+)$/;
 const FULFILLMENT_SETTING =
-  /^(TON_[A-Z_]+|FRAGMENT_[A-Z_]+|BUYPIN_[A-Z_]+|SUPPLIER_MAX_PER_ORDER_MICRO_USDT|PRICE_TOLERANCE_BPS|FULFILLMENT_DRY_RUN|ORDER_RECONCILE_EVERY_MS|HELD_MAX_AGE_MS|RESELLER_[A-Z_]+)$/;
+  /^(TON_[A-Z_]+|FRAGMENT_[A-Z_]+|BUYPIN_[A-Z_]+|SUPPLIER_MAX_[A-Z_]+|SUPPLIER_CONFIRM_[A-Z_]+|PRICE_TOLERANCE_BPS|FULFILLMENT_DRY_RUN|ORDER_RECONCILE_EVERY_MS|HELD_MAX_AGE_MS|RESELLER_[A-Z_]+)$/;
 
 describe('deploy env templates against their container role (CR #3, SA D-1)', () => {
   const cases = [

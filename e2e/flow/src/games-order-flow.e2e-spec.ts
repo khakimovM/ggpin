@@ -1,4 +1,3 @@
-import { randomBytes } from 'node:crypto';
 import { getQueueToken } from '@nestjs/bullmq';
 import {
   QUEUES,
@@ -18,12 +17,15 @@ import { usePaymentsE2e } from '../../../apps/api/src/modules/payments/__tests__
 import { flowKit } from '../../../apps/api/src/modules/payments/__tests__/topup-flow.helpers';
 import { quoteLimitKey } from '../../../apps/api/src/modules/quotes/quotes.service';
 import { recipientCheckLimitKey } from '../../../apps/api/src/modules/recipients/recipients.service';
-import { SimulatedGamesPrices } from '../../../apps/worker/src/adapters/simulator/simulated-games-prices';
-import { buildE2eEnv } from '../../../apps/worker/src/config/__tests__/e2e-env';
-import { CostSyncService } from '../../../apps/worker/src/pricing-sync/cost-sync.service';
-import { SIMULATED_FX_RATES } from '../../../apps/worker/src/pricing-sync/fx-sources/simulated-fx.source';
 import { fixedPriceFlowKit } from './fixed-price-flow.kit';
 import { FlowWorkerSide } from './flow-worker-side';
+import {
+  CODE,
+  COST_MICRO_USDT,
+  DIAMONDS,
+  createGameProduct,
+  syncGamePrices,
+} from './games-flow.fixtures';
 import { endpointOf, installNetGuard } from './stars-net-guard';
 
 // D-107: a Mobile Legends shaped order (player id + zone) through the WHOLE system in one process on
@@ -84,97 +86,48 @@ const { buyer, catalogOf, placed, detail, ledgerOf } = fixedPriceFlowKit({
   orderIds,
 });
 
-const DIAMONDS = 86;
-/** The supplier's code of the pack (D-108): priced with it, sent with it. */
-const CODE = 'sim-mlbb/86';
-/** 86 x 0.015 USDT = 1.29 USDT. */
-const COST_MICRO_USDT = 1_290_000n;
 /** 1.29 USDT x 12 650 so'm + 10 % = 17 950.35 so'm, up to a whole so'm. */
 const PRICE = 1_795_100n;
 /** Leading zeros and more digits than a safe integer holds: an id that became a number is lost. */
 const FIELDS = { playerId: '0012345678901234567', zone: '0231' };
 
-async function createProduct(): Promise<void> {
-  const tag = randomBytes(4).toString('hex');
-  const product = await e2e.db().product.create({
-    data: {
-      slug: `flow-game-${tag}`,
-      category: { create: { slug: `flow-game-cat-${tag}`, nameUz: 'Game', nameRu: 'Game' } },
-      nameUz: 'Flow Game',
-      nameRu: 'Flow Game',
-      imageUrl: 'https://example.test/game.png',
-      deliveryType: 'GAME_ID',
-      inputSchema: [
-        { key: 'playerId', type: 'digits', min: 5, max: 20, label: 'fields.playerId' },
-        { key: 'zone', type: 'digits', min: 3, max: 5, label: 'fields.zone' },
-      ],
-      isActive: true,
-      allowCustomQty: false,
-      routes: { create: { adapter: 'SIM_GAMES', priority: 1 } },
-      skus: {
-        create: {
-          quantity: DIAMONDS,
-          labelUz: '86 💎',
-          labelRu: '86 💎',
-          supplierSku: CODE,
-          markupBps: 1000,
-        },
-      },
-    },
-    include: { skus: true },
-  });
-  productId = product.id;
-  skuId = product.skus[0]?.id ?? '';
-}
-
-/**
- * The worker's real cost sync over this suite's product alone, so no other product is repriced, and
- * the simulator's USDT rate. Reading the candidates and the route health are not covered here.
- */
-async function syncPrices(): Promise<void> {
-  const env = buildE2eEnv();
-  const prices = new SimulatedGamesPrices(env);
-  const sync = new CostSyncService(env, [prices], {
-    listCostCandidates: () =>
-      Promise.resolve([
-        {
-          productId,
-          slug: 'flow-game',
-          isActive: true,
-          allowCustomQty: false,
-          routes: [{ adapter: 'SIM_GAMES', isEnabled: true }],
-          skus: [{ id: skuId, quantity: DIAMONDS, supplierSku: CODE, isActive: true }],
-        },
-      ]),
-    insertCostSnapshots: async (rows) =>
-      (await e2e.db().costSnapshot.createMany({ data: [...rows] })).count,
-  });
-  await expect(sync.run()).resolves.toEqual({ products: 1, snapshots: 1 });
-  const fx = await e2e.db().fxRate.create({
-    data: { pair: 'USDT_UZS', rate: SIMULATED_FX_RATES.USDT_UZS, source: 'simulator' },
-  });
-  fxRateId = fx.id;
-}
-
 beforeAll(async () => {
   fetchSpy = jest.spyOn(globalThis, 'fetch').mockImplementation(() => {
     throw new Error('network access in a dry-run test');
   });
-  await createProduct();
-  await syncPrices();
+  ({ productId, skuId } = await createGameProduct(e2e.db()));
+  fxRateId = await syncGamePrices(e2e.db(), { productId, skuId });
   checksBefore = await queueJobIds(checkQueue());
   worker = await FlowWorkerSide.boot();
 });
 
 /** The recipient check, then POST /quotes for the pack: the raw answer. */
-async function quoteReply(bearer: Record<string, string>) {
+async function quoteReply(
+  bearer: Record<string, string>,
+  input: Readonly<Record<string, string>> = FIELDS,
+) {
   const checked = await e2e.send('POST', '/recipients/validate', bearer, {
     productId,
-    input: FIELDS,
+    input,
   });
   expect(checked.status).toBe(200);
   const { recipientToken } = ValidateRecipientResponseSchema.parse(checked.body.data);
   return e2e.send('POST', '/quotes', bearer, { productId, skuId, recipientToken });
+}
+
+/** An order of one player, paid from the wallet and run by the worker once. */
+async function ordered(input: Readonly<Record<string, string>>) {
+  if (worker === undefined) throw new Error('the worker side is not booted');
+  const user = await buyer('uz', 5_000_000n);
+  const quoted = await quoteReply(user.bearer, input);
+  expect(quoted.status).toBe(201);
+  const created = await placed(user, QuoteResponseSchema.parse(quoted.body.data).quoteId);
+  expect(await walletOf(user)).toBe((user.funded - PRICE).toString());
+  await expect(worker.fulfil(created.id)).resolves.toBe('DONE');
+  const taken = worker.script.gameOrders
+    .all()
+    .filter((order) => order.ourRef === `sim-games-${created.id}`);
+  return { user, created, taken };
 }
 
 const setCode = (supplierSku: string) =>
@@ -245,6 +198,29 @@ describe('a game order, the whole flow (simulated game supplier)', () => {
 
     const [topup] = await ledgerOf(user.id);
     expect(await ledgerOf(user.id)).toEqual([topup, ['PURCHASE', -PRICE, 'ORDER', created.id]]);
+    expect(await ledgerSum(user.id)).toBe(user.funded - PRICE);
+  });
+
+  it('D-108: the supplier finally reports `failed`: REFUNDED, the whole price is back, once', async () => {
+    const { user, created, taken } = await ordered({ playerId: '5000012345678', zone: '0231' });
+    expect(taken).toHaveLength(1);
+    expect((await detail(user, created.id)).status).toBe('REFUNDED');
+    const entries = (await ledgerOf(user.id)).filter(([, , , ref]) => ref === created.id);
+    expect(entries).toEqual([
+      ['PURCHASE', -PRICE, 'ORDER', created.id],
+      ['REFUND', PRICE, 'ORDER', created.id],
+    ]);
+    expect(await walletOf(user)).toBe(user.funded.toString());
+    const [attempt] = await e2e.db().fulfillmentAttempt.findMany({
+      where: { orderId: created.id },
+    });
+    expect(attempt).toMatchObject({ status: 'FAILED', supplierOrderId: taken[0]?.id });
+  });
+
+  it('D-108: the answer to the POST is lost: found in the supplier list, DELIVERED, sent once', async () => {
+    const { user, created, taken } = await ordered({ playerId: '4080112345678', zone: '0231' });
+    expect(taken).toHaveLength(1);
+    expect((await detail(user, created.id)).status).toBe('DELIVERED');
     expect(await ledgerSum(user.id)).toBe(user.funded - PRICE);
   });
 

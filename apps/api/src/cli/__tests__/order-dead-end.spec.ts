@@ -19,6 +19,7 @@ function attempt(n: number, transfer: TransferStatus, late: object | null): Orde
     adapter: 'fragment',
     status: n === 1 ? 'FAILED' : 'UNKNOWN',
     externalRef: null,
+    supplierOrderId: null,
     error: null,
     response: late === null ? {} : { ton: { late } },
     createdAt: new Date('2026-11-17T10:00:00.000Z'),

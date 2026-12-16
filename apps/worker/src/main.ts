@@ -3,6 +3,7 @@ import { Logger } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { Logger as PinoLogger } from 'nestjs-pino';
 import { scrubSecretsInText, type QueueName } from '@repo/shared';
+import { devDatabaseProblem, devRedisProblem } from './config/dev-database-guard';
 import { EnvValidationError, loadProcessEnv, type Env } from './config/env';
 import { WorkerModule } from './worker.module';
 import { workerStartedLine } from './worker-role-modules';
@@ -23,6 +24,13 @@ function loadEnvOrExit(): Env {
 
 async function bootstrap(): Promise<void> {
   const env = loadEnvOrExit();
+  // Before any consumer exists: a development worker never touches a database not marked as dev, nor
+  // the production Redis.
+  const problem = devRedisProblem(env) ?? (await devDatabaseProblem(env));
+  if (problem !== null) {
+    process.stderr.write(`refusing to start: ${problem}\n`);
+    process.exit(1);
+  }
   // Application context only: the worker never opens an HTTP port (docs/02-ARCHITECTURE.md).
   const app = await NestFactory.createApplicationContext(WorkerModule.register(env), {
     // Buffer until the Pino logger is installed, so boot logs are structured and redacted too.

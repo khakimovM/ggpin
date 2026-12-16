@@ -32,6 +32,7 @@ import {
   cliResolver,
   type OperatorChannel,
 } from './operator-channel';
+import { supplierCheckOf } from './supplier-check';
 
 export interface ResolveRequest {
   readonly orderId: string;
@@ -67,6 +68,8 @@ export interface ResolvePreview {
   readonly outsideSystem: boolean;
   /** A restore-quarantined order refunded with the owner's RESTORE_CHECKED statement (audit M-1). */
   readonly restoreChecked: boolean;
+  /** A refund of an order a supplier may have taken: what to look at first (D-108). */
+  readonly supplierCheck: string | null;
 }
 
 export interface ResolveOutcome {
@@ -254,6 +257,8 @@ export class OrderReviewService {
       otpFlags: outsideSystem ? OUTSIDE_SYSTEM_FLAG : '',
       restoreChecked: false,
       outsideSystem,
+      supplierCheck:
+        to === 'FAILED' ? supplierCheckOf(order.status, order.costCurrency, order.attempts) : null,
     };
   }
 

@@ -144,6 +144,11 @@ export interface ReleaseEvidence {
   /** Present for a TON order. */
   readonly ton: TonEvidence | null;
   readonly supplierMaxPerOrderMicroUsdt: bigint;
+  /** Present for a USDT order with a route: the picked supplier's rolling 24 h sum and its limit. */
+  readonly supplierDaily: {
+    readonly spentMicroUsdt: bigint;
+    readonly maxMicroUsdt: bigint;
+  } | null;
 }
 
 export type ReleaseVerdict =
@@ -163,10 +168,17 @@ function tonProblem(reason: ReleasableReason, amount: bigint, ton: TonEvidence):
   return coversPayout(ton.balanceNano, amount, ton.feeReserveNano) ? null : 'balance';
 }
 
-function supplierProblem(reason: ReleasableReason, amount: bigint, max: bigint): KeepWhy | null {
-  // The daily limit and the balance are the TON module's: a USDT order never holds on them.
-  if (reason === 'LIMIT_DAILY' || reason === 'LOW_BALANCE') return 'notReleasable';
-  return amount > max ? 'limit' : null;
+function supplierProblem(
+  reason: ReleasableReason,
+  amount: bigint,
+  evidence: ReleaseEvidence,
+): KeepWhy | null {
+  // The balance hold is the TON module's: a USDT order never holds on it.
+  if (reason === 'LOW_BALANCE') return 'notReleasable';
+  const daily = evidence.supplierDaily;
+  if (daily === null || amount > evidence.supplierMaxPerOrderMicroUsdt) return 'limit';
+  // D-108 (7): the same sum the SENDING commit makes, so a release is not held again at once.
+  return daily.spentMicroUsdt + amount > daily.maxMicroUsdt ? 'limit' : null;
 }
 
 /** Stage 2: RELEASE only when the run would not hold the order again for any reason it checks. */
@@ -188,6 +200,6 @@ export function releaseVerdict(
       ? evidence.ton === null
         ? 'noBalance'
         : tonProblem(reason, amount, evidence.ton)
-      : supplierProblem(reason, amount, evidence.supplierMaxPerOrderMicroUsdt);
+      : supplierProblem(reason, amount, evidence);
   return problem === null ? { release: true } : keep(problem);
 }

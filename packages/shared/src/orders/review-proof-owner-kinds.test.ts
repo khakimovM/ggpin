@@ -3,6 +3,7 @@ import {
   NeedsReviewProofSchema,
   TON_BOUNCE_FEE_MAX_NANO,
   proofIsOperatorOnly,
+  proofIsReconcilerOnly,
   proofJustifies,
   proofNeedsOwnerOtp,
 } from './review-proof';
@@ -72,7 +73,16 @@ const manual = {
   reason: 'recipient confirmed the Stars arrived',
 } as const;
 
-const ALL = [tonTx, notSent, notDebited, bounced, unmatched, fragment, manual] as const;
+const supplier = {
+  kind: 'SUPPLIER_STATUS',
+  adapter: 'SIM_GAMES',
+  supplierOrderId: 'ORD-1',
+  status: 'REFUNDED',
+  observedAt: '2026-12-15T10:06:00.000Z',
+  reason: 'the supplier reported the order as refunded',
+} as const;
+
+const ALL = [tonTx, notSent, notDebited, bounced, unmatched, fragment, supplier, manual] as const;
 const parse = (value: unknown) => NeedsReviewProofSchema.safeParse(value);
 
 describe('TON_BOUNCED (owner decision A1, D-59)', () => {
@@ -186,8 +196,14 @@ describe('who may carry which proof', () => {
     expect(needs).toEqual(['TON_NOT_DEBITED', 'TON_BOUNCED', 'TON_UNMATCHED_RESOLVED', 'MANUAL']);
   });
 
-  it('the reconciler may carry only the proofs the chain itself backs', () => {
+  it('the reconciler may carry only what the chain or the supplier itself backs', () => {
     const reconciler = ALL.filter((p) => !proofIsOperatorOnly(p)).map((p) => p.kind);
-    expect(reconciler).toEqual(['TON_TX', 'TON_NOT_SENT']);
+    expect(reconciler).toEqual(['TON_TX', 'TON_NOT_SENT', 'SUPPLIER_STATUS']);
+  });
+
+  it('a supplier status is never a person’s claim', () => {
+    expect(ALL.filter((p) => proofIsReconcilerOnly(p)).map((p) => p.kind)).toEqual([
+      'SUPPLIER_STATUS',
+    ]);
   });
 });

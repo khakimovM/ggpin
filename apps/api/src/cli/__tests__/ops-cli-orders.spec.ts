@@ -99,6 +99,19 @@ describe('order:resolve (no database)', () => {
     expect(s.issue).not.toHaveBeenCalled();
   });
 
+  it('L-5: a refund of an order a supplier may have taken says what to look at first', async () => {
+    const supplierCheck = 'look up supplier order ORD-7';
+    const s = resolveServices({ supplierCheck });
+    const argv = ['order:resolve', ORDER, '--failed', '--proof', MANUAL, ...WHO];
+    const warned = await run(argv, s.services, ['5500', CODE]);
+    expect(warned.err.join('\n')).toContain(supplierCheck);
+    const silent = await run(argv, resolveServices({ supplierCheck: null }).services, [
+      '5500',
+      CODE,
+    ]);
+    expect(silent.err.join('\n')).not.toContain('warning');
+  });
+
   it('I-8: warns and asks nothing without --delivered-outside-system; with it the code names the flag', async () => {
     const outside = { outsideSystem: true, otpFlags: 'delivered-outside-system' };
     const s = resolveServices(outside);

@@ -43,6 +43,8 @@ const PAYOUT_SELECT = {
   id: true,
   status: true,
   response: true,
+  adapter: true,
+  supplierOrderId: true,
   tonTransfer: {
     select: {
       id: true,
@@ -78,6 +80,8 @@ export async function readReviewPayout(
     status: row.status,
     response: row.response,
     transfer: row.tonTransfer,
+    adapter: row.adapter,
+    supplierOrderId: row.supplierOrderId,
   }));
 }
 

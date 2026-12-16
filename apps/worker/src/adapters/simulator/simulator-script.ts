@@ -1,14 +1,13 @@
 import { createHash } from 'node:crypto';
 import {
-  MAX_DIGITS_LENGTH,
   RECIPIENT_CHECK_TIMEOUT_MS,
   RecipientProviderRefSchema,
   normalizeTgUsername,
-  recipientFieldsOf,
   type FragmentProductKind,
   type RecipientCheckResult,
 } from '@repo/shared';
 import { hasProviderRef, type FulfillmentRecipient } from '../fulfillment-adapter';
+import { SimulatedOrderBook } from './simulated-order-book';
 
 // What the simulated providers do, per order (tests) or for every order (dev). Never a secret,
 // never a network call: the simulator answers from memory.
@@ -23,12 +22,18 @@ import { hasProviderRef, type FulfillmentRecipient } from '../fulfillment-adapte
 // GOT_PREMIUM prepare RECIPIENT_REFUSED (Premium appeared  prepare RECIPIENT_REFUSED
 //             after the quote; validation still FOUND)
 //
-// The game simulator (SIM_GAMES, USDT) does what the reseller does, with two differences: UNKNOWN is
-// "the supplier took the order, its answer was lost" and GOT_PREMIUM stands for any refusal of a
-// found player (a region mismatch). It also answers by the player id:
+// The game simulator (SIM_GAMES, USDT) is a supplier without an idempotency key (D-108): every
+// `send` it takes is a NEW order with an id of its own in its list (simulated-order-book.ts), so a
+// core that sent twice would top up twice. GOT_PREMIUM stands for any refusal of a found player. Its
+// own scenarios (the others do not know them), also by the player id of a scenario OK order:
+//   UNKNOWN          40800*  the answer to `send` is lost and the order never shows in the list
+//   LOST_ANSWER      40801*  the answer is lost; the list has the order
+//   SLOW             20200*  named at once, done only after a while
+//   LATE_ID          20201*  taken without an id; the order shows in the list after a while
+//   SUPPLIER_FAILED  50000*  named, then finally `failed`: the customer is refunded
+// And before anything is sent:
 //   40400*  NOT_FOUND (and `prepare`: RECIPIENT_GONE)
 //   50300*  UNAVAILABLE (and `prepare`: a transient failure, nothing is sent)
-//   40800*  FOUND, then `send` has no answer: NEEDS_REVIEW, never sent again
 //   other   FOUND, providerRef `sim_<playerId>[_<zone>]`
 //
 // The TON side of a Fragment payout (landed, lost, bounced...) is scripted on the fake chain
@@ -51,12 +56,18 @@ export const SIM_SCENARIOS = [
   'UNKNOWN',
   'TIMEOUT',
   'GOT_PREMIUM',
+  'LOST_ANSWER',
+  'SLOW',
+  'LATE_ID',
+  'SUPPLIER_FAILED',
 ] as const;
 export type SimScenario = (typeof SIM_SCENARIOS)[number];
 
 export class SimulatorScript {
   private fallback: SimScenario = 'OK';
   private readonly byOrder = new Map<string, SimScenario>();
+  /** The simulated game supplier's side: it lives on when a test restarts the worker. */
+  readonly gameOrders = new SimulatedOrderBook();
 
   /** Every order without a scenario of its own. */
   setDefault(scenario: SimScenario): void {
@@ -194,70 +205,4 @@ export function simulatedRecipientProblem(
     return 'RECIPIENT_REFUSED';
   }
   return recipient.providerRef === simulatedProviderRef(username) ? null : 'RECIPIENT_CHANGED';
-}
-
-// ---- Players of the simulated game supplier (SIM_GAMES, D-107) ----
-
-/** Player id prefixes the game simulator answers by, whatever the zone (HTTP codes, to remember). */
-export const SIM_PLAYER_NOT_FOUND_PREFIX = '40400';
-export const SIM_PLAYER_UNAVAILABLE_PREFIX = '50300';
-/** FOUND, but the supplier takes the order and its answer is lost: NEEDS_REVIEW. */
-export const SIM_PLAYER_LOST_ANSWER_PREFIX = '40800';
-
-const PLAYER_DIGITS = new RegExp(`^[0-9]{1,${String(MAX_DIGITS_LENGTH)}}$`);
-
-export interface SimulatedPlayer {
-  /** Text, never a number: leading zeros count and an id may exceed a safe integer. */
-  readonly playerId: string;
-  readonly zone: string | null;
-}
-
-/**
- * The player of an input or a stored recipient. Null for any other form (no `playerId`, not digits,
- * a field this supplier does not know): a form mismatch is our bug, never an answer about a person.
- */
-export function simulatedPlayerOf(
-  fields: Readonly<Record<string, string>>,
-): SimulatedPlayer | null {
-  const { playerId, zone, ...rest } = recipientFieldsOf(fields);
-  if (playerId === undefined || !PLAYER_DIGITS.test(playerId)) return null;
-  if (zone !== undefined && !PLAYER_DIGITS.test(zone)) return null;
-  return Object.keys(rest).length > 0 ? null : { playerId, zone: zone ?? null };
-}
-
-/** The handle of a player: both values, so another zone is another recipient. */
-export function simulatedPlayerRef({ playerId, zone }: SimulatedPlayer): string {
-  return RecipientProviderRefSchema.parse(`sim_${playerId}${zone === null ? '' : `_${zone}`}`);
-}
-
-/** `validateRecipient` of the game simulator. */
-export function simulatedPlayerValidation(
-  scenario: SimScenario,
-  input: Readonly<Record<string, string>>,
-): RecipientCheckResult {
-  const player = simulatedPlayerOf(input);
-  if (player === null || scenario === 'UNKNOWN' || scenario === 'TIMEOUT') return UNAVAILABLE;
-  if (player.playerId.startsWith(SIM_PLAYER_UNAVAILABLE_PREFIX)) return UNAVAILABLE;
-  if (scenario === 'NOT_FOUND' || player.playerId.startsWith(SIM_PLAYER_NOT_FOUND_PREFIX)) {
-    return NOT_FOUND;
-  }
-  return {
-    status: 'FOUND',
-    providerRef: simulatedPlayerRef(player),
-    displayName: `SimPlayer_${player.playerId}`,
-  };
-}
-
-/** The recipient re-check of the game simulator's `prepare`: null = still the validated player. */
-export function simulatedPlayerProblem(
-  scenario: SimScenario,
-  recipient: FulfillmentRecipient,
-): 'RECIPIENT_GONE' | 'RECIPIENT_CHANGED' | 'RECIPIENT_REFUSED' | null {
-  const player = simulatedPlayerOf(recipient.fields);
-  if (!hasProviderRef(recipient) || player === null || scenario === 'NOT_FOUND') {
-    return 'RECIPIENT_GONE';
-  }
-  if (player.playerId.startsWith(SIM_PLAYER_NOT_FOUND_PREFIX)) return 'RECIPIENT_GONE';
-  if (scenario === 'GOT_PREMIUM') return 'RECIPIENT_REFUSED';
-  return recipient.providerRef === simulatedPlayerRef(player) ? null : 'RECIPIENT_CHANGED';
 }

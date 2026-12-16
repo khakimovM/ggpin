@@ -42,6 +42,7 @@ const FULFILLMENT_CONFIG = [
   'order-reconcile-env.ts',
   'pricing-env.ts',
   'simulated-payee.ts',
+  'supplier-env.ts',
   'network-env.ts',
 ].map((f) => `config/${f}`);
 const BANKFEED_CONFIG = ['bank-feed-env.ts', 'bank-feed-login-env.ts', 'topup-env.ts'].map(
@@ -55,11 +56,12 @@ const SHARED_CONFIG = [
   'healthcheck-env.ts',
   'inject-guard.ts',
   'secret-file.ts',
+  'dev-database-guard.ts',
 ].map((f) => `config/${f}`);
 
 const BANKFEED_SETTINGS = /\b(TOPUP_[A-Z_]+|BANK_TIME_SKEW_SEC|BANK_FEED_[A-Z_]+)\b/g;
 const FULFILLMENT_SETTINGS =
-  /\b(TON_[A-Z_]+|FRAGMENT_[A-Z_]+|BUYPIN_[A-Z_]+|SUPPLIER_MAX_PER_ORDER_MICRO_USDT|PRICE_TOLERANCE_BPS|FULFILLMENT_DRY_RUN|ORDER_RECONCILE_EVERY_MS|HELD_MAX_AGE_MS|RESELLER_[A-Z_]+)\b/g;
+  /\b(TON_[A-Z_]+|FRAGMENT_[A-Z_]+|BUYPIN_[A-Z_]+|SUPPLIER_MAX_[A-Z_]+|SUPPLIER_CONFIRM_[A-Z_]+|PRICE_TOLERANCE_BPS|FULFILLMENT_DRY_RUN|ORDER_RECONCILE_EVERY_MS|HELD_MAX_AGE_MS|RESELLER_[A-Z_]+)\b/g;
 
 function sources(dir: string, skip: readonly string[] = []): string[] {
   const found: string[] = [];

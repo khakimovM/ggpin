@@ -80,6 +80,8 @@ const FULFILLMENT_REFS: Readonly<Record<FulfillmentNotifyAlert, WorkerRefRule>> 
   tonDailyLimit: of(TASHKENT_DAY, null),
   heldExpiredRefunded: row('order'),
   orderNoPurchase: row('order'),
+  supplierOrderRefunded: row('order'),
+  supplierRefundLimit: row('order'),
   // fragment-alerts confirmFailed: the order id (one per order).
   fragmentConfirmFailed: row('order'),
   // effectsOf: `<orderId>_<auditId>` (the audit row is checked too, notify-worker-audit.ts).

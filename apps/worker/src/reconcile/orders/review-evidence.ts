@@ -39,6 +39,9 @@ export interface ReviewAttempt {
   readonly status: AttemptStatus;
   readonly response: Prisma.JsonValue | null;
   readonly transfer: ReviewTransfer | null;
+  readonly adapter: string;
+  /** The supplier's own order id (D-108), null for a TON payout. */
+  readonly supplierOrderId: string | null;
 }
 
 /** The hot wallet this worker reads, and the gap the TON module demanded between observations. */
@@ -265,6 +268,7 @@ export function evidenceKey(attempts: readonly ReviewAttempt[]): string {
         const t = a.transfer;
         return {
           id: a.id,
+          supplier: [a.adapter, a.supplierOrderId],
           facts,
           transfer:
             t === null

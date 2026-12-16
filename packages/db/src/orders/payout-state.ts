@@ -27,6 +27,9 @@ export interface PayoutAttempt {
   readonly id: string;
   readonly status: AttemptStatus;
   readonly externalRef: string | null;
+  readonly adapter: string;
+  /** The order id the supplier gave it (D-108 (3)); NULL: it never named one. */
+  readonly supplierOrderId: string | null;
   /** When the attempt was committed SENDING: the "is the worker still running?" clock starts here. */
   readonly createdAt: Date;
 }
@@ -86,7 +89,14 @@ export async function lockOrderRow(tx: Tx, orderId: string): Promise<void> {
 export async function readPayoutState(tx: Tx, orderId: string): Promise<PayoutState> {
   const attempts = await tx.fulfillmentAttempt.findMany({
     where: { orderId },
-    select: { id: true, status: true, externalRef: true, createdAt: true },
+    select: {
+      id: true,
+      status: true,
+      externalRef: true,
+      adapter: true,
+      supplierOrderId: true,
+      createdAt: true,
+    },
     orderBy: { attemptNo: 'asc' },
   });
   const transfers = await tx.tonTransfer.findMany({

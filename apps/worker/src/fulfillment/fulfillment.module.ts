@@ -19,9 +19,11 @@ import { FulfillEnqueuer } from './fulfill-enqueuer';
 import { FreshAttempt } from './fulfill-fresh';
 import { FulfillOrderProcessor } from './fulfill-order.processor';
 import { FulfillOrderService } from './fulfill-order.service';
+import { RefundEffects } from './fulfill-refund-effects';
 import { FulfillReplay } from './fulfill-replay';
 import { FulfillReviewer } from './fulfill-review';
 import { FulfillSettler } from './fulfill-settle';
+import { FulfillSupplierOrderRunner } from './fulfill-supplier-order.runner';
 import { FulfillSupplierRunner } from './fulfill-supplier.runner';
 import { FulfillTonRunner } from './fulfill-ton.runner';
 import {
@@ -36,6 +38,10 @@ import {
 import { FulfillmentNotifier } from './fulfillment-notifier';
 import { OperatorReleaseRepository } from './operator-release.repository';
 import { OrderStateRepository } from './order-state.repository';
+import { SupplierLateStatus } from './supplier-late-status';
+import { SupplierOrderSettler } from './supplier-order-settler';
+import { SupplierOrdersRepository } from './supplier-orders.repository';
+import { SupplierPause } from './supplier-pause';
 
 // The fulfillment core (phase 5 S4): the `fulfill-order` consumer and its steps. The TON payout is
 // the TON module's (S5), reached through TON_PAYER only; Prisma, Redis and the queues come from the
@@ -79,6 +85,12 @@ import { OrderStateRepository } from './order-state.repository';
     FulfillmentNotifier,
     FulfillReviewer,
     FulfillTonRunner,
+    RefundEffects,
+    SupplierPause,
+    SupplierOrdersRepository,
+    SupplierOrderSettler,
+    FulfillSupplierOrderRunner,
+    SupplierLateStatus,
     FulfillSupplierRunner,
     FreshAttempt,
     FulfillReplay,
@@ -90,6 +102,7 @@ import { OrderStateRepository } from './order-state.repository';
   // The order reconciler (phase 5 S9d) uses the enqueuer, the replay's resend and the abandon
   // count read only (ABANDON_PEEK, no bump). It never injects the run, the settle or the counter
   // itself (order-reconcile-static.spec.ts), and the payer is never exported: it never fulfills.
-  exports: [FulfillOrderService, FulfillEnqueuer, FulfillReplay, ABANDON_PEEK],
+  // SupplierLateStatus only asks a supplier about an order it has named (D-108 (4)).
+  exports: [FulfillOrderService, FulfillEnqueuer, FulfillReplay, ABANDON_PEEK, SupplierLateStatus],
 })
 export class FulfillmentModule {}

@@ -6,11 +6,12 @@ import {
   ResourceIdSchema,
   describeErrorForLog,
 } from '@repo/shared';
-import { UnrecoverableError, type Job } from 'bullmq';
+import { DelayedError, UnrecoverableError, type Job } from 'bullmq';
 import { z } from 'zod';
 import { FulfillEnqueuer } from './fulfill-enqueuer';
 import { FulfillOrderService, type RunOutcome } from './fulfill-order.service';
 import { isFinalAttempt } from './fulfill-steps';
+import type { WaitStep } from './run-step';
 
 /** `fulfill-order` payload: the order id only (also the jobId); the order row is the truth. */
 export const fulfillOrderJobSchema = z.strictObject({ orderId: ResourceIdSchema });
@@ -20,6 +21,7 @@ export const fulfillOrderJobSchema = z.strictObject({ orderId: ResourceIdSchema 
 type JobLike = Pick<Job, 'id' | 'data' | 'attemptsMade' | 'opts'> & {
   readonly finishedOn?: number | null;
   readonly returnvalue?: unknown;
+  readonly moveToDelayed?: Job['moveToDelayed'];
 };
 
 /**
@@ -47,6 +49,10 @@ export function isFailedForGood(job: JobLike): boolean {
  * ORDER_STALE_AFTER_MS: 10 to 20 minutes with the 10-minute tick). A poisoned lease would only make
  * the new job meet BUSY again, for ever, and keep a job alive that hides the lease. Left job-less, the order is the reconciler's: queued
  * again once the lease is gone (stale step), or the owner's alert while it stays (lock step).
+ * An order a slow supplier is still working on (D-108): the run ends with a wait and the SAME job is
+ * moved to `delayed`, so the one consumer goes on with the other orders. BullMQ counts no attempt
+ * for it and fires neither `completed` nor `failed`; the job keeps its id, so the reconciler and
+ * every enqueue still see it, and one that Redis lost is queued again by the stale step.
  * A job that failed FOR GOOD (CR M1) is settled instead: its order never stays silent
  * (FulfillOrderService.settleAbandoned, fulfill-settle.ts).
  * Logs carry the order id and an error description only (describeErrorForLog), never secrets.
@@ -65,15 +71,14 @@ export class FulfillOrderProcessor extends WorkerHost {
     super();
   }
 
-  async process(job: JobLike): Promise<RunOutcome> {
+  async process(job: JobLike, token?: string): Promise<RunOutcome> {
     const parsed = fulfillOrderJobSchema.safeParse(job.data);
     if (!parsed.success) throw new UnrecoverableError('invalid fulfill-order payload');
     const { orderId } = parsed.data;
     const finalAttempt = isFinalAttempt(job.attemptsMade, job.opts.attempts);
+    let outcome: RunOutcome;
     try {
-      const outcome = await this.service.run(orderId, { finalAttempt });
-      this.logger.log(`fulfill-order ${orderId}: ${outcome}`);
-      return outcome;
+      outcome = await this.service.run(orderId, { finalAttempt });
     } catch (error) {
       const attempt = String(job.attemptsMade + 1);
       this.logger.warn(
@@ -81,6 +86,24 @@ export class FulfillOrderProcessor extends WorkerHost {
       );
       throw error;
     }
+    if (typeof outcome === 'object') return this.delay(job, token, orderId, outcome);
+    this.logger.log(`fulfill-order ${orderId}: ${outcome}`);
+    return outcome;
+  }
+
+  /** Always throws: DelayedError tells BullMQ that the job was moved and is not finished. */
+  private async delay(
+    job: JobLike,
+    token: string | undefined,
+    orderId: string,
+    { waitMs }: WaitStep,
+  ): Promise<never> {
+    if (job.moveToDelayed === undefined) throw new Error('the job cannot be delayed');
+    await job.moveToDelayed(Date.now() + waitMs, token);
+    this.logger.log(
+      `fulfill-order ${orderId}: with the supplier, next look in ${String(waitMs)} ms`,
+    );
+    throw new DelayedError();
   }
 
   @OnWorkerEvent('completed')

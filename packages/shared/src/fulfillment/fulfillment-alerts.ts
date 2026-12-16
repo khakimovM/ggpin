@@ -90,6 +90,12 @@ export const FULFILLMENT_ALERT_KINDS = [
   'fixedPriceRestored',
   // D-108: a game supplier's balance, plans and API key (supplier-alerts.ts).
   ...SUPPLIER_ALERT_KINDS,
+  // D-108 (audit M-1): the customer was refunded without a human because the supplier says, finally,
+  // that it did not deliver. refId = the order.
+  'supplierOrderRefunded',
+  // CRITICAL: such refunds reached their 24 h cap (SUPPLIER_MAX_AUTO_REFUND_DAILY_MICRO_USDT): this
+  // order is not refunded and stays in NEEDS_REVIEW. refId = the order (one per order).
+  'supplierRefundLimit',
 ] as const;
 
 export const FulfillmentAlertKindSchema = z.enum(FULFILLMENT_ALERT_KINDS);

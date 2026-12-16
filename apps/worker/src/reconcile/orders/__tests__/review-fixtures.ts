@@ -70,6 +70,8 @@ export function attempt(
     status: 'UNKNOWN',
     response: JSON.parse(JSON.stringify({ ton: facts })) as Prisma.JsonValue,
     transfer: t,
+    adapter: t === null ? 'SIM_GAMES' : 'FRAGMENT',
+    supplierOrderId: null,
     ...rest,
   };
 }

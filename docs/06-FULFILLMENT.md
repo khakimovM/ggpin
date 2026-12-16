@@ -37,6 +37,9 @@ interface FulfillmentAdapter {
 }
 ```
 
+Idempotentlik kaliti yo‘q ta’minotchi uchun qo‘shimcha shartnoma (`supplierOrders`, `send` dagi `supplierOrderId`, `confirm` ning ID’si,
+`lookup`) — `apps/worker/src/adapters/supplier-orders.ts`, qoidalari «5-faza S4» dagi D-108 bandida.
+
 `ProductRoute` jadvali mahsulot uchun adapterlar tartibini belgilaydi. Router birinchi `health=OK`
 adapterni tanlaydi; buyurtma qaysi adapter bilan boshlangan bo‘lsa, noma'lum holatda boshqasiga
 **o‘tkazilmaydi** (ikki marta yuborish xavfi).
@@ -415,13 +418,16 @@ lekin yozilgan bo‘lsa shakli tekshiriladi.
 
 ## Limitlar va ogohlantirishlar
 
-| Sozlama                             | Ma'nosi                                                        |
-| ----------------------------------- | -------------------------------------------------------------- |
-| `TON_MAX_PER_ORDER_NANO`            | bitta buyurtma uchun maksimal                                  |
-| `TON_MAX_DAILY_NANO`                | kunlik maksimal                                                |
-| `TON_MIN_BALANCE_ALERT_NANO`        | shu chegaradan pastda — ogohlantirish                          |
-| `SUPPLIER_MAX_PER_ORDER_MICRO_USDT` | ta'minotchi buyurtmasi maksimal                                |
-| `PRICE_TOLERANCE_BPS`               | kotirovkadan keyin tannarx oshishiga ruxsat (masalan 300 = 3%) |
+| Sozlama                                     | Ma'nosi                                                                                                                              |
+| ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `TON_MAX_PER_ORDER_NANO`                    | bitta buyurtma uchun maksimal                                                                                                        |
+| `TON_MAX_DAILY_NANO`                        | kunlik maksimal                                                                                                                      |
+| `TON_MIN_BALANCE_ALERT_NANO`                | shu chegaradan pastda — ogohlantirish                                                                                                |
+| `SUPPLIER_MAX_PER_ORDER_MICRO_USDT`         | ta'minotchi buyurtmasi maksimal                                                                                                      |
+| `SUPPLIER_MAX_DAILY_MICRO_USDT`             | bitta ta'minotchiga oxirgi 24 soatda maksimal (standart 500 USDT)                                                                    |
+| `SUPPLIER_MAX_AUTO_REFUND_DAILY_MICRO_USDT` | bitta ta'minotchining o‘z «failed/refunded» javobi bilan oxirgi 24 soatda odamsiz qaytariladigan maksimal tannarx (standart 50 USDT) |
+| `SUPPLIER_CONFIRM_TIMEOUT_MS`               | qabul qilingan buyurtma qancha kuzatiladi (standart 45 daqiqa; 5 daqiqa … 6 soat)                                                    |
+| `PRICE_TOLERANCE_BPS`                       | kotirovkadan keyin tannarx oshishiga ruxsat (masalan 300 = 3%)                                                                       |
 
 Ogohlantirishlar egaga Telegram orqali: hamyon kam, sessiya o‘ldi, NEEDS_REVIEW paydo bo‘ldi,
 navbat 5 daqiqadan ko‘p turib qoldi, ta'minotchi balansi kam.
@@ -800,9 +806,40 @@ Kod: `apps/worker/src/fulfillment/**`, simulyator: `apps/worker/src/adapters/sim
 
 **Ta’minotchi NOT_SENT (CR M2, audit L-1).** Yadro adapter bergan isbotga o‘zi ishonmaydi: operator-only isbot (`MANUAL` — OWNER + OTP talab qiladi) va TON isbot turlari (ta’minotchi bizning zanjirimiz nomidan gapira olmaydi) rad etiladi. Ta’minotchi uchun mos isbot turi hali yo‘q (S8; sxema o‘zgarishi egadan so‘raladi), shuning uchun bugun har qanday ta’minotchi `NOT_SENT` → urinish UNKNOWN + NEEDS_REVIEW, ikkinchi `send` avtomatik ketmaydi. Ta’minotchiga idempotentlik kaliti = `orderId` (CLAUDE §5.4), `attemptNo` siz; simulyator ref’i `sim-<orderId>`. **S8 uchun (qayta sharh):** shu kalit bilan ta’minotchining **ikkinchi urinishi** `(adapter, externalRef)` unikal kalitiga uriladi → `STALE` → HELD `ADAPTER_ERROR`. S8 buni aniq tanlashi shart: ta’minotchi uchun `MAX_SEND_ATTEMPTS = 1` yoki o‘sha urinishni o‘sha kalit bilan qayta yuborish (yangi urinish qatori emas). Unikal kalit xatosiga tayanib bo‘lmaydi — u himoya qatlami, oqim emas. `confirm` ning DELIVERED/PENDING dan boshqa javobi — NEEDS_REVIEW.
 
+**Idempotentlik kalitisiz ta’minotchi (D-108, BuyPin).** Adapter `supplierOrders: { sendTimeoutMs, readTimeoutMs }` ni e’lon qilsa, uni `fulfill-supplier-order.runner.ts` yuritadi (boshqa adapterlar avvalgidek). Qoidalar:
+
+- **Buyurtma umrida bitta POST.** `send` faqat shu run hozir SENDING qilib yozgan urinish uchun bir marta chaqiriladi. Retry, kechiktirilgan job yoki qayta ishga tushgan worker `send` ni chaqirmaydi. Oldingi urinishi bor buyurtma — HELD `ADAPTER_ERROR` (`SUPPLIER_ORDER_ALREADY_TRIED`). Bizning `externalRef` da buyurtma ID’si bo‘lishi shart, shunda `(adapter, externalRef)` unikal kaliti ikkinchisini bazada ham to‘xtatadi.
+- **ID bir marta yoziladi** (`FulfillmentAttempt.supplierOrderId`) va `confirm` faqat shu ID haqida so‘raydi. Javobda ham shu ID turishi shart (`SupplierConfirmResult.supplierOrderId` — so‘rovdagi emas, **javobdagi** ID): yo‘q yoki boshqa bo‘lsa yadro uni `UNKNOWN` (`SUPPLIER_ORDER_MISMATCH`) deb oladi, yetkazish ham, refund ham yo‘q.
+- **Javob yo‘qolsa** (timeout, 5xx, uzilish, notanish shakl, crash) — `lookup`: ta’minotchi ro‘yxatidagi mahsulot kodi + o‘yinchi + zona + vaqt mos buyurtmalar. Boshqa urinishga bog‘langan ID’lar chiqarib tashlanadi. Aynan bittasi qolsa va uni o‘ziniki deyishi mumkin bo‘lgan boshqa ID’siz urinishimiz bo‘lmasa — ID yoziladi. «Raqib» (`hasRival`): o‘sha adapter, o‘sha mahsulot kodi, o‘yinchi bo‘lishi mumkin bo‘lgan qabul qiluvchi — tasdiqlangan forma qiymatlari (o‘yinchi ID + zona, normallashgan) solishtiriladi, `providerRef` emas; ochiq urinish har qanday yoshda, yopilgani faqat yaqin vaqtda. Zona faqat bir tomonda bo‘lsa — raqib. 2+ yoki boshqa urinish bilan noaniq → NEEDS_REVIEW. 0 ta → 2 daqiqagacha qayta qaraladi, keyin NEEDS_REVIEW: «ro‘yxatda yo‘q» «yuborilmagan» degani emas.
+
+| Ta’minotchi javobi                                           | Harakat                                                                    |
+| ------------------------------------------------------------ | -------------------------------------------------------------------------- |
+| `send`: SENT + ID                                            | ID yoziladi, kuzatiladi                                                    |
+| `send`: SENT (ID’siz), UNKNOWN, throw, timeout               | `lookup`, hech qachon qayta POST emas                                      |
+| `send`: NOT_SENT yoki boshqa `externalRef`                   | NEEDS_REVIEW `ADAPTER_ERROR`                                               |
+| `confirm`: DELIVERED                                         | urinish CONFIRMED + DELIVERED                                              |
+| `confirm`: NOT_DELIVERED (`FAILED` / `REFUNDED`, yakuniy)    | urinish FAILED + FAILED → REFUNDED bitta tranzaksiyada (`SUPPLIER_STATUS`) |
+| `confirm`: PENDING, throw yoki timeout                       | kutiladi                                                                   |
+| `confirm`: UNKNOWN / PROVIDER_FAILED                         | NEEDS_REVIEW `ADAPTER_ERROR`                                               |
+| `SUPPLIER_CONFIRM_TIMEOUT_MS` o‘tdi (oxirgi so‘rovdan keyin) | NEEDS_REVIEW `CONFIRM_TIMEOUT`; kech javobni reconciler o‘qiydi            |
+
+- **Kutish navbatni to‘smaydi.** Yuborgan run 15 s kutadi, keyin run `{ waitMs }` bilan tugaydi va processor **o‘sha** job’ni `moveToDelayed` + `DelayedError` bilan kechiktiradi (15 s, 2 daqiqadan keyin 30 s, 10 daqiqadan keyin 60 s). BullMQ urinishi sarflanmaydi, job id o‘zgarmaydi. Holat faqat bazada: worker qayta ishga tushsa kuzatish davom etadi; Redis’dan yo‘qolgan job’ni `stale` qadami tiklaydi. POST’ning o‘zi navbatni `sendTimeoutMs` + 2 s gacha (yuqori chegara 60 s) ushlab turishi mumkin.
+- **Pauza** (`supplier-pause.ts`, har adapterga bitta, xotirada). O‘qishi xato bergan buyurtma faqat **o‘zi** kechroq so‘raladi (30 s dan 5 daqiqagacha ikkilanib; reconciler’da 15 daqiqadan 6 soatgacha): bitta buzuq buyurtma boshqalarni to‘xtatmaydi. Orada birorta javob bo‘lmay **3 xil buyurtma** xato bersa yoki bitta `send` noaniq tugasa (UNKNOWN, throw, timeout) ta’minotchi butunlay tinch qo‘yiladi (30 s, takrorlansa ikkilanib 5 daqiqagacha); har aniq javob pauzani tugatadi. Pauza paytida yangi o‘yin buyurtmasi SENDING’dan **oldin** navbatdan tashqarida kutadi (urinish yo‘q, hech narsa so‘ralmaydi); `SUPPLIER_CONFIRM_TIMEOUT_MS` dan ko‘p kutgani — HELD `NO_ADAPTER`. Stars va Premium hech qachon kutmaydi. Worker qayta ishga tushsa pauza unutiladi.
+- **Noaniq `send` javobi** urinishda saqlanadi: `response.sendAnswer = { kind: UNKNOWN | THREW | BAD_ORDER_ID, detail }` (sirlari tozalangan, ≤ 300 belgi) va worker log’iga yoziladi; hech bir qaror unga tayanmaydi.
+- **Avtomatik refund** faqat `failSupplierOrderAndRefund` orqali: isbotni adapter emas, yadro yozilgan ID va so‘rovdan oldingi DB soatidan quradi; SQL guard urinishdagi javobni yana tekshiradi. Refund rad etilsa — NEEDS_REVIEW. Har shunday refundda egaga `supplierOrderRefunded` alerti boradi.
+- **Avtomatik refund qopqog‘i** (`supplier-refund-cap.ts`, `SUPPLIER_MAX_AUTO_REFUND_DAILY_MICRO_USDT`): faqat ta’minotchi so‘ziga tayangan refundlarning oxirgi 24 soatdagi (refund vaqti bo‘yicha) tannarx yig‘indisi, shu refund ham kiradi. Refund tranzaksiyasining oxirida, ta’minotchining alohida advisory lock’i ostida tekshiriladi, shuning uchun parallel refundlar ham sig‘maydi; oshsa butun tranzaksiya qaytadi. Run’da — NEEDS_REVIEW, reconciler’da — NEEDS_REVIEW’da qoladi (`refundCapped`); ikkalasida kritik `supplierRefundLimit` alerti (buyurtmaga bitta). Joy bo‘shasa reconciler o‘zi refund qiladi. Xarajat limitiga ataylab kirmaydi: aks holda noto‘g‘ri ID yozgan mijozlar savdoni to‘xtatib qo‘yardi. Bitta buyurtma tannarxi qopqoqdan katta bo‘lsa, uni har doim odam ko‘radi.
+- **Kunlik limit** (`supplier-spend.ts`): SENDING commit’i ichida ta’minotchi advisory lock’i ostida oxirgi 24 soat (DB soati) yig‘indisi. Noaniq (SENDING/SENT/UNKNOWN) va qo‘lda yopilgan FAILED urinishlar ham kiradi; faqat puli chiqmagani yoki qaytgani isbotlangan FAILED kirmaydi. Oshsa — HELD `LIMIT_DAILY`, urinish yaratilmaydi. Limit har ta’minotchiga alohida.
+
+**Runbook: o‘yin buyurtmasi NEEDS_REVIEW’da** (egaga; qo‘lda refunddan oldin **shart**):
+
+1. `order:show <orderId>` — urinish qatorida `supplierOrderId`, pastida `supplierCheck` eslatmasi.
+2. ID bor bo‘lsa — ta’minotchining o‘z panelida shu buyurtma holatini va balans harakatini ko‘ring. ID yo‘q bo‘lsa — panel ro‘yxatini o‘yinchi ID, paket va vaqt (±10 daqiqa) bo‘yicha qidiring. Ro‘yxatda yo‘qligi yuborilmaganini **isbotlamaydi**: balansni ham solishtiring yoki ta’minotchidan so‘rang.
+3. Bajarilgan bo‘lsa — `order:resolve <orderId> --delivered --proof <json>` (`MANUAL` isbot). Bajarilmagan va pul qaytgani aniq bo‘lsa — `order:resolve <orderId> --failed --proof <json>` (`MANUAL` isbot); buyruq ham shu eslatmani chiqaradi. Bajarilgan buyurtmani refund qilish — kompaniya zarari.
+4. `supplierRefundLimit` kelgan bo‘lsa — avval ta’minotchi javoblari to‘g‘riligini bir nechta buyurtmada tekshiring, keyingina limitni oshiring.
+
 **Replika va concurrency (5-bosqich sharti).** `fulfill-order` — **bitta worker replikasi, concurrency 1**: hamyon band bo‘lsa (`WALLET_BUSY`) `pay()` `NOT_SENT` qaytaradi va bu BullMQ urinishini sarflaydi; oxirgi urinishgacha band qolsa buyurtma HELD bo‘ladi. Bitta replika va concurrency 1 da hamyonni faqat shu jarayonning bitta run’i ushlaydi, shuning uchun bu amalda bo‘lmaydi. Replikalar qo‘shilishidan oldin WALLET_BUSY urinish sarflamasligi kerak (masalan, BullMQ `DelayedError` bilan kechiktirish yoki hamyon bo‘yicha alohida navbat) — bu shartsiz replika qo‘shilmaydi.
 
-**Simulyator (dry-run).** Adapterlar ro‘yxati bitta fabrikada (`adapter-registry.ts`): `DRY_RUN=true` va production emas → `FRAGMENT` (TON bilan to‘lanadi), `RESELLER_STARS` (USDT) va `SIM_GAMES` (o‘yinlar, USDT, D-107); `DRY_RUN=true` + production → bo‘sh; `DRY_RUN=false` + `TON_NETWORK=mainnet` → faqat haqiqiy `FRAGMENT` adapteri (S8); `DRY_RUN=false` + testnet → bo‘sh (S8 2-tur, CR #2 / SA L-5: haqiqiy Fragment’ga testnet hamyon bilan hech qachon murojaat qilinmaydi). Bo‘sh ro‘yxatda har buyurtma HELD `NO_ADAPTER`. Simulyator konstruktorlari production’da va `DRY_RUN=false` da istisno tashlaydi. Ssenariylar: `OK`, `PRICE_UP` (narx ×2), `NOT_FOUND`, `NOT_SENT`, `UNKNOWN`, `TIMEOUT`, `GOT_PREMIUM` (`simulator-script.ts`). `GOT_PREMIUM` — faqat Premium mahsulotda: tekshiruv hali `FOUND`, lekin `prepare` `RECIPIENT_REFUSED` qaytaradi (kotirovkadan keyin Premium paydo bo‘ldi → `FAILED` + `REFUND` `RECIPIENT_GONE`). Fragment simulyatori mahsulot turini slug bo‘yicha oladi (`fragmentProductKind`): Premium faqat 3/6/12 oy, boshqa uzunlikda `prepare` `REFUSED` (HELD). Faqat dry-run’da noma’lum slug Stars deb narxlanadi (test katalogi o‘z slug’ini ishlatishi uchun); haqiqiy adapter buni qilmaydi. Zanjir tomonidagi natijalar (tushdi, yo‘qoldi) `FakeTonGateway` da. `SIM_GAMES` ssenariyni o‘yinchi ID’si boshidan ham oladi: `40400…` topilmadi, `50300…` ishlamayapti, `40800…` yuborildi-yu javob yo‘qoldi (NEEDS_REVIEW); ref — `sim-games-<orderId>`, narxi soxta va faqat tayyor paketlarga. Uning narx manbasi production’da (dry-run’da ham) ulanmaydi, API allowlist’ida yo‘q. Simulyator `providerRef` i `sim_<username>` — S3b `validate-recipient` simulyatori ham shuni beradi (normallashgan username bilan).
+**Simulyator (dry-run).** Adapterlar ro‘yxati bitta fabrikada (`adapter-registry.ts`): `DRY_RUN=true` va production emas → `FRAGMENT` (TON bilan to‘lanadi), `RESELLER_STARS` (USDT) va `SIM_GAMES` (o‘yinlar, USDT, D-107); `DRY_RUN=true` + production → bo‘sh; `DRY_RUN=false` + `TON_NETWORK=mainnet` → faqat haqiqiy `FRAGMENT` adapteri (S8); `DRY_RUN=false` + testnet → bo‘sh (S8 2-tur, CR #2 / SA L-5: haqiqiy Fragment’ga testnet hamyon bilan hech qachon murojaat qilinmaydi). Bo‘sh ro‘yxatda har buyurtma HELD `NO_ADAPTER`. Simulyator konstruktorlari production’da va `DRY_RUN=false` da istisno tashlaydi. Ssenariylar: `OK`, `PRICE_UP` (narx ×2), `NOT_FOUND`, `NOT_SENT`, `UNKNOWN`, `TIMEOUT`, `GOT_PREMIUM` (`simulator-script.ts`); faqat `SIM_GAMES` uchun (D-108, idempotentlik kalitisiz ta’minotchi, har `send` yangi buyurtma): `LOST_ANSWER` (o‘yinchi ID `40801…`, javob yo‘qoladi, ro‘yxatda bor), `SLOW` (`20200…`), `LATE_ID` (`20201…`, ID keyin ro‘yxatda chiqadi), `SUPPLIER_FAILED` (`50000…`, refund), `UNKNOWN` (`40800…`, ro‘yxatda ham yo‘q → NEEDS_REVIEW). `GOT_PREMIUM` — faqat Premium mahsulotda: tekshiruv hali `FOUND`, lekin `prepare` `RECIPIENT_REFUSED` qaytaradi (kotirovkadan keyin Premium paydo bo‘ldi → `FAILED` + `REFUND` `RECIPIENT_GONE`). Fragment simulyatori mahsulot turini slug bo‘yicha oladi (`fragmentProductKind`): Premium faqat 3/6/12 oy, boshqa uzunlikda `prepare` `REFUSED` (HELD). Faqat dry-run’da noma’lum slug Stars deb narxlanadi (test katalogi o‘z slug’ini ishlatishi uchun); haqiqiy adapter buni qilmaydi. Zanjir tomonidagi natijalar (tushdi, yo‘qoldi) `FakeTonGateway` da. `SIM_GAMES` ssenariyni o‘yinchi ID’si boshidan ham oladi: `40400…` topilmadi, `50300…` ishlamayapti, `40800…` yuborildi-yu javob yo‘qoldi (NEEDS_REVIEW); ref — `sim-games-<orderId>`, narxi soxta va faqat tayyor paketlarga. Uning narx manbasi production’da (dry-run’da ham) ulanmaydi, API allowlist’ida yo‘q. Simulyator `providerRef` i `sim_<username>` — S3b `validate-recipient` simulyatori ham shuni beradi (normallashgan username bilan).
 
 **S8 2-tur: havola muddati, latch, bitta havola — bitta to‘lov.**
 
@@ -962,12 +999,13 @@ Hamma qadam uchun umumiy qoidalar:
 - `PURCHASE` yozuvi yo‘q yoki summasi `priceTiyin − discountTiyin` ga teng emas → `orderNoPurchase` (kritik): buyurtma faqat egada qoladi, avtomatik bo‘shatish ham, refund ham yo‘q.
 - Jurnalga faqat id va sonlar yoziladi (summa, username, manzil — yo‘q).
 
-### NEEDS_REVIEW: reconciler ishlatadigan ikki isbot
+### NEEDS_REVIEW: reconciler ishlatadigan isbotlar
 
 Qaror — `review-evidence.ts` (sof funksiya), yozuv — `review-resolver.ts` → `resolveNeedsReview`; commit'dan keyin mijozga xabar, refund bo‘lsa kesh `DEL`, egaga `reviewResolved` (`<orderId>_<auditId>`).
 
 - **`TON_TX` → DELIVERED:** aynan bitta transfer `CONFIRMED` (tx bilan), qolganlari `EXPIRED`, uning urinishi — buyurtmaning yagona hal bo‘lmagan urinishi.
 - **`TON_NOT_SENT` → FAILED + REFUND:** **hamma** transfer `EXPIRED` va har biri o‘ziga bog‘langan ikkita kuzatuvga (`response.ton.expiry.first/second`) ega.
+- **`SUPPLIER_STATUS` (D-108 (4)):** TON transferi yo‘q buyurtmada urinishga yozilgan `supplierOrderId` bo‘yicha ta’minotchidan so‘raladi (`supplier-late-status.ts`, faqat o‘qish): kech `completed` → DELIVERED, hujjatdagi yakuniy `failed`/`refunded` → FAILED + REFUND. ID’siz urinish hech qachon so‘ralmaydi. Chegaralar: buyurtma 5 daqiqada bir marta, urinishdan keyin 7 kun, o‘qishi xato bergan buyurtma 15 daqiqadan 6 soatgacha, ta’minotchining o‘zi 30 s dan 5 daqiqagacha tinch qo‘yiladi (`supplier-pause.ts`), tikda jami 30 s.
 - Isbotsiz egaga qoladi: witness nizosi yoki SUSPECT fakti bo‘lgan; hal bo‘lmagan transfer; `BOUNCED`; `ONCHAIN_FAILED`; transfersiz hal bo‘lmagan urinish; boshqa hamyon/tarmoq transferi. `CONSUMED_UNMATCHED` — faqat `tonConsumedUnmatched` eslatmasi (`<transferId>_cu_<soat>`).
 - **Kech topilgan transfer isbot emas** (audit I-5): `late` belgili transfer yoki `lateBounce`/`lateDestination` faktli `CONFIRMED` transfer reconciler uchun SUSPECT bilan teng — faqat `tonLateConfirmed` alerti chiqadi, buyurtmani ega hal qiladi.
 
@@ -991,7 +1029,7 @@ Qaror — `review-evidence.ts` (sof funksiya), yozuv — `review-resolver.ts` �
 - **Narx:** shu adapterning yangi (fresh) `CostSnapshot` i bo‘lsa u `maxCost` dan oshmasin (`price`); `PRICE_ABOVE_MAX` uchun yangi snapshot majburiy (`noCost`).
 - **Summa:** buyurtma tannarxi va oxirgi urinishdagi tannarxning kattasi (yangi snapshot kattaroq bo‘lsa — u) ≥ 1.
 - **TON buyurtma:** `checkTonLimits` (bitta buyurtma va rolling 24 soat) — `limit`; yangi `WalletSnapshot` bo‘lsa balans to‘lov + komissiya zaxirasini qoplasin (`balance`); snapshot yo‘q bo‘lsa (dry-run yozmaydi) faqat `LOW_BALANCE` keep (`noBalance`).
-- **USDT (ta’minotchi) buyurtma:** summa `SUPPLIER_MAX_PER_ORDER_MICRO_USDT` dan oshmasin; `LIMIT_DAILY` va `LOW_BALANCE` USDT uchun hech qachon bo‘shatilmaydi (`notReleasable`).
+- **USDT (ta’minotchi) buyurtma:** summa `SUPPLIER_MAX_PER_ORDER_MICRO_USDT` dan oshmasin va tanlangan ta’minotchining oxirgi 24 soatlik yig‘indisi + summa `SUPPLIER_MAX_DAILY_MICRO_USDT` dan oshmasin (D-108 (7), `limit`; yig‘indi SENDING commit’idagi bilan bitta funksiya); `LOW_BALANCE` USDT uchun hech qachon bo‘shatilmaydi (`notReleasable`).
 
 Bo‘shatish — `transitionOrder(HELD → QUEUED, actor: 'system', note: 'reconcile release: <SABAB>')` (OrderEvent `actor = SYSTEM`; bo‘shatishlar cap'i aynan shu `SYSTEM` + izoh prefiksi bo‘yicha sanaladi); commit'dan keyin `fulfill-order` job'i **faqat** `FulfillEnqueuer` orqali (yo‘qolgan job'ni `stale` qadami tiklaydi). Bo‘shatish to‘lov qarori emas: run hamma narsani qulf ostida qayta tekshiradi. `HELD` hodisasi yo‘q buyurtmaga tegilmaydi, egaga `reconcileGuardRefused` `<orderId>_held_<soat>`. Refund/bo‘shatish tranzaksiyasi ichida buyurtmaning to‘lov qatorlari yana o‘qiladi (`assertHeldPayoutClean`): shu orada kech fakt yoki tirik transfer paydo bo‘lsa — hammasi rollback.
 

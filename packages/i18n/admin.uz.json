@@ -1236,8 +1236,8 @@
       },
       "orderReason": {
         "priceAboveMax": "Tannarx narx chegarasidan oshdi",
-        "limitPerOrder": "Bitta buyurtma TON limiti",
-        "limitDaily": "Kunlik TON limiti",
+        "limitPerOrder": "Bitta buyurtma to‘lov limiti",
+        "limitDaily": "Kunlik to‘lov limiti",
         "lowBalance": "Hamyonda TON yetarli emas",
         "noAdapter": "Ishlaydigan yetkazish yo‘nalishi yo‘q",
         "recipientChanged": "Qabul qiluvchi o‘zgargan",

@@ -63,6 +63,7 @@
 | `FulfillmentAttempt` | `(orderId)` `WHERE status IN ('SENDING','SENT','UNKNOWN','CONFIRMED')`                                                                                                            | buyurtmada bitta tirik yoki tasdiqlangan urinish (Migratsiya 10)                                                                         |
 | `TonTransfer`        | `(network, walletAddress)` `WHERE status IN ('SIGNED','BROADCAST')`; `(network, walletAddress, seqno)` `WHERE status<>'EXPIRED'`; `attemptId`, `extMsgHash`, `txHash`             | tarmoqda hamyonda bitta hal qilinmagan xabar (Redis qulfidan mustaqil to‘siq); seqno bitta tirik xabarniki; bir urinish — bitta transfer |
 | `FragmentSession`    | `((true))` `WHERE status='ACTIVE'`                                                                                                                                                | bitta faol Fragment sessiyasi                                                                                                            |
+| `FulfillmentAttempt` | `(adapter, supplierOrderId)`                                                                                                                                                      | ta’minotchining bitta buyurtmasi faqat bitta urinishga tegishli; `NULL` ruxsat etiladi                                                   |
 | `FulfillmentAttempt` | `(adapter, externalRef)`                                                                                                                                                          | bitta tashqi to‘lov (TON hash / yetkazib beruvchi buyurtma id) faqat bitta urinishga tegishli; `NULL` ruxsat etiladi                     |
 
 ## D-23 o‘zgarishlari (boshlang‘ich loyihaga nisbatan)
@@ -1264,6 +1265,20 @@ Faqat qo‘shimcha: bitta yangi jadval, mavjud qator yoki jadval o‘zgarmaydi.
   ularni faqat USDT buyurtmada o‘qiydi; TON buyurtmasi (Stars, Premium) `Quote` ga umuman murojaat qilmaydi.
 - Isbot: `packages/db/test/check-constraints-pricing.e2e.test.ts`, `price-book-supplier-sku.spec.ts`, `fulfill-supplier-code.spec.ts`, `order-load-quote-grant.e2e-spec.ts`,
   `e2e/flow/src/games-order-flow.e2e-spec.ts`.
+
+### `FulfillmentAttempt.supplierOrderId` — ta’minotchining buyurtma ID’si (migratsiya `20261215120000_attempt_supplier_order_id`, D-108 (3), (4), faqat qo‘shish)
+
+- `supplierOrderId TEXT?` — ta’minotchi o‘zi bergan ID; TON urinishlarida va eski qatorlarda `NULL`. CHECK
+  `FulfillmentAttempt_supplier_order_id_check`: `NULL` yoki 1..128 belgi.
+- `UNIQUE (adapter, supplierOrderId)` — bitta ta’minotchi buyurtmasi ikki urinishga tegishli bo‘lmaydi; `INDEX (adapter, createdAt)` —
+  oxirgi 24 soatlik xarajat yig‘indisi (`SUPPLIER_MAX_DAILY_MICRO_USDT`).
+- Trigger `FulfillmentAttempt_supplier_guard` (`ggpin_attempt_supplier_guard()`, `BEFORE INSERT OR UPDATE`, `GG001`): INSERT’da `NULL`; bir marta
+  va faqat `SENDING`/`SENT`/`UNKNOWN` urinishda yoziladi; `response.supplierStatus` (`SUPPLIER_STATUS` isboti) bir marta, faqat `FAILED` bilan,
+  adapter va yozilgan ID’ga mos, holati `FAILED`/`REFUNDED`; ID’li urinish `FAILED` bo‘lishi uchun shu javob yoki buyurtma `NEEDS_REVIEW` bo‘lishi shart.
+- `SUPPLIER_STATUS` isboti (`adapter`, `supplierOrderId`, `status`, `observedAt`, `reason`): `COMPLETED` → DELIVERED, `FAILED`/`REFUNDED` → FAILED + REFUND;
+  faqat worker va reconciler, operator emas. `AuditLog` RLS siyosati `audit_insert_fulfillment` uni urinish qatori bilan solishtiradi.
+- Migratsiya jonli jadvalda qisqa `ACCESS EXCLUSIVE` lock oladi (`lock_timeout = 5s`: ololmasa hech narsa o‘zgarmaydi, qayta ishga tushiriladi).
+  Deploy tartibi: migratsiya → `grants.sql` → worker.
 
 ### `Banner` — do‘kon bannerlari (migratsiya `20261214100000_banner`, faqat qo‘shish)
 

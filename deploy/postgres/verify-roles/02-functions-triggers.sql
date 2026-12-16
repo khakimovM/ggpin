@@ -33,6 +33,7 @@ DECLARE
     'FulfillmentAttempt|FulfillmentAttempt_guard|ggpin_attempt_guard',
     'FulfillmentAttempt|FulfillmentAttempt_no_delete|ggpin_forbid_delete_guard',
     'FulfillmentAttempt|FulfillmentAttempt_restore_evidence_check|ggpin_attempt_restore_evidence_check',
+    'FulfillmentAttempt|FulfillmentAttempt_supplier_guard|ggpin_attempt_supplier_guard',
     'FxRate|FxRate_live_db_clock|ggpin_live_price_db_clock',
     'FxRate|FxRate_no_update|ggpin_forbid_mutation',
     'LedgerEntry|LedgerEntry_append_only|ggpin_forbid_mutation',

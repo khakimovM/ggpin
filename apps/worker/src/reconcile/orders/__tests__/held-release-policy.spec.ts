@@ -38,6 +38,7 @@ const evidence = (over: Partial<ReleaseEvidence> = {}): ReleaseEvidence => ({
     feeReserveNano: TON / 20n,
   },
   supplierMaxPerOrderMicroUsdt: 200_000_000n,
+  supplierDaily: null,
   ...over,
 });
 
@@ -205,21 +206,31 @@ describe('releaseVerdict', () => {
     expect(releaseVerdict('NO_ADAPTER', balance(TON))).toEqual({ release: false, why: 'balance' });
   });
 
-  it('a USDT order: the supplier per-order cap; the TON-only reasons are never released', () => {
-    const usdt = (knownCostMinor: bigint) =>
+  it('a USDT order: the supplier caps, per order and rolling 24 h; LOW_BALANCE is never released', () => {
+    const usdt = (knownCostMinor: bigint, spentMicroUsdt = 0n) =>
       evidence({
         currency: 'USDT',
         ton: null,
         knownCostMinor,
         freshCostMinor: knownCostMinor,
         maxCostMinor: 300_000_000n,
+        supplierDaily: { spentMicroUsdt, maxMicroUsdt: 500_000_000n },
       });
     expect(releaseVerdict('LIMIT_PER_ORDER', usdt(200_000_000n))).toEqual({ release: true });
     expect(releaseVerdict('LIMIT_PER_ORDER', usdt(200_000_001n))).toEqual({
       release: false,
       why: 'limit',
     });
-    expect(releaseVerdict('LIMIT_DAILY', usdt(1n)).release).toBe(false);
+    // D-108 (7): whatever the reason, only when the run's own sum would let the order through.
+    for (const reason of ['LIMIT_DAILY', 'NO_ADAPTER'] as const) {
+      expect(releaseVerdict(reason, usdt(100n, 499_999_900n))).toEqual({ release: true });
+      expect(releaseVerdict(reason, usdt(101n, 499_999_900n))).toEqual({
+        release: false,
+        why: 'limit',
+      });
+    }
+    const unread = { ...usdt(1n), supplierDaily: null };
+    expect(releaseVerdict('LIMIT_DAILY', unread)).toEqual({ release: false, why: 'limit' });
     expect(releaseVerdict('LOW_BALANCE', usdt(1n)).release).toBe(false);
   });
 

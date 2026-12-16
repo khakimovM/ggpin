@@ -1,8 +1,16 @@
 import { Injectable, Logger } from '@nestjs/common';
+import { SUPPLIER_NOT_DELIVERED_ERROR } from '@repo/shared';
 import { AttemptsRepository } from './attempts.repository';
 import { FreshAttempt } from './fulfill-fresh';
 import { FulfillmentNotifier } from './fulfillment-notifier';
-import { deliveredNotice, holdNotices, isCoreHold, reviewNotices } from './held-policy';
+import {
+  coreHoldNotices,
+  deliveredNotice,
+  holdNotices,
+  isCoreHold,
+  reviewNotices,
+  supplierRefundedNotice,
+} from './held-policy';
 import { OrderStateRepository, type RunOrder } from './order-state.repository';
 
 // The replay of a job whose order already left PROCESSING (a retried job, a stalled one that ran
@@ -40,16 +48,30 @@ export class FulfillReplay {
       case 'DELIVERED':
         await this.notifier.send([deliveredNotice(order.id)]);
         return true;
-      case 'REFUNDED':
-        // Only the refunds this core makes (a recipient gone or changed before anything left).
-        if (order.statusReason !== 'RECIPIENT_CHANGED' && order.statusReason !== 'RECIPIENT_GONE') {
+      case 'REFUNDED': {
+        // Only the refunds this core makes: a recipient gone or changed before anything left, and
+        // an order the supplier itself reported as not delivered (D-108 (4)).
+        const supplier = await this.supplierDidNotDeliver(order);
+        if (
+          order.statusReason !== 'RECIPIENT_CHANGED' &&
+          order.statusReason !== 'RECIPIENT_GONE' &&
+          !supplier
+        ) {
           return false;
         }
         await this.fresh.afterRefund(order.id, order.userId);
+        if (supplier) await this.notifier.send([supplierRefundedNotice(order.id)]);
         return true;
+      }
       default:
         return false;
     }
+  }
+
+  private async supplierDidNotDeliver(order: RunOrder): Promise<boolean> {
+    if (order.statusReason !== 'ADAPTER_ERROR') return false;
+    const attempts = await this.attempts.list(order.id);
+    return attempts.at(-1)?.error === SUPPLIER_NOT_DELIVERED_ERROR;
   }
 
   /**
@@ -76,11 +98,11 @@ export class FulfillReplay {
   private async held(order: RunOrder): Promise<boolean> {
     const reason = order.statusReason ?? 'ADAPTER_ERROR';
     const event = await this.orders.latestHold(order.id);
-    const named =
-      (event !== null && isCoreHold(event.note)) ||
-      (await this.attempts.latestAttemptHold(order.id)) !== null;
+    const core = event !== null && isCoreHold(event.note);
+    const named = core || (await this.attempts.latestAttemptHold(order.id)) !== null;
     if (!named) return false;
-    await this.notifier.send(holdNotices(order.id, reason, await this.orders.heldAtMs(order.id)));
+    const notices = core ? coreHoldNotices : holdNotices;
+    await this.notifier.send(notices(order.id, reason, await this.orders.heldAtMs(order.id)));
     return true;
   }
 }

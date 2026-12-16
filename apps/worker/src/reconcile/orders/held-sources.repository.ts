@@ -11,6 +11,7 @@ import {
 import type { Prisma } from '@repo/db';
 import { PrismaService } from '../../infra/prisma/prisma.service';
 import { BALANCE_CHECK_EVERY_MS } from '../../ton/ton-balance.monitor';
+import { supplierSpentLast24h } from '../../fulfillment/supplier-spend';
 import { spentLast24h } from '../../ton/ton-sign-guards';
 import type { PrismaHolder } from '../../ton/ton-transfer.repository';
 import { heldPayoutOf, type HeldPayout } from './held-payout';
@@ -238,6 +239,10 @@ export class HeldSourcesRepository {
     return this.prisma.client.$transaction((tx) =>
       spentLast24h(tx, wallet.network, wallet.rawAddress),
     );
+  }
+
+  supplierSpentLast24h(adapter: string): Promise<bigint> {
+    return supplierSpentLast24h(this.prisma.client, adapter);
   }
 
   /**

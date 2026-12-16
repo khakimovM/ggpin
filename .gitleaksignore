@@ -9,3 +9,8 @@
 # error's text never reaches the log. Not a real credential; the next commit switches it to
 # the allowlisted fake value `secret`, so no new literal exists.
 86093f634a98b723f250d498dc414f8370f9da62:apps/api/src/modules/auth/__tests__/new-login-notice.service.spec.ts:url-credentials:114
+# 883f72e: made-up password "local-pw" for redis://...@localhost in a unit test of the development
+# guard. Not a real credential; the next commit switches it to the allowlisted fake value
+# `secret`, so no new literal exists.
+883f72ec4082c35b2af368bd66a3a9c686951a8f:apps/worker/src/config/__tests__/dev-database-guard.spec.ts:url-credentials:43
+883f72ec4082c35b2af368bd66a3a9c686951a8f:apps/worker/src/config/__tests__/dev-database-guard.spec.ts:url-credentials:44

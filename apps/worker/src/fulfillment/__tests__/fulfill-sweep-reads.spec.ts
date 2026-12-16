@@ -80,6 +80,32 @@ describe('FulfillEnqueuer.stateOf / isLiveJobState', () => {
   });
 });
 
+describe("FulfillReplay.replay of a refund on the supplier's word (D-108)", () => {
+  it.each([
+    ['SUPPLIER_NOT_DELIVERED', true],
+    ['NOT_SENT', false],
+  ])('last attempt %s: replayed %s, the owner alert included', async (error, replayed) => {
+    const send = jest.fn().mockResolvedValue(undefined);
+    const afterRefund = jest.fn().mockResolvedValue(undefined);
+    const replay = new FulfillReplay(
+      {} as unknown as OrderStateRepository,
+      { list: () => Promise.resolve([{ error }]) } as unknown as AttemptsRepository,
+      { afterRefund } as unknown as FreshAttempt,
+      { send } as unknown as FulfillmentNotifier,
+    );
+    const refunded = {
+      id: 'ordera',
+      userId: 'usera',
+      status: 'REFUNDED',
+      statusReason: 'ADAPTER_ERROR',
+    } as RunOrder;
+    await expect(replay.replay(refunded)).resolves.toBe(replayed);
+    const alert = { kind: 'ALERT', alert: 'supplierOrderRefunded', refId: 'ordera' };
+    expect(send.mock.calls).toEqual(replayed ? [[[alert]]] : []);
+    expect(afterRefund).toHaveBeenCalledTimes(replayed ? 1 : 0);
+  });
+});
+
 describe('FulfillReplay.resendHeldOrReview', () => {
   const order = (status: RunOrder['status']): RunOrder =>
     ({ id: 'ordera', userId: 'usera', status, statusReason: null }) as RunOrder;
@@ -120,6 +146,16 @@ describe('FulfillReplay.resendHeldOrReview', () => {
       expect(send).not.toHaveBeenCalled();
     },
   );
+
+  it('D-108: a LIMIT_DAILY hold of the core is a supplier limit, never the TON wallet alert', async () => {
+    const held = { ...order('HELD'), statusReason: 'LIMIT_DAILY' } as RunOrder;
+    const note = coreHoldNote('LIMIT_DAILY', 'SUPPLIER_MAX_DAILY_MICRO_USDT');
+    const { replay, send } = replayFor(held, { note });
+    await expect(replay.resendHeldOrReview('ordera')).resolves.toBe('RESENT');
+    const alerts = (send.mock.calls as { alert?: string }[][][]).flat(2).map((n) => n.alert);
+    expect(alerts).toContain('held');
+    expect(alerts).not.toContain('tonDailyLimit');
+  });
 
   it('HELD by a core hold: its notices again (grouped by the hold hour, K6), RESENT', async () => {
     const { replay, send } = replayFor(order('HELD'), { note: coreHoldNote('ADAPTER_ERROR', 'x') });

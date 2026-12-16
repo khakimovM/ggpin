@@ -1493,8 +1493,8 @@
       "held": "🟡 Buyurtmalar to‘xtatilmoqda (HELD). Sabab: {reason}. Soat: {hour} (Toshkent). Hozir shu sabab bilan HELD: {count} ta. Bu soatda shu sabab bo‘yicha boshqa xabar kelmaydi — barcha buyurtmalar admin paneldagi tekshiruv navbatida.",
       "heldReason": {
         "priceAboveMax": "tannarx ruxsat etilgan chegaradan oshdi",
-        "limitPerOrder": "bitta buyurtma uchun TON limiti",
-        "limitDaily": "kunlik TON limiti",
+        "limitPerOrder": "bitta buyurtma uchun to‘lov limiti",
+        "limitDaily": "kunlik to‘lov limiti",
         "lowBalance": "hamyonda TON yetarli emas",
         "noAdapter": "ishlaydigan yetkazish kanali yo‘q",
         "adapterError": "yetkazish kanali xatosi"
@@ -1523,6 +1523,8 @@
       "fragmentConfirmFailed": "⚠️ Fragment to‘lov tasdig‘ini (confirmReq) qabul qilmadi. Buyurtma {order} zanjirda to‘langan va DELIVERED; Fragmentʼda yetkazilganini qo‘lda tekshiring.",
       "fixedPriceBelowFloor": "🟡 Qatʼiy narx zararga tushdi: {product} · {sku}. Narx {price}, zarar chegarasi {floor}. Paket vaqtincha sotilmaydi (katalogda narxsiz turadi). Narxni yangilang yoki qatʼiy narxni olib tashlang.",
       "fixedPriceRestored": "🟢 Qatʼiy narx yana zarar chegarasini qoplaydi: {product} · {sku}. Paket yana sotuvda.",
+      "supplierOrderRefunded": "↩️ Taʼminotchi #{number} buyurtmani bajarmaganini aytdi: {product}. Mijozga {amount} avtomatik qaytarildi. Taʼminotchi panelida shu buyurtmani tekshirib qo‘ying. Buyurtma: {ref}",
+      "supplierRefundLimit": "🚨 KRITIK: taʼminotchi so‘zi bilan avtomatik qaytarishlarning kunlik limiti tugadi. #{number} buyurtma tekshiruvda qoldi: {product}. Mijozga hali pul qaytarilmadi. Taʼminotchi panelidagi buyurtmalar va balansni tekshiring. Buyurtma: {ref}",
       "supplierAdapterDown": "🔴 {supplier} ishlamayapti: {cause}. Uning mahsulotlari sotilmaydi. docs/suppliers bo‘yicha tekshiring.",
       "supplierLowBalance": "🟠 {supplier} balansi belgilangan eng kam miqdordan past. Uning mahsulotlari sotilmaydi, balansni to‘ldiring.",
       "supplierTariffExpiring": "🟡 {supplier}: {tariff} 3 kun ichida tugaydi. Uzaytirilmasa, uning mahsulotlari sotuvdan to‘xtaydi."

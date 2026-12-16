@@ -81,6 +81,8 @@ describe('worker loadEnv', () => {
       'TON_MAX_DAILY_NANO',
       'TON_MIN_BALANCE_ALERT_NANO',
       'SUPPLIER_MAX_PER_ORDER_MICRO_USDT',
+      'SUPPLIER_MAX_DAILY_MICRO_USDT',
+      'SUPPLIER_MAX_AUTO_REFUND_DAILY_MICRO_USDT',
     ]) {
       for (const bad of ['1.5', '-1', '1e9', '12abc', '0x10']) {
         expect(messageOf({ ...TEST_ENV_SOURCE, [name]: bad })).toContain(name);

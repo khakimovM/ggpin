@@ -126,6 +126,7 @@ describe('order:show: Z6 is manual, the ready command (owner 2026-11-18)', () =>
     adapter: 'fragment',
     status: attemptStatus,
     externalRef: null,
+    supplierOrderId: null,
     error: null,
     response: late === null ? {} : { ton: { late } },
     createdAt: new Date('2026-11-17T10:00:00.000Z'),
