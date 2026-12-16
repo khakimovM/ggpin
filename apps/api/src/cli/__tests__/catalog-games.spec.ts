@@ -161,14 +161,14 @@ describe('catalog-games', () => {
   });
 
   it('reads DATABASE_URL alone and never prints it', () => {
-    const url = 'postgresql://ggpin_owner:ggpin@postgres:5432/ggpin';
+    const url = 'postgresql://ggpin_owner:secret@postgres:5432/ggpin';
     expect(catalogGamesEnv({ DATABASE_URL: url, NODE_ENV: 'production' })).toEqual({
       databaseUrl: url,
       production: true,
     });
     for (const DATABASE_URL of [undefined, '', 'redis://ggpin@x', `${url}?statement_timeout=0`]) {
       expect(() => catalogGamesEnv({ DATABASE_URL })).toThrow(/DATABASE_URL/);
-      expect(() => catalogGamesEnv({ DATABASE_URL })).not.toThrow(/ggpin/);
+      expect(() => catalogGamesEnv({ DATABASE_URL })).not.toThrow(/ggpin|secret/);
     }
   });
 });
