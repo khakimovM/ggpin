@@ -19,7 +19,8 @@ const ORDER_VIEW = {
   discountTiyin: true,
   createdAt: true,
   deliveredAt: true,
-  product: { select: { slug: true, nameUz: true, nameRu: true } },
+  product: { select: { slug: true, nameUz: true, nameRu: true, deliveryType: true } },
+  sku: { select: { labelUz: true, labelRu: true } },
 } satisfies Prisma.OrderSelect;
 
 const STORED_ORDER = { ...ORDER_VIEW, requestHash: true } satisfies Prisma.OrderSelect;

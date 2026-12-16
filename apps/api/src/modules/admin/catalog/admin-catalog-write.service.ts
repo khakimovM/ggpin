@@ -34,6 +34,7 @@ import {
   checkMediaPath,
   checkPackageRules,
   checkPricingFields,
+  checkRouteForActivation,
   optionalTiyin,
   raisesAlert,
 } from './admin-catalog-write.rules';
@@ -103,8 +104,10 @@ export class AdminCatalogWriteService {
     return this.write(actor, body.reason, async (tx, audit): Promise<CatalogResults['product']> => {
       await this.lockProduct(tx, id);
       const { reason: _reason, ...asked } = body;
-      const diff = catalogDiff(productFields(await this.results.productSource(tx, id)), asked);
+      const current = await this.results.productSource(tx, id);
+      const diff = catalogDiff(productFields(current), asked);
       if (diff.changed) {
+        checkRouteForActivation(diff.data, current.routes);
         await checkMediaPath(tx, this.repo, diff.data.imageUrl); // D-105: an uploaded picture
         await this.repo.updateProduct(tx, id, diff.data);
         await audit(diff, { action: 'PRODUCT_UPDATE', targetType: 'Product', targetId: id });

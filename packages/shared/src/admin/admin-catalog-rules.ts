@@ -31,6 +31,8 @@ export const ADMIN_CATALOG_FIELD_ERROR_CODES = Object.freeze([
   'MEDIA_DAILY_LIMIT',
   /** path `imageUrl`: a `/media/...` path no uploaded picture has (wrong hash or extension). */
   'MEDIA_NOT_FOUND',
+  /** path `isActive`: the product is being switched on but has no enabled route (D-107 (5)). */
+  'ROUTE_REQUIRED',
 ] as const);
 export type AdminCatalogFieldErrorCode = (typeof ADMIN_CATALOG_FIELD_ERROR_CODES)[number];
 

@@ -1,5 +1,5 @@
 import type { AdminReviewQueueResponse } from '@repo/shared';
-import { Skeleton } from '@repo/ui';
+import { Skeleton, cn } from '@repo/ui';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { ClipboardCheck } from 'lucide-react';
 import { Link } from 'react-router';
@@ -19,6 +19,7 @@ import { Pager } from '../common/Pager';
 import { PendingActions } from '../common/PendingActions';
 import { SectionGate } from '../common/SectionGate';
 import { TEXT_LINK } from '../common/link-style';
+import { useRecipientText } from './use-recipient-text';
 
 type Entry = AdminReviewQueueResponse[number];
 
@@ -26,6 +27,8 @@ const SPEC = { status: { default: 'all', values: ['all', 'NEEDS_REVIEW', 'HELD']
 
 function ReviewCard({ order }: { order: Entry }) {
   const t = useTranslations();
+  const recipientText = useRecipientText();
+  const recipientLabel = t('admin.orders.col.recipient');
   return (
     <article className="flex flex-col gap-3 rounded-md border border-border bg-card p-3.5">
       <div className="flex flex-wrap items-center gap-2">
@@ -43,7 +46,7 @@ function ReviewCard({ order }: { order: Entry }) {
             t('admin.orders.col.user'),
             order.user.username ? `@${order.user.username}` : order.user.id,
           ],
-          [t('admin.orders.col.recipient'), order.recipient.displayName ?? '—'],
+          [recipientLabel, recipientText(order.recipient)],
           [
             t('admin.orders.col.cost'),
             order.costMinor === null ? '—' : formatCost(order.costCurrency, order.costMinor),
@@ -58,7 +61,15 @@ function ReviewCard({ order }: { order: Entry }) {
             className="flex min-w-0 flex-col gap-0.5 rounded-[10px] bg-surface px-3 py-2"
           >
             <dt className="text-[11px] leading-[14px] font-bold text-foreground-muted">{label}</dt>
-            <dd className="m-0 truncate text-xs leading-4 font-extrabold tabular-nums">{value}</dd>
+            {/* A cut player ID is useless to the operator: the recipient wraps instead. */}
+            <dd
+              className={cn(
+                'm-0 text-xs leading-4 font-extrabold tabular-nums',
+                label === recipientLabel ? 'break-words' : 'truncate',
+              )}
+            >
+              {value}
+            </dd>
           </div>
         ))}
       </dl>

@@ -25,6 +25,7 @@ import { tableState } from '../common/table-state';
 import { Toolbar } from '../common/Toolbar';
 import { ROW_LINK } from '../common/link-style';
 import { OrdersChart } from './OrdersChart';
+import { useRecipientText } from './use-recipient-text';
 
 // The design's status pills: the operator's usual views, each one API status filter.
 const STATUS_VIEWS = ['all', 'NEEDS_REVIEW', 'PROCESSING', 'DELIVERED', 'FAILED'] as const;
@@ -37,6 +38,7 @@ const SPEC = {
 
 function Orders() {
   const t = useTranslations();
+  const recipientText = useRecipientText();
   const navigate = useNavigate();
   const { values, page, set, setPage, reset } = useListParams(SPEC);
   const params = {
@@ -79,7 +81,7 @@ function Orders() {
     {
       id: 'recipient',
       header: t('admin.orders.col.recipient'),
-      cell: (o) => o.recipient.displayName ?? '—',
+      cell: (o) => recipientText(o.recipient),
       className: 'text-foreground-secondary',
     },
     {

@@ -9,14 +9,14 @@ import type { AdminOrderRowSource } from './admin-order-rows.repository';
 
 /**
  * The recipient keys the panel may show (SA #3, fail closed): the input field keys of the
- * products' `inputSchema` (today only `username`, packages/db seed catalog-data.ts) and the
- * ones the planned game top-ups will ask for. Anything else the order row holds (a chat id, a
+ * products' `inputSchema` (`username` for Telegram, `playerId` and `zone` for a game, D-107 (4))
+ * and the ones other planned top-ups will ask for. Anything else the order row holds (a chat id, a
  * phone, an e-mail, a token a future adapter might store) is never shown until it is added here.
  */
 export const ADMIN_RECIPIENT_FIELD_KEYS: ReadonlySet<string> = new Set([
   'username',
   'playerId',
-  'zoneId',
+  'zone',
   'serverId',
   'steamLogin',
 ]);

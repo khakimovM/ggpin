@@ -9,7 +9,7 @@ import {
 } from './admin-catalog-rules';
 
 describe('admin catalog rules (S8a)', () => {
-  it('names the ten domain codes of docs/04', () => {
+  it('names the eleven domain codes of docs/04', () => {
     expect([...ADMIN_CATALOG_FIELD_ERROR_CODES]).toEqual([
       'DUPLICATE_PACKAGE',
       'PREMIUM_MONTHS',
@@ -24,6 +24,8 @@ describe('admin catalog rules (S8a)', () => {
       // SA L-3: the per-day upload cap.
       'MEDIA_DAILY_LIMIT',
       'MEDIA_NOT_FOUND',
+      // D-107 (5): a product is switched on only with an enabled route.
+      'ROUTE_REQUIRED',
     ]);
   });
 

@@ -106,7 +106,7 @@ describe('adminRecipient', () => {
         photoUrl: 'https://x/p.png',
         username: 'ali',
         playerId: '12345',
-        zoneId: '2001',
+        zone: '2001',
         serverId: 'eu-1',
         steamLogin: 'ali_steam',
         token: 'abc',
@@ -117,7 +117,7 @@ describe('adminRecipient', () => {
       fields: {
         username: 'ali',
         playerId: '12345',
-        zoneId: '2001',
+        zone: '2001',
         serverId: 'eu-1',
         steamLogin: 'ali_steam',
       },

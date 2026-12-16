@@ -124,7 +124,8 @@ export class NotifySourcesRepository {
         deliveredAt: true,
         quantity: true,
         // The whole stored recipient JSON is selected (Prisma cannot pick keys inside a Json
-        // column), but only its storedRecipientView (name, @username) is ever printed.
+        // column), but only its storedRecipientView (name, @username, or a game's id and zone) is ever
+        // printed.
         recipient: true,
         product: { select: { nameUz: true, nameRu: true } },
         sku: { select: { labelUz: true, labelRu: true } },

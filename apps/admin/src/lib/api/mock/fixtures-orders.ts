@@ -53,8 +53,10 @@ export const ORDERS: readonly AdminOrderRow[] = SAMPLE.map(
       sku: { id: mid('sku', index + 1), label },
       quantity: 1,
       recipient: {
-        displayName: slug.startsWith('telegram') ? `@${username}` : 'PlayerOne (5521)',
-        fields: slug.startsWith('telegram') ? { username } : { playerId: '5521039917' },
+        displayName: slug.startsWith('telegram') ? `@${username}` : 'PlayerOne',
+        fields: slug.startsWith('telegram')
+          ? { username }
+          : { playerId: '5521039917', ...(slug === 'mobile-legends' ? { zone: '2051' } : {}) },
       },
       priceTiyin: total,
       discountTiyin: '0',

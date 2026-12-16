@@ -45,6 +45,8 @@ Interfeys tili — o‘zbekcha.
 ### 2. Buyurtmalar
 
 - Jadval: #raqam, sana, foydalanuvchi, mahsulot/SKU, qabul qiluvchi, narx, tannarx, foyda, holat, adapter.
+  O‘yin buyurtmasida qabul qiluvchi — nik, o‘yinchi ID’si va bo‘lsa zonasi («Layla · ID 84512376 · Zone ID 0231»): ro‘yxatda, qidiruv
+  natijasida va tekshiruv navbatida bir xil; tafsilotda ID va zona alohida qatorlarda (D-107 (4)).
 - Filtrlar: holat, mahsulot, adapter, sana, summa, foydalanuvchi, qidiruv (#, username, txn hash).
 - Tafsilot: holat timeline (`OrderEvent`), `FulfillmentAttempt`lar (so‘rov/javob sirlarsiz, TON tx havolasi
   tonviewer'ga), ledger yozuvlari, kotirovka va kurs snapshoti.
@@ -70,6 +72,7 @@ Interfeys tili — o‘zbekcha.
 - Kategoriyalar, mahsulotlar (uz/ru nomlar, tavsif, yordam matni, rasm, region, yetkazish turi,
   input sxema konstruktori, faol/nofaol, tartib), SKU'lar (label uz/ru, miqdor, ta'minotchi SKU,
   ustama %, min marja, qat’iy narx), mahsulot → adapter marshrutlari (ustuvorlik, yoqish/o‘chirish).
+- Nofaol mahsulot faqat yoqilgan yo‘nalishi (route) bo‘lsa yoqiladi; aks holda panel «Avval yo‘nalishni yoqing» deydi (`ROUTE_REQUIRED`, D-107 (5)).
 - Narx oldindan ko‘rish: joriy tannarx, kurs, ustama → yakuniy narx; formula narxi, pastki chegara (tannarx + mukofotlar + tarmoq to‘lovi + min marja)
   va narx manbai (qat’iy / formula) ham ko‘rinadi.
 - Qat’iy narx (D-87, faqat OWNER): paketga butun so‘mdagi narx (1 so‘m..100 mln so‘m); bo‘sh — formula ishlaydi.

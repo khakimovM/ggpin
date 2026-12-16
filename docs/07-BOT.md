@@ -107,6 +107,12 @@ miqdorda `Nom × N`; `{recipient}` — `<code>Ism</code> (@username)`: ism (Tele
 havolaga aylanmasligi uchun `<code>` ichida, `@username` oddiy matn (Telegram username naqshiga mos kelmasa,
 masalan eski yozuvdagi `t.me/x`, u ham `<code>` ichida); ism bo‘lmasa faqat `@username`.
 
+O‘yin buyurtmasida (D-107) `{recipient}` — o‘yinchi niki, ID’si va bo‘lsa zonasi: `<code>Layla</code> (ID <code>84512376</code>, Zone ID
+<code>0231</code>)`, zonasiz o‘yinda `<code>SardorPRO</code> (ID <code>0051234567</code>)`. Ta’minotchi alohida nik bermasa (nik = ID) faqat
+`ID …` qismi yoziladi. Kalitlar: `bot.order.recipient.nameAndGameId`, `nameAndGameIdZone`, `gameId`, `gameIdZone`; har bir qiymat escape
+qilinadi (`order-recipient-html.ts`, `order-notify-game.spec.ts` snapshot’i). Misol (uz): «🧾 #1042 buyurtma qabul qilindi: Mobile
+Legends (86 olmos) → <code>Layla</code> (ID <code>84512376</code>, Zone ID <code>0231</code>)».
+
 Premium misoli (6-bosqich; paket nomi oylar bilan, `bot.order.*` katalogi, `order-notify-premium.spec.ts` snapshot’i; Premium paketlari
 3, 6 va 12 oy). Qabul qilindi (uz): «🧾 #1042 buyurtma qabul qilindi: Telegram Premium (3 oylik) → <code>Test User</code>
 (@test_user)»; ru: «🧾 Заказ #1042 принят: Telegram Premium (3 месяца) → <code>Test User</code> (@test_user)». Yetkazildi (uz):
