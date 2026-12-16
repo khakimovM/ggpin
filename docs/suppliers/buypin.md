@@ -107,8 +107,8 @@ o‘zgartirmaydi. Egaga: `supplierAdapterDown`, `supplierLowBalance` (bir sabab 
   manbasi cost sync’ga ulanishidan oldin qo‘shiladi.
 - `readonly`: balans, tarif, nik; narx yozilmaydi, hech narsa sotilmaydi.
 - API va bankfeed konteynerlari har qanday `BUYPIN_*` ni rad etadi.
-- `deploy/compose.prod.yml` ga `buypin_api_key` secret’i hali qo‘shilmagan: host fayli bo‘lmasa
-  konteyner ko‘tarilmaydi. U kalit faylini qo‘yish bilan birga qo‘shiladi.
+- Production: `buypin_api_key` Docker secret’i faqat `worker` da. Kalit fayli bo‘lmasa ham do‘kon ishga tushadi
+  (`off`). Kalitni yozish, `readonly`, `live`, o‘chirish: [SECRETS-BUYPIN.md](../../deploy/vps/SECRETS-BUYPIN.md).
 
 ## 7. Haqiqiy javobni yozib olish (ega)
 

@@ -103,13 +103,16 @@
 Bitta worker image’i ikki konteynerda ishlaydi; rolni compose `environment:` dagi `WORKER_ROLE` belgilaydi (env fayli uni o‘zgartira olmaydi;
 production’da rol majburiy, `all` rad etiladi).
 
-| Konteyner  | Rol           | uid   | Sirlari (`/run/secrets`)                                                                                                          | Rad etadi (boot)                                                                         |
-| ---------- | ------------- | ----- | --------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
-| `worker`   | `fulfillment` | 10003 | `wallet_enc_key`, `fragment_session_enc_key`, `ton_witness_api_key` (+ env: `TON_MNEMONIC_ENC`, Fragment, `TON_WITNESS_ENDPOINT`) | `BANK_FEED_*` sirlari, MTProto shaklidagi qiymatlar, `BANK_FEED_MODE` ≠ `off`            |
-| `bankfeed` | `bankfeed`    | 10004 | `bank_feed_enc_key` (+ env: `BANK_FEED_SESSION_ENC`, `BANK_FEED_API_*`)                                                           | hamyon, TON, Fragment, ta’minotchi sirlari; `FULFILLMENT_DRY_RUN` faqat `true` yoki yo‘q |
+| Konteyner  | Rol           | uid   | Sirlari (`/run/secrets`)                                                                                                                                               | Rad etadi (boot)                                                                         |
+| ---------- | ------------- | ----- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| `worker`   | `fulfillment` | 10003 | `wallet_enc_key`, `fragment_session_enc_key`, `ton_witness_api_key`, `buypin_api_key` (ixtiyoriy, D-108) (+ env: `TON_MNEMONIC_ENC`, Fragment, `TON_WITNESS_ENDPOINT`) | `BANK_FEED_*` sirlari, MTProto shaklidagi qiymatlar, `BANK_FEED_MODE` ≠ `off`            |
+| `bankfeed` | `bankfeed`    | 10004 | `bank_feed_enc_key` (+ env: `BANK_FEED_SESSION_ENC`, `BANK_FEED_API_*`)                                                                                                | hamyon, TON, Fragment, ta’minotchi sirlari; `FULFILLMENT_DRY_RUN` faqat `true` yoki yo‘q |
 
 - Ikki devor: env yuklovchi boshqa rolning kalit faylini hech qachon o‘qimaydi va uning nomlari bo‘lsa boot’ni to‘xtatadi; Nest grafida
   boshqa rolning modullari umuman yo‘q (fulfillment jarayoni `@mtcute/*` va better-sqlite3 ni yuklamaydi, bankfeed TON hamyonini qurmaydi).
+- **`buypin_api_key` (D-108) — do‘kon balansini sarflay oladigan kalit.** Faqat `worker` ko‘radi; `api` va `bankfeed` har qanday `BUYPIN_*` nomini
+  boot’da rad etadi. Yagona ixtiyoriy sir: `compose.env` da `BUYPIN_API_KEY_SOURCE` bo‘lmasa o‘rniga bo‘sh `/dev/null` ulanadi va do‘kon kalitsiz
+  ishlaydi. `preflight.sh` buni faqat `BUYPIN_MODE=off` da qabul qiladi. Yozish, almashtirish: `deploy/vps/SECRETS-BUYPIN.md`.
 - Ajratish faqat **sirlar** bo‘yicha: bank-feed sessiyasini o‘g‘irlagan buzg‘unchi shu konteyner ichidan hamyon **kalitini**, hamyon
   kalitini olgan esa bank-feed **sessiyasini** o‘qiy olmaydi (uid’lar har xil — 10003/10004, secret fayl egasi faqat o‘qiydigan uid).
   Bu ikkinchi konteyner orqali pul harakatini to‘xtatmaydi — quyidagi F-6 ga qarang.

@@ -57,6 +57,10 @@ check_env_dirs() {
     got=$(kv_get "$file" "$key")
     [ "$got" = "$want" ] || { fail "$file: $key=$got, must be $want for project $project"; return 1; }
   done
+  # Optional (D-108): staging must not mount production's BuyPin key either.
+  got=$(kv_get "$file" BUYPIN_API_KEY_SOURCE)
+  want=/etc/$project/secrets/buypin_api_key
+  [ -z "$got" ] || [ "$got" = "$want" ] || { fail "$file: BUYPIN_API_KEY_SOURCE must be $want or unset"; return 1; }
 }
 
 # trusted_env: outside the rehearsal PATH, HOME and DOCKER_CONFIG are fixed for this script and

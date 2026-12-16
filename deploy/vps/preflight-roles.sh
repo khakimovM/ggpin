@@ -46,7 +46,7 @@ if have docker; then
       case "$dest" in
         /run/secrets/*)
           n=${dest#/run/secrets/}; got="$got $n"
-          [ "$base" = "$(secret_host_file "$n")" ] || fail "$cname ($svc): /run/secrets/$n comes from host file '$base', expected '$(secret_host_file "$n")'" ;;
+          [ "$base" = "$(secret_host_file "$n")" ] || secret_unset_ok "$n" "$src" || fail "$cname ($svc): /run/secrets/$n comes from host file '$base', expected '$(secret_host_file "$n")'" ;;
         *) is_secret_host_file "$base" && fail "$cname ($svc): secret file $base is mounted at $dest, not under /run/secrets" ;;
       esac
     done <<EOF2
@@ -57,7 +57,7 @@ EOF2
     cimg=$(docker inspect -f '{{.Config.Image}}' "$cname" 2>/dev/null)
     case "$cimg" in *@sha256:????????????????????????????????????????????????????????????????) ;; *) fail "$cname ($svc) runs image '${cimg:-unknown}', not pinned by @sha256" ;; esac
     want=$(expected_secrets "$svc")
-    if [ "$got" = "$want" ]; then pass "$cname ($svc) sees secrets: ${got:-none}"
+    if [ "$got" = "$want" ] || secret_names_old_ok "$got" "$svc"; then pass "$cname ($svc) sees secrets: ${got:-none}"
     else fail "$cname ($svc) sees secrets '${got:-none}', expected '${want:-none}'"; fi
     case "$svc" in worker) wantrole=fulfillment ;; bankfeed) wantrole=bankfeed ;; *) continue ;; esac
     role=$(docker inspect -f '{{range .Config.Env}}{{if eq (index (split . "=") 0) "WORKER_ROLE"}}{{println .}}{{end}}{{end}}' "$cname" 2>/dev/null | sed -n 's/^WORKER_ROLE=//p' | tail -n 1)

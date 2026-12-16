@@ -61,10 +61,10 @@ $C up -d  # stop if /etc/<project>/restore-quarantine exists
 One worker image (`WORKER_IMAGE`), two containers. `WORKER_ROLE` is set in each service's `environment:`
 (an `env_file` cannot override it); production refuses a missing role and `all` (dev/test only).
 
-| Service    | `WORKER_ROLE` | uid   | Runs                                                                                                       | Secrets                                                             |
-| ---------- | ------------- | ----- | ---------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
-| `worker`   | `fulfillment` | 10003 | value out: TON hot wallet, Fragment, fulfill-order, recipients, price/FX sync, order reconcile             | `wallet_enc_key`, `fragment_session_enc_key`, `ton_witness_api_key` |
-| `bankfeed` | `bankfeed`    | 10004 | value in: bank-feed listener + re-scan, P2P matcher (TOPUP), card limits, top-up expiry, payment reconcile | `bank_feed_enc_key`                                                 |
+| Service    | `WORKER_ROLE` | uid   | Runs                                                                                                       | Secrets                                                                                          |
+| ---------- | ------------- | ----- | ---------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| `worker`   | `fulfillment` | 10003 | value out: TON hot wallet, Fragment, fulfill-order, recipients, price/FX sync, order reconcile             | `wallet_enc_key`, `fragment_session_enc_key`, `ton_witness_api_key`, `buypin_api_key` (optional) |
+| `bankfeed` | `bankfeed`    | 10004 | value in: bank-feed listener + re-scan, P2P matcher (TOPUP), card limits, top-up expiry, payment reconcile | `bank_feed_enc_key`                                                                              |
 
 - Each role builds only its own Nest modules (`apps/worker/src/worker-role-modules.ts`) and its env loader
   refuses the other side's secrets: the fulfillment process never loads `@mtcute/*` or better-sqlite3, the
@@ -153,7 +153,12 @@ inside its 512m limit leaves room for the AOF-rewrite/BGSAVE fork (copy-on-write
   | `wallet_enc_key`           | worker         | 10003 |
   | `fragment_session_enc_key` | worker         | 10003 |
   | `ton_witness_api_key`      | worker         | 10003 |
+  | `buypin_api_key`           | worker         | 10003 |
   | `bank_feed_enc_key`        | bankfeed       | 10004 |
+
+- `buypin_api_key` (D-108) is the only optional one: compose mounts `/dev/null` until `compose.env` sets
+  `BUYPIN_API_KEY_SOURCE`, so the store starts without the key while `BUYPIN_MODE=off`
+  (`deploy/vps/SECRETS-BUYPIN.md`). A path without its file stops the worker, like every other secret.
 
 - Create (root, `deploy/vps/SECRETS.md` command 1, `mk`): a key file is written ONLY when it is missing (an existing,
   empty or symlinked file is never overwritten); a deliberate replacement is `SECRETS.md` 4.0 only, the tonapi key

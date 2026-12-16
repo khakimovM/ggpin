@@ -134,7 +134,9 @@ services:
       FRAGMENT_SESSION_ENC_KEY_FILE: /run/secrets/fragment_session_enc_key
       # D-60 (2) second chain source (tonapi); TON_WITNESS_ENDPOINT comes from worker.env.
       TON_WITNESS_API_KEY_FILE: /run/secrets/ton_witness_api_key
-    secrets: [wallet_enc_key, fragment_session_enc_key, ton_witness_api_key]
+      # D-108 game supplier; opened only when BUYPIN_MODE (worker.env) is not off.
+      BUYPIN_API_KEY_FILE: /run/secrets/buypin_api_key
+    secrets: [wallet_enc_key, fragment_session_enc_key, ton_witness_api_key, buypin_api_key]
     networks: [data-workers, egress]
     depends_on:
       postgres: { condition: service_healthy }
@@ -305,5 +307,9 @@ secrets:
     file: ${GGPIN_SECRETS_DIR:?set GGPIN_SECRETS_DIR=/etc/<project>/secrets in compose.env}/fragment_session_enc_key
   ton_witness_api_key:
     file: ${GGPIN_SECRETS_DIR:?set GGPIN_SECRETS_DIR=/etc/<project>/secrets in compose.env}/ton_witness_api_key
+  # Optional, unlike the others: without BUYPIN_API_KEY_SOURCE in compose.env an empty device is
+  # mounted, so a host without the key still starts the store (vps/SECRETS-BUYPIN.md).
+  buypin_api_key:
+    file: ${BUYPIN_API_KEY_SOURCE:-/dev/null}
   bank_feed_enc_key:
     file: ${GGPIN_SECRETS_DIR:?set GGPIN_SECRETS_DIR=/etc/<project>/secrets in compose.env}/bank_feed_enc_key

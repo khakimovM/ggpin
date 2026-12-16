@@ -101,6 +101,14 @@ chiqaradi — `_prisma_migrations` ni tekshirmaguncha hech narsa qilmang.
    `getWebhookInfo`: URL bizniki va yangi API ko‘tarilgandan beri xato yo‘q
 10. `current.env`/`previous.env` yoziladi, `pending.env` o‘chiriladi (`/var/lib/<project>/releases/`)
 
+**Tartib istisnosi — qo‘lda deploy (D-108, birinchi BuyPin relizi).** Eganing lokal skripti (`2-deploy.sh`, repo’da emas) bu relizda
+worker’ni **api’dan oldin** almashtiradi: migratsiya → `grants.sql` → `verify-roles` → **worker** → api → web, admin, proxy → bankfeed.
+Shunda yangi api yozgan buyurtmani eski worker hech qachon olmaydi. Yangi worker sog‘lom bo‘lmasa, skript faqat uni eski image’ga
+qaytaradi va to‘xtaydi. Sxema faqat qo‘shuvchi bo‘lgani uchun bu mumkin. Skript `deploy.sh` bilan bitta qulfni oladi va
+`/var/lib/ggpin/releases` ga bir xil yozuv qoldiradi, shuning uchun muvaffaqiyatli relizdan keyin `rollback.sh` nishoni to‘g‘ri. Reliz tugamay to‘xtagan bo‘lsa (`pending.env` bor),
+skript qayta yurgizilmaydi: avval `rollback.sh --project ggpin`. `deploy.sh` ning o‘z tartibi
+(yuqoridagi 7–8-qadam) o‘zgarmagan.
+
 Exit: `0` — tayyor, `2` — WARN bilan tayyor (o‘qing), `1` — xato.
 
 **Expand/contract majburiy.** 6-qadamdan 8-qadam tugaguncha **eski worker va bankfeed yangi sxemada ishlaydi** (7-qadamda esa
@@ -175,6 +183,10 @@ bajaradi: yiqilgan fayl odatda hech narsa qoldirmaydi. Istisnolar: faylda o‘zi
 qolganlari saqlanadi) va `CREATE INDEX CONCURRENTLY` (tranzaksiya ichida ishlamaydi; bunday migratsiya yozilmaydi yoki alohida
 qilinadi). Hozirgi migratsiyalarda ikkalasi ham yo‘q (plpgsql funksiyalaridagi `BEGIN` bundan mustasno). Avval sababni toping,
 `migrate resolve` faqat tushungandan keyin. `migrate reset` — **hech qachon** (production va staging).
+
+Eng ko‘p uchraydigan sabab — `55P03` (`lock_timeout`): tungi backup yoki uzun tranzaksiya jadvalni band qilgan. Fayl hech narsa
+qoldirmagan bo‘ladi (yuqoridagi istisnolar bo‘lmasa; jadval va ustunlarni tekshiring), shunda `migrate` konteynerida
+`prisma migrate resolve --rolled-back <migratsiya nomi>`, keyin deploy qayta. 02:30 (Toshkent) atrofida deploy qilinmaydi: backup vaqti.
 
 ## 6. Lokal mashq
 
