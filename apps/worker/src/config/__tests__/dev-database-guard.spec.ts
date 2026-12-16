@@ -40,8 +40,8 @@ describe('devRedisProblem', () => {
 
   it('allows a local Redis: no user, a password only, or `default`', () => {
     expect(on('redis://localhost:6379')).toBeNull();
-    expect(on('redis://:local-pw@localhost:6379/1')).toBeNull();
-    expect(on('redis://default:local-pw@localhost:6379')).toBeNull();
+    expect(on('redis://:secret@localhost:6379/1')).toBeNull();
+    expect(on('redis://default:secret@localhost:6379')).toBeNull();
   });
 
   it('refuses a production user, whatever the host looks like, and never echoes the URL', () => {
