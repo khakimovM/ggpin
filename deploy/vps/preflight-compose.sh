@@ -176,7 +176,7 @@ EOF
     while IFS=$'\t' read -r _ _ src file target; do
       [ -n "$src" ] || continue
       sg="$sg $src"
-      [ "$file" = "$SECRETS_DIR/$(secret_host_file "$src")" ] || fail "$svc secret $src comes from '$file', expected $SECRETS_DIR/$(secret_host_file "$src")"
+      [ "$file" = "$SECRETS_DIR/$(secret_host_file "$src")" ] || secret_unset_ok "$src" "$file" || fail "$svc secret $src comes from '$file', expected $SECRETS_DIR/$(secret_host_file "$src")"
       case "$target" in -|"/run/secrets/$src") ;; *) fail "$svc secret $src is mounted at '$target', expected /run/secrets/$src" ;; esac
     done <<EOF
 $(fx SECRET "$svc")

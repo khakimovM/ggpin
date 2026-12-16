@@ -102,9 +102,6 @@ const REFUSED = {
   worker: [
     ...INLINE_KEYS,
     'BUYPIN_API_KEY',
-    // Compose alone may set it (as TON_WITNESS_API_KEY_FILE). Remove this line in the change that adds
-    // the buypin_api_key secret to compose.prod.yml; until then BUYPIN_MODE stays off in production.
-    'BUYPIN_API_KEY_FILE',
     'BANK_FEED_API_HASH',
     'BANK_FEED_SESSION_ENC',
     'BANK_FEED_ENC_KEY_FILE',

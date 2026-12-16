@@ -62,6 +62,7 @@ jobs:
       - name: Preflight stub tests
         run: |
           bash deploy/vps/preflight-witness-test.sh
+          bash deploy/vps/preflight-buypin-test.sh
       - run: npm ci
       - run: npm run verify
   # The API, worker, flow and DB e2e suites. Each entry has its own Postgres and Redis, so entries

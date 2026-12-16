@@ -33,13 +33,25 @@ env_value() {
 }
 # The Docker secrets (names under /run/secrets) and the host file each one comes from.
 # + the P11-S8/S9 secrets of deploy/monitor/compose.monitor.yml and deploy/backup/compose.backup.yml.
-SECRET_NAMES="postgres_password redis_users_acl wallet_enc_key fragment_session_enc_key ton_witness_api_key bank_feed_enc_key ops_bot_token deadman_host_url backup_pgpass restic_password backup_s3_credentials deadman_backup_url"
+SECRET_NAMES="postgres_password redis_users_acl wallet_enc_key fragment_session_enc_key ton_witness_api_key buypin_api_key bank_feed_enc_key ops_bot_token deadman_host_url backup_pgpass restic_password backup_s3_credentials deadman_backup_url"
 secret_host_file() { case "$1" in redis_users_acl) echo redis_users.acl ;; *) echo "$1" ;; esac; }
 is_secret_host_file() {
-  case "$1" in postgres_password|redis_users.acl|wallet_enc_key|fragment_session_enc_key|ton_witness_api_key|bank_feed_enc_key) return 0 ;; esac
+  case "$1" in postgres_password|redis_users.acl|wallet_enc_key|fragment_session_enc_key|ton_witness_api_key|buypin_api_key|bank_feed_enc_key) return 0 ;; esac
   case "$1" in ops_bot_token|deadman_host_url|backup_pgpass|restic_password|backup_s3_credentials|deadman_backup_url) return 0 ;; esac
   return 1
 }
+# BuyPin (D-108) is the one optional secret: compose mounts /dev/null for it until compose.env sets
+# BUYPIN_API_KEY_SOURCE. That is right only while the supplier is off: no uncommented worker.env line
+# names BUYPIN_MODE (the default is off) or every such line is exactly BUYPIN_MODE=off.
+buypin_off() {
+  [ -r "$ENV_DIR/worker.env" ] || return 1
+  ! grep -v -E '^[[:space:]]*#' "$ENV_DIR/worker.env" | grep -F BUYPIN_MODE \
+    | grep -q -v -x -E "BUYPIN_MODE=(off|\"off\"|'off')?[[:space:]]*"
+}
+# $1 = the secret's name, $2 = the host path it comes from.
+secret_unset_ok() { [ "$1" = buypin_api_key ] && [ "$2" = /dev/null ] && buypin_off; }
+# The secret names $1 of a worker started before buypin_api_key was in compose: fine while it is off.
+secret_names_old_ok() { [ "$2" = worker ] && [ "buypin_api_key $1" = "$(expected_secrets worker)" ] && buypin_off; }
 # Shared by preflight-compose, runtime, access, roles and live (one definition each).
 words() { tr ' ' '\n' | sed '/^$/d' | sort | tr '\n' ' ' | sed 's/ $//'; }
 # The uid:gid each compose service must run as (H-1). proxy, worker, bankfeed, migrate, postgres and
@@ -68,7 +80,7 @@ COMPOSE_USER_REQUIRED="proxy worker bankfeed migrate postgres redis monitor back
 # session key only with bankfeed (D-76, docs/10).
 expected_secrets() {
   case "$1" in
-    worker) echo "fragment_session_enc_key ton_witness_api_key wallet_enc_key" ;;
+    worker) echo "buypin_api_key fragment_session_enc_key ton_witness_api_key wallet_enc_key" ;;
     bankfeed) echo "bank_feed_enc_key" ;;
     postgres) echo "postgres_password" ;;
     redis) echo "redis_users_acl" ;;
@@ -128,7 +140,7 @@ env_name_bad() {
 }
 
 # Mount sources that reach the secrets or env directory (SA N-1, P-1): the source is that directory,
-# lies under it, or is an ancestor of it (/etc, /). Only the secret files (six core + six S8/S9)
+# lies under it, or is an ancestor of it (/etc, /). Only the secret files (seven core + six S8/S9)
 # may be mounted from there; anything else is an operator error. Paths are compared after readlink
 # -f (P-2), so a symlink to the secrets directory counts; a path that does not resolve is compared
 # as given.
@@ -158,7 +170,7 @@ ggpin_repos() {
 # ---------------------------------------------------------------------------------------------
 section "Running ggpin containers (any project name or compose file: CR #1, SA B-1)"
 # A container is ggpin's when ANY of: one of its compose files is compose.prod.yml; its image carries
-# uz.ggpin.worker-roles; it mounts a secret of SECRET_NAMES (six core + six S8/S9, by target or host file); its image is
+# uz.ggpin.worker-roles; it mounts a secret of SECRET_NAMES (seven core + six S8/S9, by target or host file); its image is
 # a ggpin repository of compose.env. A dev stack (ggpin-platform, docker-compose.yml) is none of them.
 GGPIN_CONTAINERS=""
 if have docker; then
