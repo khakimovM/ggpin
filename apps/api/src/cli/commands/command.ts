@@ -91,7 +91,10 @@ export function flag(p: Parsed, name: string): boolean {
  * client's when there is one (S8-L5): a typed --ip cannot replace it, and a different one is
  * refused so a wrong audit line is never written. The OS account always goes with it.
  */
-export function actorOf(ctx: CliContext, p: Parsed): { reason: string; actor: CardAdminActor } {
+export function actorOf(
+  ctx: Pick<CliContext, 'session'>,
+  p: Parsed,
+): { reason: string; actor: CardAdminActor } {
   const typed = text(p, 'ip');
   const ssh = ctx.session.sshIp;
   if (ssh !== null && typed !== undefined && typed !== ssh) {

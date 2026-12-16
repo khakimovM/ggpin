@@ -48,6 +48,16 @@ Ro‘yxat kodda (`apps/worker/src/adapters/buypin/buypin-games.ts`); undan tashq
 **`Sku.supplierSku`:** `<o‘yin kaliti>/<mahsulot id>`, masalan `pubg-mobile-buykos-v2/60uc`,
 `mobile-legends-global/13`. Boshqa shakl yoki boshqa o‘yin — paketga narx yozilmaydi.
 
+**Katalogga kiritilganlari** (nofaol, `catalog-games` buyrug‘i, docs/03 «Seed»): 9 o‘yin, 68 paket. Kodlar 2026-12-16 da ochiq javobdan
+qayta tekshirilgan, o‘zgarmagan. Kiritilmagan ro‘yxatlar:
+
+- `pubg-mobile-r2` — oddiy UC yo‘q, faqat Prime, «First Purchase» va material to‘plamlari.
+- `oxide` — «125 + 20 WEB BONUS» qaysi valyuta ekani yozilmagan; BuyPin’dan so‘raladi.
+
+ID uzunligi BuyPin hujjatida hech bir o‘yin uchun yozilmagan. Shakl faqat raqam qabul qiladi: PUBG Mobile 8–12 xona (tasdiqlangan dizayn matni),
+qolganlari 1–32 (cheklov yo‘q degani). Egasining qarori (2026-12-16): shunday qoladi, ID’ni to‘lovdan oldin BuyPin tekshiruvi tasdiqlaydi. ID’da harf
+bo‘lsa, forma uni hozir qabul qilmaydi: kalit ulangach har o‘yin haqiqiy ID bilan tekshiriladi (docs/03 «Seed», `--sync-form`).
+
 ## 3. Ishlatiladigan so‘rovlar
 
 | So‘rov                                | Nima uchun                       | Chegara (bizda)     |
