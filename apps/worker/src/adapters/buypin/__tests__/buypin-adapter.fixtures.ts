@@ -47,7 +47,7 @@ export function setup(...replies: readonly Reply[]) {
   const limiter = new BuypinRateLimiter();
   const client = new BuypinClient(http, limiter);
   const ended = jest.fn((_end: PurchaseEnd) => undefined);
-  const buying = jest.fn((_cost: bigint) => ended);
+  const buying = jest.fn((_cost: bigint, _userId: string) => ended);
   const covers = jest.fn((_cost: bigint) => Promise.resolve(true));
   const adapter = new BuypinAdapter({
     client,

@@ -1539,7 +1539,7 @@
       "AUTH": "API kalit rad etildi",
       "SHAPE": "javob shakli notanish",
       "UNREACHABLE": "uzoq vaqtdan beri javob bermayapti",
-      "PURCHASE": "hisob joyida, lekin xaridlar ketma-ket rad etilyapti"
+      "PURCHASE": "hisob joyida, lekin xaridlar ketma-ket rad etilyapti yoki aniq javobsiz qolyapti"
     },
     "supplierTariff": {
       "RESELLER": "Reseller tarifi",

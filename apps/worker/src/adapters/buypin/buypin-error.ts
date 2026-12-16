@@ -14,7 +14,9 @@ export type BuypinErrorCode =
   | 'REFUSED'
   | 'NOT_FOUND'
   | 'SERVER'
-  | 'SHAPE';
+  | 'SHAPE'
+  // The order list was read, but none of our own orders is in it: it is not (all of) our list.
+  | 'LIST_NOT_OURS';
 
 /** A fixed code: never the URL, the key, the player id or the answer's text. */
 export class BuypinError extends Error {

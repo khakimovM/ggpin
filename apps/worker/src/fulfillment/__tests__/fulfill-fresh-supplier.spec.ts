@@ -42,6 +42,8 @@ async function run(options: {
   /** The supplier left an earlier `send` unclear a moment ago. */
   paused?: boolean;
   queuedAt?: Date;
+  /** The customer has too many unresolved orders there already. */
+  reviewsFull?: boolean;
   prepare?: () => Promise<unknown>;
 }) {
   const prepared = {
@@ -68,6 +70,9 @@ async function run(options: {
   const createSending = jest.fn((_input: NewAttempt) =>
     Promise.resolve(options.created ?? ({ kind: 'CREATED', attempt: attempt() } as const)),
   );
+  const customerReviewsFull = jest.fn((..._args: unknown[]) =>
+    Promise.resolve(options.reviewsFull ?? false),
+  );
   const pay = jest.fn(() => Promise.resolve('DONE'));
   const send = jest.fn((_notices: readonly { alert?: string }[]) => Promise.resolve());
   const pick = jest.fn((..._args: unknown[]) => Promise.resolve(adapter));
@@ -77,7 +82,7 @@ async function run(options: {
       heldAtMs: () => Promise.resolve(0),
       queuedAt: () => Promise.resolve(options.queuedAt ?? new Date()),
     },
-    { createSending },
+    { createSending, customerReviewsFull },
     { lastOwnerRelease: () => Promise.resolve(null) },
     { pick },
     {},
@@ -91,7 +96,7 @@ async function run(options: {
     new Set<string>(),
   ] as unknown as ConstructorParameters<typeof FreshAttempt>;
   const step = await new FreshAttempt(...deps).run(order, options.previous ?? [], false);
-  return { step, hold, prepare, createSending, pay, send, pick };
+  return { step, hold, prepare, createSending, customerReviewsFull, pay, send, pick };
 }
 
 it('the first attempt is committed with the daily limit, then paid', async () => {
@@ -102,6 +107,7 @@ it('the first attempt is committed with the daily limit, then paid', async () =>
       externalRef: `buy-${ORDER}`,
       costMinor: 900_000n,
       supplierDailyMaxMicroUsdt: 7_000_000n,
+      countsCustomerReviews: true,
     }),
   );
   expect(t.pay).toHaveBeenCalledTimes(1);
@@ -134,8 +140,37 @@ it('our reference does not name the order: HELD (the unique key could not stop a
 
 it('a supplier with an idempotency key keeps its further attempts', async () => {
   const t = await run({ previous: [attempt({ status: 'FAILED' })], keyed: true });
+  expect(t.createSending).toHaveBeenCalledWith(
+    expect.objectContaining({ countsCustomerReviews: false }),
+  );
   expect(t.createSending).toHaveBeenCalledTimes(1);
   expect(t.pay).toHaveBeenCalledTimes(1);
+});
+
+it('too many unresolved orders of the customer (F-1): HELD before the supplier is asked anything', async () => {
+  const t = await run({ reviewsFull: true });
+  expect(t.customerReviewsFull).toHaveBeenCalledWith('SUP', ORDER);
+  expect(t.hold).toHaveBeenCalledWith(
+    ORDER,
+    'NO_ADAPTER',
+    expect.stringContaining('CUSTOMER_REVIEWS'),
+  );
+  expect(t.prepare).not.toHaveBeenCalled();
+  expect(t.createSending).not.toHaveBeenCalled();
+  // An adapter with an idempotency key (Stars, Premium): the question is not asked.
+  const keyed = await run({ reviewsFull: true, keyed: true });
+  expect(keyed.customerReviewsFull).not.toHaveBeenCalled();
+  expect(keyed.pay).toHaveBeenCalledTimes(1);
+});
+
+it('one that became too many meanwhile (E-1): the SENDING commit refuses, nothing is sent', async () => {
+  const t = await run({ created: { kind: 'CUSTOMER_REVIEWS' } });
+  expect(t.hold).toHaveBeenCalledWith(
+    ORDER,
+    'NO_ADAPTER',
+    expect.stringContaining('CUSTOMER_REVIEWS'),
+  );
+  expect(t.pay).not.toHaveBeenCalled();
 });
 
 it('over the daily limit: HELD LIMIT_DAILY, not paid, and not the TON wallet alert', async () => {

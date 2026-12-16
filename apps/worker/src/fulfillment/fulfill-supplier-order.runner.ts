@@ -42,9 +42,12 @@ import { SupplierReads } from './supplier-reads';
 /**
  * The purchase follows its SENDING commit within moments. A process that slept in between (a frozen
  * container, a suspended host) may find the order already decided by a person who saw nothing at the
- * supplier: from this age on it only looks, it never sends.
+ * supplier: from this age on nothing is sent any more and a person decides.
  */
 export const SEND_WITHIN_MS = 60_000;
+/** What that person reads in the order's history: here it IS known that nothing went out. */
+export const TOO_OLD_NOTE =
+  'fulfill: never sent to the supplier, its attempt was too old (TOO_OLD)';
 
 interface Run {
   readonly context: PrepareContext;
@@ -98,8 +101,11 @@ export class FulfillSupplierOrderRunner {
     const orderId = context.orderId;
     // Asked of the database: the clock of a process that slept proves nothing.
     if ((await this.attempts.ageMs(attempt.id)) >= SEND_WITHIN_MS) {
-      this.logger.error(`order ${orderId}: its attempt is too old to send, only looked for`);
-      return this.find(run);
+      this.logger.error(`order ${orderId}: its attempt is too old to send, nothing was sent`);
+      // Only this run could send it, and did not: an order in the list would be somebody else's.
+      const facts = { supplier: { send: 'TOO_OLD' } };
+      await this.reviewer.review(orderId, attempt.id, 'ADAPTER_ERROR', facts, TOO_OLD_NOTE);
+      return 'DONE';
     }
     let sent: SendResult;
     try {
@@ -107,6 +113,7 @@ export class FulfillSupplierOrderRunner {
         adapter.send(context, prepared, { signal }),
       );
     } catch (error) {
+      this.router.forgetHealth(adapter.code);
       this.pause.sendUnclear(adapter.code);
       await this.noteSend(run, 'THREW', describeErrorForLog(error));
       return this.find(run);

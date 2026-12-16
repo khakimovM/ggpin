@@ -47,6 +47,7 @@ export function failureCause(error: unknown): SupplierDownCause | null {
     case 'AUTH':
       return 'AUTH';
     case 'SHAPE':
+    case 'LIST_NOT_OURS':
     case 'REDIRECT':
     case 'TOO_LARGE':
     case 'NOT_FOUND':

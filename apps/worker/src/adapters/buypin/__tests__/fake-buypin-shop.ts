@@ -16,6 +16,8 @@ export type ShopOrderPlan =
   | 'REFUSED'
   /** Not taken: 403 with BuyPin's own error body, while the account looks fine. */
   | 'FORBIDDEN'
+  /** Not taken: a proxy's HTML 403, while `GET /me` works. */
+  | 'HTML_403'
   /** Not taken, and a 503 that does not say so. */
   | 'DOWN_503'
   /** Taken, and the answer has a shape nobody has seen. */
@@ -82,6 +84,7 @@ export class FakeBuypinShop {
     const plan = this.plans.get(body.user_id) ?? 'OK';
     if (plan === 'REFUSED') return json({ success: false, message: 'their words' }, 422);
     if (plan === 'FORBIDDEN') return json({ success: false, message: 'their words' }, 403);
+    if (plan === 'HTML_403') return json('<html>denied</html>', 403);
     if (plan === 'DOWN_503') return json('<html>busy</html>', 503);
     const order: ShopOrder = {
       order_id: `S1-${String(Date.now())}-${String(this.orders.length)}`,

@@ -21,8 +21,9 @@ const ORDER = {
   lastAttempt: null,
 } as unknown as HeldOrder;
 
-function setup(affords?: (costMinor: bigint) => boolean) {
-  const adapter = { code: 'BUYPIN', supplierOrders: {}, affords };
+function setup(affords?: (costMinor: bigint) => boolean, keyed = false) {
+  const adapter = { code: 'BUYPIN', affords, ...(keyed ? {} : { supplierOrders: {} }) };
+  const customerReviewsFull = jest.fn((..._args: unknown[]) => Promise.resolve(true));
   const pick = jest.fn((..._args: unknown[]) =>
     Promise.resolve(adapter as unknown as FulfillmentAdapter),
   );
@@ -30,6 +31,7 @@ function setup(affords?: (costMinor: bigint) => boolean) {
     pricedBy: () => Promise.resolve('BUYPIN'),
     freshCost: () => Promise.resolve(null),
     supplierSpentLast24h: () => Promise.resolve(0n),
+    customerReviewsFull,
   } as unknown as HeldSourcesRepository;
   const pause = new SupplierPause({ supplierReadPauseMs: 60_000 } as unknown as FulfillTiming);
   pause['logger'].warn = jest.fn();
@@ -39,6 +41,7 @@ function setup(affords?: (costMinor: bigint) => boolean) {
     evidence: new HeldEvidence(sources, router, buildTestEnv(), wallet, pause),
     pause,
     pick,
+    customerReviewsFull,
   };
 }
 
@@ -63,4 +66,13 @@ it('held until our balance at the supplier covers it: not released only to be he
   expect((await evidence.of(order, 1_000))?.route.paused).toBe(true);
   balance = 1_100_000n;
   expect((await evidence.of(order, 1_000))?.route.paused).toBe(false);
+});
+
+it("the customer's unresolved orders are counted as the SENDING commit does (E-1)", async () => {
+  const { evidence, customerReviewsFull } = setup();
+  expect((await evidence.of(ORDER, 1_000))?.route.customerReviews).toBe(true);
+  expect(customerReviewsFull).toHaveBeenCalledWith('BUYPIN', 'o1');
+  const keyed = setup(undefined, true);
+  expect((await keyed.evidence.of(ORDER, 1_000))?.route.customerReviews).toBe(false);
+  expect(keyed.customerReviewsFull).not.toHaveBeenCalled();
 });

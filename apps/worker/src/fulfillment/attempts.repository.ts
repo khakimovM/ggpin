@@ -13,6 +13,7 @@ import {
   type FailHoldResult,
   type NewAttempt,
 } from './attempt-rows';
+import { customerReviewsFull } from './supplier-customer-reviews';
 import { fitsSupplierDailyLimit } from './supplier-spend';
 import {
   duplicatePayload,
@@ -43,6 +44,11 @@ export class AttemptsRepository {
     });
   }
 
+  /** supplier-customer-reviews.ts, without a lock: `createSending` asks again under it. */
+  customerReviewsFull(adapter: string, orderId: string): Promise<boolean> {
+    return customerReviewsFull(this.prisma.client, adapter, orderId);
+  }
+
   /** rules/45 step 5: SENDING is committed before anything is signed or sent. */
   async createSending(input: NewAttempt): Promise<CreateResult> {
     try {
@@ -64,11 +70,17 @@ export class AttemptsRepository {
           return { kind: 'DUPLICATE_PAYLOAD' };
         }
         const { adapter, costMinor, supplierDailyMaxMicroUsdt: dailyMax } = input;
-        if (
-          dailyMax !== null &&
-          !(await fitsSupplierDailyLimit(tx, adapter, costMinor, dailyMax))
-        ) {
-          return { kind: 'SUPPLIER_DAILY_LIMIT' };
+        if (dailyMax !== null) {
+          if (!(await fitsSupplierDailyLimit(tx, adapter, costMinor, dailyMax))) {
+            return { kind: 'SUPPLIER_DAILY_LIMIT' };
+          }
+          // Under the supplier's lock the limit has just taken.
+          if (
+            input.countsCustomerReviews &&
+            (await customerReviewsFull(tx, adapter, input.orderId))
+          ) {
+            return { kind: 'CUSTOMER_REVIEWS' };
+          }
         }
         const attempt = await tx.fulfillmentAttempt.create({
           data: {
@@ -122,12 +134,14 @@ export class AttemptsRepository {
   /**
    * The outcome is unknown: the attempt (when still SENDING / SENT) becomes UNKNOWN and the order
    * NEEDS_REVIEW, in one transaction (plan 6.3). Only the reconciler or an operator leaves it.
+   * `note`: what the operator reads in the order's history instead of "outcome unknown".
    */
   async toReview(
     orderId: string,
     attemptId: string | null,
     reason: OrderStatusReason,
     response: Prisma.InputJsonObject = {},
+    note = `fulfill: outcome unknown (${reason})`,
   ): Promise<boolean> {
     return this.prisma.client.$transaction(async (tx): Promise<boolean> => {
       const order = await lockOrder(tx, orderId);
@@ -150,7 +164,7 @@ export class AttemptsRepository {
         to: 'NEEDS_REVIEW',
         actor: 'system',
         reason,
-        note: `fulfill: outcome unknown (${reason})`,
+        note,
       });
       return true;
     });

@@ -98,7 +98,9 @@ yuboriladi, qolgan hammasi faqat o‘qish. Yadro qoidalari: `docs/06` «Idempote
   deb olingan. Boshqacha bo‘lsa ro‘yxat «o‘qilmadi» (UNAVAILABLE) deb sanaladi va javobi yo‘qolgan buyurtma NEEDS_REVIEW’ga
   boradi: pul yo‘qolmaydi, qo‘l ishi ko‘payadi. Ko‘pi bilan 5 sahifa; oxirigacha o‘qilmagani ham UNAVAILABLE.
 - **TAXMIN tekshiruvi:** ID’si ma’lum buyurtmamiz ro‘yxatda boshqa `product_id` yoki `game_user_id` bilan chiqsa, maydonlarni
-  noto‘g‘ri tushunganmiz: ro‘yxat UNAVAILABLE.
+  noto‘g‘ri tushunganmiz: ro‘yxat UNAVAILABLE. So‘ralgan kunlarda shunday buyurtmamiz bor-u, ro‘yxatda **bittasi ham** chiqmasa — u ham
+  UNAVAILABLE (log’da kodi `LIST_NOT_OURS`, notanish shaklniki `SHAPE`). Hisobga olinmaydi: 5 daqiqadan yangi buyurtma (ro‘yxat kechikishi mumkin) va `date_from` kuniga mintaqa tufayli tushmasligi
+  mumkin bo‘lgani.
 - **TAXMIN:** `date_from` qaysi mintaqada ekani aytilmagan, shuning uchun bir kun oldindan so‘raladi.
 - Bitta mahsulotda faqat o‘yinchilari umumiy o‘yinlar bo‘lishi mumkin (ikki PUBG Mobile ro‘yxati). Boshqacha aralashma —
   nik tekshirilmaydi, mahsulot sotilmaydi.
@@ -138,9 +140,18 @@ DOWN: Reseller yoki Validation tarifi yo‘q/tugagan, 401 yoki BuyPin’ning o�
 `BUYPIN_MIN_BALANCE_MICRO_USDT`, yoki 15 daqiqadan ortiq javob yo‘q. Qisqa uzilish oxirgi yaxshi holatni
 o‘zgartirmaydi.
 
-**Xaridlar rad etilsa** ham DOWN, hisob joyida ko‘rinsa ham: xaridga 401/403 — darhol (sabab `AUTH`), boshqa rad (404, 422, 429)
-ketma-ket 3 marta — sabab `PURCHASE`. Pauza 30 daqiqa, takrorlansa ikkilanib 6 soatgacha; muvaffaqiyatli xarid uni yopadi. Pauzada
-yangi sotuv ham to‘xtaydi, to‘langan buyurtma esa HELD bo‘lib kutadi (NEEDS_REVIEW emas). Worker qayta ishga tushsa pauza unutiladi.
+**Xaridlar o‘tmasa** ham DOWN, hisob joyida ko‘rinsa ham:
+
+- xaridga 401/403 **BuyPin’ning o‘z javobi bo‘lsa** (`success: false`) — darhol, sabab `AUTH`;
+- boshqa rad (404, 422, 429) yoki aniq javob yo‘qligi (5xx, timeout, HTML 403, notanish shakl) — ketma-ket **3 xil mijozda**, sabab
+  `PURCHASE`. Bitta mijozning hamma muvaffaqiyatsiz xaridlari bitta sanaladi: noto‘g‘ri ID’ni takrorlagan mijoz do‘konni to‘xtata olmaydi;
+- pauzadan keyin sanoq noldan boshlanadi, keyingi (uzunroq) pauza uchun **2 xil mijoz** kerak: bitta mijoz uni uzaytira olmaydi.
+
+Hisobni va pauza uzunligini faqat **isbotlangan muvaffaqiyat** nolga tushiradi: xarid javobida BuyPin bergan buyurtma ID’si. Sog‘lom `/me`
+ham, javobi yo‘qolib keyin ro‘yxatdan topilgan buyurtma ham yetarli emas. Mijoz ID’si faqat xotirada turadi, log va alertga yozilmaydi.
+Javobsiz xariddan keyingi yadro pauzasi (30 s – 5 daqiqa, docs/06) esa mijozga qaramaydi.
+
+Pauza 30 daqiqa, takrorlansa ikkilanib 6 soatgacha. Pauzada yangi sotuv ham to‘xtaydi, to‘langan buyurtma esa HELD bo‘lib kutadi (NEEDS_REVIEW emas). Worker qayta ishga tushsa pauza unutiladi.
 
 Egaga: `supplierAdapterDown`, `supplierLowBalance` (bir sabab 6 soatda ko‘pi bilan bir marta, orada tuzalib yana buzilsa ham),
 `supplierTariffExpiring` (tugashiga 3 kun qolganda, kuniga bir marta). Balans miqdori alert va log’da yo‘q.

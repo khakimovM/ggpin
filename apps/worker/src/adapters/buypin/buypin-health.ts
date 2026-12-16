@@ -44,7 +44,7 @@ const NOTHING: BuypinVerdict = { down: [], lowBalance: false, expiring: [] };
  * The BuyPin account watch (D-108 (7)): every few minutes one `GET /me` says whether our plans run
  * and the balance is above BUYPIN_MIN_BALANCE_MICRO_USDT, and the owner is told what is wrong.
  * `health()` is fail closed: OK only while the newest certain answer is a good one and is fresh, and
- * while BuyPin does not keep refusing our purchases (buypin-refusals.ts). It also answers whether the
+ * while our purchases do not keep failing (buypin-refusals.ts). It also answers whether the
  * balance covers one more order (buypin-funds.ts). The balance and the key are never logged.
  */
 @Injectable()
@@ -109,15 +109,19 @@ export class BuypinHealth implements OnApplicationBootstrap, OnModuleDestroy {
     return this.funds.covers(costMicroUsdt);
   }
 
-  /** A purchase is about to leave; the returned function must be told how it ended. */
-  buying(costMicroUsdt: bigint): (end: PurchaseEnd, nowMs?: number) => void {
+  /**
+   * A purchase of this customer's order is about to leave; the returned function must be told how it
+   * ended. Only CREATED is a success: anything else counts towards the pause (buypin-refusals.ts).
+   */
+  buying(costMicroUsdt: bigint, userId: string): (end: PurchaseEnd, nowMs?: number) => void {
     const ended = this.funds.spending(costMicroUsdt);
     return (end, nowMs = Date.now()) => {
       ended(end.kind === 'REFUSED' ? 'REFUSED' : 'CHARGED', nowMs);
       if (end.kind === 'CREATED') return this.refusals.sold();
-      const cause = end.kind === 'REFUSED' ? this.refusals.refused(end.code, nowMs) : null;
+      const keyRefused = end.kind === 'REFUSED' && end.code === 'AUTH';
+      const cause = this.refusals.failed(keyRefused, userId, nowMs);
       if (cause !== null) {
-        this.logger.error(`buypin refuses our purchases (${end.code}): no new order for a while`);
+        this.logger.error(`buypin does not sell to us (${end.code}): no new order for a while`);
         this.tellSoon({ ...NOTHING, down: [cause] }, nowMs);
       }
       // The plan, the key or the balance may be the reason: the next order should not find out too.

@@ -1,37 +1,12 @@
 import { CREATED, REFUSAL, listAnswer, row, statusAnswer } from '../__fixtures__/orders';
-import { BuypinApiKey } from '../../../config/buypin-env';
-import { BuypinClient } from '../buypin-client';
-import { BuypinHttp } from '../buypin-http';
-import { BUYPIN_MAX_ORDER_PAGES, BuypinOrders, type BuypinLookup } from '../buypin-orders';
-import type { BuypinPlayer } from '../buypin-player';
-import { BuypinRateLimiter } from '../buypin-rate-limit';
-import { TEST_KEY, bodyOf, fakeBuypin, json, type Reply } from './buypin-fakes';
+import { BUYPIN_MAX_ORDER_PAGES } from '../buypin-orders';
+import { bodyOf, json, type Reply } from './buypin-fakes';
+import { MLBB, PLAYER, SKU, ordersOver, wanted } from './buypin-orders.fixtures';
 
-const SKU = { game: 'pubg-mobile-buykos-v2', productId: '60uc' } as const;
-const PLAYER: BuypinPlayer = { playerId: '512345678', zone: null };
-const MLBB = { game: 'mobile-legends-global', productId: '86' } as const;
-const SENT = new Date('2026-12-16T10:00:00Z');
-const LATER = new Date('2026-12-16T10:03:00Z');
-
-function ordersOver(...replies: readonly Reply[]) {
-  const { fetch, seen } = fakeBuypin(...replies);
-  const http = new BuypinHttp({ fetch, key: new BuypinApiKey(TEST_KEY) });
-  const limiter = new BuypinRateLimiter();
-  const client = new BuypinClient(http, limiter);
-  return { orders: new BuypinOrders(http, client, limiter), client, limiter, seen };
-}
 const place = (reply: Reply, player = PLAYER, sku: typeof SKU | typeof MLBB = SKU) => {
   const made = ordersOver(reply);
   return made.orders.place(sku, player, 1_000).then((placed) => ({ placed, ...made }));
 };
-const wanted = (over: Partial<BuypinLookup> = {}): BuypinLookup => ({
-  sku: SKU,
-  player: PLAYER,
-  sentAfter: SENT,
-  sentBefore: LATER,
-  known: [],
-  ...over,
-});
 const find = (...replies: readonly Reply[]) => ordersOver(...replies).orders.candidates(wanted());
 
 describe('the purchase', () => {
@@ -244,54 +219,5 @@ describe('the order list', () => {
     expect(await mine(2001)).toEqual(['S1-8F2KQ7']);
     expect(await mine('2002')).toEqual([]);
     await expect(mine(null)).rejects.toThrow('SHAPE');
-  });
-});
-
-describe('our orders with a known id prove that the list says what we think', () => {
-  const known = {
-    orderId: 'S1-KNOWN',
-    sku: { game: 'pubg-mobile-r2', productId: '325uc' },
-    player: { playerId: '777', zone: null },
-    sentAt: SENT,
-  } as const;
-  const theirs = (patch: Record<string, unknown> = {}) =>
-    row({
-      order_id: 'S1-KNOWN',
-      product_id: '325uc',
-      game_user_id: '777',
-      created_at: '2026-12-16T10:00:20Z',
-      ...patch,
-    });
-  const look = (shown: Record<string, unknown>) =>
-    ordersOver(json(listAnswer([shown]))).orders.candidates(wanted({ known: [known] }));
-
-  it('shown as we bought it: the list is believed', async () => {
-    expect(await look(theirs())).toEqual([]);
-  });
-
-  it.each([
-    ['another pack (a number of their own)', { product_id: 8841 }],
-    ['another player (their user id?)', { game_user_id: '42' }],
-    ['no player', { game_user_id: null }],
-    ['a time long before we sent it', { created_at: '2026-12-16T09:49:59Z' }],
-    ['a time long after it', { created_at: '2026-12-16T10:12:01Z' }],
-    ['a time without a zone', { created_at: '2026-12-16 10:00:20' }],
-  ])('shown with %s: not readable, never "not there"', async (_name, patch) => {
-    await expect(look(theirs(patch))).rejects.toThrow('SHAPE');
-  });
-
-  it('a zone game: another zone is another account', async () => {
-    const zoned = {
-      ...known,
-      sku: MLBB,
-      player: { playerId: '777', zone: '2001' },
-    };
-    const shown = (zone: unknown) =>
-      ordersOver(
-        json(listAnswer([theirs({ product_id: '86', game_zone_id: zone })])),
-      ).orders.candidates(wanted({ known: [zoned] }));
-    expect(await shown(2001)).toEqual([]);
-    await expect(shown('2002')).rejects.toThrow('SHAPE');
-    await expect(shown(null)).rejects.toThrow('SHAPE');
   });
 });

@@ -250,7 +250,8 @@ describe('what would be refused is not sent', () => {
 
   it.each([
     ['a refused key stops the next order at once', 'FORBIDDEN', 1, 'AUTH'],
-    ['three refusals in a row stop the fourth', 'REFUSED', 3, 'PURCHASE'],
+    ['three refused customers stop the fourth', 'REFUSED', 3, 'PURCHASE'],
+    ['three unanswered customers stop the fourth (D-1)', 'HTML_403', 3, 'PURCHASE'],
   ] as const)('%s: HELD, not NEEDS_REVIEW', async (_name, plan, costs, cause) => {
     const worker = await b.boot();
     const before = b.shop.purchases;

@@ -45,6 +45,8 @@ export interface NewAttempt {
    * TON-paid one, whose daily limit is the TON module's own (at signing).
    */
   readonly supplierDailyMaxMicroUsdt: bigint | null;
+  /** A supplier without an idempotency key: the customer's unresolved orders there are counted. */
+  readonly countsCustomerReviews: boolean;
 }
 
 export type CreateResult =
@@ -56,7 +58,9 @@ export type CreateResult =
   /** Another order's live attempt or transfer carries the same TON payload (SA M-2). */
   | { readonly kind: 'DUPLICATE_PAYLOAD' }
   /** The supplier's rolling 24 h limit would be exceeded (D-108 (7)). */
-  | { readonly kind: 'SUPPLIER_DAILY_LIMIT' };
+  | { readonly kind: 'SUPPLIER_DAILY_LIMIT' }
+  /** The customer has too many unresolved orders at this supplier (supplier-customer-reviews.ts). */
+  | { readonly kind: 'CUSTOMER_REVIEWS' };
 
 export type FailHoldResult =
   | { readonly kind: 'HELD'; readonly eventId: string }

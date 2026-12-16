@@ -38,6 +38,7 @@ async function inReview(rec: Reconciler, outcome: 'COMPLETED' | 'FAILED', named 
     purchaseTiyin: -GAME_PRICE_TIYIN,
     tonPayloadHash: null,
     supplierDailyMaxMicroUsdt: null,
+    countsCustomerReviews: true,
   });
   if (created.kind !== 'CREATED') throw new Error(`no attempt: ${created.kind}`);
   const entry = script.gameOrders.add({

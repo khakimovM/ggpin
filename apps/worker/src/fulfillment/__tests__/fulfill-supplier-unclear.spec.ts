@@ -1,7 +1,7 @@
 import { Logger } from '@nestjs/common';
 import type { SendResult } from '../../adapters/fulfillment-adapter';
 import { SupplierNotAskedError, type SupplierConfirmResult } from '../../adapters/supplier-orders';
-import { SEND_WITHIN_MS } from '../fulfill-supplier-order.runner';
+import { SEND_WITHIN_MS, TOO_OLD_NOTE } from '../fulfill-supplier-order.runner';
 import { ORDER, REF, delivered, found, sent, setup } from './supplier-order-fakes';
 
 // D-108, the supplier that cannot be understood: an answer about another order, an unclear `send`,
@@ -175,26 +175,35 @@ describe('reads that fail', () => {
   });
 });
 
-describe('an attempt that was not sent right after its commit (audit L-5)', () => {
-  it.each([
-    [SEND_WITHIN_MS - 1, 1],
-    [SEND_WITHIN_MS, 0],
-  ])('%d ms old: %d purchases', async (ageMs, purchases) => {
-    const t = setup({ ageMs, lookup: () => found() });
+describe('an attempt that was not sent right after its commit (audit L-5, D-3)', () => {
+  it('a moment before the limit it is still sent', async () => {
+    const t = setup({ ageMs: SEND_WITHIN_MS - 1 });
     await t.fresh();
-    expect(t.send).toHaveBeenCalledTimes(purchases);
-    expect(t.lookup).toHaveBeenCalledTimes(1 - purchases);
+    expect(t.send).toHaveBeenCalledTimes(1);
+  });
+
+  it('too old: never sent, marked so, and no order of the list is taken for it', async () => {
+    const t = setup({ ageMs: SEND_WITHIN_MS, lookup: () => found('ORD-9') });
+    await expect(t.fresh()).resolves.toBe('DONE');
+    expect(t.send).not.toHaveBeenCalled();
+    expect(t.lookup).not.toHaveBeenCalled();
+    expect(t.bind).not.toHaveBeenCalled();
+    const facts = { supplier: { send: 'TOO_OLD' } };
+    expect(t.review.mock.calls).toEqual([[ORDER, 'att-1', 'ADAPTER_ERROR', facts, TOO_OLD_NOTE]]);
   });
 });
 
 describe('the health the router remembers', () => {
   const proof = { kind: 'MANUAL', evidence: 'refused', reason: 'refused' } as const;
-  it.each<[string, SendResult, number]>([
+  it.each<[string, SendResult | Error, number]>([
     ['an order', { status: 'SENT', externalRef: REF, supplierOrderId: 'ORD-1' }, 0],
     ['a refusal', { status: 'NOT_SENT', proof }, 1],
     ['no clear answer', { status: 'UNKNOWN' }, 1],
+    ['a throw', new Error('cut off'), 1],
   ])('%s: forgotten only when nothing was bought', async (_name, answer, times) => {
-    const t = setup({ send: () => Promise.resolve(answer) });
+    const t = setup({
+      send: () => (answer instanceof Error ? Promise.reject(answer) : Promise.resolve(answer)),
+    });
     await t.fresh();
     expect(t.forgetHealth.mock.calls).toEqual(Array.from({ length: times }, () => ['SUP']));
   });
