@@ -20,7 +20,7 @@ export function EnvBadge({ label, className }: { label: EnvLabel; className?: st
         className,
       )}
     >
-      {t(`admin.env.${label}`)}
+      <span className="truncate">{t(`admin.env.${label}`)}</span>
     </span>
   );
 }
