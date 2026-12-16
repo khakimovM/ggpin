@@ -1,6 +1,6 @@
 import type { AdminProductDetailResponse } from '@repo/shared';
 import { Button, DataTable, FOCUS_RING, Icon, cn, type DataTableColumn } from '@repo/ui';
-import { PackageX, Pencil, Plus } from 'lucide-react';
+import { PackageX, Pencil, Percent, Plus } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslations } from 'use-intl';
 import { formatBps, formatCount } from '../../lib/format';
@@ -8,6 +8,7 @@ import { ListEmpty } from '../common/ListStates';
 import { MoneyCell } from '../common/MoneyCell';
 import { Panel } from '../common/Panel';
 import { Tag } from '../common/Tag';
+import { MarkupAllDialog } from './MarkupAllDialog';
 import { SkuEditDialog } from './SkuEditDialog';
 
 type Sku = AdminProductDetailResponse['skus'][number];
@@ -21,11 +22,15 @@ interface Props {
   canCreate: boolean;
   /** Edit a package: `catalog.skuUpdate`. */
   canEdit: boolean;
+  /** One markup for every formula package: `catalog.productMarkup`. */
+  canMarkup: boolean;
 }
 
 /** The packages of a product (AdminOps.dc.html «SKU jadvali»): pick one, edit, add. */
-export function SkuTable({ product, selectedId, onSelect, canCreate, canEdit }: Props) {
+export function SkuTable({ product, selectedId, onSelect, canCreate, canEdit, canMarkup }: Props) {
   const t = useTranslations();
+  const [markingUp, setMarkingUp] = useState(false);
+  const hasFormula = product.skus.some((sku) => sku.fixedPriceTiyin === null);
   // undefined: no dialog; null: a new package; a SKU: its edit.
   const [editing, setEditing] = useState<Sku | null | undefined>(undefined);
   const columns: DataTableColumn<Sku>[] = [
@@ -130,10 +135,19 @@ export function SkuTable({ product, selectedId, onSelect, canCreate, canEdit }: 
       title={t('admin.catalog.sku.title')}
       aside={
         canCreate ? (
-          <Button type="button" variant="outline" size="sm" onClick={() => setEditing(null)}>
-            <Icon icon={Plus} size={14} />
-            {t('admin.catalog.sku.add')}
-          </Button>
+          // Two buttons: they wrap under each other beside the title on a phone.
+          <div className="flex min-w-0 flex-wrap justify-end gap-2">
+            {canMarkup && hasFormula ? (
+              <Button type="button" variant="outline" size="sm" onClick={() => setMarkingUp(true)}>
+                <Icon icon={Percent} size={14} />
+                {t('admin.catalog.markupAll.open')}
+              </Button>
+            ) : null}
+            <Button type="button" variant="outline" size="sm" onClick={() => setEditing(null)}>
+              <Icon icon={Plus} size={14} />
+              {t('admin.catalog.sku.add')}
+            </Button>
+          </div>
         ) : (
           <span className="text-[11px] leading-[14px] font-semibold text-foreground-muted">
             {t('admin.catalog.preview.pick')}
@@ -154,6 +168,7 @@ export function SkuTable({ product, selectedId, onSelect, canCreate, canEdit }: 
         loadingLabel={t('admin.states.loading')}
         empty={<ListEmpty icon={PackageX} title={t('admin.catalog.sku.empty')} />}
       />
+      <MarkupAllDialog product={product} open={markingUp} onOpenChange={setMarkingUp} />
       {editing === undefined ? null : (
         <SkuEditDialog
           key={editing?.id ?? 'new'}

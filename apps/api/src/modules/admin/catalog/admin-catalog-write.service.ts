@@ -7,10 +7,7 @@ import {
   type AdminSkuCreateBody,
   type AdminSkuUpdateBody,
 } from '@repo/shared';
-import { checkedReason } from '../../../common/admin/admin-input';
-import { checkedAuditActor, type AdminActor } from '../../../common/admin/audit-actor';
-import { confirmActorInTx, type ActorAfter } from '../../../common/admin/audit-actor.check';
-import { runActorTransaction } from '../../../common/admin/admin-transaction';
+import type { AdminActor } from '../../../common/admin/audit-actor';
 import { CLOCK, type Clock } from '../../../common/clock/clock';
 import { AppError } from '../../../common/exceptions/app-error';
 import type { Db } from '../../../infra/prisma/db';
@@ -24,6 +21,11 @@ import {
 import { ReviewEffects } from '../../payments/review-effects';
 import * as skuCode from './admin-catalog-sku-step-up';
 import {
+  runCatalogWrite,
+  type CatalogAlerts,
+  type CatalogWriteFrame,
+} from './admin-catalog-write.frame';
+import {
   AdminCatalogWriteRepository,
   type CatalogWriteStore,
   type LockedProduct,
@@ -36,7 +38,6 @@ import {
   checkPricingFields,
   checkRouteForActivation,
   optionalTiyin,
-  raisesAlert,
 } from './admin-catalog-write.rules';
 import {
   categoryFields,
@@ -46,9 +47,6 @@ import {
   type CatalogResults,
   CatalogResultBuilder,
 } from './admin-catalog-write.results';
-
-/** The owners' alert after a commit (`ReviewEffects.adminAction` never throws). */
-export type CatalogAlerts = Pick<ReviewEffects, 'adminAction'>;
 
 /**
  * The six catalog writes of the admin panel (docs/04 «Katalog», D-63 (8), plan S8a), OWNER only.
@@ -70,13 +68,15 @@ export type CatalogAlerts = Pick<ReviewEffects, 'adminAction'>;
 @Injectable()
 export class AdminCatalogWriteService {
   private readonly results: CatalogResultBuilder;
+  private readonly frame: CatalogWriteFrame;
 
   constructor(
     @Inject(AdminCatalogWriteRepository) private readonly repo: CatalogWriteStore,
-    @Inject(ReviewEffects) private readonly alerts: CatalogAlerts,
-    @Inject(CLOCK) private readonly clock: Clock,
+    @Inject(ReviewEffects) alerts: CatalogAlerts,
+    @Inject(CLOCK) clock: Clock,
   ) {
     this.results = new CatalogResultBuilder(repo);
+    this.frame = { repo, alerts, clock };
   }
 
   updateCategory(actor: AdminActor, id: string, body: AdminCategoryUpdateBody) {
@@ -250,39 +250,12 @@ export class AdminCatalogWriteService {
     return product;
   }
 
-  /**
-   * One transaction: the actor re-read first, then the work; `audit` writes the one row. After
-   * the commit, an audited price or availability change raises the owners' alert.
-   */
-  private async write<R>(
+  private write<R>(
     actor: AdminActor,
     reason: string | undefined,
     work: (tx: Db, audit: AuditWriter) => Promise<R>,
   ): Promise<R> {
-    const checked = checkedAuditActor(actor);
-    const why = reason === undefined ? undefined : checkedReason(reason);
-    const now = this.clock.now();
-    const done = await runActorTransaction(this.repo, checked, async (tx) => {
-      // Per attempt: only an audit row written in the committed transaction raises the alert.
-      const raised = { alert: false };
-      const who: ActorAfter = await confirmActorInTx(tx, checked, now);
-      const audit: AuditWriter = (diff, target, coded = false) => {
-        raised.alert = raisesAlert(diff, coded);
-        return this.repo.createAudit(tx, {
-          id: actor.request.auditId,
-          actorId: actor.adminId,
-          ip: actor.ip,
-          ...target,
-          before: diff.before,
-          after: { ...diff.after, ...who },
-          reason: why,
-        });
-      };
-      const result = await work(tx, audit);
-      return { result, alert: raised.alert };
-    });
-    if (done.alert) await this.alerts.adminAction(actor.request.auditId);
-    return done.result;
+    return runCatalogWrite(this.frame, actor, reason, work);
   }
 
   private result(

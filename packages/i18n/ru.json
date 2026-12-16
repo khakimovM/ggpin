@@ -1310,6 +1310,7 @@
     "NOT_FOUND": "Не найдено.",
     "IDEMPOTENCY_CONFLICT": "Этот ключ запроса уже использован с другими данными.",
     "ORDER_STATE_CONFLICT": "Статус заказа изменился. Обновите страницу.",
+    "CATALOG_CHANGED": "Пакеты товара за это время изменились, ничего не записано. Проверьте список ещё раз и запросите новый код.",
     "QUOTE_EXPIRED": "Срок действия цены истёк. Обновите цену и попробуйте снова.",
     "QUOTE_ALREADY_USED": "Заказ по этой цене уже создан. Проверьте свои заказы.",
     "PAYLOAD_TOO_LARGE": "Размер запроса слишком велик.",
@@ -1419,6 +1420,7 @@
           "quantity": "Количество: {value}",
           "supplierSku": "SKU поставщика: {value}",
           "markup": "Наценка: {value}%",
+          "markupPackages": "Изменится пакетов: {count}",
           "minMargin": "Минимальная маржа: {value}",
           "fixedPrice": "Фиксированная цена: {value}",
           "active": "Пакет сразу активен",
@@ -1458,6 +1460,7 @@
           "revoke": "Завершение сессии"
         },
         "catalog": {
+          "productMarkup": "Одна наценка на все пакеты товара",
           "skuCreate": "Новый пакет",
           "skuUpdate": "Изменение цены или размера пакета"
         },
@@ -1476,7 +1479,8 @@
       "failed": "не выполнено, завершилось ошибкой"
     },
     "adminActionDetail": {
-      "FX_SET": "FX_SET {pair}: {from} → {to} ({bps} б.п.)"
+      "FX_SET": "FX_SET {pair}: {from} → {to} ({bps} б.п.)",
+      "PRODUCT_MARKUP": "PRODUCT_MARKUP {name}: новая наценка {percent}%, изменено пакетов: {count}"
     },
     "limitReason": {
       "DAILY_LIMIT": "для всех аккаунтов: {cap} в сутки",

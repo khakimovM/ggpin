@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { AdminPricePreviewResponseSchema, QuoteResponseSchema } from '@repo/shared';
 import { RedisService } from '../../../infra/redis/redis.service';
 import { RecipientTokenStore, recipientTokenKey } from '../../recipients/recipient-token.store';
@@ -101,6 +102,24 @@ describe('admin catalog writes vs quotes and the price preview (S8a)', () => {
     expect(await t.db().quote.findUniqueOrThrow({ where: { id: locked.quoteId } })).toEqual(
       lockedRow,
     );
+  });
+
+  it('one markup for the whole product: an open quote keeps its price, a new quote takes the new one', async () => {
+    const open = QuoteResponseSchema.parse(dataOf(await quote()));
+    expect(open.priceTiyin).toBe('1500000');
+    const openRow = await t.db().quote.findUniqueOrThrow({ where: { id: open.quoteId } });
+
+    const bound = { markupBps: 1000, packages: [{ id: rows.skuId, markupBps: 2000 }] };
+    const targetId = rows.productId;
+    const otp = await kit.code(owner, { action: 'catalog.productMarkup', targetId, ...bound });
+    const body = { ...bound, reason: 'O‘yinlar ustamasi 10 foiz', otp };
+    const saved = await cat.send(owner, 'POST', `products/${targetId}/markup`, body, randomUUID());
+    expect(dataOf(saved)).toMatchObject({ changedCount: 1, applied: true });
+
+    // 1 250 000 x 1.10
+    const fresh = QuoteResponseSchema.parse(dataOf(await quote()));
+    expect(fresh.priceTiyin).toBe('1375000');
+    expect(await t.db().quote.findUniqueOrThrow({ where: { id: open.quoteId } })).toEqual(openRow);
   });
 
   it('a minimum-margin edit is previewed and saved alike (tiyin string, rounded up to whole so‘m)', async () => {

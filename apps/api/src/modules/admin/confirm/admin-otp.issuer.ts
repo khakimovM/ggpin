@@ -29,6 +29,8 @@ export interface AdminOtpSubjectRef {
   readonly admin?: AdminConfirmSubject['admin'];
   /** A package write (K15 A-3): product and package names as the server read them. */
   readonly sku?: AdminConfirmSubject['sku'];
+  /** A write on a whole product (the bulk markup): its name as the server read it. */
+  readonly product?: AdminConfirmSubject['product'];
 }
 
 export interface AdminOtpIssue {
@@ -107,6 +109,7 @@ export class AdminOtpIssuer {
       ...(ref.card === undefined ? {} : { card: ref.card }),
       ...(ref.admin === undefined ? {} : { admin: ref.admin }),
       ...(ref.sku === undefined ? {} : { sku: ref.sku }),
+      ...(ref.product === undefined ? {} : { product: ref.product }),
       ...(user === null ? {} : { user: { username: user.username, telegramId: user.telegramId } }),
     };
   }

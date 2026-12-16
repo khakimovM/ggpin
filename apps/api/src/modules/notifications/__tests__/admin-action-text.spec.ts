@@ -22,6 +22,36 @@ describe('adminActionText', () => {
     );
   });
 
+  const markup = (after: unknown) => ({ action: 'PRODUCT_MARKUP', before: {}, after });
+  const changed = { nameUz: 'PUBG <b>', markupBps: 1050, markups: [{ id: 'a' }, { id: 'b' }] };
+
+  it('PRODUCT_MARKUP: the product, the new percent and the packages changed, in both languages', () => {
+    expect(adminActionText(markup(changed))).toBe(
+      'PRODUCT_MARKUP PUBG <b>: yangi ustama 10.5%, o‘zgargan paketlar: 2 ta',
+    );
+    expect(adminActionText(markup(changed), 'ru')).toBe(
+      'PRODUCT_MARKUP PUBG <b>: новая наценка 10.5%, изменено пакетов: 2',
+    );
+    // The product's name is owner-written text: the alert escapes it, once.
+    const text = translate('uz', 'alerts.bankFeed.adminAction', {
+      action: adminActionText(markup(changed)),
+      actor: 'A',
+      ref: 'audit1',
+    });
+    expect(text).toContain('PRODUCT_MARKUP PUBG &lt;b&gt;: yangi ustama');
+  });
+
+  it.each([
+    ['no row', null],
+    ['no name', { ...changed, nameUz: undefined }],
+    ['a markup that is not bps', { ...changed, markupBps: '1050' }],
+    ['a markup out of range', { ...changed, markupBps: 10_001 }],
+    ['no packages', { ...changed, markups: [] }],
+    ['packages of another shape', { ...changed, markups: 2 }],
+  ])('a PRODUCT_MARKUP row that does not fit (%s) is the bare code', (_name, after) => {
+    expect(adminActionText(markup(after))).toBe('PRODUCT_MARKUP');
+  });
+
   it('any other action, or an FX_SET row that does not fit, is the bare code', () => {
     expect(adminActionText({ action: 'ORDER_RETRY', before: {}, after: {} })).toBe('ORDER_RETRY');
     expect(adminActionText(fx({}, { pair: 'TON_UZS', rate: '1' }))).toBe('FX_SET');

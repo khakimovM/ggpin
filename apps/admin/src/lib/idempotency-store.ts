@@ -35,6 +35,7 @@ export const ADMIN_ACTION_KINDS = [
   'catalog.categoryUpdate',
   'catalog.productUpdate',
   'catalog.productReorder',
+  'catalog.productMarkup',
   'catalog.skuCreate',
   'catalog.skuUpdate',
   'catalog.routeUpdate',

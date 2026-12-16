@@ -53,6 +53,7 @@ const EXPECTED: readonly Row[] = [
   ['catalog.categoryUpdate', 'O', 'NEVER', false, ''],
   ['catalog.productUpdate', 'O', 'NEVER', false, ''],
   ['catalog.productReorder', 'O', 'NEVER', false, ''],
+  ['catalog.productMarkup', 'O', 'ALWAYS', false, ''],
   ['catalog.skuCreate', 'O', 'ALWAYS', false, ''],
   ['catalog.skuUpdate', 'O', 'RULE', false, ''],
   ['catalog.routeUpdate', 'O', 'NEVER', false, ''],

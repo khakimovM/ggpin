@@ -1,5 +1,5 @@
 import { AdminConfirmationBodySchema } from '@repo/shared';
-import { bpsPercent } from '../admin-otp-flags';
+import { bpsPercent } from '../../../../common/i18n/bps-percent';
 import { adminConfirmText } from '../admin-otp.message';
 
 // K15 A-3: the code message of the new actions. A SKU price edit shows every bound price field
@@ -52,6 +52,27 @@ describe('adminConfirmText, K15 A-3 actions', () => {
     expect(text).toContain('Miqdor: 75');
     expect(text).toContain('Ustama: 15.25%');
     expect(text).toContain('Paket nofaol yaratiladi');
+  });
+
+  it('the bulk markup names the product, the percent and how many packages change', () => {
+    const body = AdminConfirmationBodySchema.parse({
+      action: 'catalog.productMarkup',
+      targetId: 'cmproduct00000000000000001',
+      markupBps: 1000,
+      packages: [
+        { id: 'cmsku0000000000000000001', markupBps: 1500 },
+        { id: 'cmsku0000000000000000002', markupBps: 1200 },
+        { id: 'cmsku0000000000000000003', markupBps: 1000 },
+      ],
+    });
+    const subject = { product: { nameUz: 'PUBG <b>', nameRu: 'PUBG ru' } };
+    const uz = adminConfirmText('uz', { code: '123456', body, serverFlags: [], subject });
+    expect(uz).toContain('Amal: Mahsulotning barcha paketlariga bitta ustama qo‘yish');
+    expect(uz).toContain('Obyekt: PUBG &lt;b&gt;');
+    expect(uz).toContain('Ustama: 10%; O‘zgaradigan paketlar: 2 ta');
+    const ru = adminConfirmText('ru', { code: '123456', body, serverFlags: [], subject });
+    expect(ru).toContain('Наценка: 10%; Изменится пакетов: 2');
+    expect(ru).toContain('PUBG ru');
   });
 
   it.each([

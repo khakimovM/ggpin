@@ -27,6 +27,8 @@ export interface AdminConfirmSubject {
     readonly labelUz: string;
     readonly labelRu: string;
   };
+  /** A write on a whole product (the bulk markup). */
+  readonly product?: { readonly nameUz: string; readonly nameRu: string };
 }
 
 const NONE = '—';
@@ -53,6 +55,9 @@ function targetText(locale: Locale, subject: AdminConfirmSubject): string {
     return locale === 'ru'
       ? `${sku.productRu} · ${sku.labelRu}`
       : `${sku.productUz} · ${sku.labelUz}`;
+  }
+  if (subject.product !== undefined) {
+    return locale === 'ru' ? subject.product.nameRu : subject.product.nameUz;
   }
   if (subject.card !== undefined) return `${subject.card.bank} ·${subject.card.last4}`;
   if (subject.admin !== undefined) {

@@ -25,6 +25,7 @@ import {
   AdminSkuQuantitySchema,
   MarkupBpsSchema,
 } from './admin-catalog-schemas';
+import { adminMarkupBoundShape } from './admin-markup-schemas';
 import { AdminSupplierSkuSchema } from './admin-supplier-sku';
 import { AdminTxHashSchema } from './admin-orders-schemas';
 import { AdminResolveProofSchema } from './admin-resolve-proof-schemas';
@@ -170,6 +171,13 @@ export const AdminConfirmationBodySchema = z.discriminatedUnion('action', [
     action: z.literal('catalog.skuCreate'),
     targetId: ResourceIdSchema,
     ...AdminSkuCreateBodySchema.omit({ reason: true, otp: true }).shape,
+  }),
+  // One markup for a product's formula packages (targetId: the product): always the code, bound to
+  // the markup and to the packages as the admin saw them, so it saves nothing else.
+  z.strictObject({
+    action: z.literal('catalog.productMarkup'),
+    targetId: ResourceIdSchema,
+    ...adminMarkupBoundShape,
   }),
 ]);
 export type AdminConfirmationBody = z.infer<typeof AdminConfirmationBodySchema>;

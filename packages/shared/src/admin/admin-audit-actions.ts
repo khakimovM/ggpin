@@ -44,6 +44,8 @@ export const ADMIN_AUDIT_ACTIONS = [
   'CATEGORY_UPDATE',
   'PRODUCT_UPDATE',
   'PRODUCT_REORDER',
+  // one markup for every formula package of a product
+  'PRODUCT_MARKUP',
   'SKU_CREATE',
   'SKU_UPDATE',
   'ROUTE_UPDATE',

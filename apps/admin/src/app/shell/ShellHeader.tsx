@@ -29,12 +29,13 @@ export function ShellHeader() {
   const logout = useLogout();
 
   return (
-    <header className="sticky top-0 z-20 flex h-(--shell-header-h) flex-none items-center gap-3 border-b border-border bg-background/90 px-4 backdrop-blur-md lg:px-6">
-      <EnvBadge label={env.VITE_ENV_LABEL} />
+    <header className="sticky top-0 z-20 flex h-(--shell-header-h) flex-none items-center gap-2 border-b border-border bg-background/90 px-3 backdrop-blur-md sm:gap-3 sm:px-4 lg:px-6">
+      {/* A phone has no room for everything: the initials go, and the badge may be cut short. */}
+      <EnvBadge label={env.VITE_ENV_LABEL} className="min-w-0 shrink" />
       <div className="ml-auto flex flex-none items-center gap-2">
         <ThemeToggle />
         <div
-          className="flex h-[42px] items-center gap-2 rounded-control border-[1.5px] border-border bg-card py-0 pr-2.5 pl-1"
+          className="flex h-[42px] items-center gap-2 rounded-control border-[1.5px] border-border bg-card py-0 pr-2.5 pl-2.5 sm:pl-1"
           aria-label={t('admin.shell.account', {
             name: admin.name,
             role: t(`admin.role.${admin.role}`),
@@ -43,7 +44,7 @@ export function ShellHeader() {
         >
           <span
             aria-hidden="true"
-            className="grid size-8 place-items-center rounded-[9px] bg-primary-soft text-[11px] leading-none font-extrabold text-primary-soft-foreground"
+            className="hidden size-8 place-items-center rounded-[9px] bg-primary-soft text-[11px] leading-none font-extrabold text-primary-soft-foreground sm:grid"
           >
             {initialsOf(admin.name)}
           </span>

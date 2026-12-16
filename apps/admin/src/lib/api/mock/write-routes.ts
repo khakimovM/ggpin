@@ -6,6 +6,7 @@ import { bannerWriteRoutes } from './banners-mock';
 import { adminWriteRoutes } from './write-admins';
 import { broadcastWriteRoutes } from './write-broadcasts';
 import { catalogWriteRoutes } from './write-catalog';
+import { catalogMarkupWriteRoutes } from './write-catalog-markup';
 import { mediaWriteRoutes } from './write-media';
 import { writeKeyRoutes } from './write-keys';
 import { paymentWriteRoutes } from './write-payments';
@@ -15,6 +16,7 @@ export const writeRoutes: readonly MockRoute[] = [
   ...userWriteRoutes,
   ...paymentWriteRoutes,
   ...catalogWriteRoutes,
+  ...catalogMarkupWriteRoutes,
   ...mediaWriteRoutes,
   ...adminWriteRoutes,
   ...broadcastWriteRoutes,

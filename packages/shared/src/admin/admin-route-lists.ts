@@ -42,6 +42,7 @@ export const ADMIN_OTP_PERMISSIONS = Object.freeze([
   'cards.limit',
   'cards.retire',
   'fx.set',
+  'catalog.productMarkup',
   'catalog.skuCreate',
   'catalog.skuUpdate',
   'admins.create',

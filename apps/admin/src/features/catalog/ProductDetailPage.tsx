@@ -93,6 +93,7 @@ function Detail({ product }: { product: AdminProductDetailResponse }) {
             onSelect={(id) => setSearch({ sku: id }, { replace: true })}
             canCreate={act.can('catalog.skuCreate')}
             canEdit={act.can('catalog.skuUpdate')}
+            canMarkup={act.can('catalog.productMarkup')}
           />
           <RouteTable product={product} editable={act.can('catalog.routeUpdate')} />
         </div>

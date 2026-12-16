@@ -50,7 +50,14 @@ function setup(options: Options = {}) {
       }),
     product: () =>
       Promise.resolve(
-        options.product === false ? null : { id: 'p1', nameUz: 'PUBG <b>', nameRu: 'PUBG ru' },
+        options.product === false
+          ? null
+          : {
+              id: 'p1',
+              nameUz: 'PUBG <b>',
+              nameRu: 'PUBG ru',
+              skus: [{ id: SKU, markupBps: options.markupBps ?? 1500, fixedPriceTiyin: null }],
+            },
       ),
   };
   const service = new AdminConfirmService(
@@ -185,6 +192,32 @@ describe('AdminConfirmService K15 A-3', () => {
       code: 'NOT_FOUND',
     });
     expect(unknown.issuer.issue).not.toHaveBeenCalled();
+  });
+
+  it('catalog.productMarkup: a code naming the product; a stale page 409, an unknown product 404', async () => {
+    const asked = body({
+      action: 'catalog.productMarkup',
+      targetId: 'cmproduct00000000000000001',
+      markupBps: 1000,
+      packages: [{ id: SKU, markupBps: 1500 }],
+    });
+    const known = setup();
+    await known.service.create(known.principal, asked);
+    expect(known.issuer.issue).toHaveBeenCalledWith(
+      expect.objectContaining({
+        serverFlags: [],
+        subject: { product: { nameUz: 'PUBG <b>', nameRu: 'PUBG ru' } },
+      }),
+    );
+    const refused = [
+      [setup({ markupBps: 1600 }), 'CATALOG_CHANGED'],
+      [setup({ product: false }), 'NOT_FOUND'],
+      [setup({ role: 'OPERATOR' }), 'NOT_FOUND'],
+    ] as const;
+    for (const [one, code] of refused) {
+      await expect(one.service.create(one.principal, asked)).rejects.toMatchObject({ code });
+      expect(one.issuer.issue).not.toHaveBeenCalled();
+    }
   });
 
   it('the skuUpdate body must name a price field', () => {
