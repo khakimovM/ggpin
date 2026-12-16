@@ -9,9 +9,14 @@ import {
 import { DelayedError, UnrecoverableError, type Job } from 'bullmq';
 import { z } from 'zod';
 import { FulfillEnqueuer } from './fulfill-enqueuer';
+import {
+  FULFILL_ORDER_CONCURRENCY,
+  FulfillLanes,
+  LANE_BUSY_WAIT_MS,
+  type FulfillLane,
+} from './fulfill-lanes';
 import { FulfillOrderService, type RunOutcome } from './fulfill-order.service';
 import { isFinalAttempt } from './fulfill-steps';
-import type { WaitStep } from './run-step';
 
 /** `fulfill-order` payload: the order id only (also the jobId); the order row is the truth. */
 export const fulfillOrderJobSchema = z.strictObject({ orderId: ResourceIdSchema });
@@ -35,7 +40,10 @@ export function isFailedForGood(job: JobLike): boolean {
 
 /**
  * Consumer of `fulfill-order` (jobId = orderId; 5 attempts, exponential 5 s: queues.ts). Thin: the
- * run is FulfillOrderService's. Concurrency 1 in phase 5 (one hot wallet). `lockDuration` is the
+ * run is FulfillOrderService's. Two slots (fulfill-lanes.ts): payouts of the one hot wallet stay
+ * strictly one at a time, and a game order beside them never keeps them waiting; a game order that
+ * finds its lane taken, and any run not begun when the process stops, is delayed like one that waits
+ * for its supplier (no job attempt is used). `lockDuration` is the
  * shared FULFILL_ORDER_LOCK_DURATION_MS (its comment explains why it need not cover the TON wait).
  *
  * End of run (docs/06 "Phase 5 majburiy talablari", safeguard 1): once BullMQ has marked the job
@@ -58,7 +66,7 @@ export function isFailedForGood(job: JobLike): boolean {
  * Logs carry the order id and an error description only (describeErrorForLog), never secrets.
  */
 @Processor(QUEUES.FULFILL_ORDER, {
-  concurrency: 1,
+  concurrency: FULFILL_ORDER_CONCURRENCY,
   lockDuration: FULFILL_ORDER_LOCK_DURATION_MS,
 })
 export class FulfillOrderProcessor extends WorkerHost {
@@ -67,6 +75,7 @@ export class FulfillOrderProcessor extends WorkerHost {
   constructor(
     private readonly service: FulfillOrderService,
     private readonly enqueuer: FulfillEnqueuer,
+    private readonly lanes: FulfillLanes = new FulfillLanes(),
   ) {
     super();
   }
@@ -76,9 +85,11 @@ export class FulfillOrderProcessor extends WorkerHost {
     if (!parsed.success) throw new UnrecoverableError('invalid fulfill-order payload');
     const { orderId } = parsed.data;
     const finalAttempt = isFinalAttempt(job.attemptsMade, job.opts.attempts);
-    let outcome: RunOutcome;
+    let outcome: RunOutcome | null;
     try {
-      outcome = await this.service.run(orderId, { finalAttempt });
+      const run = () => this.service.run(orderId, { finalAttempt });
+      const lane = await this.laneOf(orderId);
+      outcome = await (lane === 'PAYOUT' ? this.lanes.payout(run) : this.lanes.supplier(run));
     } catch (error) {
       const attempt = String(job.attemptsMade + 1);
       this.logger.warn(
@@ -86,23 +97,30 @@ export class FulfillOrderProcessor extends WorkerHost {
       );
       throw error;
     }
-    if (typeof outcome === 'object') return this.delay(job, token, orderId, outcome);
+    if (outcome === null) return this.delay(job, token, LANE_BUSY_WAIT_MS);
+    if (typeof outcome === 'object') {
+      const waitMs = String(outcome.waitMs);
+      this.logger.log(`fulfill-order ${orderId}: with the supplier, next look in ${waitMs} ms`);
+      return this.delay(job, token, outcome.waitMs);
+    }
     this.logger.log(`fulfill-order ${orderId}: ${outcome}`);
     return outcome;
   }
 
+  /** An order whose lane cannot be read runs as before the lanes: its run meets the same database. */
+  private async laneOf(orderId: string): Promise<FulfillLane> {
+    try {
+      return await this.service.laneOf(orderId);
+    } catch (error) {
+      this.logger.warn(`fulfill-order ${orderId}: lane not read: ${describeErrorForLog(error)}`);
+      return 'PAYOUT';
+    }
+  }
+
   /** Always throws: DelayedError tells BullMQ that the job was moved and is not finished. */
-  private async delay(
-    job: JobLike,
-    token: string | undefined,
-    orderId: string,
-    { waitMs }: WaitStep,
-  ): Promise<never> {
+  private async delay(job: JobLike, token: string | undefined, waitMs: number): Promise<never> {
     if (job.moveToDelayed === undefined) throw new Error('the job cannot be delayed');
     await job.moveToDelayed(Date.now() + waitMs, token);
-    this.logger.log(
-      `fulfill-order ${orderId}: with the supplier, next look in ${String(waitMs)} ms`,
-    );
     throw new DelayedError();
   }
 

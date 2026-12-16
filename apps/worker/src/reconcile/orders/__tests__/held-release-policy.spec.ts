@@ -26,7 +26,7 @@ const facts = (over: Partial<HeldFacts> = {}): HeldFacts => ({
 });
 
 const evidence = (over: Partial<ReleaseEvidence> = {}): ReleaseEvidence => ({
-  route: { picked: 'FRAGMENT', issuer: 'FRAGMENT', orderAgeMs: 60_000 },
+  route: { picked: 'FRAGMENT', issuer: 'FRAGMENT', paused: false, orderAgeMs: 60_000 },
   currency: 'TON',
   maxCostMinor: 2n * TON,
   freshCostMinor: TON,
@@ -121,15 +121,28 @@ describe('releaseVerdict', () => {
   });
 
   it('NO_ADAPTER: no healthy route in the order currency keeps every reason', () => {
-    const none = evidence({ route: { picked: null, issuer: 'FRAGMENT', orderAgeMs: 0 } });
+    const none = evidence({
+      route: { picked: null, issuer: 'FRAGMENT', paused: false, orderAgeMs: 0 },
+    });
     for (const reason of RELEASABLE_HELD_REASONS) {
       expect(releaseVerdict(reason, none)).toEqual({ release: false, why: 'noRoute' });
     }
   });
 
+  it('a supplier that gets no new order now keeps every reason (audit Y-4)', () => {
+    const paused = evidence({
+      route: { picked: 'BUYPIN', issuer: 'BUYPIN', paused: true, orderAgeMs: 0 },
+    });
+    for (const reason of RELEASABLE_HELD_REASONS) {
+      expect(releaseVerdict(reason, paused)).toEqual({ release: false, why: 'supplierPaused' });
+    }
+  });
+
   it('Q-8 / item 34: another issuer re-checks only while young: 31 min KEEP, 10 min RELEASE', () => {
     const route = (orderAgeMs: number) =>
-      evidence({ route: { picked: 'FRAGMENT', issuer: 'RESELLER_STARS', orderAgeMs } });
+      evidence({
+        route: { picked: 'FRAGMENT', issuer: 'RESELLER_STARS', paused: false, orderAgeMs },
+      });
     expect(releaseVerdict('NO_ADAPTER', route(31 * 60_000))).toEqual({
       release: false,
       why: 'recheckStale',
@@ -139,9 +152,14 @@ describe('releaseVerdict', () => {
     expect(releaseVerdict('NO_ADAPTER', route(edge - 1))).toEqual({ release: true });
     expect(releaseVerdict('NO_ADAPTER', route(edge)).release).toBe(false);
     // The issuer itself, or a plain handle: no re-check, any age.
-    const own = { picked: 'FRAGMENT', issuer: 'FRAGMENT', orderAgeMs: 99 * 3_600_000 };
+    const own = {
+      picked: 'FRAGMENT',
+      issuer: 'FRAGMENT',
+      paused: false,
+      orderAgeMs: 99 * 3_600_000,
+    };
     expect(releaseVerdict('NO_ADAPTER', evidence({ route: own }))).toEqual({ release: true });
-    const plain = { picked: 'FRAGMENT', issuer: null, orderAgeMs: 99 * 3_600_000 };
+    const plain = { picked: 'FRAGMENT', issuer: null, paused: false, orderAgeMs: 99 * 3_600_000 };
     expect(releaseVerdict('NO_ADAPTER', evidence({ route: plain }))).toEqual({ release: true });
   });
 

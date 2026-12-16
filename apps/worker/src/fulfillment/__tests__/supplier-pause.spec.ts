@@ -49,6 +49,36 @@ it('an unclear send pauses at once; a pause that repeats doubles, up to the cap'
   expect(pause.remainingMs('SUP')).toBe(0);
 });
 
+describe('the pause of an unclear send (audit Y-3)', () => {
+  it('no answer to a read ends or shortens it; a clear send answer does', () => {
+    const pause = pauseOf();
+    pause.sendUnclear('SUP');
+    pause.answered('SUP');
+    expect(pause.remainingMs('SUP')).toBe(BASE);
+    // Reads go on: they are how the unclear order is found.
+    expect(pause.readRemainingMs('SUP')).toBe(0);
+    pause.sendAnswered('SUP');
+    expect(pause.remainingMs('SUP')).toBe(0);
+  });
+
+  it('an answered read in between does not make the next one shorter', () => {
+    const pause = pauseOf();
+    pause.sendUnclear('SUP');
+    jest.setSystemTime(START + BASE);
+    pause.answered('SUP');
+    pause.sendUnclear('SUP');
+    expect(pause.remainingMs('SUP')).toBe(2 * BASE);
+  });
+
+  it('a clear send ends a read pause too', () => {
+    const pause = pauseOf();
+    for (const id of ['a', 'b', 'c']) pause.readFailed('SUP', id);
+    expect(pause.readRemainingMs('SUP')).toBe(BASE);
+    pause.sendAnswered('SUP');
+    expect(pause.remainingMs('SUP')).toBe(0);
+  });
+});
+
 it('after a pause the count starts anew: one known bad order does not renew it', () => {
   const pause = pauseOf();
   for (const id of ['a', 'b', 'c']) pause.readFailed('SUP', id);
@@ -65,29 +95,33 @@ it('doublingMs', () => {
 
 describe('a new order', () => {
   const { adapter } = setup();
-  const now = () => new Date(Date.now());
+  const queuedAgo = (ms: number) => () => Promise.resolve(new Date(Date.now() - ms));
+  const now = queuedAgo(0);
 
-  it('waits exactly as long as the pause, and not at all without one', () => {
+  it('waits exactly as long as the pause; without one the database is not even asked', async () => {
     const pause = pauseOf();
-    expect(pause.beforeNewOrder(adapter, now())).toBeNull();
+    const queuedAt = jest.fn(now);
+    expect(await pause.beforeNewOrder(adapter, queuedAt)).toBeNull();
+    expect(queuedAt).not.toHaveBeenCalled();
     pause.sendUnclear('SUP');
-    expect(pause.beforeNewOrder(adapter, now())).toEqual({ kind: 'WAIT', step: { waitMs: BASE } });
+    const waits = { kind: 'WAIT', step: { waitMs: BASE } };
+    expect(await pause.beforeNewOrder(adapter, queuedAt)).toEqual(waits);
   });
 
-  it('gives up (a hold) when it already waited as long as an order may be followed', () => {
+  it('gives up (a hold) when it already waited as long as an order may be followed', async () => {
     const pause = pauseOf();
     pause.sendUnclear('SUP');
-    const old = new Date(Date.now() - TIMING.supplierConfirmTimeoutMs);
-    expect(pause.beforeNewOrder(adapter, old)).toMatchObject({
+    const old = queuedAgo(TIMING.supplierConfirmTimeoutMs);
+    expect(await pause.beforeNewOrder(adapter, old)).toMatchObject({
       kind: 'HOLD',
       reason: 'NO_ADAPTER',
     });
   });
 
-  it('for an adapter without `supplierOrders` (Stars, Premium) never waits', () => {
+  it('for an adapter without `supplierOrders` (Stars, Premium) never waits', async () => {
     const pause = pauseOf();
     pause.sendUnclear('SUP');
     const { supplierOrders: _none, ...keyed } = adapter;
-    expect(pause.beforeNewOrder(keyed satisfies FulfillmentAdapter, now())).toBeNull();
+    expect(await pause.beforeNewOrder(keyed satisfies FulfillmentAdapter, now)).toBeNull();
   });
 });

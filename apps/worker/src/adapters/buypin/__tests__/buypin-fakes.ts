@@ -11,6 +11,9 @@ export interface SeenRequest {
   readonly init: RequestInit;
 }
 
+/** The body as text, also of the purchase (a stream, buypin-http.ts). */
+export const bodyOf = ({ init }: SeenRequest): Promise<string> => new Response(init.body).text();
+
 export type Reply = Response | Error | (() => Response);
 
 export const json = (body: unknown, status = 200, headers: Record<string, string> = {}): Response =>
@@ -30,9 +33,14 @@ export function fakeBuypin(...replies: readonly Reply[]) {
   return { fetch, seen };
 }
 
-export function clientOver(fetch: BuypinFetch, now: () => number = Date.now, timeoutMs?: number) {
+export function clientOver(
+  fetch: BuypinFetch,
+  now: () => number = Date.now,
+  timeoutMs?: number,
+  limiter: BuypinRateLimiter = new BuypinRateLimiter(now),
+) {
   const http = new BuypinHttp({ fetch, key: new BuypinApiKey(TEST_KEY), timeoutMs });
-  return new BuypinClient(http, new BuypinRateLimiter(now));
+  return new BuypinClient(http, limiter);
 }
 
 /** GET /me as documented; the name and the email stand for what must never be read or logged. */

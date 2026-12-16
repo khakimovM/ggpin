@@ -6,6 +6,7 @@ import { AdapterRouter } from './adapter-router';
 import { AttemptsRepository, type AttemptRow } from './attempts.repository';
 import { contextOf } from './fulfill-context';
 import { FreshAttempt } from './fulfill-fresh';
+import type { FulfillLane } from './fulfill-lanes';
 import { attemptProviderRef } from './fulfill-recipient';
 import { FulfillReplay } from './fulfill-replay';
 import { FulfillReviewer } from './fulfill-review';
@@ -81,6 +82,10 @@ export class FulfillOrderService {
 
   statusOf(orderId: string): Promise<OrderStatus | null> {
     return this.orders.statusOf(orderId);
+  }
+
+  laneOf(orderId: string): Promise<FulfillLane> {
+    return this.orders.laneOf(orderId);
   }
 
   /**

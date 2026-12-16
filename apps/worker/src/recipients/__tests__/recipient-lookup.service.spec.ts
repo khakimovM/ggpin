@@ -18,14 +18,17 @@ const BUDGET = 1_000;
 const MIN_CALL = 50;
 const REQUEST: RecipientCheckRequest = { productId: PRODUCT_ID, input: { username: 'aziz_k' } };
 
-function setup(adapters: readonly FulfillmentAdapter[]) {
+function setup(
+  adapters: readonly FulfillmentAdapter[],
+  skus: readonly { id: string; supplierSku: string | null }[] = [],
+) {
   const product = {
     id: PRODUCT_ID,
     slug: 'stars',
     isActive: true,
     allowCustomQty: true,
     inputSchema: TG_USERNAME_FORM,
-    skus: [],
+    skus,
   };
   // No fresh cost snapshot: any currency (the snapshot rule: recipient-lookup-currency.spec.ts).
   const products = {
@@ -44,6 +47,22 @@ afterEach(() => {
 });
 
 describe('RecipientLookupService', () => {
+  it('the adapter hears which codes the product sells and that nobody has paid yet (D-108)', async () => {
+    const validate = jest.fn((..._args: unknown[]) => Promise.resolve(FOUND));
+    const skus = [
+      { id: 'a', supplierSku: 'pubg-a/60uc' },
+      { id: 'b', supplierSku: null },
+      { id: 'c', supplierSku: 'pubg-b/325uc' },
+    ];
+    await setup([stubAdapter('FRAGMENT', { validate })], skus).lookup.check(REQUEST, BUDGET, 1);
+    expect(validate).toHaveBeenCalledWith(
+      { id: PRODUCT_ID, slug: 'stars', supplierSkus: ['pubg-a/60uc', 'pubg-b/325uc'] },
+      { username: 'aziz_k' },
+      expect.any(AbortSignal),
+      'BEFORE_PAYMENT',
+    );
+  });
+
   it('exactly minCallMs left after the route pick still asks the provider; 1 ms less does not', async () => {
     let now = 1_000_000;
     jest.spyOn(Date, 'now').mockImplementation(() => now);

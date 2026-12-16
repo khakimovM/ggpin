@@ -1,96 +1,16 @@
-import type { RecipientCheckRequest, RecipientCheckResult } from '@repo/shared';
+import type { RecipientCheckResult } from '@repo/shared';
 import { AppError } from '../../../common/exceptions/app-error';
-import type { FixedWindowCounter } from '../../../infra/redis/fixed-window-counter';
-import type { RecipientCheckClient } from '../recipient-check.client';
-import type { RecipientCheckGate } from '../recipient-check.gate';
-import type { RecipientTokenStore } from '../recipient-token.store';
-import type { RecipientProduct, RecipientsRepository } from '../recipients.repository';
+import type { RecipientProduct } from '../recipients.repository';
+import { RECIPIENT_CHECK_LIMIT, recipientCheckLimitKey } from '../recipients.service';
 import {
-  RECIPIENT_CHECK_LIMIT,
-  RecipientsService,
-  recipientCheckLimitKey,
-} from '../recipients.service';
-
-const TG_FORM = [{ key: 'username', type: 'tgUsername', label: 'fields.tgUsername' }];
-const TG_KEY_FORM = [{ key: 'tg', type: 'tgUsername', label: 'fields.tgUsername' }];
-const PRODUCT: RecipientProduct = {
-  id: 'p1',
-  isActive: true,
-  deliveryType: 'TG_USERNAME',
-  inputSchema: TG_FORM,
-};
-const TOKEN = 'T'.repeat(43);
-const FOUND: RecipientCheckResult = {
-  status: 'FOUND',
-  providerRef: 'fragment-ref-1',
-  displayName: 'Aziz',
-};
-
-interface Setup {
-  readonly service: RecipientsService;
-  readonly calls: string[];
-  readonly check: jest.Mock<Promise<RecipientCheckResult>, [RecipientCheckRequest]>;
-  readonly issue: jest.Mock;
-  readonly hit: jest.Mock;
-  readonly release: jest.Mock;
-}
-
-function setup(
-  options: {
-    product?: RecipientProduct | null;
-    result?: RecipientCheckResult;
-    count?: number;
-    busySec?: number;
-  } = {},
-): Setup {
-  const calls: string[] = [];
-  const hit = jest.fn(() => {
-    calls.push('limit');
-    return Promise.resolve({ count: options.count ?? 1, ttlSec: 42 });
-  });
-  const findProduct = jest.fn(() => {
-    calls.push('product');
-    return Promise.resolve(options.product === undefined ? PRODUCT : options.product);
-  });
-  const check = jest.fn((_request: RecipientCheckRequest) => {
-    calls.push('check');
-    return Promise.resolve(options.result ?? FOUND);
-  });
-  const issue = jest.fn(() => {
-    calls.push('token');
-    return Promise.resolve(TOKEN);
-  });
-  const release = jest.fn(() => {
-    calls.push('release');
-    return Promise.resolve();
-  });
-  const acquire = jest.fn(() => {
-    calls.push('slot');
-    return Promise.resolve(
-      options.busySec === undefined ? { release } : { retryAfterSec: options.busySec },
-    );
-  });
-  const service = new RecipientsService(
-    { findProduct } as unknown as RecipientsRepository,
-    { check } as unknown as RecipientCheckClient,
-    { issue } as unknown as RecipientTokenStore,
-    { hit } as unknown as FixedWindowCounter,
-    { acquire } as unknown as RecipientCheckGate,
-  );
-  return { service, calls, check, issue, hit, release };
-}
-
-async function failure(promise: Promise<unknown>): Promise<AppError> {
-  try {
-    await promise;
-  } catch (error) {
-    if (error instanceof AppError) return error;
-    throw error;
-  }
-  throw new Error('expected an AppError');
-}
-
-const body = (username: string) => ({ productId: 'p1', input: { username } });
+  FOUND,
+  PRODUCT,
+  TG_KEY_FORM,
+  TOKEN,
+  body,
+  failure,
+  setup,
+} from './recipients-service.fixtures';
 
 describe('RecipientsService.validate', () => {
   it('runs limit, product, slot, lookup, token, release in order; answers the contract shape', async () => {

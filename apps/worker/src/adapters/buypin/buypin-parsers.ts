@@ -99,6 +99,61 @@ const ProductListSchema = z.object({
   data: z.array(z.unknown()).max(MAX_PRODUCTS),
 });
 
+/**
+ * The fields of their documented and recorded price lists, none of which is a currency: the guide says
+ * in words that "prices are final, in USD". Only a list of exactly this shape is read as USD without a
+ * label. With any other field beside an unlabelled price we do not know what the number means.
+ */
+const UNLABELLED_LIST: ReadonlySet<string> = new Set(['success', 'data']);
+const UNLABELLED_ROW: ReadonlySet<string> = new Set([
+  'id',
+  'name',
+  'image',
+  'price',
+  'is_active',
+  'stock',
+  'fulfillment',
+  'delivery_note',
+]);
+
+/** A field name as it may be logged. */
+const fieldName = (key: string): string => (/^\w{1,40}$/.test(key) ? key : '?');
+
+function unknownFields(value: unknown, known: ReadonlySet<string>): readonly string[] {
+  if (typeof value !== 'object' || value === null) return [];
+  return Object.keys(value)
+    .filter((key) => !known.has(key))
+    .map(fieldName);
+}
+
+/**
+ * How one price list says its prices are USD, for the recorder: a `currency` on the list or on every
+ * row, the documented shape without one, or (then a price is refused) neither.
+ */
+export function priceLabelOf(json: unknown): {
+  readonly currency: 'LIST' | 'ROWS' | 'DOCUMENTED_SHAPE' | 'MISSING';
+  readonly unknownFields: readonly string[];
+} {
+  const list = z
+    .object({ currency: z.unknown().optional(), data: z.array(z.unknown()) })
+    .safeParse(json).data;
+  const rows = list?.data ?? [];
+  const isUsd = (row: unknown): boolean =>
+    z.object({ currency: z.literal('USD') }).safeParse(row).success;
+  const strange = [
+    ...new Set([
+      ...unknownFields(json, UNLABELLED_LIST),
+      ...rows.flatMap((row) => unknownFields(row, UNLABELLED_ROW)),
+    ]),
+  ];
+  if (list?.currency === 'USD') return { currency: 'LIST', unknownFields: strange };
+  if (rows.length > 0 && rows.every(isUsd)) return { currency: 'ROWS', unknownFields: strange };
+  return {
+    currency: list !== undefined && strange.length === 0 ? 'DOCUMENTED_SHAPE' : 'MISSING',
+    unknownFields: strange,
+  };
+}
+
 const ProductSchema = z.object({
   id: z.string().refine(isBuypinProductId),
   price: z.union([z.string(), z.number()]),
@@ -113,11 +168,17 @@ const ProductSchema = z.object({
 /**
  * GET /games/{key}/products: the price (micro-USDT) of every pack that can be bought right now and is
  * delivered automatically, by product id. A pack that is inactive, manual, out of stock, free,
- * malformed or listed twice has no price; only a broken list as a whole is an error.
+ * malformed or listed twice has no price; only a broken list as a whole is an error. Nor has one whose
+ * currency nobody names (UNLABELLED_ROW); `onUnlabelled` hears which fields made it doubtful.
  */
-export function parsePrices(json: unknown): ReadonlyMap<string, bigint> {
+export function parsePrices(
+  json: unknown,
+  onUnlabelled: (fields: readonly string[]) => void = () => undefined,
+): ReadonlyMap<string, bigint> {
   const list = ProductListSchema.safeParse(json);
   if (!list.success) throw new BuypinError('SHAPE');
+  const listStrange = unknownFields(json, UNLABELLED_LIST);
+  const unlabelled = new Set<string>();
   const prices = new Map<string, bigint>();
   const seen = new Set<string>();
   for (const row of list.data.data) {
@@ -128,9 +189,15 @@ export function parsePrices(json: unknown): ReadonlyMap<string, bigint> {
     if (repeated) prices.delete(id);
     const product = ProductSchema.safeParse(row);
     if (repeated || !product.success) continue;
+    if (list.data.currency !== 'USD' && product.data.currency !== 'USD') {
+      const strange = [...listStrange, ...unknownFields(row, UNLABELLED_ROW)];
+      strange.forEach((field) => unlabelled.add(field));
+      if (strange.length > 0) continue;
+    }
     const price = usdToMicro(product.data.price);
     if (price !== null && price > 0n) prices.set(id, price);
   }
+  if (unlabelled.size > 0) onUnlabelled([...unlabelled]);
   return prices;
 }
 

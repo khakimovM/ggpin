@@ -1,4 +1,4 @@
-import { BUYPIN_COST_ADAPTER, type InputField } from '@repo/shared';
+import { BUYPIN_ADAPTER, type InputField } from '@repo/shared';
 import { diamondLabels, unitLabels, type PackLabels } from './games-labels';
 
 // The games topped up by a player id that the owner's CLI adds to the catalog (`catalog-games`,
@@ -14,7 +14,7 @@ import { diamondLabels, unitLabels, type PackLabels } from './games-labels';
 export const GAME_PACK_MAX_USD = 200;
 
 /** The route of every product here; created switched off. */
-export const GAME_ROUTE = { adapter: BUYPIN_COST_ADAPTER, priority: 1 } as const;
+export const GAME_ROUTE = { adapter: BUYPIN_ADAPTER, priority: 1 } as const;
 
 export interface GamePack {
   /** The product id inside the BuyPin list. */

@@ -97,6 +97,51 @@ describe('buypin:record', () => {
     });
   });
 
+  it('says whether our guesses about the order list hold, in counts only (audit L-2)', async () => {
+    const factsOf = async (rows: readonly object[], argv: readonly string[] = ARGV) => {
+      const { fetch } = buypinNet();
+      const { files, lines } = await run((url, init) => {
+        const list = url.includes('/orders');
+        return list ? Promise.resolve(json({ success: true, data: rows })) : fetch(url, init);
+      }, argv);
+      const last = (
+        JSON.parse(files.join('')) as { records: { assumptions: object }[] }
+      ).records.at(-1)?.assumptions;
+      expect(lines).toContain(`ORDER LIST ${JSON.stringify(last)}`);
+      return last;
+    };
+    const pack = products.products.oxide.data[0]?.id;
+    const right = {
+      product_id: pack,
+      game_user_id: Number(PLAYER),
+      created_at: '2026-12-16T10:00:00+05:00',
+    };
+    const wrong = { product_id: 8841, game_user_id: '17', created_at: '2026-12-16 10:00' };
+    expect(await factsOf([right, wrong])).toEqual({
+      rows: 2,
+      productIdIsAPackOfThePriceLists: 1,
+      gameUserIdIsThePlayer: 1,
+      createdAtHasAZone: 1,
+    });
+    expect(await factsOf([{}], OUT)).toMatchObject({
+      rows: 1,
+      productIdIsAPackOfThePriceLists: 0,
+      gameUserIdIsThePlayer: 'not asked',
+    });
+  });
+
+  it('a price list without a currency is named on the screen (audit L-6)', async () => {
+    const good = await run(buypinNet().fetch);
+    expect(good.files.join('')).toContain('"currency": "DOCUMENTED_SHAPE"');
+    expect(good.lines).not.toContain('WITHOUT A CURRENCY');
+    const list = { success: true, data: [{ id: 'p1', price: '1', is_active: true, rate: 5 }] };
+    const { files, lines } = await run(buypinNet(NICK, list).fetch);
+    expect(files.join('')).toMatch(/"unknownFields": \[\s*"rate"\s*\]/);
+    expect(lines).toContain(
+      'PRICES WITHOUT A CURRENCY {"op":"PRODUCTS","game":"oxide","status":200,"currency":"MISSING","unknownFields":["rate"],"priced":0}',
+    );
+  });
+
   it('the name found last is hidden in what was read before it, in any letter case', async () => {
     const list = { success: true, data: [{ id: 'p1', name: 'NICK1 pack' }] };
     const { code, files } = await run(buypinNet(NICK, list).fetch);

@@ -100,6 +100,7 @@ describe('worker refId rules', () => {
       alert('fragmentAdapterDown', 'CONFIG_21915'),
       // D-108: a game supplier's alerts (supplier-alerts.ts).
       alert('supplierAdapterDown', supplierDownRef('BUYPIN', 'UNREACHABLE', at.getTime())),
+      alert('supplierAdapterDown', supplierDownRef('BUYPIN', 'PURCHASE', at.getTime())),
       alert('supplierLowBalance', supplierLowBalanceRef('BUYPIN', at.getTime())),
       alert('supplierTariffExpiring', supplierTariffRef('BUYPIN', 'VALIDATION', at.getTime())),
       // K1/K2: the live price sources (priceAlertRef: scope, cause, hour).

@@ -16,9 +16,10 @@
 //   reconcileOk / reconcileMismatch / reconcileFailed  1  one per Tashkent day (retries reuse it)
 //   rewardsSettingsInvalid 2  delivery-reward-effects.ts (phase 10 S3): one per Tashkent day of the
 //                             decision; the reconciler's reward step may replay yesterday's
-//   priceSourceRefused    15  price-alert.queue.ts (K1/K2): one per scope and cause an hour, and
-//                             only these pairs exist: TONUSDT 5, USDTUZS 5, TONUZS 1, CLOCK 1, COST 3
-//   supplierAdapterDown    5  buypin-health.ts (D-108): one per cause an hour at most
+//   priceSourceRefused    18  price-alert.queue.ts (K1/K2): one per scope and cause an hour, and
+//                             only these pairs exist: TONUSDT 5, USDTUZS 5, TONUZS 1, CLOCK 1, COST 3,
+//                             BUYPIN 3 (BOUNDS, JUMP, EMPTY: buypin-cost.source.ts)
+//   supplierAdapterDown    6  buypin-health.ts (D-108): one per cause an hour at most
 //   supplierLowBalance     1  buypin-health.ts: one per supplier an hour at most
 //   supplierTariffExpiring 2  buypin-health.ts: one per plan and UTC day
 //   tonDailyLimit          1  ton-notices heldNotices (K6): one per Tashkent day of the hold
@@ -40,8 +41,8 @@ export const ROWLESS_HONEST_HOURLY_MAX: Readonly<Record<string, number>> = Objec
   reconcileMismatch: 1,
   reconcileFailed: 1,
   rewardsSettingsInvalid: 2,
-  priceSourceRefused: 15,
-  supplierAdapterDown: 5,
+  priceSourceRefused: 18,
+  supplierAdapterDown: 6,
   supplierLowBalance: 1,
   supplierTariffExpiring: 2,
   tonDailyLimit: 1,

@@ -385,8 +385,9 @@ domen invarianti 8: foydalanuvchi ko‘rgan ism bilan kotirovka va buyurtma o‘
 - `digits` qiymatida atrofidagi bo‘shliqlar olib tashlanadi, qolgani faqat ASCII raqam va `min..max` uzunlikda bo‘lishi shart (D-107 (1)).
 - Tekshiriladigan formalar: `TG_USERNAME` — aynan bitta `tgUsername` maydoni, kaliti `username`; `GAME_ID` — kamida bitta maydon, `username` kalitisiz. Boshqa
   forma yoki yetkazish turi — `422 PRODUCT_UNAVAILABLE`.
-- Tekshiruv tartibi: body shakli → limit → mahsulot → `input` qiymati → bir vaqtda bitta tekshiruv → ta’minotchi so‘rovi → token.
-  Shakli noto‘g‘ri body limitga kirmaydi, qiymati noto‘g‘ri `input` kiradi. Token faqat qabul qiluvchi topilganda yoziladi.
+- Tekshiruv tartibi: body shakli → limit → mahsulot → `input` qiymati → o‘yin limiti (faqat `GAME_ID`) → bir vaqtda bitta tekshiruv → ta’minotchi so‘rovi → token.
+  Shakli noto‘g‘ri body limitga kirmaydi, qiymati noto‘g‘ri `input` umumiy 20 talik limitga kiradi, o‘yin limitiga kirmaydi.
+  O‘yin limiti (D-112): foydalanuvchiga daqiqada 6 ta **va** soatda 40 ta, hamma o‘yinlar birga; oshsa — `429 RATE_LIMITED`. Token faqat qabul qiluvchi topilganda yoziladi.
 - Bir foydalanuvchida bir vaqtda faqat **bitta** tekshiruv ishlaydi: birinchisi tugamasdan yuborilgan ikkinchisi — `429 RATE_LIMITED`
   (`Retry-After` — birinchisi tugashi kerak bo‘lgan soniyalar, ko‘pi bilan 11).
 - Bir xil savol (shu mahsulot + shu normallashgan `input`) 60 soniyalik oyna ichida bitta ta’minotchi so‘rovi bilan javob oladi
@@ -426,16 +427,16 @@ domen invarianti 8: foydalanuvchi ko‘rgan ism bilan kotirovka va buyurtma o‘
   (`docs/suppliers/fragment.md` §6, `docs/06-FULFILLMENT.md`), shuning uchun kontraktda ikkala shakl ham bor.
 - Javob `Cache-Control: no-store`.
 
-| Status | Kod                            | Qachon                                                                                           |
-| ------ | ------------------------------ | ------------------------------------------------------------------------------------------------ |
-| 400    | `VALIDATION_ERROR`             | body shakli yoki `input` qiymati noto‘g‘ri; noma’lum kalit                                       |
-| 401    | `UNAUTHORIZED`                 | sessiya yo‘q yoki yaroqsiz                                                                       |
-| 404    | `NOT_FOUND`                    | `productId` mavjud emas; cookie sessiyada CSRF/`Origin` noto‘g‘ri                                |
-| 422    | `PRODUCT_UNAVAILABLE`          | mahsulot faol emas; mahsulot formasi hozir tekshirib bo‘lmaydigan turda                          |
-| 422    | `RECIPIENT_NOT_FOUND`          | format to‘g‘ri, lekin Fragment/ta’minotchi bunday qabul qiluvchini topmadi                       |
-| 422    | `RECIPIENT_HAS_PREMIUM`        | faqat Premium: qabul qiluvchida Premium bor va ta’minotchi sovg‘ani rad etadi; token berilmaydi  |
-| 429    | `RATE_LIMITED` + `Retry-After` | 20 so‘rov / daqiqa / foydalanuvchi; yoki shu foydalanuvchining oldingi tekshiruvi hali tugamagan |
-| 503    | `RECIPIENT_CHECK_UNAVAILABLE`  | tekshiruv 10 soniyada tugamadi, worker yo‘q yoki ta’minotchi ishlamayapti                        |
+| Status | Kod                            | Qachon                                                                                                                                                    |
+| ------ | ------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 400    | `VALIDATION_ERROR`             | body shakli yoki `input` qiymati noto‘g‘ri; noma’lum kalit                                                                                                |
+| 401    | `UNAUTHORIZED`                 | sessiya yo‘q yoki yaroqsiz                                                                                                                                |
+| 404    | `NOT_FOUND`                    | `productId` mavjud emas; cookie sessiyada CSRF/`Origin` noto‘g‘ri                                                                                         |
+| 422    | `PRODUCT_UNAVAILABLE`          | mahsulot faol emas; mahsulot formasi hozir tekshirib bo‘lmaydigan turda                                                                                   |
+| 422    | `RECIPIENT_NOT_FOUND`          | format to‘g‘ri, lekin Fragment/ta’minotchi bunday qabul qiluvchini topmadi                                                                                |
+| 422    | `RECIPIENT_HAS_PREMIUM`        | faqat Premium: qabul qiluvchida Premium bor va ta’minotchi sovg‘ani rad etadi; token berilmaydi                                                           |
+| 429    | `RATE_LIMITED` + `Retry-After` | 20 so‘rov / daqiqa / foydalanuvchi; o‘yinlarda shuning ichida 6 ta / daqiqa va 40 ta / soat; yoki shu foydalanuvchining oldingi tekshiruvi hali tugamagan |
+| 503    | `RECIPIENT_CHECK_UNAVAILABLE`  | tekshiruv 10 soniyada tugamadi, worker yo‘q yoki ta’minotchi ishlamayapti                                                                                 |
 
 **`POST /quotes`** — sessiya majburiy (cookie sessiyada `X-CSRF-Token` + ruxsat etilgan
 `Origin` ham kerak, aks holda `404 NOT_FOUND`, D-26; Mini App Bearer tokeni uchun CSRF kerak
@@ -715,7 +716,7 @@ vergul bilan ajratilgan bir nechtasi (`status=PAID,QUEUED`, klient yorliq guruhi
 | Q-B | buyurtma javobida `productName` tili     | katalogdagidek `?locale=` (`uz` yoki `ru`) (standart `uz`)                                                                                                                                                                         |
 | Q-C | `GET /orders?status=`                    | vergul bilan ajratilgan bir nechta holat                                                                                                                                                                                           |
 | Q-D | boshqa kalit bilan ishlatilgan kotirovka | `409 QUOTE_ALREADY_USED` + `details.orderId` (faqat o‘zining buyurtmasi)                                                                                                                                                           |
-| Q-E | `/recipients/validate` limiti            | 20 so‘rov / daqiqa / foydalanuvchi                                                                                                                                                                                                 |
+| Q-E | `/recipients/validate` limiti            | 20 so‘rov / daqiqa / foydalanuvchi; o‘yinlarda shuning ichida 6 ta / daqiqa va 40 ta / soat (D-112)                                                                                                                                |
 | Q-F | `POST /orders` javobi                    | hujjatdagi `{ order }` o‘rami saqlanadi                                                                                                                                                                                            |
 | —   | `Idempotency-Key` formati                | 8–128 belgi, `[A-Za-z0-9_-]`                                                                                                                                                                                                       |
 

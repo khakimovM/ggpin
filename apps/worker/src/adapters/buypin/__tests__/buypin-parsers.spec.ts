@@ -1,7 +1,13 @@
 import games from '../__fixtures__/public-games.json';
 import products from '../__fixtures__/public-products.json';
 import { BUYPIN_GAMES, buypinGameNeedsZone, isBuypinGame } from '../buypin-games';
-import { MAX_PRODUCTS, parseAccount, parsePrices, usdToMicro } from '../buypin-parsers';
+import {
+  MAX_PRODUCTS,
+  parseAccount,
+  parsePrices,
+  priceLabelOf,
+  usdToMicro,
+} from '../buypin-parsers';
 import { formatBuypinSku, parseBuypinSku } from '../buypin-sku';
 import { meAnswer } from './buypin-fakes';
 
@@ -189,6 +195,49 @@ describe('parsePrices', () => {
     const list = { success: true, data: [row] };
     expect(parsePrices({ ...list, currency: 'USD' }).size).toBe(1);
     expect(() => parsePrices({ ...list, currency: 'EUR' })).toThrow('SHAPE');
+  });
+
+  describe('a price without a currency (audit L-6)', () => {
+    const list = (patch: object, ...rows: object[]) => ({ success: true, data: rows, ...patch });
+
+    it('the documented and recorded shape is USD in words: it passes', () => {
+      const all = { ...row, image: null, stock: 3 };
+      expect(parsePrices(list({}, all)).size).toBe(1);
+      for (const answer of Object.values(products.products)) {
+        expect(priceLabelOf(answer)).toEqual({ currency: 'DOCUMENTED_SHAPE', unknownFields: [] });
+      }
+    });
+
+    it.each<readonly [string, object, readonly string[]]>([
+      ['a row with a field nobody knows', list({}, { ...row, price_uzs: 1 }), ['price_uzs']],
+      ['a list with one', list({ rate: 12_800 }, row), ['rate']],
+      ['a currency that says nothing', list({}, { ...row, currency: null }), ['currency']],
+      ['a field whose name is no name', list({}, { ...row, 'цена 5': 1 }), ['?']],
+    ])('%s: no price, and the fields are named', (_name, json, fields) => {
+      const told = jest.fn();
+      expect(parsePrices(json, told).size).toBe(0);
+      expect(told.mock.calls).toEqual([[fields]]);
+      expect(priceLabelOf(json)).toEqual({ currency: 'MISSING', unknownFields: fields });
+    });
+
+    it('with the USD label, on the list or on the row, other fields do not matter', () => {
+      const odd = { ...row, discount: 5 };
+      const told = jest.fn();
+      const [labelled, rows] = [
+        list({ currency: 'USD' }, odd),
+        list({}, { ...odd, currency: 'USD' }),
+      ];
+      for (const json of [labelled, rows]) expect(parsePrices(json, told).size).toBe(1);
+      expect(told).not.toHaveBeenCalled();
+      expect([labelled, rows].map((json) => priceLabelOf(json).currency)).toEqual(['LIST', 'ROWS']);
+    });
+
+    it('one such row costs only its own pack', () => {
+      const told = jest.fn();
+      const json = list({}, { ...row, vip: true }, { ...row, id: 'p2' });
+      expect([...parsePrices(json, told).keys()]).toEqual(['p2']);
+      expect(told).toHaveBeenCalledTimes(1);
+    });
   });
 
   it('a list longer than any we know is refused whole', () => {

@@ -7,6 +7,7 @@ import type {
   SendResult,
 } from '../adapters/fulfillment-adapter';
 import type { SupplierOrderAdapter } from '../adapters/supplier-orders';
+import { AdapterRouter } from './adapter-router';
 import { toAttemptJson } from './attempt-json';
 import type { AttemptRow } from './attempt-rows';
 import { AttemptsRepository } from './attempts.repository';
@@ -17,7 +18,8 @@ import { boundedSupplierCall } from './supplier-call';
 import { checkedConfirm, supplierAnswerText, supplierWaitMs } from './supplier-order-rules';
 import { SupplierOrderSettler } from './supplier-order-settler';
 import { SupplierOrdersRepository, type SendAnswerNote } from './supplier-orders.repository';
-import { SUPPLIER_PAUSE_MAX_MS, SupplierPause, doublingMs } from './supplier-pause';
+import { SupplierPause } from './supplier-pause';
+import { SupplierReads } from './supplier-reads';
 
 // An order at a supplier WITHOUT an idempotency key (D-108, supplier-orders.ts). Money leaves in one
 // place, `sendOnce`, at most once in the life of the order: only for an attempt this run has just
@@ -32,10 +34,17 @@ import { SUPPLIER_PAUSE_MAX_MS, SupplierPause, doublingMs } from './supplier-pau
 //   supplier: still working      -> a short wait here, then the job waits outside the queue
 //   anything else, or too long   -> NEEDS_REVIEW
 //
-// The one consumer of the queue also pays Stars and Premium, so this runner holds it only for the
-// call to `send` and `supplierInlineWaitMs`; a resumed run asks once. An order whose reads fail is
-// asked again later and later (its own back-off), and a supplier that answers nobody, or left a
-// `send` unclear, is left alone by every order (supplier-pause.ts): neither holds up the queue.
+// Game orders run one at a time (fulfill-lanes.ts), so this runner holds its slot only for the call to
+// `send` and `supplierInlineWaitMs`; a resumed run asks once. An order whose reads fail is asked
+// again later and later (its own back-off), a supplier that answers nobody is asked nothing for a
+// while, and one that left a `send` unclear gets no new order (supplier-pause.ts).
+
+/**
+ * The purchase follows its SENDING commit within moments. A process that slept in between (a frozen
+ * container, a suspended host) may find the order already decided by a person who saw nothing at the
+ * supplier: from this age on it only looks, it never sends.
+ */
+export const SEND_WITHIN_MS = 60_000;
 
 interface Run {
   readonly context: PrepareContext;
@@ -48,16 +57,10 @@ interface Run {
 
 type Facts = Record<string, string | number | boolean>;
 
-interface Backoff {
-  readonly failures: number;
-  readonly until: number;
-}
-
 @Injectable()
 export class FulfillSupplierOrderRunner {
   private readonly logger = new Logger(FulfillSupplierOrderRunner.name);
-  /** Order id -> its failed reads in a row, while it is followed here. */
-  private readonly backoffs = new Map<string, Backoff>();
+  private readonly reads: SupplierReads;
 
   constructor(
     private readonly attempts: AttemptsRepository,
@@ -65,8 +68,11 @@ export class FulfillSupplierOrderRunner {
     private readonly settler: SupplierOrderSettler,
     private readonly reviewer: FulfillReviewer,
     private readonly pause: SupplierPause,
+    private readonly router: AdapterRouter,
     @Inject(FULFILL_TIMING) private readonly timing: FulfillTiming,
-  ) {}
+  ) {
+    this.reads = new SupplierReads(pause, timing);
+  }
 
   /** `prepared` is null for a resumed attempt: it may have been sent, so it is never sent again. */
   async run(
@@ -90,6 +96,11 @@ export class FulfillSupplierOrderRunner {
   private async sendOnce(run: Run, prepared: PreparedFulfillment): Promise<DriveStep> {
     const { adapter, context, attempt } = run;
     const orderId = context.orderId;
+    // Asked of the database: the clock of a process that slept proves nothing.
+    if ((await this.attempts.ageMs(attempt.id)) >= SEND_WITHIN_MS) {
+      this.logger.error(`order ${orderId}: its attempt is too old to send, only looked for`);
+      return this.find(run);
+    }
     let sent: SendResult;
     try {
       sent = await boundedSupplierCall(adapter.supplierOrders.sendTimeoutMs, (signal) =>
@@ -100,14 +111,24 @@ export class FulfillSupplierOrderRunner {
       await this.noteSend(run, 'THREW', describeErrorForLog(error));
       return this.find(run);
     }
-    // Even a claimed refusal is not the documented final status of an order: a person looks.
-    if (sent.status === 'NOT_SENT') return this.review(orderId, attempt, { send: 'NOT_SENT' });
+    // The adapter may be DOWN from now on (a refused key, refusals in a row): the next order must not be
+    // sent on the health it had a moment ago.
+    if (sent.status !== 'SENT') this.router.forgetHealth(adapter.code);
+    if (sent.status === 'NOT_SENT') {
+      this.pause.sendAnswered(adapter.code);
+      // Even a claimed refusal is not the documented final status of an order: a person looks.
+      const detail = supplierAnswerText(sent.detail);
+      return this.review(orderId, attempt, {
+        send: 'NOT_SENT',
+        ...(detail === '' ? {} : { detail }),
+      });
+    }
     if (sent.status === 'UNKNOWN') {
       this.pause.sendUnclear(adapter.code);
       await this.noteSend(run, 'UNKNOWN', sent.detail);
       return this.find(run);
     }
-    this.pause.answered(adapter.code);
+    this.pause.sendAnswered(adapter.code);
     if (sent.externalRef !== run.externalRef) {
       return this.review(orderId, attempt, { send: 'REF_MISMATCH' });
     }
@@ -171,14 +192,21 @@ export class FulfillSupplierOrderRunner {
     const ageMs = await this.attempts.ageMs(attempt.id);
     const last = ageMs >= this.timing.supplierConfirmTimeoutMs;
     const sentBefore = await this.orders.databaseNow();
-    const found = await this.read(run, last, async (signal) => {
-      const list = await lookup({ context, sentAfter: attempt.createdAt, sentBefore, signal });
+    const known = await this.orders.knownOrders(attempt);
+    const found = await this.reads.read(run.adapter, orderId, last, async (signal) => {
+      const list = await lookup({
+        context,
+        sentAfter: attempt.createdAt,
+        sentBefore,
+        known,
+        signal,
+      });
       // Not read to the end is not read.
       if (list.status === 'UNAVAILABLE') throw new Error('the order list could not be read');
       return list;
     });
     if (found === null) return this.waitOrGiveUp(run, ageMs, { lookup: 'UNAVAILABLE' });
-    this.answered(run);
+    this.reads.answered(adapter.code, context.orderId);
     const ids = [...new Set(found.supplierOrderIds)];
     if (!ids.every((id) => SupplierOrderIdSchema.safeParse(id).success)) {
       return this.review(orderId, attempt, { lookup: 'BAD_ID' });
@@ -208,14 +236,15 @@ export class FulfillSupplierOrderRunner {
       const last = ageMs >= this.timing.supplierConfirmTimeoutMs;
       // Before the question: the proof says when we asked, never a later time.
       const observedAt = await this.orders.databaseNow();
-      const status = await this.read(run, last, async (signal) =>
+      const status = await this.reads.read(adapter, context.orderId, last, async (signal) =>
         checkedConfirm(
           await adapter.confirm(context, run.externalRef, { supplierOrderId: id, signal }),
           id,
         ),
       );
       // An answer nobody understands is no proof that the supplier is back.
-      if (status !== null && status.status !== 'UNKNOWN') this.answered(run);
+      if (status !== null && status.status !== 'UNKNOWN')
+        this.reads.answered(adapter.code, context.orderId);
       if (status?.status === 'DELIVERED') {
         return this.settler.delivered(context.orderId, attempt.id, status.response);
       }
@@ -233,44 +262,17 @@ export class FulfillSupplierOrderRunner {
       if (last || status === null || Date.now() >= waitUntil) {
         return this.waitOrGiveUp(run, ageMs, { confirm: 'TIMEOUT' });
       }
-      await sleep(this.timing.pollMs);
+      await sleep(adapter.supplierOrders.pollMs ?? this.timing.pollMs);
     }
-  }
-
-  /** One bounded read; null: no answer, or this order or its supplier is left alone for now. */
-  private async read<T>(
-    run: Run,
-    last: boolean,
-    call: (signal: AbortSignal) => Promise<T>,
-  ): Promise<T | null> {
-    const { code, supplierOrders } = run.adapter;
-    const orderId = run.context.orderId;
-    if (!last && Math.max(this.pause.remainingMs(code), this.backoffMs(orderId)) > 0) return null;
-    try {
-      return await boundedSupplierCall(supplierOrders.readTimeoutMs, call);
-    } catch (error) {
-      this.pause.readFailed(code, orderId);
-      const failures = (this.backoffs.get(orderId)?.failures ?? 0) + 1;
-      const ms = doublingMs(this.timing.supplierReadPauseMs, failures, SUPPLIER_PAUSE_MAX_MS);
-      this.backoffs.set(orderId, { failures, until: Date.now() + ms });
-      this.logger.warn(`order ${orderId}: supplier read failed: ${describeErrorForLog(error)}`);
-      return null;
-    }
-  }
-
-  private answered(run: Run): void {
-    this.pause.answered(run.adapter.code);
-    this.backoffs.delete(run.context.orderId);
-  }
-
-  private backoffMs(orderId: string): number {
-    return Math.max(0, (this.backoffs.get(orderId)?.until ?? 0) - Date.now());
   }
 
   private async waitOrGiveUp(run: Run, ageMs: number, facts: Facts): Promise<DriveStep> {
     const leftMs = this.timing.supplierConfirmTimeoutMs - ageMs;
     if (leftMs > 0) {
-      const waitMs = Math.max(supplierWaitMs(ageMs, leftMs), this.backoffMs(run.context.orderId));
+      const waitMs = Math.max(
+        supplierWaitMs(ageMs, leftMs),
+        this.reads.backoffMs(run.context.orderId),
+      );
       return { waitMs: Math.min(waitMs, Math.max(1_000, leftMs)) };
     }
     return this.review(run.context.orderId, run.attempt, facts, 'CONFIRM_TIMEOUT');
@@ -282,7 +284,7 @@ export class FulfillSupplierOrderRunner {
     facts: Facts,
     reason: OrderStatusReason = 'ADAPTER_ERROR',
   ): Promise<DriveStep> {
-    this.backoffs.delete(orderId);
+    this.reads.forget(orderId);
     await this.reviewer.review(orderId, attempt.id, reason, { supplier: facts });
     return 'DONE';
   }

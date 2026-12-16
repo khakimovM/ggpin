@@ -3,6 +3,8 @@ import { WORKER_CONFIG, type WorkerConfig } from '../config/config.module';
 import { AdapterRouter } from '../fulfillment/adapter-router';
 import { SIMULATOR_SCRIPT, buildAdapterRegistry } from '../fulfillment/adapter-registry';
 import { FULFILL_ADAPTERS } from '../fulfillment/fulfill-tokens';
+import type { BuypinAdapter } from './buypin/buypin.adapter';
+import { BUYPIN_PAYOUT, BuypinModule } from './buypin/buypin.module';
 import { FragmentAlerts } from './fragment/fragment-alerts';
 import { FragmentHealth } from './fragment/fragment-health';
 import { buildLiveFragmentAdapter } from './fragment/fragment-live';
@@ -13,7 +15,8 @@ import { SimulatorScript } from './simulator/simulator-script';
 
 // The ONE set of fulfillment adapters of the worker process (phase 5 S3b, CR #8): which adapters
 // exist is decided by one factory (adapter-registry.ts, plan §8: simulators only in a
-// non-production dry run, the real FRAGMENT adapter only in a live mainnet worker, S8), and every
+// non-production dry run, the real FRAGMENT adapter only in a live mainnet worker, S8; BUYPIN beside
+// it with BUYPIN_MODE=live, D-108), and every
 // consumer that reaches a provider — fulfill-order (FulfillmentModule), validate-recipient
 // (RecipientsModule), the cost sync and the order reconciler — imports this module, so the
 // adapter holding the Fragment session is built once per process.
@@ -24,6 +27,7 @@ import { SimulatorScript } from './simulator/simulator-script';
 // alone and is not exported (CR #9): no importing module can inject it.
 // Prisma, Redis and the notify queue come from the worker's global modules.
 @Module({
+  imports: [BuypinModule],
   providers: [
     { provide: SIMULATOR_SCRIPT, useFactory: () => new SimulatorScript() },
     {
@@ -46,6 +50,7 @@ import { SimulatorScript } from './simulator/simulator-script';
         FragmentSessionStore,
         FragmentRateLimiter,
         FragmentAlerts,
+        BUYPIN_PAYOUT,
       ],
       useFactory: (
         config: WorkerConfig,
@@ -55,9 +60,14 @@ import { SimulatorScript } from './simulator/simulator-script';
         store: FragmentSessionStore,
         limiter: FragmentRateLimiter,
         alerts: FragmentAlerts,
+        buypin: BuypinAdapter | null,
       ) =>
-        buildAdapterRegistry(config, script, health, () =>
-          buildLiveFragmentAdapter(config, { sessions, store, health, limiter, alerts }),
+        buildAdapterRegistry(
+          config,
+          script,
+          health,
+          () => buildLiveFragmentAdapter(config, { sessions, store, health, limiter, alerts }),
+          buypin,
         ),
     },
     AdapterRouter,

@@ -38,7 +38,7 @@ import {
   TON_PAYLOAD_UNREADABLE,
 } from './fulfill-steps';
 import { FulfillTonRunner, type RunStep } from './fulfill-ton.runner';
-import { recipientRefund, type RecipientRefund } from './fulfill-eligibility';
+import { recheckRefusal, recipientRefund, type RecipientRefund } from './fulfill-eligibility';
 import { RefundEffects } from './fulfill-refund-effects';
 import { FULFILL_HOOKS, type FulfillHooks } from './fulfill-tokens';
 import { RECHECKED_REF_KEY, recipientFor } from './fulfill-recipient';
@@ -47,6 +47,7 @@ import { coreHoldNotices, heldAtOrNow, noPurchaseNotice } from './held-policy';
 import { OperatorReleaseRepository, clampRelease } from './operator-release.repository';
 import { OrderStateRepository, type RunOrder } from './order-state.repository';
 import type { DriveStep } from './run-step';
+import { prepareBounded } from './supplier-call';
 import { supplierOnceProblem } from './supplier-order-rules';
 import { SupplierPause, type PausedOrder } from './supplier-pause';
 
@@ -180,37 +181,32 @@ export class FreshAttempt {
     const stored = order.providerRef ?? '';
     const issuer = parseProviderRef(stored)?.adapter ?? null;
     const currency = order.costCurrency;
-    const adapter = await this.router.pick(order.productId, previousAdapter, issuer, currency);
+    const pricedBy = order.supplierCode?.adapter ?? null;
+    const adapter = await this.router.pick(
+      order.productId,
+      previousAdapter,
+      issuer,
+      currency,
+      pricedBy,
+    );
     if (adapter === null) {
       return { kind: 'HOLD', reason: 'NO_ADAPTER', why: `no healthy ${order.costCurrency} route` };
     }
     const routeHold = supplierCodeRouteHold(order.supplierCode, adapter.code);
     if (routeHold !== null) return routeHold;
-    const paused = this.pause.beforeNewOrder(adapter, order.createdAt);
+    const paused = await this.pause.beforeNewOrder(adapter, () => this.orders.queuedAt(order));
     if (paused !== null) return paused;
     const recipient = await recipientFor(adapter, context.product, {
       fields: order.fields,
       providerRef: stored,
       confirmedAt: order.createdAt,
     });
-    if (recipient.kind === 'STALE') {
-      this.logger.warn(`order ${order.id}: adapter ${adapter.code} re-check refused: too old`);
-      return {
-        kind: 'HOLD',
-        reason: 'ADAPTER_ERROR',
-        why: 'the recipient confirmation is too old for a name-only re-check',
-      };
-    }
-    if (recipient.kind === 'CHANGED') {
-      this.logger.warn(`order ${order.id}: adapter ${adapter.code} re-check: another recipient`);
-      return recipientRefund('RECIPIENT_CHANGED');
-    }
-    if (recipient.kind === 'REFUSED') {
-      this.logger.warn(`order ${order.id}: adapter ${adapter.code} re-check: recipient refused`);
-      return recipientRefund('RECIPIENT_REFUSED');
+    if (recipient.kind !== 'USE') {
+      this.logger.warn(`order ${order.id}: adapter ${adapter.code} re-check: ${recipient.kind}`);
+      return recheckRefusal(recipient.kind);
     }
     const own = contextOf(order, context.attemptNo, recipient.providerRef);
-    const result = await adapter.prepare(own);
+    const result = await prepareBounded(adapter, own);
     switch (result.status) {
       case 'RECIPIENT_CHANGED':
       case 'RECIPIENT_GONE':

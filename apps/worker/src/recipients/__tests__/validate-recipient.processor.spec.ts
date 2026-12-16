@@ -20,9 +20,10 @@ describe('ValidateRecipientProcessor', () => {
     const { processor, logs } = build({ adapters: [stubAdapter('FRAGMENT', { validate })] });
     await expect(processor.process(job(request()))).resolves.toEqual(STORED_FOUND);
     expect(validate).toHaveBeenCalledWith(
-      { id: PRODUCT_ID, slug: 'stars' },
+      { id: PRODUCT_ID, slug: 'stars', supplierSkus: [] },
       { username: 'aziz_k' },
       expect.any(AbortSignal),
+      'BEFORE_PAYMENT',
     );
     expect(logs.join('\n')).toMatch(/FOUND \(ANSWERED\) adapter=FRAGMENT \d+ ms/);
   });

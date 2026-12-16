@@ -1,5 +1,6 @@
 import type { PrismaService } from '../../../infra/prisma/prisma.service';
-import { HeldSourcesRepository, type HeldOrder } from '../held-sources.repository';
+import type { HeldOrder } from '../held-order';
+import { HeldSourcesRepository } from '../held-sources.repository';
 
 // D-108 (1): the reconciler's fresh cost of a HELD order follows the API's rule: a supplier's pack
 // row for another code than the pack's current one is no cost at all.

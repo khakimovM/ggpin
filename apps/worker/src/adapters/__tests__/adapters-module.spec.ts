@@ -5,6 +5,10 @@ import { WorkerConfigModule, type WorkerConfig } from '../../config/config.modul
 import { PrismaModule } from '../../infra/prisma/prisma.module';
 import { RedisModule } from '../../infra/redis/redis.module';
 import { AdaptersModule } from '../adapters.module';
+import { BuypinApiKey } from '../../config/buypin-env';
+import { FULFILL_ADAPTERS, type AdapterRegistry } from '../../fulfillment/fulfill-tokens';
+import { TEST_KEY } from '../buypin/__tests__/buypin-fakes';
+import { BuypinAdapter } from '../buypin/buypin.adapter';
 import * as live from '../fragment/fragment-live';
 import { FragmentRateLimiter } from '../fragment/fragment-rate-limit';
 import { FRAGMENT_SESSION_KEY } from '../fragment/fragment-session.store';
@@ -77,6 +81,21 @@ describe('AdaptersModule (S8 round 2)', () => {
     } finally {
       await moduleRef.close();
     }
+  });
+
+  it('D-108: the BuyPin payout is registered with BUYPIN_MODE=live and not with readonly', async () => {
+    const registered = async (mode: 'readonly' | 'live') => {
+      const key = new BuypinApiKey(TEST_KEY);
+      const BUYPIN = { mode, key, costSurchargeBps: 200, minBalanceMicroUsdt: 1n };
+      const moduleRef = await graph({ ...MAINNET_LIVE, BUYPIN }, [AdaptersModule]);
+      try {
+        return moduleRef.get<AdapterRegistry>(FULFILL_ADAPTERS, { strict: false }).get('BUYPIN');
+      } finally {
+        await moduleRef.close();
+      }
+    };
+    expect(await registered('live')).toBeInstanceOf(BuypinAdapter);
+    expect(await registered('readonly')).toBeUndefined();
   });
 
   it('CR #8 / #12: the real adapter of a live mainnet worker spends that same budget', async () => {

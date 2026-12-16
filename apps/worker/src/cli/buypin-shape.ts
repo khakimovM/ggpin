@@ -4,7 +4,10 @@ import type { BuypinCall } from '../adapters/buypin/buypin-http';
 // its field is in the list below for that call, everything else (ids, names, emails, the balance,
 // player ids, dates, codes) becomes a pattern. Default deny: a field BuyPin adds later is masked.
 
-const KEPT: Readonly<Record<BuypinCall['op'], ReadonlySet<string>>> = {
+/** What the recorder asks; the reads that follow a paid order are not for it. */
+export type RecordedCall = Exclude<BuypinCall, { op: 'ORDER_LIST' | 'ORDER_STATUS' }>;
+
+const KEPT: Readonly<Record<RecordedCall['op'], ReadonlySet<string>>> = {
   ME: new Set(['success', 'has_active_tariff', 'has_active_validation_tariff', 'currency']),
   // The public part of a price list; the prices are our own under the key, so they are masked.
   PRODUCTS: new Set([
@@ -55,7 +58,7 @@ export function holdsAny(text: string, values: readonly string[]): boolean {
 
 /** `secrets`: the player id, zone and name of this very run, hidden even inside a kept text. */
 export function shapeOf(
-  op: BuypinCall['op'],
+  op: RecordedCall['op'],
   value: unknown,
   secrets: readonly string[],
   field: string | null = null,

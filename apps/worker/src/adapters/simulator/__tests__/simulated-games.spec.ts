@@ -122,7 +122,7 @@ const ask = (ctx: PrepareContext, supplierOrderId: string) =>
   games.confirm(ctx, `sim-games-${ctx.orderId}`, { signal, supplierOrderId });
 
 const listFor = (ctx: PrepareContext) =>
-  games.lookup({ context: ctx, sentAfter: new Date(), sentBefore: new Date(), signal });
+  games.lookup({ context: ctx, sentAfter: new Date(), sentBefore: new Date(), known: [], signal });
 
 async function sendOne(ctx: PrepareContext) {
   const answer = await games.send(ctx, await prepared(ctx));
@@ -209,7 +209,7 @@ describe('the D-108 scenarios, by the player id', () => {
     });
     expect(await listFor(ctx)).toEqual({ status: 'FOUND', supplierOrderIds: [] });
     later();
-    const query = { context: ctx, sentAfter: sentAt, sentBefore: new Date(), signal };
+    const query = { context: ctx, sentAfter: sentAt, sentBefore: new Date(), known: [], signal };
     expect(await games.lookup(query)).toEqual({ status: 'FOUND', supplierOrderIds: [id] });
   });
 

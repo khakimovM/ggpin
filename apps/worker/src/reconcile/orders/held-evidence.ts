@@ -1,15 +1,20 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { COST_CURRENCIES, type CostCurrency } from '@repo/shared';
 import { parseProviderRef } from '../../adapters/provider-ref';
+import { hasSupplierOrders } from '../../adapters/supplier-orders';
+import type { FulfillmentAdapter } from '../../adapters/fulfillment-adapter';
 import { WORKER_CONFIG, type WorkerConfig } from '../../config/config.module';
 import { AdapterRouter } from '../../fulfillment/adapter-router';
+import { SupplierPause } from '../../fulfillment/supplier-pause';
 import { TON_HOT_WALLET_ADDRESS, type TonHotWalletAddress } from '../../ton/ton-tokens';
 import type { ReleaseEvidence } from './held-release-policy';
-import { HeldSourcesRepository, type HeldOrder } from './held-sources.repository';
+import type { HeldOrder } from './held-order';
+import { HeldSourcesRepository } from './held-sources.repository';
 
 // The evidence a release decision rests on (phase 5 S9e, Q-3, Q-8), gathered from the database
 // and the worker's config only. The route is the run's own choice: `AdapterRouter.pick` with the
-// previous attempt's adapter, the handle's issuer and the order's cost currency, exactly as
+// previous attempt's adapter, the handle's issuer, the order's cost currency and the supplier whose
+// code priced it, exactly as
 // fulfill-fresh.ts asks (enabled routes in the database, each adapter's cached health: nothing is
 // prepared or validated, no provider is asked for a price or a recipient). The numbers come from
 // the newest fresh cost snapshot of that adapter, the hot wallet's newest fresh balance reading,
@@ -31,6 +36,7 @@ export class HeldEvidence {
     private readonly router: AdapterRouter,
     @Inject(WORKER_CONFIG) private readonly config: WorkerConfig,
     @Inject(TON_HOT_WALLET_ADDRESS) private readonly wallet: TonHotWalletAddress,
+    private readonly pause: SupplierPause,
   ) {}
 
   /** Null when the order's cost currency is not one we know (never released). */
@@ -38,20 +44,24 @@ export class HeldEvidence {
     const currency = currencyOf(order.costCurrency);
     if (currency === null) return null;
     const issuer = parseProviderRef(order.providerRef ?? '')?.adapter ?? null;
+    // Asked for a supplier order only: the path of a TON order does not read "Quote".
+    const pricedBy = currency === 'TON' ? null : await this.sources.pricedBy(order.id);
     const picked = await this.router.pick(
       order.productId,
       order.lastAttempt?.adapter ?? null,
       issuer,
       currency,
+      pricedBy,
     );
-    const route = {
-      picked: picked?.code ?? null,
-      issuer,
-      orderAgeMs: nowMs - order.createdAt.getTime(),
-    };
     const attemptCost = order.lastAttempt?.costMinor ?? null;
     const knownCostMinor =
       attemptCost !== null && attemptCost > order.costMinor ? attemptCost : order.costMinor;
+    const route = {
+      picked: picked?.code ?? null,
+      issuer,
+      paused: picked !== null && this.takesNoOrder(picked, knownCostMinor),
+      orderAgeMs: nowMs - order.createdAt.getTime(),
+    };
     const evidence = {
       route,
       currency,
@@ -85,5 +95,11 @@ export class HeldEvidence {
         feeReserveNano: this.config.TON_FEE_RESERVE_NANO,
       },
     };
+  }
+
+  /** Left alone for a while, or its prepaid balance is known not to cover the order. */
+  private takesNoOrder(adapter: FulfillmentAdapter, costMinor: bigint): boolean {
+    if (this.pause.remainingMs(adapter.code) > 0) return true;
+    return hasSupplierOrders(adapter) && adapter.affords?.(costMinor) === false;
   }
 }

@@ -1,7 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { failSupplierOrderAndRefund, type Prisma, type RefundOutcome, type Tx } from '@repo/db';
 import type { SupplierStatusProof } from '@repo/shared';
-import { SUPPLIER_LOOKUP_MAX_SKEW_MS } from '../adapters/supplier-orders';
+import { SUPPLIER_LOOKUP_MAX_SKEW_MS, type KnownSupplierOrder } from '../adapters/supplier-orders';
 import { isUniqueViolation } from '../bank-feed/prisma-errors';
 import { WORKER_CONFIG, type WorkerConfig } from '../config/config.module';
 import { PrismaService } from '../infra/prisma/prisma.service';
@@ -10,7 +10,7 @@ import { storedObject } from './attempt-json';
 import type { AttemptRow } from './attempt-rows';
 import { isLiveAttempt } from './fulfill-steps';
 import { fieldsOf } from './order-state.repository';
-import { maySameRecipient } from './supplier-order-rules';
+import { mayBeSameListedPack, maySameRecipient } from './supplier-order-rules';
 import { assertSupplierRefundCap } from './supplier-refund-cap';
 
 // The supplier's order id on our attempt (D-108 (3), (4)): written once, never shared, and the only
@@ -43,6 +43,9 @@ export interface SendAnswerNote {
   readonly kind: 'UNKNOWN' | 'THREW' | 'BAD_ORDER_ID';
   readonly detail: string;
 }
+
+/** How many of our newest orders with a known id a lookup may check the supplier's list against. */
+export const KNOWN_ORDERS_MAX = 50;
 
 type LookupAttempt = Pick<AttemptRow, 'id' | 'adapter' | 'createdAt'>;
 
@@ -120,9 +123,31 @@ export class SupplierOrdersRepository {
     return new Set(rows.flatMap((r) => (r.supplierOrderId === null ? [] : [r.supplierOrderId])));
   }
 
+  /** Our newest orders at this supplier whose id we know (SupplierLookupQuery.known). */
+  async knownOrders({ id, adapter }: LookupAttempt): Promise<readonly KnownSupplierOrder[]> {
+    const rows = await this.prisma.client.fulfillmentAttempt.findMany({
+      where: { adapter, id: { not: id }, supplierOrderId: { not: null } },
+      select: { supplierOrderId: true, createdAt: true, order: { select: PRICED_RECIPIENT } },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take: KNOWN_ORDERS_MAX,
+    });
+    return rows.flatMap(({ supplierOrderId, createdAt, order }) =>
+      supplierOrderId === null
+        ? []
+        : [
+            {
+              supplierOrderId,
+              supplierSku: order.quote.costSnapshot.supplierSku,
+              fields: fieldsOf(order.recipient),
+              sentAt: createdAt,
+            },
+          ],
+    );
+  }
+
   /**
    * Another attempt without an id that an order in the supplier's list could just as well belong to:
-   * the same supplier, the same priced code, a recipient that may be the same account
+   * the same supplier, a priced code the list may show as the same pack, a recipient that may be the same account
    * (maySameRecipient: the form values, not our handle), and open at any age or closed around the
    * same time. Then one candidate is still ambiguous: nobody can say whose it is.
    */
@@ -147,7 +172,7 @@ export class SupplierOrdersRepository {
     const account = fieldsOf(own.recipient);
     return nameless.some(
       ({ order }) =>
-        order.quote.costSnapshot.supplierSku === code &&
+        mayBeSameListedPack(order.quote.costSnapshot.supplierSku, code) &&
         maySameRecipient(account, fieldsOf(order.recipient)),
     );
   }
@@ -170,7 +195,7 @@ export class SupplierOrdersRepository {
 
   /**
    * Attempt FAILED with the supplier's answer and order FAILED -> REFUNDED, one transaction. Over
-   * the daily cap of such refunds: SupplierRefundCapError, nothing written.
+   * a daily cap of such refunds: SupplierRefundCapError, nothing written.
    */
   refund(
     orderId: string,
@@ -180,7 +205,7 @@ export class SupplierOrdersRepository {
     return this.prisma.client.$transaction(async (tx) => {
       const outcome = await failSupplierOrderAndRefund(tx, { orderId, proof, response });
       const max = this.config.SUPPLIER_MAX_AUTO_REFUND_DAILY_MICRO_USDT;
-      await assertSupplierRefundCap(tx, proof.adapter, max);
+      await assertSupplierRefundCap(tx, { adapter: proof.adapter, orderId }, max);
       return outcome;
     });
   }

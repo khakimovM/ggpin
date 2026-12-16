@@ -14,6 +14,8 @@ import type { AttemptJson, FulfillmentAdapter, PrepareContext } from './fulfillm
 //   the adapter, decides what the candidates mean (fulfill-supplier-order.runner.ts).
 
 export interface SupplierOrdersCapability {
+  /** The longest `prepare` may take: nothing has left, the job simply tries again. */
+  readonly prepareTimeoutMs: number;
   /**
    * The longest `send` may take (a supplier may answer only when the top-up is done). The signal
    * aborts then; the core waits a little longer and goes on as if there were no answer.
@@ -21,6 +23,8 @@ export interface SupplierOrdersCapability {
   readonly sendTimeoutMs: number;
   /** The longest one `confirm` or `lookup` call may take. */
   readonly readTimeoutMs: number;
+  /** How often the run that sent the order asks for its status; the core's own period when absent. */
+  readonly pollMs?: number;
 }
 
 /** An adapter whose orders are followed by the supplier's own id. */
@@ -31,6 +35,22 @@ export interface SupplierOrderAdapter extends FulfillmentAdapter {
     externalRef: string,
     call: SupplierConfirmCall,
   ): Promise<SupplierConfirmResult>;
+  /**
+   * False: our prepaid balance there does not cover a purchase of this cost, as far as is known now
+   * (no request). An order held for that stays held until it does (held-evidence.ts). Absent: unknown.
+   */
+  affords?(costMinor: bigint): boolean;
+}
+
+/**
+ * A read that was not made, because our own request budget for this supplier was empty: no sign that
+ * the supplier is down (supplier-pause.ts does not count it), the order simply asks again later.
+ */
+export class SupplierNotAskedError extends Error {
+  constructor() {
+    super('the supplier was not asked: no request left in our own budget');
+    this.name = 'SupplierNotAskedError';
+  }
 }
 
 export function hasSupplierOrders(adapter: FulfillmentAdapter): adapter is SupplierOrderAdapter {
@@ -55,6 +75,25 @@ export interface SupplierConfirmCall extends SupplierCall {
  */
 export const SUPPLIER_LOOKUP_MAX_SKEW_MS = 600_000;
 
+/**
+ * One form value as a supplier may compare it: `007` is `7`; case and outer spaces do not matter. The
+ * adapters' lookups and the core's rival check must agree on it.
+ */
+export function comparableFormValue(value: string): string {
+  const text = value.trim().toLowerCase();
+  return /^\d+$/.test(text) ? text.replace(/^0+(?=\d)/, '') : text;
+}
+
+/** Another order of ours whose id at this supplier we know: what its row in the list must say. */
+export interface KnownSupplierOrder {
+  readonly supplierOrderId: string;
+  readonly supplierSku: string | null;
+  /** The confirmed form values (player id, zone). */
+  readonly fields: Readonly<Record<string, string | undefined>>;
+  /** When its attempt was committed, by the database clock. */
+  readonly sentAt: Date;
+}
+
 export interface SupplierLookupQuery extends SupplierCall {
   /** The same context `send` got: product, the priced supplier code, the recipient. */
   readonly context: PrepareContext;
@@ -62,6 +101,11 @@ export interface SupplierLookupQuery extends SupplierCall {
   readonly sentAfter: Date;
   /** The database clock now: our order cannot be newer. */
   readonly sentBefore: Date;
+  /**
+   * Our newest orders with a known id. When the list shows one of them as another pack, another
+   * player or another time, we misread the list: UNAVAILABLE, never "ours is not there".
+   */
+  readonly known: readonly KnownSupplierOrder[];
 }
 
 /**
