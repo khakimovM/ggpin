@@ -204,8 +204,8 @@ export class AdminConfirmService {
         return { otp: { thresholdTiyin }, flags: [], subject: { userId: body.targetId } };
       }
       case 'catalog.skuUpdate': {
-        // K15 A-3: only when a price changes, or the size or supplier SKU of a fixed-price
-        // package (NOT_REQUIRED otherwise, nothing sent).
+        // K15 A-3, D-109: only when a price changes, or the size or supplier SKU of a package that
+        // has a fixed price or a supplier SKU (NOT_REQUIRED otherwise, nothing sent).
         const { needsCode, sku } = await this.skus.update(body.targetId, body);
         return {
           otp: { thresholdTiyin, ruleRequiresCode: needsCode },

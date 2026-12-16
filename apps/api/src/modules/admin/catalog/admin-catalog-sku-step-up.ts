@@ -12,8 +12,10 @@ import { optionalTiyin } from './admin-catalog-write.rules';
 
 // K15 A-3: the step-up code of the package writes (matrix `catalog.skuCreate` / `skuUpdate`: RULE).
 // - An edit needs it when a price field (markupBps, minMarginTiyin, fixedPriceTiyin) really
-//   changes, or when the quantity or supplier SKU of a package WITH a fixed price changes (the same
-//   price would then sell something else). Decided by the server: the asked fields compared with
+//   changes, or when the quantity or supplier SKU of a package that HAS a fixed price (the same
+//   price would then sell something else) or HAS a supplier SKU (D-109: "60 UC" could be sold as
+//   "8100 UC", or another item delivered) changes. A package with neither takes a new size and its
+//   first supplier SKU without one. Decided by the server: the asked fields compared with
 //   the row read under the product lock (the write) or just read (`POST /admin/confirmations`).
 // - A new package always needs it (delta review SA M-2: a formula package at markup 0 / margin 0
 //   next to a deactivated old one is a price change too), bound to every create field.
@@ -60,7 +62,7 @@ export function skuUpdateNeedsCode(current: Current, body: Bound): boolean {
     },
   );
   if (prices) return true;
-  if (current.fixedPriceTiyin === null) return false;
+  if (current.fixedPriceTiyin === null && current.supplierSku === null) return false;
   return changed(
     { quantity: current.quantity, supplierSku: current.supplierSku },
     { quantity: body.quantity, supplierSku: body.supplierSku },

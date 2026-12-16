@@ -89,7 +89,7 @@ function SkuEditOpen({ product, sku, onOpenChange }: Props) {
     ),
   );
   const set = (field: SkuField) => (value: string) => setDraft({ ...draft, [field]: value });
-  const issues = skuIssues(draft);
+  const issues = skuIssues(draft, sku);
   const change = sku === null ? null : skuUpdateChange(sku, draft);
   const createBody = sku === null ? skuCreateBody(draft) : null;
   const valid = sku === null ? createBody !== null : change?.body != null;

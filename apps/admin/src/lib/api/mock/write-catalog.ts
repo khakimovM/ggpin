@@ -230,10 +230,12 @@ export const catalogWriteRoutes: readonly MockRoute[] = [
           return fieldError('fixedPriceTiyin', 'REQUIRED');
         }
         // K15 A-3: a price field that really changes needs the code, bound to the sent prices.
-        // A new size or supplier SKU of a fixed-price package also needs it (the API's rule).
+        // So does a new size or supplier SKU of a package that has a fixed price or a supplier SKU
+        // (D-109, the API's rule).
         const { markupBps, minMarginTiyin, fixedPriceTiyin, quantity, supplierSku } = context.body;
         const resized =
-          owner.sku.fixedPriceTiyin !== null && ('quantity' in changed || 'supplierSku' in changed);
+          (owner.sku.fixedPriceTiyin !== null || owner.sku.supplierSku !== null) &&
+          ('quantity' in changed || 'supplierSku' in changed);
         const code = checkCode(context, {
           required: resized || ADMIN_SKU_PRICE_FIELDS.some((field) => field in changed),
           confirmation: {

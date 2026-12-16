@@ -51,6 +51,9 @@ const QUOTE_FOR_ORDER = {
   order: { select: { id: true, userId: true } },
   // The recipient must fit the product's form and carry the provider's handle (audit L2).
   product: { select: { deliveryType: true, inputSchema: true } },
+  // The supplier code the quote was priced for, and the pack's code now (D-109).
+  costSnapshot: { select: { adapter: true, skuId: true, supplierSku: true } },
+  sku: { select: { supplierSku: true } },
 } satisfies Prisma.QuoteSelect;
 
 export type OrderView = Prisma.OrderGetPayload<{ select: typeof ORDER_VIEW }>;

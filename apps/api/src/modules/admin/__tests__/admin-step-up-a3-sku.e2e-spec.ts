@@ -4,8 +4,8 @@ import { useAdminE2e } from './admin-e2e.harness';
 import { adminWriteKit, dataOf, errorOf, type Session } from './admin-write.e2e-kit';
 
 // K15 A-3 (review fix 2): the step-up code can not be dodged around the price. A package WITH a
-// fixed price needs the code when its quantity or supplier SKU changes (the same price would sell
-// something else), and a new package needs it when it has a fixed price. The code binds those
+// fixed price or a supplier SKU (D-109) needs the code when its quantity or supplier SKU changes (it
+// would sell or deliver something else), and every new package needs it. The code binds those
 // fields: a code for one size or supplier SKU does not save another. On the real app.
 const t = useAdminE2e();
 const kit = adminWriteKit(t);
@@ -60,18 +60,31 @@ describe('K15 A-3: a package with a fixed price', () => {
     expect(audit.after).toMatchObject({ quantity: 75, otpVerified: true });
   });
 
-  it('a formula package changes its size and supplier SKU without a code', async () => {
+  it('a formula package takes a new size and its FIRST supplier SKU without a code, not the next', async () => {
     const rows = await cat.product();
+    const bound = { action: 'catalog.skuUpdate' as const, targetId: rows.skuId };
+    const early = await kit.post(owner, 'confirmations', { ...bound, quantity: 80 }, null);
+    expect(early.statusCode).toBe(400);
+    expect(otpField(early)).toEqual([{ path: 'action', code: 'OTP_NOT_REQUIRED' }]);
     const res = await patch(rows.skuId, { quantity: 75, supplierSku: 'S-75' });
     expect(dataOf(res)).toMatchObject({ applied: true });
-    const same = await kit.post(
-      owner,
-      'confirmations',
-      { action: 'catalog.skuUpdate', targetId: rows.skuId, quantity: 80 },
-      null,
-    );
-    expect(same.statusCode).toBe(400);
-    expect(otpField(same)).toEqual([{ path: 'action', code: 'OTP_NOT_REQUIRED' }]);
+
+    // D-109: the package has a supplier SKU now, so another SKU or size needs the code.
+    for (const next of [{ supplierSku: 'S-80' }, { quantity: 80 }]) {
+      const refused = await patch(rows.skuId, next);
+      expect(refused.statusCode).toBe(400);
+      expect(otpField(refused)).toEqual(OTP_REQUIRED);
+    }
+    const sku = await t.db().sku.findUniqueOrThrow({ where: { id: rows.skuId } });
+    expect(sku).toMatchObject({ quantity: 75, supplierSku: 'S-75' });
+    expect(dataOf(await patch(rows.skuId, { labelUz: 'Yangi nom' }))).toMatchObject({
+      applied: true,
+    });
+    for (const next of [{ supplierSku: 'S-80' }, { quantity: 80 }]) {
+      const otp = await kit.code(owner, { ...bound, ...next });
+      const saved = await patch(rows.skuId, { ...next, otp });
+      expect(dataOf(saved)).toMatchObject({ applied: true });
+    }
   });
 });
 

@@ -1,6 +1,7 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import {
   DEFAULT_LOCALE,
+  costMatchesSupplierSku,
   purchaseShortfall,
   quoteCostWithinTonLimit,
   totalAfterDiscount,
@@ -57,8 +58,8 @@ class QuoteUseLostError extends Error {
  * The purchase is ONE transaction under the user's wallet row lock (`SELECT ... FOR UPDATE` on
  * Wallet, rules/20; not Serializable), so every purchase of a user, and the D-41 freeze written
  * under the same lock, runs one at a time: lock -> replay by (user, key) -> own quote (404) ->
- * blocked / frozen (403) -> used (409 + orderId) -> expired, or a recipient fulfillment could not
- * re-check (410) -> balance (422, nothing written) -> Order(PAID) + OrderEvent +
+ * blocked / frozen (403) -> used (409 + orderId) -> expired, or a recipient, TON cost or supplier
+ * code fulfillment would not send (410) -> balance (422, nothing written) -> Order(PAID) + OrderEvent +
  * LedgerEntry(PURCHASE) of what the stored order costs + quote usedAt. The replay comes before
  * every quote check (D-49): a retry whose answer was lost gets its order back even after the quote
  * expired, and a twin request under the same key finds the first one's order once it holds the
@@ -153,6 +154,7 @@ export class OrdersService {
       if (quote.expiresAt.getTime() <= now.getTime()) throw new AppError('QUOTE_EXPIRED');
       this.assertRecipientCheckable(quote);
       this.assertWithinTonLimit(quote);
+      this.assertSupplierCodeUnchanged(quote);
       this.assertNoDiscountCode(quote);
 
       const total = totalAfterDiscount(quote.priceTiyin, NO_DISCOUNT_TIYIN);
@@ -221,6 +223,16 @@ export class OrdersService {
     this.logger.warn(
       `quote ${quote.id} costs more TON than CHECKOUT_MAX_TON_NANO: refused as expired`,
     );
+    throw new AppError('QUOTE_EXPIRED');
+  }
+
+  // D-109: the pack's supplier code is no longer the one the quote was priced for. The worker would
+  // HOLD the order, so it is not sold: refused like an expired quote, nothing written; a new quote
+  // answers 503 PRICE_UNAVAILABLE until the new code is priced. Fragment rows (Stars, Premium) have
+  // no code and always pass. A code changed after this read is still caught by the worker's HOLD.
+  private assertSupplierCodeUnchanged(quote: QuoteForOrder): void {
+    if (costMatchesSupplierSku(quote.costSnapshot, quote.sku?.supplierSku ?? null)) return;
+    this.logger.warn(`quote ${quote.id} was priced for another supplier code: refused as expired`);
     throw new AppError('QUOTE_EXPIRED');
   }
 
