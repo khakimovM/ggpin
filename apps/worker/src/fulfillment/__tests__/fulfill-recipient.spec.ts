@@ -58,7 +58,12 @@ describe('recipientFor', () => {
       providerRef: 'r-77',
       recheckedRef: 'RESELLER_STARS:r-77',
     });
-    expect(validate).toHaveBeenCalledWith(PRODUCT, { username: 'aziz_k' }, expect.any(AbortSignal));
+    expect(validate).toHaveBeenCalledWith(
+      PRODUCT,
+      { username: 'aziz_k' },
+      expect.any(AbortSignal),
+      'AFTER_PAYMENT',
+    );
   });
 
   it.each([

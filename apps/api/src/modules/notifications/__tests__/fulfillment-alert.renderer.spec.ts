@@ -3,6 +3,7 @@ import uz from '@repo/i18n/uz.json';
 import {
   FULFILLMENT_ALERT_KINDS,
   FULFILLMENT_ALERT_PARAMS,
+  SUPPLIER_DOWN_CAUSES,
   type FulfillmentAlertKind,
 } from '@repo/shared';
 import { translate } from '../../../common/i18n/translate';
@@ -213,6 +214,19 @@ describe('fulfillment alert texts (alerts.fulfillment.*)', () => {
       expect(capped).toContain('#1042');
       expect(capped).toContain('hali pul qaytarilmadi');
       expect(capped).toContain('cmorder1');
+    });
+
+    it('a game supplier that is down says why; a low balance may also be about one order', async () => {
+      for (const cause of SUPPLIER_DOWN_CAUSES) {
+        const text = await full.render('supplierAdapterDown', `BUYPIN_${cause}_525969`);
+        expect(text).toMatch(/^🔴 BuyPin ishlamayapti: .{5,}\. Uning/u);
+        expect(text).not.toContain(cause);
+      }
+      expect(await full.render('supplierAdapterDown', 'BUYPIN_PURCHASE_525969')).toContain(
+        'xaridlar ketma-ket rad etilyapti',
+      );
+      const low = await full.render('supplierLowBalance', 'BUYPIN_525969');
+      expect(low).toContain('kutayotgan buyurtma narxidan past');
     });
 
     it('orderNoPurchase: the order #, product and id of the order with no PURCHASE entry', async () => {

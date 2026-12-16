@@ -15,7 +15,8 @@ export const SIMULATOR_SCRIPT = Symbol('SIMULATOR_SCRIPT');
 // | FULFILLMENT_DRY_RUN | NODE_ENV   | adapters                                             |
 // | true                | dev / test | simulators: FRAGMENT, RESELLER_STARS, SIM_GAMES      |
 // | true                | production | none: every order is HELD (NO_ADAPTER), nothing runs |
-// | false (TON mainnet) | any        | the REAL FRAGMENT adapter (S8), built by `live`      |
+// | false (TON mainnet) | any        | the REAL FRAGMENT adapter (S8), built by `live`,     |
+// |                     |            | and BUYPIN with BUYPIN_MODE=live (D-108)             |
 // | false (TON testnet) | any        | none: Fragment sells only for mainnet TON (CR #2)    |
 //
 // The simulators' own constructors refuse production and DRY_RUN=false as a second line. The
@@ -27,6 +28,7 @@ export const SIMULATOR_SCRIPT = Symbol('SIMULATOR_SCRIPT');
 // all and every order is HELD (NO_ADAPTER). Until its parse layer is built from the owner's fixtures it is
 // DOWN (fragment-answers.ts, UNVERIFIED_FRAGMENT_PARSER): orders are HELD (NO_ADAPTER) and checks
 // answer UNAVAILABLE, exactly as with the empty live registry before S8. No real reseller yet.
+// BUYPIN (games) exists only with BUYPIN_MODE=live; `readonly` looks at the account and sells nothing.
 
 /** Where the FRAGMENT adapter's health comes from (FragmentHealth). */
 export interface FragmentHealthSource {
@@ -41,11 +43,15 @@ export function buildAdapterRegistry(
   script: SimulatorScript,
   fragmentHealth: FragmentHealthSource,
   live: LiveFragmentFactory | null = null,
+  /** The BuyPin payout (buypin.module.ts): null unless BUYPIN_MODE=live; checked again here. */
+  buypin: FulfillmentAdapter | null = null,
 ): AdapterRegistry {
   if (!config.FULFILLMENT_DRY_RUN) {
     if (live === null || config.TON_NETWORK !== 'mainnet') return new Map();
-    const adapter = live();
-    return new Map([[adapter.code, adapter]]);
+    const fragment = live();
+    const adapters = new Map([[fragment.code, fragment]]);
+    if (buypin !== null && config.BUYPIN?.mode === 'live') adapters.set(buypin.code, buypin);
+    return adapters;
   }
   if (config.NODE_ENV === 'production') return new Map();
   const adapters: FulfillmentAdapter[] = [

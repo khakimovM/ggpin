@@ -1,5 +1,9 @@
 import type { AdapterHealth, CostCurrency, RecipientCheckResult } from '@repo/shared';
-import type { FulfillmentAdapter, ProductRef } from '../../adapters/fulfillment-adapter';
+import type {
+  FulfillmentAdapter,
+  ProductRef,
+  RecipientCheckMoment,
+} from '../../adapters/fulfillment-adapter';
 
 // Stand-in adapters for the validate-recipient tests: only `validateRecipient` and `health` are
 // meant to be reached; everything that could move value rejects.
@@ -12,6 +16,7 @@ export interface StubAdapterOptions {
     product: ProductRef,
     input: Readonly<Record<string, string>>,
     signal: AbortSignal,
+    moment?: RecipientCheckMoment,
   ) => Promise<unknown>;
 }
 
@@ -22,11 +27,12 @@ export function stubAdapter(code: string, options: StubAdapterOptions = {}): Ful
   return {
     code,
     costCurrency: options.costCurrency ?? 'TON',
-    validateRecipient: (product, input, signal) =>
+    validateRecipient: (product, input, signal, moment) =>
       (options.validate ?? (() => Promise.resolve({ status: 'NOT_FOUND' })))(
         product,
         input,
         signal,
+        moment,
       ) as Promise<RecipientCheckResult>,
     quote: notHere,
     prepare: notHere,

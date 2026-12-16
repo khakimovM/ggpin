@@ -1,5 +1,5 @@
 import { inspect } from 'node:util';
-import { buildBuypinClient } from '../../adapters/buypin/buypin.module';
+import { buildBuypin } from '../../adapters/buypin/buypin.module';
 import { BuypinApiKey, buypinSource, forgetBuypinKey } from '../buypin-env';
 import { EnvValidationError, loadEnv } from '../env';
 import { SecretFileError } from '../secret-file';
@@ -133,7 +133,7 @@ describe('loadEnv with BUYPIN_*', () => {
     const fetch = jest.fn();
     for (const env of [loadEnv(TEST_ENV_SOURCE, read), load({})]) {
       expect(env.BUYPIN).toBeUndefined();
-      expect(buildBuypinClient(env, fetch)).toBeNull();
+      expect(buildBuypin(env, fetch)).toBeNull();
     }
     expect(opened).toEqual([]);
   });
@@ -142,9 +142,9 @@ describe('loadEnv with BUYPIN_*', () => {
     const env = load({ ...FILE, BUYPIN_MODE: 'readonly' });
     expect(env.BUYPIN?.mode).toBe('readonly');
     expect(inspect(env, { depth: 6 })).not.toContain(KEY);
-    expect(buildBuypinClient(env, jest.fn())).not.toBeNull();
+    expect(buildBuypin(env, jest.fn())).not.toBeNull();
     // Second wall: a config beside a dry run builds nothing either.
-    expect(buildBuypinClient({ ...env, FULFILLMENT_DRY_RUN: true }, jest.fn())).toBeNull();
+    expect(buildBuypin({ ...env, FULFILLMENT_DRY_RUN: true }, jest.fn())).toBeNull();
   });
 
   it('live outside production stops the boot; the bankfeed role refuses every BUYPIN_* name', () => {

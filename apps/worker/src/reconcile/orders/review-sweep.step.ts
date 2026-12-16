@@ -50,8 +50,9 @@ import { EvidenceChangedError, ReviewResolver, type ReconcilerResolution } from 
 // - StaleOrderStateError: another resolver won, a silent no-op;
 // - ReviewProofError / LivePayoutError / DeliveryNotProvenError / EvidenceChangedError: nothing was
 //   written, a warning with the code only, no alert (the order stays the owner's);
-// - SupplierRefundCapError: too many refunds on that supplier's word today, rolled back; the owner
-//   hears once per order (`supplierRefundLimit`), a later tick refunds it when there is room again;
+// - SupplierRefundCapError: too many refunds on that supplier's word today (or too many of this one
+//   customer's), rolled back; a later tick refunds it when there is room again. The owner hears
+//   once per order (`supplierRefundLimit`) when it is the supplier's cap;
 // - PurchaseEntryMissing / Mismatch: the money does not add up, `orderNoPurchase` (D-64 (6));
 // - GG001: a DB guard refused, `reconcileGuardRefused` (one per order and hour), never retried;
 // - Redis cannot lock: the step stops (fail-closed); anything else: logged, the next order goes on.
@@ -79,7 +80,8 @@ export class ReviewSweepStep implements ReconcileStep {
     this.supplier.beginTick();
     const page = await this.repository.reviewPage(this.cursor, RECONCILE_BATCH_LIMIT);
     this.cursor = page.length < RECONCILE_BATCH_LIMIT ? null : (page[page.length - 1] ?? null);
-    for (const order of page) {
+    // The cursor follows the page; only the turn within it goes by who was asked longest ago (Y-6).
+    for (const order of this.supplier.fairOrder(page)) {
       try {
         const run = await this.lock.run(order.id, () => this.reviewOne(order.id, context));
         if (run.busy) tally.add('busy');
@@ -200,10 +202,8 @@ export class ReviewSweepStep implements ReconcileStep {
       return { outcome: 'refused', decided: false };
     }
     if (error instanceof SupplierRefundCapError) {
-      this.logger.warn(
-        `order ${orderId}: not refunded, the daily cap of ${error.adapter} is used up`,
-      );
-      await this.notifier.alert('supplierRefundLimit', orderId);
+      this.logger.warn(`order ${orderId}: not refunded: ${error.message}`);
+      if (error.scope === 'SUPPLIER') await this.notifier.alert('supplierRefundLimit', orderId);
       return { outcome: 'refundCapped', decided: false };
     }
     if (error instanceof PurchaseEntryMissingError || error instanceof PurchaseEntryMismatchError) {

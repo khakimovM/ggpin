@@ -1530,7 +1530,7 @@
       "supplierOrderRefunded": "↩️ Taʼminotchi #{number} buyurtmani bajarmaganini aytdi: {product}. Mijozga {amount} avtomatik qaytarildi. Taʼminotchi panelida shu buyurtmani tekshirib qo‘ying. Buyurtma: {ref}",
       "supplierRefundLimit": "🚨 KRITIK: taʼminotchi so‘zi bilan avtomatik qaytarishlarning kunlik limiti tugadi. #{number} buyurtma tekshiruvda qoldi: {product}. Mijozga hali pul qaytarilmadi. Taʼminotchi panelidagi buyurtmalar va balansni tekshiring. Buyurtma: {ref}",
       "supplierAdapterDown": "🔴 {supplier} ishlamayapti: {cause}. Uning mahsulotlari sotilmaydi. docs/suppliers bo‘yicha tekshiring.",
-      "supplierLowBalance": "🟠 {supplier} balansi belgilangan eng kam miqdordan past. Uning mahsulotlari sotilmaydi, balansni to‘ldiring.",
+      "supplierLowBalance": "🟠 {supplier} balansi yetarli emas: belgilangan eng kam miqdordan yoki kutayotgan buyurtma narxidan past. To‘ldirilguncha sotuv to‘xtaydi yoki buyurtmalar kutib turadi.",
       "supplierTariffExpiring": "🟡 {supplier}: {tariff} 3 kun ichida tugaydi. Uzaytirilmasa, uning mahsulotlari sotuvdan to‘xtaydi."
     },
     "supplierCause": {
@@ -1538,7 +1538,8 @@
       "VALIDATION": "Validation tarifi (nik tekshirish) yo‘q yoki tugagan",
       "AUTH": "API kalit rad etildi",
       "SHAPE": "javob shakli notanish",
-      "UNREACHABLE": "uzoq vaqtdan beri javob bermayapti"
+      "UNREACHABLE": "uzoq vaqtdan beri javob bermayapti",
+      "PURCHASE": "hisob joyida, lekin xaridlar ketma-ket rad etilyapti"
     },
     "supplierTariff": {
       "RESELLER": "Reseller tarifi",

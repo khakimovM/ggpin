@@ -212,6 +212,18 @@ const REAL_KEYS = [
   'icon',
   'theme',
   'sortOrder',
+  // D-108, the games added by the owner's CLI (games-import.service.ts).
+  'slug',
+  'routes',
+  'adapter',
+  'skus',
+  // The same CLI's form sync (games-form.service.ts): the form and the members of its fields.
+  'inputSchema',
+  'key',
+  'type',
+  'label',
+  'min',
+  'max',
 ] as const;
 
 const VIEW: AuditRedactionView = {

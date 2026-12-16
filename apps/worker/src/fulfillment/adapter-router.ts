@@ -18,6 +18,9 @@ import { FULFILL_ADAPTERS, type AdapterRegistry } from './fulfill-tokens';
 //   neither pay nor be compared with the stored ceiling), so with Fragment DOWN it is HELD
 //   (NO_ADAPTER) without a re-check or a prepare, and refunded by nobody. Null (a recipient check,
 //   which has no order yet): any currency.
+// - `pricedBy`: the adapter whose supplier code priced the order (D-108 (1)): that code means
+//   something to it alone, so no other adapter is a candidate. Down: nothing is picked (HELD). Null:
+//   an order no code priced (Fragment, Stars), as before.
 // - `preferred`: the adapter that issued the order's recipient handle (CR #2): tried first among
 //   the remaining candidates when healthy, so a handle is normally compared by its own issuer.
 // - health() is cached per adapter for HEALTH_CACHE_MS (S3b gate I-1: not one provider/Redis call
@@ -56,6 +59,7 @@ export class AdapterRouter {
     previousAdapter: string | null,
     preferred: string | null = null,
     currency: CostCurrency | null = null,
+    pricedBy: string | null = null,
   ): Promise<FulfillmentAdapter | null> {
     const routes = await this.prisma.client.productRoute.findMany({
       where: { productId, isEnabled: true },
@@ -66,6 +70,7 @@ export class AdapterRouter {
       .map((r) => this.registry.get(r.adapter))
       .filter((adapter): adapter is FulfillmentAdapter => adapter !== undefined)
       .filter((adapter) => currency === null || adapter.costCurrency === currency)
+      .filter((adapter) => pricedBy === null || adapter.code === pricedBy)
       .filter((adapter) => previousAdapter === null || adapter.code === previousAdapter);
     const first = candidates.find((adapter) => adapter.code === preferred);
     if (previousAdapter === null && first !== undefined) {

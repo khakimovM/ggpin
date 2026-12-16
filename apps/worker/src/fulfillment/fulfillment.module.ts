@@ -17,6 +17,7 @@ import {
 import { AttemptsRepository } from './attempts.repository';
 import { FulfillEnqueuer } from './fulfill-enqueuer';
 import { FreshAttempt } from './fulfill-fresh';
+import { FulfillLanes } from './fulfill-lanes';
 import { FulfillOrderProcessor } from './fulfill-order.processor';
 import { FulfillOrderService } from './fulfill-order.service';
 import { RefundEffects } from './fulfill-refund-effects';
@@ -97,12 +98,21 @@ import { SupplierPause } from './supplier-pause';
     FulfillSettler,
     FulfillOrderService,
     FulfillEnqueuer,
+    FulfillLanes,
     FulfillOrderProcessor,
   ],
   // The order reconciler (phase 5 S9d) uses the enqueuer, the replay's resend and the abandon
   // count read only (ABANDON_PEEK, no bump). It never injects the run, the settle or the counter
   // itself (order-reconcile-static.spec.ts), and the payer is never exported: it never fulfills.
   // SupplierLateStatus only asks a supplier about an order it has named (D-108 (4)).
-  exports: [FulfillOrderService, FulfillEnqueuer, FulfillReplay, ABANDON_PEEK, SupplierLateStatus],
+  // SupplierPause: a held order is not released while its supplier gets no new order (audit Y-4).
+  exports: [
+    FulfillOrderService,
+    FulfillEnqueuer,
+    FulfillReplay,
+    ABANDON_PEEK,
+    SupplierLateStatus,
+    SupplierPause,
+  ],
 })
 export class FulfillmentModule {}

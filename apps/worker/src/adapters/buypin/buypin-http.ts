@@ -1,8 +1,13 @@
 import type { BuypinApiKey } from '../../config/buypin-env';
-import { isBuypinGame, type BuypinGame } from './buypin-games';
+import { routeOf, type BuypinCall, type BuypinOrderCall, type BuypinRoute } from './buypin-calls';
+import { BuypinError } from './buypin-error';
 
-// The one HTTP door to buypin.net (D-108). What can be asked is a closed list of calls that move no
-// money; there is no way to pass a path or a method in, so this client cannot place an order.
+export { BuypinError, type BuypinErrorCode } from './buypin-error';
+export type { BuypinCall, BuypinOrderCall } from './buypin-calls';
+
+// The one HTTP door to buypin.net (D-108). What can be asked is a closed list (buypin-calls.ts);
+// there is no way to pass a path or a method in. `send` takes the calls that move no money;
+// `placeOrder` is the one that does, and only buypin-orders.ts is given it.
 //
 // - one host and base path, in code; `redirect: 'manual'` and a 3xx is an error (a redirect would
 //   carry the API key to another address);
@@ -17,82 +22,12 @@ export const BUYPIN_HTTP_TIMEOUT_MS = 8_000;
 /** The longest product list is a few kilobytes. */
 export const BUYPIN_MAX_BODY_BYTES = 512 * 1024;
 
-export type BuypinCall =
-  | { readonly op: 'ME' }
-  | { readonly op: 'PRODUCTS'; readonly game: BuypinGame }
-  /** A POST by BuyPin's design, but free: it returns the player's name (the Validation plan). */
-  | {
-      readonly op: 'VALIDATE_PLAYER';
-      readonly game: BuypinGame;
-      readonly playerId: string;
-      readonly zone: string | null;
-    }
-  /** The recorder CLI only: the newest few orders, to learn the shape of an order row. */
-  | { readonly op: 'ORDERS' };
-
-export type BuypinErrorCode =
-  // This side: nothing was sent (RATE_LIMITED also stands for BuyPin's 429).
-  | 'BAD_CALL'
-  | 'RATE_LIMITED'
-  // The exchange.
-  | 'REDIRECT'
-  | 'TIMEOUT'
-  | 'ABORTED'
-  | 'NETWORK'
-  | 'TOO_LARGE'
-  // The answer.
-  | 'AUTH'
-  | 'REFUSED'
-  | 'NOT_FOUND'
-  | 'SERVER'
-  | 'SHAPE';
-
-export class BuypinError extends Error {
-  constructor(readonly code: BuypinErrorCode) {
-    super(`buypin request failed: ${code}`);
-    this.name = 'BuypinError';
-  }
-}
-
 export interface BuypinAnswer {
   readonly status: number;
   /** The parsed body; undefined when it is not JSON. */
   readonly json: unknown;
   /** Seconds of a `Retry-After` header written as a number. */
   readonly retryAfterSec: number | null;
-}
-
-interface Route {
-  readonly method: 'GET' | 'POST';
-  readonly path: string;
-  readonly body?: string;
-}
-
-function gamePath(game: string): string {
-  // The type says so already; checked again because a path is built from it.
-  if (!isBuypinGame(game)) throw new BuypinError('BAD_CALL');
-  return `/games/${game}`;
-}
-
-/** The only place a path or a method comes from. */
-function routeOf(call: BuypinCall): Route {
-  switch (call.op) {
-    case 'ME':
-      return { method: 'GET', path: '/me' };
-    case 'PRODUCTS':
-      return { method: 'GET', path: `${gamePath(call.game)}/products` };
-    case 'VALIDATE_PLAYER': {
-      const player = { player_id: call.playerId };
-      const body = call.zone === null ? player : { ...player, server_id: call.zone };
-      return {
-        method: 'POST',
-        path: `${gamePath(call.game)}/validate-player`,
-        body: JSON.stringify(body),
-      };
-    }
-    case 'ORDERS':
-      return { method: 'GET', path: '/orders?per_page=5' };
-  }
 }
 
 /** Rejects when `signal` aborts, so a body that never ends cannot outlive the timeout. */
@@ -125,8 +60,31 @@ export class BuypinHttp {
   constructor(private readonly options: BuypinHttpOptions) {}
 
   async send(call: BuypinCall, caller?: AbortSignal): Promise<BuypinAnswer> {
-    const route = routeOf(call);
-    const timeout = AbortSignal.timeout(this.options.timeoutMs ?? BUYPIN_HTTP_TIMEOUT_MS);
+    return this.exchange(routeOf(call), this.options.timeoutMs ?? BUYPIN_HTTP_TIMEOUT_MS, caller);
+  }
+
+  /**
+   * One POST that spends the balance; never repeated here, and nothing below repeats it either
+   * (buypin-one-post.spec.ts): a reset connection is an error, `redirect: 'manual'` follows nothing,
+   * and the body is handed over as a stream. A body fetch could send again IS sent again by the fetch
+   * standard when the answer is 421; a stream can be read once.
+   * `timeoutMs`: BuyPin may answer only once the top-up is done, so the caller gives it longer.
+   */
+  async placeOrder(
+    call: BuypinOrderCall,
+    timeoutMs: number,
+    caller?: AbortSignal,
+  ): Promise<BuypinAnswer> {
+    return this.exchange(routeOf(call), timeoutMs, caller, true);
+  }
+
+  private async exchange(
+    route: BuypinRoute,
+    timeoutMs: number,
+    caller?: AbortSignal,
+    once = false,
+  ): Promise<BuypinAnswer> {
+    const timeout = AbortSignal.timeout(timeoutMs);
     const signal = caller === undefined ? timeout : AbortSignal.any([timeout, caller]);
     const failure = (): BuypinError =>
       new BuypinError(timeout.aborted ? 'TIMEOUT' : signal.aborted ? 'ABORTED' : 'NETWORK');
@@ -143,8 +101,12 @@ export class BuypinHttp {
             'user-agent': 'Mozilla/5.0',
             'x-api-key': this.options.key.headerValueForBuypin(),
             ...(route.body !== undefined && { 'content-type': 'application/json' }),
+            // A stream has no length of its own; without this it would go out chunked.
+            ...(once && { 'content-length': String(Buffer.byteLength(route.body ?? '')) }),
           },
-          body: route.body,
+          ...(once
+            ? { body: new Blob([route.body ?? '']).stream(), duplex: 'half' }
+            : { body: route.body }),
           redirect: 'manual',
           signal,
         }),

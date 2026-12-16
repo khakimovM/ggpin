@@ -63,6 +63,8 @@ const IGNORED = {
   [`${A}telegram-id-list.ts`]: 'parses the id lists env.ts and beta-env.ts name',
   [`${A}cli-session-env.ts`]:
     'SSH_CONNECTION/SUDO_USER come from `exec -e` (README-2), never from the env file',
+  [`${A}catalog-games-env.ts`]:
+    'one-off CLI in the migrate container (DATABASE_URL of migrate.env, docs/03 «Seed»)',
   [`${W}config.module.ts`]: 'Nest wiring, no names',
   [`${W}env-security.ts`]: 'helpers, no names',
   [`${W}ton-api-key.ts`]: 'reads the key env.ts parsed',

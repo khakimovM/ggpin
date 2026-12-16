@@ -14,3 +14,7 @@
 # `secret`, so no new literal exists.
 883f72ec4082c35b2af368bd66a3a9c686951a8f:apps/worker/src/config/__tests__/dev-database-guard.spec.ts:url-credentials:43
 883f72ec4082c35b2af368bd66a3a9c686951a8f:apps/worker/src/config/__tests__/dev-database-guard.spec.ts:url-credentials:44
+# 76ef15e: the local development pair ggpin_owner:ggpin with the host "postgres" in a unit test of the
+# catalog-games environment. Not a real credential; the next commit switches it to the allowlisted
+# fake value `secret`, so no new literal exists.
+76ef15ecf9c16142a3529eb0c2a00977265d7f37:apps/api/src/cli/__tests__/catalog-games.spec.ts:url-credentials:164

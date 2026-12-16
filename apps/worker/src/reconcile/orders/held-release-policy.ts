@@ -71,6 +71,7 @@ export type KeepWhy =
   | 'releaseCap'
   | 'badClock'
   | 'noRoute'
+  | 'supplierPaused'
   | 'recheckStale'
   | 'noCost'
   | 'price'
@@ -119,6 +120,11 @@ export interface RouteEvidence {
   readonly picked: string | null;
   /** The adapter that issued the stored recipient handle (null: a plain handle, never re-checked). */
   readonly issuer: string | null;
+  /**
+   * The picked supplier gets no new order now (supplier-pause.ts), or our balance there does not cover
+   * this one: a release would only be held again.
+   */
+  readonly paused: boolean;
   /** Database clock now minus `Order.createdAt`. */
   readonly orderAgeMs: number;
 }
@@ -158,6 +164,7 @@ const keep = (why: KeepWhy): ReleaseVerdict => ({ release: false, why });
 
 function routeProblem(route: RouteEvidence): KeepWhy | null {
   if (route.picked === null) return 'noRoute';
+  if (route.paused) return 'supplierPaused';
   if (route.issuer === null || route.picked === route.issuer) return null;
   return route.orderAgeMs < RECHECK_MAX_AGE_MS - RECHECK_SAFETY_MS ? null : 'recheckStale';
 }

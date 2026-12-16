@@ -11,10 +11,12 @@ import {
 import type { Prisma } from '@repo/db';
 import { PrismaService } from '../../infra/prisma/prisma.service';
 import { BALANCE_CHECK_EVERY_MS } from '../../ton/ton-balance.monitor';
+import { supplierCodeOf } from '../../fulfillment/supplier-code-of';
 import { supplierSpentLast24h } from '../../fulfillment/supplier-spend';
 import { spentLast24h } from '../../ton/ton-sign-guards';
 import type { PrismaHolder } from '../../ton/ton-transfer.repository';
-import { heldPayoutOf, type HeldPayout } from './held-payout';
+import type { HeldLook, HeldOrder, RefundedOrder } from './held-order';
+import { heldPayoutOf } from './held-payout';
 import { HELD_EXPIRED_NOTE, RECONCILE_RELEASE_NOTE_PREFIX } from './held-release-policy';
 import type { WalletScope } from './order-reconcile.repository';
 import { afterCursor, type SweepCursor } from './order-sweeps.repository';
@@ -27,45 +29,6 @@ import { afterCursor, type SweepCursor } from './order-sweeps.repository';
 
 /** A WalletSnapshot older than this says nothing about the balance now (3 monitor ticks). */
 export const WALLET_SNAPSHOT_FRESH_MS = 3 * BALANCE_CHECK_EVERY_MS;
-
-export interface HeldOrder {
-  readonly id: string;
-  readonly userId: string;
-  readonly statusReason: string | null;
-  readonly productId: string;
-  readonly skuId: string | null;
-  readonly quantity: number;
-  readonly providerRef: string | null;
-  readonly costCurrency: string;
-  readonly costMinor: bigint;
-  readonly maxCostMinor: bigint;
-  readonly createdAt: Date;
-  /** The latest HELD event's time, and how many HELD events the order has (the hold fence). */
-  readonly heldAt: Date;
-  readonly heldEvents: number;
-  /** PURCHASE of the order: the owner's, and exactly `priceTiyin - discountTiyin` taken. */
-  readonly purchaseMatches: boolean;
-  /** HELD -> QUEUED moves the reconciler made (`reconcile release: ...` by SYSTEM). */
-  readonly releasesUsed: number;
-  /** The order's latest attempt (its adapter keeps the route, its cost was the refused one). */
-  readonly lastAttempt: { readonly adapter: string; readonly costMinor: bigint | null } | null;
-  /** A late chain fact or a transfer that is not EXPIRED keeps the order (S9f, held-payout.ts). */
-  readonly payout: HeldPayout;
-}
-
-/**
- * What a look at one order found: no longer HELD, HELD without any HELD event (the history guard
- * was bypassed: never acted on, the owner is told), or the facts of its hold.
- */
-export type HeldLook =
-  | { readonly kind: 'gone' }
-  | { readonly kind: 'noHeldEvent' }
-  | { readonly kind: 'held'; readonly order: HeldOrder };
-
-/** Where a refund's effects go again: the order and its owner. */
-export interface RefundedOrder extends SweepCursor {
-  readonly userId: string;
-}
 
 function boundedLimit(limit: number): number {
   return Math.max(1, Math.min(Math.trunc(limit), RECONCILE_BATCH_LIMIT));
@@ -205,6 +168,11 @@ export class HeldSourcesRepository {
       if (error instanceof MoneyError) return null;
       throw error;
     }
+  }
+
+  /** The adapter whose supplier code priced the order (D-108 (1)), or null: no code did. */
+  async pricedBy(orderId: string): Promise<string | null> {
+    return (await supplierCodeOf(this.prisma.client, orderId))?.adapter ?? null;
   }
 
   /** The pack's supplier code now. */

@@ -19,7 +19,22 @@ import { RecipientsRepository, type RecipientProduct } from './recipients.reposi
 /** Checks per user per window (docs/04 Q-E: 20 a minute). Each one may cost a provider lookup. */
 export const RECIPIENT_CHECK_LIMIT = { max: 20, windowSec: 60 } as const;
 
+/**
+ * Checks of game players per user, inside the limit above (D-108). Lower, because every one is a request
+ * to a game supplier whose whole budget for our customers is about 22 a minute: one person trying
+ * ids must not leave the others without a check.
+ */
+export const GAME_RECIPIENT_CHECK_LIMIT = { max: 6, windowSec: 60 } as const;
+
+/**
+ * And in an hour: the other limit alone lets four accounts keep the whole budget busy all day. Enough for
+ * a person who looks up friends, far too little for one who walks through ids.
+ */
+export const GAME_RECIPIENT_HOURLY_LIMIT = { max: 40, windowSec: 3_600 } as const;
+
 export const recipientCheckLimitKey = (userId: string): string => `rl:rcpt:${userId}`;
+export const gameRecipientCheckLimitKey = (userId: string): string => `rl:rcpt:game:${userId}`;
+export const gameRecipientHourlyLimitKey = (userId: string): string => `rl:rcpt:game-h:${userId}`;
 
 /**
  * `POST /recipients/validate` (docs/04): turns "this product, this input" into the name the user
@@ -30,7 +45,8 @@ export const recipientCheckLimitKey = (userId: string): string => `rl:rcpt:${use
  * product (REFUSED, e.g. already has Premium) is a blocking 422 with no token; the provider's
  * non-blocking notices (FOUND.notices) become `warnings[]` (phase 6, owner Q1/Q3).
  *
- * Order: limit, product, input, one-at-a-time slot, provider lookup, token. Nothing is written
+ * Order: limit, product, input, a game's own limit (a typing mistake the form catches costs none of
+ * it), one-at-a-time slot, provider lookup, token. Nothing is written
  * before the lookup answers FOUND (an allow-list: any other answer, including one added to the
  * job contract later, issues no token). The input and the name never reach a log line (the client logs fixed text).
  *
@@ -48,7 +64,7 @@ export class RecipientsService {
   ) {}
 
   async validate(userId: string, body: ValidateRecipientBody): Promise<ValidateRecipientResponse> {
-    await this.enforceLimit(userId);
+    await this.enforceLimit(recipientCheckLimitKey(userId), RECIPIENT_CHECK_LIMIT);
 
     const product = await this.repository.findProduct(body.productId);
     if (product === null) throw new AppError('NOT_FOUND');
@@ -59,6 +75,11 @@ export class RecipientsService {
 
     const normalized = normalizeRecipientInput(fields, body.input);
     if (!normalized.ok) throw new AppError('VALIDATION_ERROR', { fields: normalized.issues });
+
+    if (product.deliveryType === 'GAME_ID') {
+      await this.enforceLimit(gameRecipientCheckLimitKey(userId), GAME_RECIPIENT_CHECK_LIMIT);
+      await this.enforceLimit(gameRecipientHourlyLimitKey(userId), GAME_RECIPIENT_HOURLY_LIMIT);
+    }
 
     // One running check per user: a second one at the same time is 429 (audit M-1 (a)).
     const slot = await this.gate.acquire(userId);
@@ -82,12 +103,12 @@ export class RecipientsService {
     }
   }
 
-  private async enforceLimit(userId: string): Promise<void> {
-    const hit = await this.counter.hit(
-      recipientCheckLimitKey(userId),
-      RECIPIENT_CHECK_LIMIT.windowSec,
-    );
-    if (hit.count > RECIPIENT_CHECK_LIMIT.max) {
+  private async enforceLimit(
+    key: string,
+    limit: { readonly max: number; readonly windowSec: number },
+  ): Promise<void> {
+    const hit = await this.counter.hit(key, limit.windowSec);
+    if (hit.count > limit.max) {
       throw new AppError('RATE_LIMITED', undefined, { retryAfterSec: hit.ttlSec });
     }
   }

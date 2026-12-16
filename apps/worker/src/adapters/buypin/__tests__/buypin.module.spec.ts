@@ -5,7 +5,7 @@ import { WorkerConfigModule, type WorkerConfig } from '../../../config/config.mo
 import { NotifyQueueStub } from '../../__tests__/notify-queue-stub';
 import { BuypinClient } from '../buypin-client';
 import { BUYPIN_CLIENT, BuypinHealth } from '../buypin-health';
-import { BuypinModule } from '../buypin.module';
+import { BUYPIN_PAYOUT, BuypinModule, buildBuypin } from '../buypin.module';
 import { TEST_KEY, json, meAnswer } from './buypin-fakes';
 
 // The real Nest wiring, started and stopped. Node's fetch is replaced: nothing leaves the process.
@@ -49,5 +49,14 @@ describe('BuypinModule', () => {
     expect(client).toBeInstanceOf(BuypinClient);
     expect(fetch.mock.calls.map(([url]) => url)).toEqual(['https://buypin.net/api/v1/me']);
     expect(module.get(BuypinHealth).health()).toBe('OK');
+    expect(module.get(BUYPIN_PAYOUT)).toBeNull();
+  });
+
+  it('only `live` builds what can buy; `readonly` has no such object at all', () => {
+    const built = (patch: Partial<NonNullable<WorkerConfig['BUYPIN']>>) =>
+      buildBuypin({ FULFILLMENT_DRY_RUN: false, BUYPIN: { ...BUYPIN, ...patch } })?.live;
+    expect(built({ costSurchargeBps: 100 })).toBeNull();
+    expect(built({ mode: 'live', costSurchargeBps: null })).toBeNull();
+    expect(built({ mode: 'live', costSurchargeBps: 100 })).toMatchObject({ surchargeBps: 100 });
   });
 });

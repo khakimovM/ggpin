@@ -53,6 +53,7 @@ export function failureCause(error: unknown): SupplierDownCause | null {
     case 'REFUSED':
     case 'BAD_CALL':
       return 'SHAPE';
+    case 'BUDGET':
     case 'RATE_LIMITED':
     case 'TIMEOUT':
     case 'ABORTED':

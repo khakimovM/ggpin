@@ -9,8 +9,18 @@ export const PRICE_ALERT_KINDS = ['priceSourceRefused'] as const;
 export const PriceAlertKindSchema = z.enum(PRICE_ALERT_KINDS);
 export type PriceAlertKind = z.infer<typeof PriceAlertKindSchema>;
 
-/** What was refused: one live pair, the derived TON_UZS, a clock check, or a Fragment cost. */
-export const PRICE_ALERT_SCOPES = ['TONUSDT', 'USDTUZS', 'TONUZS', 'CLOCK', 'COST'] as const;
+/**
+ * What was refused: one live pair, the derived TON_UZS, a clock check, a Fragment cost (COST) or the
+ * price of a BuyPin game pack (BUYPIN, D-108).
+ */
+export const PRICE_ALERT_SCOPES = [
+  'TONUSDT',
+  'USDTUZS',
+  'TONUZS',
+  'CLOCK',
+  'COST',
+  'BUYPIN',
+] as const;
 export type PriceAlertScope = (typeof PRICE_ALERT_SCOPES)[number];
 
 /**
@@ -23,7 +33,8 @@ export type PriceAlertScope = (typeof PRICE_ALERT_SCOPES)[number];
  *   newer `fx:set` rate), or from the previous cost snapshot;
  * - NOREF: no same-class row and no owner rate in the last 24 h: the owner anchors with `fx:set`;
  * - SKEW: the worker's clock and the database's differ by more than half MAX_CLOCK_SKEW_MS;
- * - NOFX: no fresh live TON_USDT to price the Fragment cost from.
+ * - NOFX: no fresh live TON_USDT to price the Fragment cost from;
+ * - EMPTY: a supplier's price list was read, and none of a product's packs has a price in it.
  */
 export const PRICE_ALERT_CAUSES = [
   'SOURCE',
@@ -34,6 +45,7 @@ export const PRICE_ALERT_CAUSES = [
   'NOREF',
   'SKEW',
   'NOFX',
+  'EMPTY',
 ] as const;
 export type PriceAlertCause = (typeof PRICE_ALERT_CAUSES)[number];
 

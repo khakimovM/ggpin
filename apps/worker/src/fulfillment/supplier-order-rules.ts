@@ -5,7 +5,11 @@ import {
   type SupplierFinalStatus,
   type SupplierStatusProof,
 } from '@repo/shared';
-import { hasSupplierOrders, type SupplierConfirmResult } from '../adapters/supplier-orders';
+import {
+  comparableFormValue,
+  hasSupplierOrders,
+  type SupplierConfirmResult,
+} from '../adapters/supplier-orders';
 import type { FulfillmentAdapter, PreparedFulfillment } from '../adapters/fulfillment-adapter';
 import type { AttemptRow } from './attempt-rows';
 
@@ -37,10 +41,15 @@ export function supplierWaitMs(ageMs: number, leftMs: number): number {
   return Math.max(1_000, Math.min(step, leftMs));
 }
 
-/** One form value as a supplier may compare it: `007` is `7`; case and outer spaces do not matter. */
-function normalized(value: string): string {
-  const text = value.trim().toLowerCase();
-  return /^\d+$/.test(text) ? text.replace(/^0+(?=\d)/, '') : text;
+/**
+ * Whether a supplier's order list may show these two supplier codes as the same pack. A list names
+ * the pack, not the game it is in (BuyPin: `product_id` only), so `pubg-a/60uc` and `pubg-b/60uc`
+ * cannot be told apart there: the last part of a code decides.
+ */
+export function mayBeSameListedPack(a: string | null, b: string | null): boolean {
+  const pack = (code: string | null): string | null =>
+    code === null ? null : code.slice(code.lastIndexOf('/') + 1);
+  return pack(a) === pack(b);
 }
 
 /**
@@ -56,7 +65,7 @@ export function maySameRecipient(
   const other = recipientFieldsOf(b);
   return Object.entries(recipientFieldsOf(a)).every(([key, value]) => {
     const theirs = other[key];
-    return theirs === undefined || normalized(theirs) === normalized(value);
+    return theirs === undefined || comparableFormValue(theirs) === comparableFormValue(value);
   });
 }
 

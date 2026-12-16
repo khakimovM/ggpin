@@ -93,6 +93,9 @@ export const NON_PANEL_AUDIT_ACTIONS = [
   // The restore quarantine and the restore delivery (owner CLI, owner decision 2026-12-04).
   'ORDER_RESTORE_QUARANTINE',
   'ORDER_RESTORE_DELIVER',
+  // Games added switched off (`catalog-games`, D-108): the panel cannot create a product.
+  'CATEGORY_CREATE',
+  'PRODUCT_CREATE',
 ] as const;
 
 /**

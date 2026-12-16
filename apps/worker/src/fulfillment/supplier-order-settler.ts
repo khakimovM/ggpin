@@ -135,7 +135,8 @@ export class SupplierOrderSettler {
       supplier: { confirm: 'NOT_DELIVERED', refund: why },
     });
     if (purchase) await this.notifier.send([noPurchaseNotice(orderId)]);
-    if (capped) await this.notifier.send([supplierRefundCapNotice(orderId)]);
+    if (capped && error.scope === 'SUPPLIER')
+      await this.notifier.send([supplierRefundCapNotice(orderId)]);
     return 'DONE';
   }
 }

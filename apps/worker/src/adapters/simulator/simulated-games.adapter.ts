@@ -54,7 +54,11 @@ const REFUSAL_PROOF: NeedsReviewProof = {
 export class SimulatedGamesAdapter implements SupplierOrderAdapter {
   readonly code = SIM_GAMES_ADAPTER;
   readonly costCurrency = 'USDT';
-  readonly supplierOrders = { sendTimeoutMs: 5_000, readTimeoutMs: 2_000 };
+  readonly supplierOrders = {
+    prepareTimeoutMs: 5_000,
+    sendTimeoutMs: 5_000,
+    readTimeoutMs: 2_000,
+  };
 
   constructor(
     env: SimulatorEnv,

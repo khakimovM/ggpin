@@ -2,11 +2,12 @@
 // key. Built from the refId alone (no row is read): the supplier's adapter code, the cause and the
 // hour or UTC day. The balance itself is never in a job or a text, only that it is under the limit.
 import { EPISODE_HOUR_MS, EPISODE_PERIOD_MS } from '../episode-periods';
+import { BUYPIN_ADAPTER } from './supplier-codes';
 
 export const SUPPLIER_ALERT_KINDS = [
   // The supplier cannot be used now (the cause is in the refId): its products are not sold.
   'supplierAdapterDown',
-  // Our prepaid balance at the supplier is under the configured minimum.
+  // Our prepaid balance at the supplier is under the configured minimum or does not cover an order.
   'supplierLowBalance',
   // A paid plan of ours at the supplier ends within SUPPLIER_TARIFF_WARNING_MS.
   'supplierTariffExpiring',
@@ -14,7 +15,7 @@ export const SUPPLIER_ALERT_KINDS = [
 export type SupplierAlertKind = (typeof SUPPLIER_ALERT_KINDS)[number];
 
 /** ProductRoute.adapter code -> the supplier's name in the text. */
-export const SUPPLIER_ALERT_NAMES = Object.freeze({ BUYPIN: 'BuyPin' } as const);
+export const SUPPLIER_ALERT_NAMES = Object.freeze({ [BUYPIN_ADAPTER]: 'BuyPin' } as const);
 export type AlertedSupplier = keyof typeof SUPPLIER_ALERT_NAMES;
 
 /** The plans we pay a supplier for: the reseller prices and the player name check. */
@@ -23,9 +24,16 @@ export type SupplierTariff = (typeof SUPPLIER_TARIFFS)[number];
 
 /**
  * Why a supplier is down: a plan is missing or over (RESELLER, VALIDATION), the API key was refused
- * (AUTH), an answer of a shape we do not know (SHAPE), no answer for too long (UNREACHABLE).
+ * (AUTH), an answer of a shape we do not know (SHAPE), no answer for too long (UNREACHABLE), purchase
+ * after purchase was refused although the account looks fine (PURCHASE).
  */
-export const SUPPLIER_DOWN_CAUSES = [...SUPPLIER_TARIFFS, 'AUTH', 'SHAPE', 'UNREACHABLE'] as const;
+export const SUPPLIER_DOWN_CAUSES = [
+  ...SUPPLIER_TARIFFS,
+  'AUTH',
+  'SHAPE',
+  'UNREACHABLE',
+  'PURCHASE',
+] as const;
 export type SupplierDownCause = (typeof SUPPLIER_DOWN_CAUSES)[number];
 
 /** How long before its end a plan is announced as expiring (owner, D-108: 3 days). */

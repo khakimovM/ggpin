@@ -46,7 +46,21 @@ export type AttemptJson =
 export interface ProductRef {
   readonly id: string;
   readonly slug: string;
+  /**
+   * For `validateRecipient` of a supplier that sells by code: the codes the check is about, i.e. the
+   * product's active packs before the payment (nobody has picked one yet), the order's priced code
+   * after it. One product may hold packs of several of the supplier's games. Absent or empty: a
+   * supplier that needs a code cannot tell.
+   */
+  readonly supplierSkus?: readonly string[];
 }
+
+/**
+ * When a recipient is checked. BEFORE_PAYMENT: the product form, nobody has paid. AFTER_PAYMENT: the
+ * re-check of a paid order, whose NOT_FOUND means FAILED + refund, so an adapter may answer it only
+ * with certainty there, and must not spend what is reserved for the customers' own checks.
+ */
+export type RecipientCheckMoment = 'BEFORE_PAYMENT' | 'AFTER_PAYMENT';
 
 export interface SkuRef {
   readonly id: string | null;
@@ -173,8 +187,11 @@ export type SendResult =
    * vouches for it is decided by whoever passes it to `resolveNeedsReview` (the reconciler or an
    * operator), never by the adapter.
    */
-  | { readonly status: 'NOT_SENT'; readonly proof: NeedsReviewProof }
-  /** Anything else: a timeout, an unexpected answer. The order goes to NEEDS_REVIEW. */
+  | { readonly status: 'NOT_SENT'; readonly proof: NeedsReviewProof; readonly detail?: string }
+  /**
+   * Anything else: a timeout, an unexpected answer. The order goes to NEEDS_REVIEW. `detail` here and
+   * everywhere: a fixed code of ours, never the provider's text, an id or a name.
+   */
   | { readonly status: 'UNKNOWN'; readonly detail?: string };
 
 export type ConfirmResult =
@@ -217,12 +234,14 @@ export interface FulfillmentAdapter {
    * worker stores it namespaced (provider-ref.ts). Hard time bound (S3b gate I-1): the call
    * settles by itself within ADAPTER_CALL_TIMEOUT_MS (a real adapter bounds every request, see
    * FragmentHttp) and as soon as `signal` aborts (the caller's deadline), with UNAVAILABLE or a
-   * rejection, never starting another provider request after the abort.
+   * rejection, never starting another provider request after the abort. `moment` left out means
+   * AFTER_PAYMENT: the careful reading (see RecipientCheckMoment).
    */
   validateRecipient(
     product: ProductRef,
     input: Readonly<Record<string, string>>,
     signal: AbortSignal,
+    moment?: RecipientCheckMoment,
   ): Promise<RecipientCheckResult>;
 
   /** The provider's current price for `quantity` units: what price sync stores as a snapshot. */
@@ -231,7 +250,8 @@ export interface FulfillmentAdapter {
     sku: SkuRef,
   ): Promise<{ readonly currency: CostCurrency; readonly costMinor: bigint }>;
 
-  prepare(context: PrepareContext): Promise<PrepareResult>;
+  /** `call` bounds it, for an adapter with `supplierOrders` only (`prepareTimeoutMs`). */
+  prepare(context: PrepareContext, call?: SupplierCall): Promise<PrepareResult>;
 
   /** Present: a supplier without an idempotency key, one `send` per order for life (supplier-orders.ts). */
   readonly supplierOrders?: SupplierOrdersCapability;

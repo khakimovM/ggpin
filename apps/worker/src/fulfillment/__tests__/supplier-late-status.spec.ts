@@ -1,5 +1,5 @@
 import { Logger } from '@nestjs/common';
-import type { SupplierConfirmResult } from '../../adapters/supplier-orders';
+import { SupplierNotAskedError, type SupplierConfirmResult } from '../../adapters/supplier-orders';
 import type { AdapterRouter } from '../adapter-router';
 import type { AttemptRow, AttemptsRepository } from '../attempts.repository';
 import type { OrderStateRepository } from '../order-state.repository';
@@ -157,6 +157,27 @@ describe('a question without an answer', () => {
     expect((await tick(t, 0, orders)).asked).toEqual(['BAD-1', 'BAD-2', 'BAD-3']);
     const next = await tick(t, 10, orders);
     expect(next).toEqual({ asked: ['GOOD-4'], proven: ['GOOD-4'] });
+  });
+
+  it('more orders than one tick can ask: each gets its turn (audit Y-6)', async () => {
+    const t = late(pending);
+    const page = ['a', 'b', 'c', 'd', 'e'].map((id) => ({ id }));
+    const askedIn = async (minute: number) => {
+      const ids = t.service.fairOrder(page).map(({ id }) => id);
+      // Two questions use up the tick.
+      return (await tick(t, minute, ids.slice(0, 2))).asked;
+    };
+    expect(await askedIn(0)).toEqual(['a', 'b']);
+    expect(await askedIn(10)).toEqual(['c', 'd']);
+    expect(await askedIn(20)).toEqual(['e', 'a']);
+    expect(await askedIn(30)).toEqual(['b', 'c']);
+  });
+
+  it('our own budget was empty: no outage, asked again at the usual time (n-1)', async () => {
+    const t = late(() => Promise.reject(new SupplierNotAskedError()));
+    const orders = ['a', 'b', 'c', 'd'];
+    expect((await tick(t, 0, orders)).asked).toEqual(orders);
+    expect((await tick(t, 5, orders)).asked).toEqual(orders);
   });
 
   it('an outage: after three orders nobody else is asked in this tick', async () => {

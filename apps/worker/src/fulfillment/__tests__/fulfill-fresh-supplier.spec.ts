@@ -1,4 +1,5 @@
 import { Logger } from '@nestjs/common';
+import { AdapterTransientError } from '../../adapters/fulfillment-adapter';
 import { buildTestEnv } from '../../config/__tests__/test-env';
 import type { AttemptRow, CreateResult, NewAttempt } from '../attempts.repository';
 import { FreshAttempt } from '../fulfill-fresh';
@@ -40,7 +41,8 @@ async function run(options: {
   keyed?: boolean;
   /** The supplier left an earlier `send` unclear a moment ago. */
   paused?: boolean;
-  createdAt?: Date;
+  queuedAt?: Date;
+  prepare?: () => Promise<unknown>;
 }) {
   const prepared = {
     adapter: 'SUP',
@@ -49,13 +51,15 @@ async function run(options: {
     request: {},
     externalRef: options.externalRef ?? `buy-${ORDER}`,
   };
-  const prepare = jest.fn(() => Promise.resolve({ status: 'READY', prepared }));
+  const prepare = jest.fn(
+    options.prepare ?? (() => Promise.resolve({ status: 'READY', prepared })),
+  );
   const adapter = {
     code: 'SUP',
     costCurrency: 'USDT',
     ...(options.keyed === true
       ? {}
-      : { supplierOrders: { sendTimeoutMs: 1_000, readTimeoutMs: 1_000 } }),
+      : { supplierOrders: { prepareTimeoutMs: 20, sendTimeoutMs: 1_000, readTimeoutMs: 1_000 } }),
     prepare,
   };
   const pause = new SupplierPause({ ...TIMING, supplierReadPauseMs: 30_000 });
@@ -66,11 +70,16 @@ async function run(options: {
   );
   const pay = jest.fn(() => Promise.resolve('DONE'));
   const send = jest.fn((_notices: readonly { alert?: string }[]) => Promise.resolve());
+  const pick = jest.fn((..._args: unknown[]) => Promise.resolve(adapter));
   const deps = [
-    { hold, heldAtMs: () => Promise.resolve(0) },
+    {
+      hold,
+      heldAtMs: () => Promise.resolve(0),
+      queuedAt: () => Promise.resolve(options.queuedAt ?? new Date()),
+    },
     { createSending },
     { lastOwnerRelease: () => Promise.resolve(null) },
-    { pick: () => Promise.resolve(adapter) },
+    { pick },
     {},
     { run: pay },
     { send },
@@ -81,9 +90,8 @@ async function run(options: {
     buildTestEnv({ SUPPLIER_MAX_DAILY_MICRO_USDT: '7000000' }),
     new Set<string>(),
   ] as unknown as ConstructorParameters<typeof FreshAttempt>;
-  const placed = { ...order, createdAt: options.createdAt ?? order.createdAt };
-  const step = await new FreshAttempt(...deps).run(placed, options.previous ?? [], false);
-  return { step, hold, prepare, createSending, pay, send };
+  const step = await new FreshAttempt(...deps).run(order, options.previous ?? [], false);
+  return { step, hold, prepare, createSending, pay, send, pick };
 }
 
 it('the first attempt is committed with the daily limit, then paid', async () => {
@@ -155,10 +163,15 @@ describe('a supplier that is left alone (audit L-1)', () => {
     }
   });
 
-  it('an order that has waited too long already is HELD: the reconciler goes on with it', async () => {
-    const t = await run({ paused: true, createdAt: new Date(Date.now() - 2_700_000) });
+  it('an order that has waited too long since it was LAST queued is HELD (audit Y-4)', async () => {
+    const t = await run({ paused: true, queuedAt: new Date(Date.now() - 2_700_000) });
     expect(t.hold).toHaveBeenCalledWith(ORDER, 'NO_ADAPTER', expect.any(String));
     expect(t.createSending).not.toHaveBeenCalled();
+  });
+
+  it('one that never answers before the payment: the job tries again, nothing is committed', async () => {
+    const never = () => new Promise<never>(() => undefined);
+    await expect(run({ prepare: never })).rejects.toThrow(AdapterTransientError);
   });
 
   it('a payout of another kind (an idempotency key) does not wait', async () => {

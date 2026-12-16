@@ -1,5 +1,6 @@
-import { RecipientSchema, type RecipientCheckResult } from '@repo/shared';
-import { buypinGameNeedsZone, type BuypinGame } from './buypin-games';
+import { RecipientSchema, recipientFieldsOf, type RecipientCheckResult } from '@repo/shared';
+import type { RecipientCheckMoment } from '../fulfillment-adapter';
+import { buypinGameNeedsZone, buypinPlayersOf, type BuypinGame } from './buypin-games';
 import { BuypinError, type BuypinAnswer } from './buypin-http';
 import { isRefusalBody, parsePlayerName } from './buypin-parsers';
 
@@ -13,7 +14,7 @@ import { isRefusalBody, parsePlayerName } from './buypin-parsers';
 // that a 422 proves nothing about the player (UNAVAILABLE: "try again later").
 //
 // Even then a 422 is an inference, so it is not called NOT_FOUND here but NOT_RECOGNIZED, which is
-// no RecipientCheckResult: the adapter (B4) has to say in recipientResult() whether money has been
+// no RecipientCheckResult: the adapter has to say in recipientResult() whether money has been
 // taken. Before the payment it is NOT_FOUND (the customer corrects the id); after it, "could not
 // tell": a paid order must not become FAILED because BuyPin's validator had a bad day.
 
@@ -28,16 +29,13 @@ type Found = Extract<RecipientCheckResult, { status: 'FOUND' }>;
 export type BuypinPlayerCheck =
   Found | { readonly status: 'NOT_RECOGNIZED' } | { readonly status: 'UNAVAILABLE' };
 
-/** BEFORE_PAYMENT: the check of the product form. AFTER_PAYMENT: the re-check of a paid order. */
-export type BuypinCheckMoment = 'BEFORE_PAYMENT' | 'AFTER_PAYMENT';
-
 const UNAVAILABLE = Object.freeze({ status: 'UNAVAILABLE' } as const);
 const NOT_RECOGNIZED = Object.freeze({ status: 'NOT_RECOGNIZED' } as const);
 
 /** The adapter's answer (FulfillmentAdapter.validateRecipient) for a check made at `moment`. */
 export function recipientResult(
   check: BuypinPlayerCheck,
-  moment: BuypinCheckMoment,
+  moment: RecipientCheckMoment,
 ): RecipientCheckResult {
   if (check.status !== 'NOT_RECOGNIZED') return check;
   return { status: moment === 'BEFORE_PAYMENT' ? 'NOT_FOUND' : 'UNAVAILABLE' };
@@ -45,6 +43,19 @@ export function recipientResult(
 
 /** An id or a zone as the catalog's form takes it: one token of letters, digits, `_` and `-`. */
 const PLAYER_TOKEN = /^[A-Za-z0-9_-]{1,64}$/;
+
+/**
+ * The player of a form or of a stored recipient: `playerId` and, for a game with zones, `zone` (the
+ * two field names never change between orders: the rival check compares them). Null for any other
+ * form: a catalog mistake, never an answer about a person.
+ */
+export function buypinPlayerOf(
+  fields: Readonly<Record<string, string | undefined>>,
+): BuypinPlayer | null {
+  const { playerId, zone, ...rest } = recipientFieldsOf(fields);
+  if (playerId === undefined || Object.keys(rest).length > 0) return null;
+  return { playerId, zone: zone ?? null };
+}
 
 /** True when the question fits the game: a zone exactly where the game has one. */
 export function isAskable(game: BuypinGame, { playerId, zone }: BuypinPlayer): boolean {
@@ -97,9 +108,12 @@ function saysNothing(name: string, { playerId, zone }: BuypinPlayer): boolean {
   return echoes.includes(said) || echoes.includes(said.replace(ID_LABEL, ''));
 }
 
-/** The handle of a player: the game and every value, so another zone is another recipient. */
+/**
+ * The handle of a player: whose player ids they are and every value, so another zone is another
+ * recipient, and a player found through one PUBG list is the same one for the other.
+ */
 export function buypinPlayerRef(game: BuypinGame, { playerId, zone }: BuypinPlayer): string {
-  return [game, playerId, ...(zone === null ? [] : [zone])].join('/');
+  return [buypinPlayersOf(game), playerId, ...(zone === null ? [] : [zone])].join('/');
 }
 
 /** Reads the answers of validate-player; remembers which games were seen to have a validator. */

@@ -11,11 +11,16 @@ export function contextOf(
   attemptNo: number,
   providerRef: string | null = order.providerRef,
 ): PrepareContext {
+  const priced = order.supplierCode?.priced ?? null;
   return {
     orderId: order.id,
     userId: order.userId,
     attemptNo,
-    product: { id: order.productId, slug: order.productSlug },
+    product: {
+      id: order.productId,
+      slug: order.productSlug,
+      ...(priced === null ? {} : { supplierSkus: [priced] }),
+    },
     sku: {
       id: order.skuId,
       quantity: order.quantity,
