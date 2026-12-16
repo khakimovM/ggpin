@@ -185,16 +185,26 @@ export class LivePriceRepository {
     });
   }
 
-  /** The previous cost row of one product (and pack) from the same source, in `[since, until]`. */
+  /**
+   * The previous cost row of one product (and pack) from the same source, in `[since, until]`; with
+   * `supplierSku`, only of that supplier code (another code is another thing to buy).
+   */
   previousCost(
     productId: string,
     skuId: string | null,
     source: string,
     since: Date,
     until: Date,
+    supplierSku?: string,
   ): Promise<StoredCost | null> {
     return this.prisma.client.costSnapshot.findFirst({
-      where: { productId, skuId, source, createdAt: { gte: since, lte: until } },
+      where: {
+        productId,
+        skuId,
+        source,
+        ...(supplierSku === undefined ? {} : { supplierSku }),
+        createdAt: { gte: since, lte: until },
+      },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       select: { id: true, costMinor: true, createdAt: true },
     });

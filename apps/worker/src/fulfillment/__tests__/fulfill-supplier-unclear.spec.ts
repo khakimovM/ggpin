@@ -1,7 +1,8 @@
 import { Logger } from '@nestjs/common';
 import type { SendResult } from '../../adapters/fulfillment-adapter';
-import type { SupplierConfirmResult } from '../../adapters/supplier-orders';
-import { ORDER, delivered, found, sent, setup } from './supplier-order-fakes';
+import { SupplierNotAskedError, type SupplierConfirmResult } from '../../adapters/supplier-orders';
+import { SEND_WITHIN_MS } from '../fulfill-supplier-order.runner';
+import { ORDER, REF, delivered, found, sent, setup } from './supplier-order-fakes';
 
 // D-108, the supplier that cannot be understood: an answer about another order, an unclear `send`,
 // reads that fail. Never a guess, never a second POST, and one bad order does not stop the others.
@@ -54,9 +55,36 @@ describe('an unclear send', () => {
     expect(note?.detail).not.toContain('abc.def');
     expect(note?.detail).not.toContain('\n');
     expect(t.pause.remainingMs('SUP')).toBeGreaterThan(29_000);
-    // The queue is not held a second time: the list is read after the pause.
-    expect(t.lookup).not.toHaveBeenCalled();
+    // The pause is for new orders. This one is looked for at once: game orders have their own lane.
+    expect(t.lookup).toHaveBeenCalledTimes(1);
     expect(t.send).toHaveBeenCalledTimes(1);
+  });
+
+  it('found in the list and followed: the pause stays (Y-3: only a clear send ends it)', async () => {
+    const t = setup({
+      send: () => Promise.resolve({ status: 'UNKNOWN', detail: 'TIMEOUT' }),
+      lookup: () => found('ORD-9'),
+      confirm: delivered,
+      timing: PAUSED,
+    });
+    await expect(t.fresh()).resolves.toBe('DONE');
+    expect(t.deliver).toHaveBeenCalledTimes(1);
+    expect(t.pause.remainingMs('SUP')).toBeGreaterThan(29_000);
+  });
+
+  it('a refusal is a clear answer: it ends the pause, the order waits for a person', async () => {
+    const proof = { kind: 'MANUAL', evidence: 'refused', reason: 'refused' } as const;
+    const t = setup({
+      send: () => Promise.resolve({ status: 'NOT_SENT', proof, detail: 'REFUSED' }),
+      timing: PAUSED,
+    });
+    t.pause.sendUnclear('SUP');
+    await expect(t.fresh()).resolves.toBe('DONE');
+    expect(t.pause.remainingMs('SUP')).toBe(0);
+    expect(t.refund).not.toHaveBeenCalled();
+    expect(t.review).toHaveBeenCalledWith(ORDER, 'att-1', 'ADAPTER_ERROR', {
+      supplier: { send: 'NOT_SENT', detail: 'REFUSED' },
+    });
   });
 
   it('an id that is not one: kept; the supplier did answer, so nothing is paused', async () => {
@@ -111,9 +139,28 @@ describe('reads that fail', () => {
     expect(t.pause.remainingMs('SUP')).toBeGreaterThan(0);
   });
 
+  it('an answer that is not understood does not end the pause (Y-9)', async () => {
+    const t = setup({ confirm: () => Promise.resolve({ status: 'UNKNOWN' }), timing: PAUSED });
+    for (const id of ['a', 'b']) t.pause.readFailed('SUP', id);
+    await expect(t.resume(NAMED)).resolves.toBe('DONE');
+    // Still two in a row: the next order without an answer is the third.
+    t.pause.readFailed('SUP', 'c');
+    expect(t.pause.readRemainingMs('SUP')).toBeGreaterThan(0);
+
+    const late = setup({
+      ageMs: DEADLINE,
+      confirm: () => Promise.resolve({ status: 'UNKNOWN' }),
+      timing: PAUSED,
+    });
+    for (const id of ['a', 'b', 'c']) late.pause.readFailed('SUP', id);
+    await late.resume(NAMED);
+    expect(late.confirm).toHaveBeenCalledTimes(1);
+    expect(late.pause.readRemainingMs('SUP')).toBeGreaterThan(0);
+  });
+
   it('at the deadline it is asked once more, paused or not', async () => {
     const t = setup({ ageMs: DEADLINE, confirm: delivered, timing: PAUSED });
-    t.pause.sendUnclear('SUP');
+    for (const id of ['a', 'b', 'c']) t.pause.readFailed('SUP', id);
     await expect(t.resume(NAMED)).resolves.toBe('DONE');
     expect(t.deliver).toHaveBeenCalledTimes(1);
   });
@@ -126,4 +173,51 @@ describe('reads that fail', () => {
     for (const id of ['a', 'b', 'c']) await t.resume({}, id);
     expect(t.pause.remainingMs('SUP')).toBeGreaterThan(0);
   });
+});
+
+describe('an attempt that was not sent right after its commit (audit L-5)', () => {
+  it.each([
+    [SEND_WITHIN_MS - 1, 1],
+    [SEND_WITHIN_MS, 0],
+  ])('%d ms old: %d purchases', async (ageMs, purchases) => {
+    const t = setup({ ageMs, lookup: () => found() });
+    await t.fresh();
+    expect(t.send).toHaveBeenCalledTimes(purchases);
+    expect(t.lookup).toHaveBeenCalledTimes(1 - purchases);
+  });
+});
+
+describe('the health the router remembers', () => {
+  const proof = { kind: 'MANUAL', evidence: 'refused', reason: 'refused' } as const;
+  it.each<[string, SendResult, number]>([
+    ['an order', { status: 'SENT', externalRef: REF, supplierOrderId: 'ORD-1' }, 0],
+    ['a refusal', { status: 'NOT_SENT', proof }, 1],
+    ['no clear answer', { status: 'UNKNOWN' }, 1],
+  ])('%s: forgotten only when nothing was bought', async (_name, answer, times) => {
+    const t = setup({ send: () => Promise.resolve(answer) });
+    await t.fresh();
+    expect(t.forgetHealth.mock.calls).toEqual(Array.from({ length: times }, () => ['SUP']));
+  });
+});
+
+it('our own budget was empty (n-1): no outage, no back-off, the order just waits', async () => {
+  const notAsked = () => Promise.reject(new SupplierNotAskedError());
+  const t = setup({ confirm: notAsked, lookup: notAsked, timing: { supplierReadPauseMs: 60_000 } });
+  for (const id of ['a', 'b', 'c', 'd']) {
+    await expect(t.resume({ supplierOrderId: 'ORD-1', status: 'SENT' }, id)).resolves.toEqual({
+      waitMs: 15_000,
+    });
+    await expect(t.resume({}, id)).resolves.toEqual({ waitMs: 15_000 });
+  }
+  expect(t.pause.remainingMs('SUP')).toBe(0);
+  expect([t.confirm, t.lookup].map((call) => call.mock.calls.length)).toEqual([4, 4]);
+});
+
+it('the lookup gets our other orders with a known id', async () => {
+  const known = [
+    { supplierOrderId: 'ORD-0', supplierSku: 'pubg/60', fields: {}, sentAt: new Date(0) },
+  ];
+  const t = setup({ known, lookup: () => found() });
+  await t.resume();
+  expect(t.lookup.mock.calls[0]?.[0]).toMatchObject({ known });
 });

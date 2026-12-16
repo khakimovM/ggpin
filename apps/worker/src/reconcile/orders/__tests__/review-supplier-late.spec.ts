@@ -26,9 +26,15 @@ const PROOF: SupplierStatusProof = {
 beforeEach(() => jest.spyOn(Logger.prototype, 'log').mockImplementation(() => undefined));
 afterEach(() => jest.restoreAllMocks());
 
-function sweep(attempts: readonly ReviewAttempt[], proof: SupplierStatusProof | null) {
-  const proofOf = jest.fn(() => Promise.resolve(proof));
+function sweep(
+  attempts: readonly ReviewAttempt[],
+  proof: SupplierStatusProof | null,
+  ids: readonly string[] = ['order1'],
+) {
+  const proofOf = jest.fn((_orderId: string) => Promise.resolve(proof));
   const beginTick = jest.fn();
+  // Reversed, to see whose order the step follows.
+  const fairOrder = (page: readonly unknown[]) => [...page].reverse();
   const resolve = jest.fn((_id: string, resolution: { to: string }, _evidence: string) =>
     Promise.resolve({
       result: {
@@ -42,7 +48,7 @@ function sweep(attempts: readonly ReviewAttempt[], proof: SupplierStatusProof | 
   const run = jest.fn((_plan: unknown) => Promise.resolve());
   const step = new ReviewSweepStep(
     {
-      reviewPage: () => Promise.resolve([{ id: 'order1', createdAt: new Date() }]),
+      reviewPage: () => Promise.resolve(ids.map((id) => ({ id, createdAt: new Date() }))),
       payoutOf: () => Promise.resolve(attempts),
     } as unknown as OrderReconcileRepository,
     { resolve } as unknown as ReviewResolver,
@@ -52,7 +58,7 @@ function sweep(attempts: readonly ReviewAttempt[], proof: SupplierStatusProof | 
     } as unknown as ReconcileOrderLock,
     { network: 'testnet', rawAddress: WALLET } as TonHotWalletAddress,
     { expiryGapSec: 30 } as TonTiming,
-    { proofOf, beginTick } as unknown as SupplierLateStatus,
+    { proofOf, beginTick, fairOrder } as unknown as SupplierLateStatus,
   );
   return { step, proofOf, beginTick, resolve, run };
 }
@@ -79,6 +85,12 @@ it('nothing final: the order stays with the owner', async () => {
   const report = await t.step.run({ nowMs: Date.now() });
   expect(report.counts).toEqual({ 'skip:NO_TRANSFER': 1 });
   expect(t.resolve).not.toHaveBeenCalled();
+});
+
+it('asks in the fair order, and every order of the page (Y-6)', async () => {
+  const t = sweep(supplier, null, ['old', 'middle', 'new']);
+  await t.step.run({ nowMs: Date.now() });
+  expect(t.proofOf.mock.calls).toEqual([['new'], ['middle'], ['old']]);
 });
 
 it('an order with a TON transfer never asks a supplier', async () => {

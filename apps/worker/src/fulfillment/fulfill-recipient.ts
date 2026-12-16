@@ -127,7 +127,12 @@ export async function recipientFor(
   let answer: unknown;
   try {
     answer = await Promise.race([
-      adapter.validateRecipient(product, inputOf(stored.fields), controller.signal),
+      adapter.validateRecipient(
+        product,
+        inputOf(stored.fields),
+        controller.signal,
+        'AFTER_PAYMENT',
+      ),
       timeoutAfter(timeoutMs, controller.signal),
     ]);
   } catch {

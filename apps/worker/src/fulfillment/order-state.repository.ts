@@ -8,7 +8,6 @@ import {
 } from '@repo/db';
 import {
   COST_CURRENCIES,
-  costPricedBySupplierSku,
   orderStatusReasonSchema,
   orderStatusSchema,
   type CostCurrency,
@@ -17,7 +16,9 @@ import {
 } from '@repo/shared';
 import { PrismaService } from '../infra/prisma/prisma.service';
 import { latestHeldAtMs } from '../ton/held-at';
+import type { FulfillLane } from './fulfill-lanes';
 import { isTonPaid, type SupplierCode } from './fulfill-steps';
+import { supplierCodeOf } from './supplier-code-of';
 
 // Order reads and status moves of the fulfillment core. Every move goes through @repo/db
 // (`transitionOrder`, `failAndRefundOrder`): the state machine of order-state.ts, a compare-and-set
@@ -96,35 +97,10 @@ export class OrderStateRepository {
       maxCostMinor: row.maxCostMinor,
       priceTiyin: row.priceTiyin,
       discountTiyin: row.discountTiyin,
-      supplierCode: isTonPaid(costCurrency) ? null : await this.supplierCodeOf(row.id),
+      supplierCode: isTonPaid(costCurrency)
+        ? null
+        : await supplierCodeOf(this.prisma.client, row.id),
       createdAt: row.createdAt,
-    };
-  }
-
-  /**
-   * The code the order's own cost row was asked for (order -> quote -> cost row: all immutable, all
-   * NOT NULL) and the pack's code now (D-108). Asked only for a supplier (USDT) order: a TON order
-   * is Fragment's, which has no codes, and its path must not depend on reading "Quote", of which
-   * the production role may read only these two columns, `id` and `costSnapshotId` (grants.sql).
-   */
-  private async supplierCodeOf(orderId: string): Promise<SupplierCode | null> {
-    const row = await this.prisma.client.order.findUniqueOrThrow({
-      where: { id: orderId },
-      select: {
-        quote: {
-          select: {
-            costSnapshot: { select: { adapter: true, skuId: true, supplierSku: true } },
-          },
-        },
-        sku: { select: { supplierSku: true } },
-      },
-    });
-    const { costSnapshot } = row.quote;
-    if (!costPricedBySupplierSku(costSnapshot)) return null;
-    return {
-      adapter: costSnapshot.adapter,
-      priced: costSnapshot.supplierSku,
-      current: row.sku?.supplierSku ?? null,
     };
   }
 
@@ -184,6 +160,28 @@ export class OrderStateRepository {
       ),
     );
     return outcome === false ? null : outcome;
+  }
+
+  /** Which lane the order's run takes (fulfill-lanes.ts); an order nobody finds: PAYOUT. */
+  async laneOf(orderId: string): Promise<FulfillLane> {
+    const row = await this.prisma.client.order.findUnique({
+      where: { id: orderId },
+      select: { costCurrency: true, product: { select: { deliveryType: true } } },
+    });
+    const ours =
+      row === null ||
+      isTonPaid(currencyOf(row.costCurrency)) ||
+      row.product.deliveryType === 'TG_USERNAME';
+    return ours ? 'PAYOUT' : 'SUPPLIER';
+  }
+
+  /** When the order was last queued (a release from HELD queues it again). */
+  async queuedAt(order: Pick<RunOrder, 'id' | 'createdAt'>): Promise<Date> {
+    const { _max } = await this.prisma.client.orderEvent.aggregate({
+      where: { orderId: order.id, to: 'QUEUED' },
+      _max: { createdAt: true },
+    });
+    return _max.createdAt ?? order.createdAt;
   }
 
   /** When the order last moved into HELD, epoch ms (K6: the hour of its grouped alerts). */

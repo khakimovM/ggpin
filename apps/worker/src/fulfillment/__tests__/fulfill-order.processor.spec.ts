@@ -2,6 +2,7 @@ import { FULFILL_ORDER_LOCK_DURATION_MS } from '@repo/shared';
 import { DelayedError, UnrecoverableError } from 'bullmq';
 import type { FulfillEnqueuer } from '../fulfill-enqueuer';
 import type { FulfillOrderService } from '../fulfill-order.service';
+import { LANE_BUSY_WAIT_MS, type FulfillLane } from '../fulfill-lanes';
 import { FulfillOrderProcessor, isFailedForGood } from '../fulfill-order.processor';
 
 const ORDER = 'cm9orderid000000000000001';
@@ -23,19 +24,19 @@ function setup() {
     ReturnType<FulfillEnqueuer['enqueue']>,
     Parameters<FulfillEnqueuer['enqueue']>
   >();
-  const service = { run, statusOf, settleAbandoned } as Pick<
-    FulfillOrderService,
-    'run' | 'statusOf' | 'settleAbandoned'
-  >;
+  const laneOf = jest.fn((orderId: string) =>
+    Promise.resolve<FulfillLane>(orderId.startsWith('game') ? 'SUPPLIER' : 'PAYOUT'),
+  );
+  const service = { run, statusOf, settleAbandoned, laneOf };
   const enqueuer = { enqueue } as Pick<FulfillEnqueuer, 'enqueue'>;
   const processor = new FulfillOrderProcessor(
-    service as FulfillOrderService,
+    service as unknown as FulfillOrderService,
     enqueuer as FulfillEnqueuer,
   );
   processor['logger'].log = jest.fn();
   processor['logger'].warn = jest.fn();
   processor['logger'].error = jest.fn();
-  return { processor, run, statusOf, settleAbandoned, enqueue };
+  return { processor, run, statusOf, settleAbandoned, enqueue, laneOf };
 }
 
 const job = (
@@ -51,9 +52,9 @@ const job = (
 });
 
 describe('FulfillOrderProcessor', () => {
-  it('runs with the shared lockDuration and concurrency 1 (one hot wallet)', () => {
+  it('runs with the shared lockDuration and two slots, one per lane (fulfill-lanes.ts)', () => {
     const options: unknown = Reflect.getMetadata('bullmq:worker_metadata', FulfillOrderProcessor);
-    expect(options).toEqual({ concurrency: 1, lockDuration: FULFILL_ORDER_LOCK_DURATION_MS });
+    expect(options).toEqual({ concurrency: 2, lockDuration: FULFILL_ORDER_LOCK_DURATION_MS });
     expect(FULFILL_ORDER_LOCK_DURATION_MS).toBe(240_000);
   });
 
@@ -76,6 +77,85 @@ describe('FulfillOrderProcessor', () => {
     run.mockRejectedValueOnce(new Error('pre-send failure'));
     await expect(processor.process(job(4))).rejects.toThrow('pre-send failure');
     expect(run).toHaveBeenLastCalledWith(ORDER, { finalAttempt: true });
+  });
+
+  describe('two lanes (audit Y-3)', () => {
+    /** Runs end only when they are told to. */
+    function gated(t: ReturnType<typeof setup>) {
+      const started: string[] = [];
+      const ends = new Map<string, () => void>();
+      t.run.mockImplementation((orderId) => {
+        started.push(orderId);
+        return new Promise((resolve) => ends.set(orderId, () => resolve('DONE')));
+      });
+      const start = (orderId: string, moveToDelayed = jest.fn(() => Promise.resolve())) => ({
+        done: t.processor.process({ ...job(0, { orderId }), moveToDelayed }, 't'),
+        moveToDelayed,
+      });
+      return { started, start, end: (orderId: string) => ends.get(orderId)?.() };
+    }
+    const settle = () => new Promise((resolve) => setImmediate(resolve));
+
+    it('a game order that takes its time never holds up Stars and Premium', async () => {
+      const t = gated(setup());
+      const game = t.start('game1');
+      const stars = t.start('stars1');
+      await settle();
+      expect(t.started).toEqual(['game1', 'stars1']);
+      t.end('stars1');
+      await expect(stars.done).resolves.toBe('DONE');
+      t.end('game1');
+      await expect(game.done).resolves.toBe('DONE');
+    });
+
+    it('a second game order gives its slot back at once', async () => {
+      const t = gated(setup());
+      const first = t.start('game1');
+      await settle();
+      const second = t.start('game2');
+      const before = Date.now();
+      await expect(second.done).rejects.toBeInstanceOf(DelayedError);
+      expect(second.moveToDelayed).toHaveBeenCalledTimes(1);
+      const [at] = (second.moveToDelayed.mock.calls as unknown as [number][])[0] ?? [0];
+      expect(at).toBeGreaterThanOrEqual(before + LANE_BUSY_WAIT_MS);
+      expect(t.started).toEqual(['game1']);
+      t.end('game1');
+      await first.done;
+      // The lane is free again, also after a run that threw.
+      const third = t.start('game2');
+      await settle();
+      expect(t.started).toEqual(['game1', 'game2']);
+      t.end('game2');
+      await third.done;
+    });
+
+    it('payouts of the hot wallet stay strictly one at a time, in order, also after a throw', async () => {
+      const made = setup();
+      const t = gated(made);
+      const runs = ['stars1', 'stars2', 'stars3'].map((id) => t.start(id));
+      await settle();
+      expect(t.started).toEqual(['stars1']);
+      t.end('stars1');
+      await settle();
+      expect(t.started).toEqual(['stars1', 'stars2']);
+      t.end('stars2');
+      await settle();
+      t.end('stars3');
+      await Promise.all(runs.map(({ done }) => done));
+      expect(t.started).toEqual(['stars1', 'stars2', 'stars3']);
+
+      made.run.mockRejectedValueOnce(new Error('boom')).mockResolvedValueOnce('DONE');
+      const [bad, good] = [t.start('stars4'), t.start('stars5')];
+      await expect(bad.done).rejects.toThrow('boom');
+      await expect(good.done).resolves.toBe('DONE');
+    });
+
+    it('a lane that cannot be read: the order runs as it always did', async () => {
+      const t = setup();
+      t.laneOf.mockRejectedValueOnce(new Error('db down'));
+      t.run.mockResolvedValueOnce('DONE');
+      await expect(t.processor.process(job(0))).resolves.toBe('DONE');
+    });
   });
 
   it('D-108: an order still with the supplier: the same job is delayed, not finished or failed', async () => {

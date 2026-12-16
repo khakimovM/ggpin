@@ -1,16 +1,12 @@
 import { parseArgs } from 'node:util';
 import { BUYPIN_GAMES, isBuypinGame, type BuypinGame } from '../adapters/buypin/buypin-games';
-import {
-  BuypinError,
-  BuypinHttp,
-  type BuypinCall,
-  type BuypinFetch,
-} from '../adapters/buypin/buypin-http';
+import { BuypinError, BuypinHttp, type BuypinFetch } from '../adapters/buypin/buypin-http';
 import { parsePlayerName } from '../adapters/buypin/buypin-parsers';
 import { isAskable, visibleName, type BuypinPlayer } from '../adapters/buypin/buypin-player';
 import { buypinRecordKey } from '../config/buypin-record-env';
 import type { SecretFileReader } from '../config/secret-file';
-import { holdsAny, shapeOf } from './buypin-shape';
+import { orderFacts, priceFacts } from './buypin-record-facts';
+import { holdsAny, shapeOf, type RecordedCall } from './buypin-shape';
 
 // `buypin:record` (D-108): the owner runs it once with the shop key, to learn the real shape of
 // BuyPin's answers. It can only read: BuypinHttp's closed call list holds no order call. What it
@@ -77,7 +73,7 @@ export async function recordBuypin(deps: RecordDeps): Promise<number> {
   }
 
   const http = new BuypinHttp({ fetch: deps.fetch, key });
-  const calls: BuypinCall[] = [
+  const calls: RecordedCall[] = [
     { op: 'ME' },
     ...BUYPIN_GAMES.map((game) => ({ op: 'PRODUCTS', game }) as const),
     ...(args.check === null
@@ -87,7 +83,7 @@ export async function recordBuypin(deps: RecordDeps): Promise<number> {
   ];
   const player = args.check?.player;
   const secrets = [player?.playerId ?? '', player?.zone ?? ''].filter((s) => s !== '');
-  const answers: { label: object; op: BuypinCall['op']; answer?: { json: unknown } }[] = [];
+  const answers: { label: object; op: RecordedCall['op']; answer?: { json: unknown } }[] = [];
   for (const call of calls) {
     const label = { op: call.op, ...('game' in call && { game: call.game }) };
     try {
@@ -104,10 +100,25 @@ export async function recordBuypin(deps: RecordDeps): Promise<number> {
     await deps.pause(PAUSE_MS);
   }
   // Masked only now: the name is known after the price lists were read.
-  const records = answers.map(({ label, op, answer }) => ({
-    ...label,
-    ...(answer !== undefined && { body: shapeOf(op, answer.json, secrets) }),
-  }));
+  const lists = answers.flatMap(({ op, answer }) =>
+    op === 'PRODUCTS' && answer ? [answer.json] : [],
+  );
+  const records = answers.map(({ label, op, answer }) => {
+    if (answer === undefined) return label;
+    const body = shapeOf(op, answer.json, secrets);
+    // What the owner must look at before `live` (docs/suppliers/buypin.md §7) is on the screen too.
+    if (op === 'PRODUCTS') {
+      const prices = priceFacts(answer.json);
+      if (prices.currency === 'MISSING') {
+        deps.print(`PRICES WITHOUT A CURRENCY ${JSON.stringify({ ...label, ...prices })}`);
+      }
+      return { ...label, prices, body };
+    }
+    if (op !== 'ORDERS') return { ...label, body };
+    const assumptions = orderFacts(answer.json, lists, player?.playerId ?? null);
+    deps.print(`ORDER LIST ${JSON.stringify(assumptions)}`);
+    return { ...label, assumptions, body };
+  });
   const text = JSON.stringify(records, null, 2);
   // A name with a quote or a control character is written escaped: both forms are looked for.
   const written = secrets.flatMap((secret) => [secret, JSON.stringify(secret).slice(1, -1)]);

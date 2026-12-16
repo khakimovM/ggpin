@@ -1,8 +1,10 @@
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import {
+  BUYPIN_ADAPTER,
   SUPPLIER_SKU_MAX_LENGTH,
   costPricedBySupplierSku,
-  isLiveFragmentCostSource,
+  costSnapshotTrusted,
+  describeErrorForLog,
   scrubSecretsInText,
 } from '@repo/shared';
 import { WORKER_CONFIG, type WorkerConfig } from '../config/config.module';
@@ -10,6 +12,7 @@ import {
   COST_SOURCES,
   type CostLine,
   type CostProduct,
+  type CostRun,
   type CostSource,
 } from './cost-sources/cost-source';
 import {
@@ -78,14 +81,20 @@ function pricedCode(adapter: string, product: CostProduct, line: CostLine): stri
 }
 
 /**
- * A supplier's pack row needs a code the column accepts. Checked here because all rows of a run go
- * in one INSERT: a row the CHECK refuses would take every other product's price with it.
+ * A supplier's pack row needs a code the column accepts. Repeats CostSnapshot_supplier_sku_check and
+ * CostSnapshot_buypin_check in full: all rows of a run go in one INSERT, and a row a CHECK refuses
+ * takes every other product's price with it (insertRows has the second line of defence).
  */
 function codeProblem(adapter: string, product: CostProduct, line: CostLine): string | null {
+  if (adapter === BUYPIN_ADAPTER) {
+    if (line.skuId === null) return 'a BuyPin price is always the price of one pack';
+    if (line.currency !== 'USDT') return 'a BuyPin price is always in USDT';
+  }
   if (!costPricedBySupplierSku({ adapter, skuId: line.skuId })) return null;
   const code = pricedCode(adapter, product, line);
   if (code === null || code === '') return 'SKU has no supplier code';
-  return code.length > SUPPLIER_SKU_MAX_LENGTH ? 'supplier code is too long' : null;
+  // char_length counts characters, not UTF-16 units.
+  return [...code].length > SUPPLIER_SKU_MAX_LENGTH ? 'supplier code is too long' : null;
 }
 
 /**
@@ -120,8 +129,8 @@ export class CostSyncService {
     const usable = this.usableSources();
     if (usable.length === 0) return { products: 0, snapshots: 0 };
 
+    const run: CostRun = { startedAtMs: Date.now() };
     const rows: NewCostSnapshot[] = [];
-    let products = 0;
     for (const candidate of await this.repository.listCostCandidates()) {
       if (!candidate.isActive) continue;
       const adapter = await this.servingAdapter(candidate);
@@ -136,9 +145,8 @@ export class CostSyncService {
           .filter((sku) => sku.isActive)
           .map(({ id, quantity, supplierSku }) => ({ id, quantity, supplierSku })),
       };
-      const lines = await this.costsOf(source, product);
+      const lines = await this.costsOf(source, product, run);
       const valid = lines.filter((line) => this.isValidLine(source, product, line));
-      if (valid.length > 0) products += 1;
       for (const { source: lineLabel, ...line } of valid) {
         // A live source labels each row itself (K2: the configured USD price is in the label).
         rows.push({
@@ -151,9 +159,38 @@ export class CostSyncService {
       }
     }
 
-    const snapshots = await this.repository.insertCostSnapshots(rows);
+    const { snapshots, products } = await this.insertRows(rows);
     this.logger.log(`cost sync: wrote ${snapshots} snapshot(s) for ${products} product(s)`);
     return { products, snapshots };
+  }
+
+  /**
+   * All rows in one INSERT; when it is refused, each product's rows on their own, so one product the
+   * database does not accept (a CHECK the code does not know) costs the others, Stars first of all,
+   * nothing. When nothing at all can be written the run fails, as it always did.
+   */
+  private async insertRows(rows: readonly NewCostSnapshot[]): Promise<CostSyncResult> {
+    const productIds = [...new Set(rows.map((row) => row.productId))];
+    try {
+      const snapshots = await this.repository.insertCostSnapshots(rows);
+      return { snapshots, products: productIds.length };
+    } catch (error) {
+      if (productIds.length < 2) throw error;
+      this.logger.error(`cost sync: the insert was refused: ${describeErrorForLog(error)}`);
+      let written = 0;
+      let refused = 0;
+      for (const productId of productIds) {
+        const own = rows.filter((row) => row.productId === productId);
+        try {
+          written += await this.repository.insertCostSnapshots(own);
+        } catch {
+          refused += 1;
+          this.logger.error(`cost sync: product ${productId} is not priced: its rows are refused`);
+        }
+      }
+      if (refused === productIds.length) throw error;
+      return { snapshots: written, products: productIds.length - refused };
+    }
   }
 
   /** The first enabled route whose adapter is healthy, else the first enabled route (see above). */
@@ -214,9 +251,13 @@ export class CostSyncService {
 
   // One product's failure must not stop the others; a real source's error text may carry a URL
   // or key, so it is scrubbed before logging.
-  private async costsOf(source: CostSource, product: CostProduct): Promise<readonly CostLine[]> {
+  private async costsOf(
+    source: CostSource,
+    product: CostProduct,
+    run: CostRun,
+  ): Promise<readonly CostLine[]> {
     try {
-      return await source.costs(product);
+      return await source.costs(product, run);
     } catch (error) {
       const reason =
         error instanceof Error ? scrubSecretsInText(error.message) : 'non-Error thrown';
@@ -228,10 +269,12 @@ export class CostSyncService {
   }
 
   private isValidLine(source: CostSource, product: CostProduct, line: CostLine): boolean {
-    // A live source must label every row with a live label; no other source may label a row.
+    // A live source must label every row with a live label of ITS adapter (the same list by which the
+    // api trusts a stored row); no other source may label a row.
     const labelled =
       source.live === true
-        ? line.source !== undefined && isLiveFragmentCostSource(line.source)
+        ? line.source !== undefined &&
+          costSnapshotTrusted({ adapter: source.adapter, source: line.source })
         : line.source === undefined;
     const problem = labelled
       ? (lineProblem(product, line) ?? codeProblem(source.adapter, product, line))

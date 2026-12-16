@@ -1,12 +1,14 @@
 import type { SupplierStatusProof } from '@repo/shared';
 import type { PrepareContext, SendResult } from '../../adapters/fulfillment-adapter';
 import type {
+  KnownSupplierOrder,
   SupplierConfirmCall,
   SupplierConfirmResult,
   SupplierLookupQuery,
   SupplierLookupResult,
   SupplierOrderAdapter,
 } from '../../adapters/supplier-orders';
+import type { AdapterRouter } from '../adapter-router';
 import type { AttemptRow, AttemptsRepository } from '../attempts.repository';
 import type { RefundEffects } from '../fulfill-refund-effects';
 import type { FulfillReviewer } from '../fulfill-review';
@@ -80,6 +82,7 @@ export interface Script {
   bind?: () => Promise<BindResult>;
   taken?: readonly string[];
   rival?: boolean;
+  known?: readonly KnownSupplierOrder[];
   refund?: () => Promise<unknown>;
   noteSendAnswer?: () => Promise<void>;
   timing?: Partial<FulfillTiming>;
@@ -111,7 +114,7 @@ export function setup(script: Script = {}) {
   const adapter: SupplierOrderAdapter = {
     code: 'SUP',
     costCurrency: 'USDT',
-    supplierOrders: { sendTimeoutMs: 50, readTimeoutMs: 50 },
+    supplierOrders: { prepareTimeoutMs: 50, sendTimeoutMs: 50, readTimeoutMs: 50 },
     validateRecipient: () => Promise.reject(new Error('not used')),
     quote: () => Promise.reject(new Error('not used')),
     prepare: () => Promise.reject(new Error('not used')),
@@ -146,6 +149,7 @@ export function setup(script: Script = {}) {
     databaseNow: () => Promise.resolve(DB_NOW),
     takenIds: () => Promise.resolve(new Set(script.taken ?? [])),
     hasRival: () => Promise.resolve(script.rival ?? false),
+    knownOrders: () => Promise.resolve(script.known ?? []),
     bind,
     refund,
     noteSendAnswer,
@@ -160,7 +164,17 @@ export function setup(script: Script = {}) {
   );
   const timing = { ...TIMING, ...script.timing };
   const pause = new SupplierPause(timing);
-  const runner = new FulfillSupplierOrderRunner(attempts, orders, settler, reviewer, pause, timing);
+  const forgetHealth = jest.fn((_code: string) => undefined);
+  const router = { forgetHealth } as unknown as AdapterRouter;
+  const runner = new FulfillSupplierOrderRunner(
+    attempts,
+    orders,
+    settler,
+    reviewer,
+    pause,
+    router,
+    timing,
+  );
   return {
     runner,
     adapter,
@@ -172,6 +186,7 @@ export function setup(script: Script = {}) {
     refund,
     review,
     noteSendAnswer,
+    forgetHealth,
     pause,
     notify,
     afterRefund,

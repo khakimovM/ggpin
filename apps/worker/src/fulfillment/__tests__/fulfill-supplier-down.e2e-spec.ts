@@ -16,7 +16,11 @@ async function gameOrder() {
 }
 
 it('the next game order waits with no attempt, Stars is delivered, then the game order is sent once', async () => {
-  const worker = await t.boot({ fulfillTiming: { supplierReadPauseMs: 2_000 } });
+  // The unclear order is looked up at once (reads go on during a send pause) and, as its list may
+  // lag, again later: the answered list does not let the next order in (Y-3).
+  const worker = await t.boot({
+    fulfillTiming: { supplierReadPauseMs: 2_000, supplierLookupSettleMs: 60_000 },
+  });
   const run = (orderId: string) => worker.service.run(orderId, { finalAttempt: false });
   const [unclear, next] = [await gameOrder(), await gameOrder()];
   t.script.set(unclear.orderId, 'UNKNOWN');

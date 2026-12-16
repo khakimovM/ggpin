@@ -83,7 +83,7 @@ export class ReviewResolver {
     // A refund on the supplier's word alone stays under its daily cap, or is rolled back here.
     if (resolution.to === 'FAILED' && resolution.proof.kind === 'SUPPLIER_STATUS') {
       const max = this.config.SUPPLIER_MAX_AUTO_REFUND_DAILY_MICRO_USDT;
-      await assertSupplierRefundCap(tx, resolution.proof.adapter, max);
+      await assertSupplierRefundCap(tx, { adapter: resolution.proof.adapter, orderId }, max);
     }
     // An order leaves NEEDS_REVIEW once (its exits lead only to REFUNDED): one such row, this one.
     const audit = await tx.auditLog.findFirstOrThrow({

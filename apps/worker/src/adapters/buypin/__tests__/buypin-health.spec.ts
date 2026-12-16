@@ -8,7 +8,7 @@ import {
   BUYPIN_LOOK_MAX_AGE_MS,
   BuypinHealth,
 } from '../buypin-health';
-import { buildBuypinClient } from '../buypin.module';
+import { buildBuypin } from '../buypin.module';
 import { NOW, TEST_KEY, clientOver, fakeBuypin, json, meAnswer, type Reply } from './buypin-fakes';
 
 const DAY_MS = 86_400_000;
@@ -176,7 +176,8 @@ describe('the log and the process', () => {
 
   it('off: no client, no timer, no request, DOWN', async () => {
     const { fetch, seen } = fakeBuypin(json(meAnswer()));
-    const client = buildBuypinClient({ BUYPIN: undefined, FULFILLMENT_DRY_RUN: true }, fetch);
+    const client =
+      buildBuypin({ BUYPIN: undefined, FULFILLMENT_DRY_RUN: true }, fetch)?.client ?? null;
     expect(client).toBeNull();
     const queue = { add: jest.fn() };
     const health = new BuypinHealth(client, new BuypinAlerts(queue), { BUYPIN: undefined });

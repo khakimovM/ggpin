@@ -7,8 +7,13 @@ import {
 import type { FragmentSessionRepository } from '../../adapters/fragment/fragment-session.repository';
 import type { FragmentSessionStore } from '../../adapters/fragment/fragment-session.store';
 import { SimulatorScript } from '../../adapters/simulator/simulator-script';
+import { TEST_KEY } from '../../adapters/buypin/__tests__/buypin-fakes';
+import { BuypinApiKey } from '../../config/buypin-env';
 import { FRAGMENT_UP } from '../../adapters/simulator/__tests__/fragment-health-up';
 import { FragmentRateLimiter } from '../../adapters/fragment/fragment-rate-limit';
+import type { FulfillmentAdapter } from '../../adapters/fulfillment-adapter';
+import { stubAdapter } from '../../recipients/__tests__/recipient-test-doubles';
+import type { WorkerConfig } from '../../config/config.module';
 import { buildTestEnv } from '../../config/__tests__/test-env';
 import { buildAdapterRegistry } from '../adapter-registry';
 
@@ -66,6 +71,38 @@ describe('buildAdapterRegistry', () => {
     expect([...registry.keys()]).toEqual(['FRAGMENT']);
     expect(registry.get('FRAGMENT')).toBeInstanceOf(FragmentAdapter);
     expect(live).toHaveBeenCalledTimes(1);
+  });
+
+  describe('BUYPIN (games, D-108)', () => {
+    const buypin = stubAdapter('BUYPIN', { costCurrency: 'USDT' });
+    const settings = {
+      key: new BuypinApiKey(TEST_KEY),
+      costSurchargeBps: 200,
+      minBalanceMicroUsdt: 1n,
+    };
+    const codes = (config: WorkerConfig, payout: FulfillmentAdapter | null = buypin) => [
+      ...buildAdapterRegistry(
+        config,
+        new SimulatorScript(),
+        FRAGMENT_UP,
+        () => buildLiveFragmentAdapter(LIVE, liveDeps()),
+        payout,
+      ).keys(),
+    ];
+
+    it('only in a live mainnet worker with BUYPIN_MODE=live, beside FRAGMENT', () => {
+      const live: WorkerConfig = { ...LIVE, BUYPIN: { mode: 'live', ...settings } };
+      expect(codes(live)).toEqual(['FRAGMENT', 'BUYPIN']);
+      expect(codes(live, null)).toEqual(['FRAGMENT']);
+    });
+
+    it('never with readonly, without a setting, on testnet or in a dry run', () => {
+      expect(codes({ ...LIVE, BUYPIN: { mode: 'readonly', ...settings } })).toEqual(['FRAGMENT']);
+      expect(codes(LIVE)).toEqual(['FRAGMENT']);
+      const on = { mode: 'live' as const, ...settings };
+      expect(codes({ ...LIVE_TESTNET, BUYPIN: on })).toEqual([]);
+      expect(codes({ ...buildTestEnv(), BUYPIN: on })).not.toContain('BUYPIN');
+    });
   });
 
   it('with the default TON_SEND_VALID_SEC (60 s) the real adapter is DOWN and the owner hears CONFIG', async () => {

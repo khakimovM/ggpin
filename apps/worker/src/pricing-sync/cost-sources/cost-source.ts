@@ -39,6 +39,11 @@ export interface CostLine {
   readonly source?: string;
 }
 
+/** One sync run, compared by identity (CostSource.costs). */
+export interface CostRun {
+  readonly startedAtMs: number;
+}
+
 /**
  * What one fulfillment adapter currently charges us: the simulators (dry run) or, from K2, the
  * live Fragment cost (FragmentCostSource: the configured USD price × the live TON_USDT).
@@ -55,7 +60,11 @@ export interface CostSource {
   readonly simulated: boolean;
   /** A production source (K2): its rows carry live labels; in a live worker only such a source writes. */
   readonly live?: boolean;
-  costs(product: CostProduct): Promise<readonly CostLine[]>;
+  /**
+   * `run`: the same object for every product of one sync run, never used again. A source that answers
+   * several products from one request may keep the answer for that object, and only for it.
+   */
+  costs(product: CostProduct, run?: CostRun): Promise<readonly CostLine[]>;
 }
 
 export const COST_SOURCES = Symbol('COST_SOURCES');

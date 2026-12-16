@@ -4,14 +4,17 @@ import type { FulfillmentAdapter } from '../adapters/fulfillment-adapter';
 import { FULFILL_TIMING, type FulfillTiming } from './fulfill-tokens';
 import type { WaitStep } from './run-step';
 
-// A supplier that is down is left alone for a while (D-108): no reads, and no NEW order is sent to
-// it (a POST into an outage is an order nobody can account for). One pause per adapter, shared by
-// the order runner, the fresh attempt and the reconciler's late status; in memory, because a
-// restarted worker may simply find out again.
+// A supplier that is down is left alone for a while (D-108): an adapter has two pauses, shared by
+// the order runner, the fresh attempt and the reconciler; in memory, because a restarted worker may
+// simply find out again.
 //
-// Reads pause it only when SEVERAL orders failed in a row with no answer in between: one order the
-// supplier always chokes on says nothing about the others, and has its own back-off instead (in the
-// caller). An unclear `send` pauses it at once: its price is money nobody can trace.
+// - The READ pause: no reads and no new order. It starts only when SEVERAL orders failed in a row
+//   with no answer in between: one order the supplier always chokes on says nothing about the
+//   others, and has its own back-off instead (in the caller). Any understood answer ends it.
+// - The SEND pause: no new order. An unclear `send` starts it at once: its price is money nobody can
+//   trace. Only a clear answer to a `send` ends it (audit Y-3): a supplier may well answer status
+//   questions while its purchases keep failing, and every read would let the next order into the
+//   same hole. Reads go on during it: they are how the unclear order is found.
 
 /** This many different orders failed to read, one after the other, before the supplier is "down". */
 export const SUPPLIER_DOWN_AFTER_ORDERS = 3;
@@ -28,71 +31,89 @@ export function doublingMs(baseMs: number, failures: number, maxMs: number): num
   return Math.min(maxMs, baseMs * 2 ** Math.min(Math.max(0, failures - 1), 20));
 }
 
-interface SupplierState {
-  readonly failing: Set<string>;
-  pauses: number;
-  until: number;
+interface Pause {
+  /** How many in a row. */
+  readonly count: number;
+  readonly until: number;
 }
 
 @Injectable()
 export class SupplierPause {
   private readonly logger = new Logger(SupplierPause.name);
-  private readonly states = new Map<string, SupplierState>();
+  private readonly reads = new Map<string, Pause>();
+  private readonly sends = new Map<string, Pause>();
+  /** The orders whose reads failed since the last answer or pause. */
+  private readonly failing = new Map<string, Set<string>>();
 
   constructor(@Inject(FULFILL_TIMING) private readonly timing: FulfillTiming) {}
 
-  /** How much longer this supplier is left alone; 0: it may be asked. */
+  /** How much longer this supplier is asked nothing; 0: it may be asked. */
+  readRemainingMs(adapter: string): number {
+    return remaining(this.reads.get(adapter));
+  }
+
+  /** How much longer this supplier gets no NEW order; 0: it may be sent one. */
   remainingMs(adapter: string): number {
-    return Math.max(0, (this.states.get(adapter)?.until ?? 0) - Date.now());
+    return Math.max(remaining(this.sends.get(adapter)), this.readRemainingMs(adapter));
   }
 
   /**
    * What a NEW order for this adapter must do first, before anything is asked or sent: nothing
-   * (null), wait for the end of the pause, or, when the order is already as old as an order may be
-   * followed, give up (a hold the reconciler releases). An adapter with an idempotency key, or paid
-   * with TON, is never paused: Stars and Premium do not wait for a game supplier.
+   * (null), wait for the end of the pause, or, when it has already waited as long as an order may be
+   * followed, give up (a hold the reconciler releases once the pause is over). `queuedAt`: when the
+   * order was LAST queued, so a released order starts its wait again; asked only during a pause.
+   * An adapter with an idempotency key, or paid with TON, is never paused: Stars and Premium do not
+   * wait for a game supplier.
    */
-  beforeNewOrder(adapter: FulfillmentAdapter, orderCreatedAt: Date): PausedOrder | null {
+  async beforeNewOrder(
+    adapter: FulfillmentAdapter,
+    queuedAt: () => Promise<Date>,
+  ): Promise<PausedOrder | null> {
     if (!hasSupplierOrders(adapter)) return null;
     const waitMs = this.remainingMs(adapter.code);
     if (waitMs === 0) return null;
-    const tooLong = Date.now() - orderCreatedAt.getTime() >= this.timing.supplierConfirmTimeoutMs;
-    return tooLong
+    const waitedMs = Date.now() - (await queuedAt()).getTime();
+    return waitedMs >= this.timing.supplierConfirmTimeoutMs
       ? { kind: 'HOLD', reason: 'NO_ADAPTER', why: 'the supplier does not answer' }
       : { kind: 'WAIT', step: { waitMs } };
   }
 
-  /** It answered: whatever failed before was not an outage, or it is over. */
+  /** It answered a read: whatever reads failed before was not an outage, or it is over. */
   answered(adapter: string): void {
-    this.states.delete(adapter);
+    this.reads.delete(adapter);
+    this.failing.delete(adapter);
+  }
+
+  /** It answered a `send` clearly, with an order or a refusal: it is back in every way. */
+  sendAnswered(adapter: string): void {
+    this.sends.delete(adapter);
+    this.answered(adapter);
   }
 
   /** A read about this order got no answer. */
   readFailed(adapter: string, orderId: string): void {
-    const state = this.stateOf(adapter);
-    state.failing.add(orderId);
-    if (state.failing.size >= SUPPLIER_DOWN_AFTER_ORDERS) this.pause(adapter, state);
+    const failing = this.failing.get(adapter) ?? new Set<string>();
+    failing.add(orderId);
+    this.failing.set(adapter, failing);
+    if (failing.size < SUPPLIER_DOWN_AFTER_ORDERS) return;
+    // Counted anew after the pause, so that orders failing for good cannot renew it alone for ever.
+    this.failing.delete(adapter);
+    this.pause(this.reads, adapter, 'does not answer');
   }
 
   /** A `send` ended without a clear answer. */
   sendUnclear(adapter: string): void {
-    this.pause(adapter, this.stateOf(adapter));
+    this.pause(this.sends, adapter, 'left a purchase unclear');
   }
 
-  private pause(adapter: string, state: SupplierState): void {
-    state.pauses += 1;
-    const ms = doublingMs(this.timing.supplierReadPauseMs, state.pauses, SUPPLIER_PAUSE_MAX_MS);
-    state.until = Date.now() + ms;
-    // Counted anew after the pause, so that orders failing for good cannot renew it alone for ever.
-    state.failing.clear();
-    this.logger.warn(`supplier ${adapter} does not answer: left alone for ${String(ms)} ms`);
+  private pause(pauses: Map<string, Pause>, adapter: string, why: string): void {
+    const count = (pauses.get(adapter)?.count ?? 0) + 1;
+    const ms = doublingMs(this.timing.supplierReadPauseMs, count, SUPPLIER_PAUSE_MAX_MS);
+    pauses.set(adapter, { count, until: Date.now() + ms });
+    this.logger.warn(`supplier ${adapter} ${why}: left alone for ${String(ms)} ms`);
   }
+}
 
-  private stateOf(adapter: string): SupplierState {
-    const known = this.states.get(adapter);
-    if (known !== undefined) return known;
-    const state: SupplierState = { failing: new Set(), pauses: 0, until: 0 };
-    this.states.set(adapter, state);
-    return state;
-  }
+function remaining(pause: Pause | undefined): number {
+  return Math.max(0, (pause?.until ?? 0) - Date.now());
 }

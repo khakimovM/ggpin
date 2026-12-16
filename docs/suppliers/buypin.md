@@ -1,7 +1,7 @@
 # BuyPin (o‘yin to‘ldirish)
 
-> **Holat (2026-12-15): faqat o‘qish qismi.** Kodda narx, balans, tarif va nik tekshirish bor;
-> buyurtma yuborish (`POST /order`) yo‘q. Qaror: D-107, D-108.
+> **Holat (2026-12-16): kod to‘liq, haqiqiy BuyPin bilan hali sinalmagan.** Narx, balans, tarif, nik,
+> buyurtma yuborish va kuzatish bor. Sotish faqat `BUYPIN_MODE=live` da. Qaror: D-107, D-108.
 >
 > Belgilar: **ochiq javob** — kalitsiz haqiqiy javobda ko‘rilgan; **hujjat** — BuyPin
 > OpenAPI’si yoki qo‘llanmasidan, kalit bilan tekshirilmagan.
@@ -50,16 +50,53 @@ Ro‘yxat kodda (`apps/worker/src/adapters/buypin/buypin-games.ts`); undan tashq
 
 ## 3. Ishlatiladigan so‘rovlar
 
-| So‘rov                                | Nima uchun                       | Chegara (bizda)     |
-| ------------------------------------- | -------------------------------- | ------------------- |
-| `GET /me`                             | balans va tariflar, har 5 daqiqa | READ: ≤ 19/daqiqa   |
-| `GET /games/{kalit}/products`         | narx (faqat `live`)              | READ (umumiy)       |
-| `POST /games/{kalit}/validate-player` | nik tekshirish, bepul            | LOOKUP: ≤ 30/daqiqa |
-| `GET /orders?per_page=5`              | faqat `buypin:record`            | 1,5 soniyada bitta  |
+| So‘rov                                | Nima uchun                         | Chegara (bizda)     |
+| ------------------------------------- | ---------------------------------- | ------------------- |
+| `GET /me`                             | balans va tariflar, har 5 daqiqa   | READ: ≤ 16/daqiqa   |
+| `GET /games/{kalit}/products`         | narx (faqat `live`)                | READ (umumiy)       |
+| `POST /games/{kalit}/validate-player` | nik tekshirish, bepul              | LOOKUP: ≤ 22/daqiqa |
+| `POST /games/{kalit}/order`           | **xarid**, buyurtma umrida bir     | ORDER: ≤ 19/daqiqa  |
+| `POST /games/{kalit}/order/status`    | buyurtma holati, 5 s da bir        | ORDER (umumiy)      |
+| `GET /orders?page&per_page=100`       | javobi yo‘qolgan buyurtmani izlash | ORDER (umumiy)      |
+| `GET /orders?per_page=5`              | faqat `buypin:record`              | 1,5 soniyada bitta  |
 
-Jami ≤ 49/daqiqa, qolgani kelajakdagi buyurtmalar uchun. Timeout 8 s, javob ≤ 512 KB, ro‘yxatda ≤ 1000
-mahsulot. 429 kelsa `Retry-After` gacha (bo‘lmasa 60 s, ko‘pi 10 daqiqa) to‘xtaydi: nik tekshirishdagi 429
-faqat nik tekshirishni, o‘qishdagisi hammasini. Keyingi qisqaroq `Retry-After` pauzani qisqartirmaydi.
+To‘lovdan keyingi narx va nik so‘rovlari ham ORDER yo‘lagida. Jami ≤ 57/daqiqa. Timeout 8 s (xaridda 14,5 s), javob ≤ 512 KB, ro‘yxatda ≤ 1000
+mahsulot. Bitta narx yangilanishida har o‘yin ro‘yxati bir marta o‘qiladi va mahsulotlarga umumiy (11 ro‘yxat READ budjetiga sig‘adi). 429 kelsa `Retry-After` gacha (bo‘lmasa 60 s, ko‘pi 10 daqiqa) to‘xtaydi: nik tekshirishdagi 429
+faqat nik tekshirishni, o‘qish yoki buyurtmadagisi hammasini. Keyingi qisqaroq `Retry-After` pauzani qisqartirmaydi.
+Nik tekshirishdagi 429 pauzasida yangi xarid ham boshlanmaydi: limit bitta kalitga umumiy.
+
+## 3a. Buyurtma (kod: `buypin.adapter.ts`, `buypin-orders.ts`, `buypin-order-parsers.ts`)
+
+Idempotentlik kaliti ham, o‘z raqamimiz uchun maydon ham yo‘q (hujjat). Shuning uchun xarid buyurtma umrida bir marta
+yuboriladi, qolgan hammasi faqat o‘qish. Yadro qoidalari: `docs/06` «Idempotentlik kalitisiz ta’minotchi».
+
+| Xarid javobi                                                      | Biz nima deymiz                                      | Belgi  |
+| ----------------------------------------------------------------- | ---------------------------------------------------- | ------ |
+| 2xx, `data.order_id` bor, `product_id` so‘ralgani bilan bir       | SENT, ID javobdan olinadi                            | hujjat |
+| 401, 403, 404, 422 — BuyPin’ning o‘z `success: false` javobi; 429 | rad: NEEDS_REVIEW, avtomatik refund **yo‘q**         | hujjat |
+| 5xx, timeout, uzilish, redirect, notanish shakl yoki boshqa 4xx   | UNKNOWN → `GET /orders` dan izlash, qayta xarid yo‘q | hujjat |
+
+- Node `fetch` oddiy matnli POST’ni **421** javobida o‘zi takrorlaydi (mahalliy serverda 2 ta POST ko‘rilgan). Shuning uchun
+  xarid tanasi oqim (stream) bilan yuboriladi: uni `fetch` qayta yubora olmaydi (`buypin-one-post.spec.ts`).
+- Xariddan (SENDING yozuvidan) oldin balans ≥ buyurtma narxi tekshiriladi; yetmasa 2 daqiqada ko‘pi bilan bir marta `/me` qayta
+  o‘qiladi. Baribir yetmasa — HELD `NO_ADAPTER` va `supplierLowBalance` alerti; balans to‘ldirilgach buyurtma o‘zi ketadi.
+- Holat: `completed`, `delivered` → yetkazildi; `failed`, `refunded` → refund; **boshqa har qanday holat** — hali jarayonda
+  (hujjat shunday deydi), vaqt tugasa odam ko‘radi.
+- Adapter yozadigan `detail` faqat o‘zimizning qat’iy kodlarimiz: BuyPin matni, o‘yinchi ID’si, zona va nik yozilmaydi.
+- **TAXMIN (hujjatda yo‘q):** `GET /orders` qatorining maydonlari. Webhook maydonlari (`order_id`, `status`, `product_id`,
+  `game_user_id`, `game_zone_id`) va `created_at` (vaqt mintaqasi bilan), sahifalash `meta.current_page` / `meta.last_page`
+  deb olingan. Boshqacha bo‘lsa ro‘yxat «o‘qilmadi» (UNAVAILABLE) deb sanaladi va javobi yo‘qolgan buyurtma NEEDS_REVIEW’ga
+  boradi: pul yo‘qolmaydi, qo‘l ishi ko‘payadi. Ko‘pi bilan 5 sahifa; oxirigacha o‘qilmagani ham UNAVAILABLE.
+- **TAXMIN tekshiruvi:** ID’si ma’lum buyurtmamiz ro‘yxatda boshqa `product_id` yoki `game_user_id` bilan chiqsa, maydonlarni
+  noto‘g‘ri tushunganmiz: ro‘yxat UNAVAILABLE.
+- **TAXMIN:** `date_from` qaysi mintaqada ekani aytilmagan, shuning uchun bir kun oldindan so‘raladi.
+- Bitta mahsulotda faqat o‘yinchilari umumiy o‘yinlar bo‘lishi mumkin (ikki PUBG Mobile ro‘yxati). Boshqacha aralashma —
+  nik tekshirilmaydi, mahsulot sotilmaydi.
+
+**BuyPin panelida qo‘lda xarid qilinmaydi** (sinov uchun ham): u ro‘yxatda bizning javobi yo‘qolgan buyurtmamizdek ko‘rinadi.
+
+**`live` ni yoqishdan oldin (ega):** `buypin:record` bilan haqiqiy shakllarni yozib olish (§7; ro‘yxat qatori uchun panelda
+kamida bitta buyurtma bo‘lishi kerak), keyin eng arzon paket bilan bitta haqiqiy buyurtma.
 
 ## 4. Nik tekshirish natijalari
 
@@ -77,18 +114,25 @@ tayanilmaydi. Nik o‘yinchi ID’siga (yoki ID + zonaga) yoki to‘ldirgichga (
 `unknown`, `none`, `-`) teng bo‘lsa ham `UNAVAILABLE`: u hech kimni tasdiqlamaydi. Worker qayta ishga tushgach birinchi nik topilguncha noto‘g‘ri ID ham
 «hozir tekshirib bo‘lmadi» deb ko‘rinadi: bu ataylab, soxta «topilmadi» dan xavfsizroq.
 
-**To‘lovdan keyingi qayta tekshiruv (B4 uchun shart).** 422 dan chiqarilgan «topilmadi» — taxmin, dalil emas.
+**To‘lovdan keyingi qayta tekshiruv.** 422 dan chiqarilgan «topilmadi» — taxmin, dalil emas.
 `recipientFor` (`fulfill-recipient.ts`) esa `NOT_FOUND` da to‘langan buyurtmani FAILED + refund qiladi. Shuning
 uchun klient `NOT_FOUND` emas, `NOT_RECOGNIZED` qaytaradi va u adapter javobiga faqat
 `recipientResult(check, moment)` orqali aylanadi: `BEFORE_PAYMENT` da `NOT_FOUND`, `AFTER_PAYMENT` da
-`UNAVAILABLE` (qayta urinish, oxirida HELD). `validateRecipient` hozir qaysi paytda chaqirilganini bilmaydi:
-B4 bu belgini `FulfillmentAdapter` shartnomasiga qo‘shadi, bilolmasa `AFTER_PAYMENT` ni tanlaydi.
+`UNAVAILABLE` (qayta urinish, oxirida HELD). Paytni `validateRecipient` ning `moment` parametri aytadi, standarti
+`AFTER_PAYMENT`. To‘lovdan keyingi tekshiruv ORDER yo‘lagida: mijozlarning LOOKUP budjetini yemaydi. Bir foydalanuvchi o‘yin
+ID’sini daqiqada ko‘pi bilan 6 marta, soatda 40 marta tekshira oladi.
 
 ## 5. Sog‘liq (health) va alertlar
 
 DOWN: Reseller yoki Validation tarifi yo‘q/tugagan, 401 yoki BuyPin’ning o‘z 403 javobi (`success: false`), notanish javob shakli, balans <
 `BUYPIN_MIN_BALANCE_MICRO_USDT`, yoki 15 daqiqadan ortiq javob yo‘q. Qisqa uzilish oxirgi yaxshi holatni
-o‘zgartirmaydi. Egaga: `supplierAdapterDown`, `supplierLowBalance` (bir sabab 6 soatda ko‘pi bilan bir marta, orada tuzalib yana buzilsa ham),
+o‘zgartirmaydi.
+
+**Xaridlar rad etilsa** ham DOWN, hisob joyida ko‘rinsa ham: xaridga 401/403 — darhol (sabab `AUTH`), boshqa rad (404, 422, 429)
+ketma-ket 3 marta — sabab `PURCHASE`. Pauza 30 daqiqa, takrorlansa ikkilanib 6 soatgacha; muvaffaqiyatli xarid uni yopadi. Pauzada
+yangi sotuv ham to‘xtaydi, to‘langan buyurtma esa HELD bo‘lib kutadi (NEEDS_REVIEW emas). Worker qayta ishga tushsa pauza unutiladi.
+
+Egaga: `supplierAdapterDown`, `supplierLowBalance` (bir sabab 6 soatda ko‘pi bilan bir marta, orada tuzalib yana buzilsa ham),
 `supplierTariffExpiring` (tugashiga 3 kun qolganda, kuniga bir marta). Balans miqdori alert va log’da yo‘q.
 
 ## 6. Sozlamalar (faqat fulfillment worker)
@@ -103,8 +147,12 @@ o‘zgartirmaydi. Egaga: `supplierAdapterDown`, `supplierLowBalance` (bir sabab 
 
 - `off`: kalit o‘qilmaydi, so‘rov yo‘q. Dry run’da har qanday rejim `off` kabi ishlaydi, `live` esa
   boot’da rad etiladi. `live` faqat production’da.
-- `live` narxida **narx sakrashidan himoya yo‘q**: faqat keng chegara (0,05..1000 USD) bor. Himoya B4 da, narx
-  manbasi cost sync’ga ulanishidan oldin qo‘shiladi.
+- `live` narxida himoya: 0,05..1000 USD chegarasi va oxirgi 24 soatdagi narxdan ko‘pi bilan ±20% farq; rad etilsa yoki
+  ro‘yxatda mahsulotning birorta paketi bo‘lmasa `priceSourceRefused` alerti (scope `BUYPIN`).
+- **Valyuta.** BuyPin narx ro‘yxatida `currency` maydoni **yo‘q** (na hujjatda, na ochiq javobda): USD ekani faqat hujjat matnida.
+  Shuning uchun yorliqsiz narx faqat javob aynan hujjatdagi shaklda bo‘lsa olinadi (`id, name, image, price, is_active, stock,
+fulfillment, delivery_note`). Notanish maydon chiqsa va `currency: "USD"` bo‘lmasa — narx yo‘q, worker log’i va
+  `buypin:record` maydon nomini aytadi. `/me` balansida ham valyuta yo‘q: boshqa valyuta yozilsa o‘qilmaydi.
 - `readonly`: balans, tarif, nik; narx yozilmaydi, hech narsa sotilmaydi.
 - API va bankfeed konteynerlari har qanday `BUYPIN_*` ni rad etadi.
 - Production: `buypin_api_key` Docker secret’i faqat `worker` da. Kalit fayli bo‘lmasa ham do‘kon ishga tushadi
@@ -121,7 +169,9 @@ BUYPIN_API_KEY_FILE=<kalit fayli> node dist/cli/buypin-record.js \
 
 `npm run buypin:record` ham bor, lekin npm buyruq qatorini (o‘yinchi ID’sini) ekranga va log’iga yozadi.
 Faqat o‘qiydi: `/me`, narxlar, bitta nik, oxirgi 5 buyurtma. Faylga qiymatlar emas, shakl yoziladi
-(kalit, balans, narx, ism, email, ID, zona, nik, buyurtma raqami yashirilgan; xato matni ochiq). Fayl nomi
+(kalit, balans, narx, ism, email, ID, zona, nik, buyurtma raqami yashirilgan; xato matni ochiq). Narx so‘rovida `prices` (valyuta qayerdan
+olingani, notanish maydonlar, nechta narx), `/orders` da `assumptions` (§3a taxminlariga nechta qator mos) ham yoziladi; ekranda
+`PRICES WITHOUT A CURRENCY` chiqsa yoki `ORDER LIST` dagi sonlar `rows` dan kam bo‘lsa `live` ni yoqmang. Fayl nomi
 `buypin-record…json` bo‘lishi shart: u `.gitignore` da. Qisqa ID, zona yoki nik matnda tasodifan uchrasa vosita
 yozishni rad etadi — boshqa o‘yinchi bilan urining. Commit’dan oldin baribir ko‘zdan kechiring.
 
@@ -131,4 +181,5 @@ yozishni rad etadi — boshqa o‘yinchi bilan urining. Commit’dan oldin barib
 2. 422 matnlari: «validator yo‘q» va «ID noto‘g‘ri» farqi.
 3. Reseller narxi ochiq narxdan qancha past.
 4. Tugagan tarifda `has_active_tariff` qachon `false` bo‘ladi.
-5. Buyurtmada o‘z raqamimizni (idempotency) berish mumkinmi: hujjatda yo‘q.
+5. `GET /orders` qatori va sahifalash shakli, `date_from` mintaqasi (§3a dagi taxminlar).
+6. Buyurtmada o‘z raqamimizni (idempotency) berish mumkinmi: hujjatda yo‘q.

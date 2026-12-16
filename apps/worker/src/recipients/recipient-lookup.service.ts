@@ -119,9 +119,11 @@ export class RecipientLookupService {
       adapter = picked.code;
       if (deadline.remainingMs() < minCallMs) return unavailable('TIMEOUT');
 
-      const ref = { id: product.id, slug: product.slug };
+      // Nobody has picked a pack yet: a supplier that sells by code is told every active one.
+      const supplierSkus = product.skus.flatMap(({ supplierSku }) => supplierSku ?? []);
+      const ref = { id: product.id, slug: product.slug, supplierSkus };
       const answer = await deadline.race(
-        picked.validateRecipient(ref, input.input, deadline.signal),
+        picked.validateRecipient(ref, input.input, deadline.signal, 'BEFORE_PAYMENT'),
       );
       if (answer === TIMED_OUT || deadline.timedOut) return unavailable('TIMEOUT');
       // The adapter's answer is third-party data (a display name of any length or content).

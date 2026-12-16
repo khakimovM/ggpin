@@ -44,6 +44,9 @@ describe('rowlessHourlyLimit (SA R5-2)', () => {
     expect(rowlessHourlyLimit('bankChatAnomaly')).toBe(12);
     expect(rowlessHourlyLimit('listenerStopped')).toBe(12);
     expect(rowlessHourlyLimit('listenerDown')).toBe(6);
+    // 18 pairs of scope and cause, BUYPIN's three among them; 6 causes of a supplier that is down.
+    expect(rowlessHourlyLimit('priceSourceRefused')).toBe(36);
+    expect(rowlessHourlyLimit('supplierAdapterDown')).toBe(12);
     expect(rowlessHourlyLimit('newAuthorization')).toBe(6);
     // Stage 2: three causes (SHAPE, PAYEE, CONFIG) a day; a row alert is never capped here.
     expect(ROWLESS_HONEST_HOURLY_MAX['fragmentAdapterDown']).toBe(3);

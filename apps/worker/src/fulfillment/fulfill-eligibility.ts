@@ -1,4 +1,5 @@
 import type { PrepareResult } from '../adapters/fulfillment-adapter';
+import type { RecipientDecision } from './fulfill-recipient';
 
 // What a fresh attempt does when `prepare` says the recipient cannot be paid (phase 6 S1). Every
 // case here is BEFORE the SENDING commit, so nothing has left: the order is FAILED and refunded in
@@ -35,5 +36,25 @@ export function recipientRefund(status: RecipientProblem): RecipientRefund {
       return { kind: 'REFUND', reason: status, note: null };
     case 'RECIPIENT_REFUSED':
       return { kind: 'REFUND', reason: 'RECIPIENT_GONE', note: RECIPIENT_REFUSED_NOTE };
+  }
+}
+
+/** What another adapter's re-check of the recipient leads to when it does not confirm him. */
+export function recheckRefusal(
+  kind: Exclude<RecipientDecision['kind'], 'USE'>,
+):
+  | RecipientRefund
+  | { readonly kind: 'HOLD'; readonly reason: 'ADAPTER_ERROR'; readonly why: string } {
+  switch (kind) {
+    case 'STALE':
+      return {
+        kind: 'HOLD',
+        reason: 'ADAPTER_ERROR',
+        why: 'the recipient confirmation is too old for a name-only re-check',
+      };
+    case 'CHANGED':
+      return recipientRefund('RECIPIENT_CHANGED');
+    case 'REFUSED':
+      return recipientRefund('RECIPIENT_REFUSED');
   }
 }

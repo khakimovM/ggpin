@@ -58,6 +58,20 @@ describe('AdapterRouter', () => {
     expect((await router.pick('p1', 'RESELLER_STARS'))?.code).toBe('RESELLER_STARS');
   });
 
+  it('a pack code means something to the supplier that priced it only: no other one is picked', async () => {
+    const games = [adapter('BUYPIN', ok, 'USDT'), adapter('OTHER_GAMES', ok, 'USDT')];
+    const { router } = routerWith(['BUYPIN', 'OTHER_GAMES'], games);
+    expect((await router.pick('p1', null, 'BUYPIN', 'USDT', 'OTHER_GAMES'))?.code).toBe(
+      'OTHER_GAMES',
+    );
+    expect(await router.pick('p1', null, null, 'USDT', 'GONE')).toBeNull();
+    const down1 = routerWith(
+      ['BUYPIN', 'OTHER_GAMES'],
+      [adapter('BUYPIN', down, 'USDT'), ...games.slice(1)],
+    );
+    expect(await down1.router.pick('p1', null, null, 'USDT', 'BUYPIN')).toBeNull();
+  });
+
   it('a health check that throws or says DEGRADED does not route', async () => {
     const { router } = routerWith(
       ['FRAGMENT', 'RESELLER_STARS'],

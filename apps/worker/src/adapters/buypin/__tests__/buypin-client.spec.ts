@@ -98,21 +98,25 @@ describe('failures', () => {
 });
 
 describe('the request budget', () => {
-  it('player checks stay at 30 a minute, all under 60, and cannot starve the reads', async () => {
+  it('player checks stay at 22 a minute, all under 60, and cannot starve reads or orders', async () => {
     let now = NOW;
     const { fetch, seen } = fakeBuypin(json(INVALID, 503));
-    const client = clientOver(fetch, () => now);
+    const limiter = new BuypinRateLimiter(() => now);
+    const client = clientOver(fetch, () => now, undefined, limiter);
     let lookups = 0;
+    let orders = 0;
     for (; now <= NOW + 60_000; now += 100) {
       const before = seen.length;
       await client.validatePlayer('oxide', PLAYER);
       lookups += seen.length - before;
       await client.account().catch(() => undefined);
+      if (limiter.take('ORDER')) orders += 1;
     }
-    expect(lookups).toBeLessThanOrEqual(30);
-    expect(lookups).toBeGreaterThan(20);
+    expect(lookups).toBeLessThanOrEqual(22);
+    expect(lookups).toBeGreaterThan(19);
     expect(seen.length - lookups).toBeGreaterThanOrEqual(13);
-    expect(seen.length).toBeLessThanOrEqual(50);
+    expect(orders).toBeGreaterThanOrEqual(18);
+    expect(seen.length + orders).toBeLessThanOrEqual(57);
   });
 
   it.each<readonly [Record<string, string>, number]>([
@@ -126,7 +130,7 @@ describe('the request budget', () => {
     const client = clientOver(fetch, () => now);
     await failureOf(client.account());
     now += waitMs - 1;
-    expect((await failureOf(client.account())).code).toBe('RATE_LIMITED');
+    expect((await failureOf(client.account())).code).toBe('BUDGET');
     expect(await client.validatePlayer('oxide', PLAYER)).toEqual({ status: 'UNAVAILABLE' });
     expect(seen).toHaveLength(1);
     now += 1;
@@ -141,7 +145,7 @@ describe('the request budget', () => {
       const { fetch, seen } = fakeBuypin(() => new Response(body, { status: 429 }));
       const client = clientOver(fetch, () => NOW, 30);
       expect((await failureOf(client.account())).code).toBe('RATE_LIMITED');
-      await failureOf(client.account());
+      expect((await failureOf(client.account())).code).toBe('BUDGET');
       expect(seen).toHaveLength(1);
     }
   });
