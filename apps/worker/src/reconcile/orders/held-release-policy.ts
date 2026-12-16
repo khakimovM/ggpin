@@ -72,6 +72,7 @@ export type KeepWhy =
   | 'badClock'
   | 'noRoute'
   | 'supplierPaused'
+  | 'customerReviews'
   | 'recheckStale'
   | 'noCost'
   | 'price'
@@ -125,6 +126,8 @@ export interface RouteEvidence {
    * this one: a release would only be held again.
    */
   readonly paused: boolean;
+  /** The customer's other orders there still wait for a person (supplier-customer-reviews.ts). */
+  readonly customerReviews: boolean;
   /** Database clock now minus `Order.createdAt`. */
   readonly orderAgeMs: number;
 }
@@ -165,6 +168,7 @@ const keep = (why: KeepWhy): ReleaseVerdict => ({ release: false, why });
 function routeProblem(route: RouteEvidence): KeepWhy | null {
   if (route.picked === null) return 'noRoute';
   if (route.paused) return 'supplierPaused';
+  if (route.customerReviews) return 'customerReviews';
   if (route.issuer === null || route.picked === route.issuer) return null;
   return route.orderAgeMs < RECHECK_MAX_AGE_MS - RECHECK_SAFETY_MS ? null : 'recheckStale';
 }

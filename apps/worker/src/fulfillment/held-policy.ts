@@ -21,7 +21,8 @@ export { heldAtOrNow } from '../ton/held-at';
 // Hold reasons (closed list, OrderStatusReason):
 //   PRICE_ABOVE_MAX  core: the provider asks more than the order's stored maxCostMinor
 //   NO_ADAPTER       core: no enabled, healthy route in the order's cost currency (the router
-//                    filters by currency first, S7 M1), or prepared in another currency
+//                    filters by currency first, S7 M1), or prepared in another currency; the
+//                    customer's unresolved orders at the supplier (supplier-customer-reviews.ts)
 //   LIMIT_PER_ORDER  core: SUPPLIER_MAX_PER_ORDER_MICRO_USDT; TON module: TON_MAX_PER_ORDER_NANO
 //   LIMIT_DAILY      TON module: TON_MAX_DAILY_NANO (rolling 24 h); core: the supplier's rolling 24 h
 //                    sum over SUPPLIER_MAX_DAILY_MICRO_USDT, at the SENDING commit (D-108 (7))

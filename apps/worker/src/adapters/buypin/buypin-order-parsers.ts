@@ -99,6 +99,8 @@ export interface OrderListPage {
   readonly lastPage: number;
   /** The orders of the page that could be the wanted one. */
   readonly orderIds: readonly string[];
+  /** The page has at least one order of ours whose id we know. */
+  readonly showsKnown: boolean;
 }
 
 const sameValue = (a: string, b: string): boolean =>
@@ -137,11 +139,13 @@ export function parseOrderPage(json: unknown, wanted: OrderWanted): OrderListPag
   if (list === undefined) return null;
   const { sku, player, from, to } = wanted;
   const orderIds: string[] = [];
+  let showsKnown = false;
   for (const raw of list.data) {
     const row = RowSchema.safeParse(raw).data;
     if (row === undefined) return null;
     const mine = wanted.known.find(({ orderId }) => orderId === row.order_id);
     if (mine !== undefined && !saysWhatWeBought(raw, mine)) return null;
+    showsKnown ||= mine !== undefined;
     if (row.product_id !== sku.productId) continue;
     if (row.game_user_id === null) return null;
     if (!sameValue(row.game_user_id, player.playerId)) continue;
@@ -155,5 +159,5 @@ export function parseOrderPage(json: unknown, wanted: OrderWanted): OrderListPag
     const at = Date.parse(ours.created_at);
     if (at >= from.getTime() && at <= to.getTime()) orderIds.push(ours.order_id);
   }
-  return { page: list.meta.current_page, lastPage: list.meta.last_page, orderIds };
+  return { page: list.meta.current_page, lastPage: list.meta.last_page, orderIds, showsKnown };
 }

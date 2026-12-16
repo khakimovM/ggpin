@@ -21,6 +21,10 @@ import {
   GrantingLockStore,
   useFulfillE2e,
 } from '../../../fulfillment/__tests__/fulfill-e2e.harness';
+import {
+  paidGameOrder,
+  type GameOrderOptions,
+} from '../../../fulfillment/__tests__/supplier-order.fixtures';
 import { PrismaModule } from '../../../infra/prisma/prisma.module';
 import { PrismaService } from '../../../infra/prisma/prisma.service';
 import { QueueModule } from '../../../infra/queue/queue.module';
@@ -163,6 +167,14 @@ export function useHeldE2e() {
     return fixture;
   }
 
+  /** The same for a game order at the simulated supplier. */
+  async function gameOrder(options: GameOrderOptions = {}) {
+    const fixture = await paidGameOrder(t.db, undefined, undefined, options);
+    t.track(fixture.orderId);
+    orders.add(fixture.orderId);
+    return fixture;
+  }
+
   /** PAID -> QUEUED -> PROCESSING -> HELD (system, as the run writes them), a core hold note. */
   async function holdAs(orderId: string, reason: OrderStatusReason, why = 'e2e'): Promise<void> {
     await t.db.$transaction(async (tx) => {
@@ -214,6 +226,7 @@ export function useHeldE2e() {
     boot,
     dbNowMs,
     order,
+    gameOrder,
     holdAs,
     heldAtMs,
     withTriggersOff,

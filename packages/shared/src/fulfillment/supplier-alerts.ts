@@ -25,7 +25,7 @@ export type SupplierTariff = (typeof SUPPLIER_TARIFFS)[number];
 /**
  * Why a supplier is down: a plan is missing or over (RESELLER, VALIDATION), the API key was refused
  * (AUTH), an answer of a shape we do not know (SHAPE), no answer for too long (UNREACHABLE), purchase
- * after purchase was refused although the account looks fine (PURCHASE).
+ * after purchase was refused or got no clear answer although the account looks fine (PURCHASE).
  */
 export const SUPPLIER_DOWN_CAUSES = [
   ...SUPPLIER_TARIFFS,

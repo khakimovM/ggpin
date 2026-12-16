@@ -92,7 +92,7 @@ describe('does the balance cover the purchase', () => {
   it('what we have just spent is not there any more, before any new look', async () => {
     const { health, account } = watch(100);
     await health.look(NOW);
-    const ended = health.buying(60n * USD);
+    const ended = health.buying(60n * USD, 'ali');
     expect(health.affords(50n * USD)).toBe(false);
     ended(CREATED, NOW + 1_000);
     expect(health.affords(50n * USD)).toBe(false);
@@ -107,60 +107,110 @@ describe('does the balance cover the purchase', () => {
   it('a refused purchase costs nothing, an unclear one may have', async () => {
     const { health } = watch(100);
     await health.look(NOW);
-    health.buying(60n * USD)(refused('REFUSED'), NOW);
+    health.buying(60n * USD, 'ali')(refused('REFUSED'), NOW);
     expect(health.affords(100n * USD)).toBe(true);
-    health.buying(60n * USD)({ kind: 'UNKNOWN', code: 'TIMEOUT' }, NOW);
+    health.buying(60n * USD, 'ali')({ kind: 'UNKNOWN', code: 'TIMEOUT' }, NOW);
     expect(health.affords(41n * USD)).toBe(false);
     expect(health.affords(40n * USD)).toBe(true);
   });
 });
 
-describe('BuyPin keeps refusing to sell', () => {
-  const buy = (health: BuypinHealth, end: PurchaseEnd, atMs: number) => {
-    health.buying(USD)(end, atMs);
+describe('BuyPin keeps not selling', () => {
+  const HTML_403: PurchaseEnd = { kind: 'UNKNOWN', code: 'SHAPE' };
+  const NO_ANSWER: PurchaseEnd = { kind: 'UNKNOWN', code: 'TIMEOUT' };
+
+  /** The order of this customer ended so; the account itself always looks fine. */
+  const buy = (health: BuypinHealth, userId: string, end: PurchaseEnd, atMs = NOW) => {
+    health.buying(USD, userId)(end, atMs);
     return health.look(atMs);
   };
 
-  it('a refused key stops everything at once, although the account looks fine', async () => {
+  it('a refused key stops everything at once, whoever bought', async () => {
     const { health, refs, settled } = watch();
     await health.look(NOW);
-    expect(await buy(health, refused('AUTH'), NOW)).toBe('DOWN');
+    expect(await buy(health, 'ali', refused('AUTH'))).toBe('DOWN');
     expect(health.health(NOW + BUYPIN_REFUSAL_PAUSE_MS - 1)).toBe('DOWN');
     await settled();
     expect(refs).toEqual(['supplierAdapterDown BUYPIN_AUTH']);
   });
 
-  it('other refusals: the third in a row does; one that worked starts the count again', async () => {
+  it.each([
+    ['refusals', refused('REFUSED')],
+    ['packs not found', refused('NOT_FOUND')],
+    ['an HTML 403 while the account answers (D-1)', HTML_403],
+    ['timeouts', NO_ANSWER],
+  ])('%s: the third customer in a row stops it, and the owner hears once', async (_name, end) => {
     const { health, refs, settled } = watch();
-    await health.look(NOW);
-    for (const end of [refused('REFUSED'), refused('NOT_FOUND'), CREATED, refused('REFUSED')]) {
-      expect(await buy(health, end, NOW)).toBe('OK');
-    }
-    // An unclear answer neither counts nor ends the row.
-    expect(await buy(health, { kind: 'UNKNOWN', code: 'SERVER' }, NOW)).toBe('OK');
-    expect(await buy(health, refused('REFUSED'), NOW)).toBe('OK');
+    expect(await buy(health, 'ali', end)).toBe('OK');
+    expect(await buy(health, 'vali', end)).toBe('OK');
     await settled();
     expect(refs).toEqual([]);
-    expect(await buy(health, refused('REFUSED'), NOW)).toBe('DOWN');
+    expect(await buy(health, 'guli', end)).toBe('DOWN');
+    expect(health.health(NOW + BUYPIN_REFUSAL_PAUSE_MS - 1)).toBe('DOWN');
     await settled();
     expect(refs).toEqual(['supplierAdapterDown BUYPIN_PURCHASE']);
   });
 
-  it('after the pause one order tries; one more refusal pauses for longer, up to a limit', async () => {
+  it('refusals and unclear answers are one row; only an order BuyPin named ends it', async () => {
     const { health } = watch();
+    await buy(health, 'ali', refused('REFUSED'));
+    await buy(health, 'vali', HTML_403);
+    expect(await buy(health, 'guli', CREATED)).toBe('OK');
+    expect(await buy(health, 'guli', NO_ANSWER)).toBe('OK');
+    expect(await buy(health, 'ali', refused('REFUSED'))).toBe('OK');
+    // Many good looks at the account in between prove nothing.
+    for (let i = 0; i < 5; i += 1) await health.look(NOW);
+    expect(await buy(health, 'vali', HTML_403)).toBe('DOWN');
+  });
+
+  it.each([
+    ['refused', refused('REFUSED')],
+    ['unanswered', NO_ANSWER],
+  ])('one customer, %s again and again, stops nobody (D-2)', async (_name, end) => {
+    const { health, refs, settled } = watch();
+    for (let i = 0; i < 20; i += 1) expect(await buy(health, 'ali', end)).toBe('OK');
+    expect(await buy(health, 'vali', end)).toBe('OK');
+    await settled();
+    expect(refs).toEqual([]);
+  });
+
+  it('after a pause one customer cannot prolong it; two can, longer each time, up to a limit', async () => {
+    const { health } = watch();
+    for (const userId of ['ali', 'vali', 'guli']) await buy(health, userId, refused('REFUSED'));
     let at = NOW;
-    await buy(health, refused('AUTH'), at);
     let expected = BUYPIN_REFUSAL_PAUSE_MS;
     for (let i = 0; i < 6; i += 1) {
-      await health.look(at + expected - 1);
-      expect(health.health(at + expected - 1)).toBe('DOWN');
+      expect(await health.look(at + expected - 1)).toBe('DOWN');
       at += expected;
-      await health.look(at);
-      expect(health.health(at)).toBe('OK');
-      expect(await buy(health, refused('REFUSED'), at)).toBe('DOWN');
+      expect(await health.look(at)).toBe('OK');
+      for (let j = 0; j < 5; j += 1) {
+        expect(await buy(health, 'ali', refused('REFUSED'), at)).toBe('OK');
+      }
+      expect(await buy(health, 'vali', HTML_403, at)).toBe('DOWN');
       expected = Math.min(expected * 2, BUYPIN_REFUSAL_MAX_PAUSE_MS);
     }
     expect(expected).toBe(BUYPIN_REFUSAL_MAX_PAUSE_MS);
-    expect(await buy(health, CREATED, at)).toBe('OK');
+    // A success forgets the pauses too: three customers again, and the short pause.
+    at += expected;
+    expect(await buy(health, 'ali', CREATED, at)).toBe('OK');
+    await buy(health, 'ali', HTML_403, at);
+    expect(await buy(health, 'vali', HTML_403, at)).toBe('OK');
+    expect(await buy(health, 'guli', HTML_403, at)).toBe('DOWN');
+    expect(await health.look(at + BUYPIN_REFUSAL_PAUSE_MS)).toBe('OK');
+  });
+
+  it('a customer is in no log line and in no alert', async () => {
+    const lines: unknown[] = [];
+    for (const level of ['log', 'warn', 'error'] as const) {
+      jest.spyOn(Logger.prototype, level).mockImplementation((...line: unknown[]) => {
+        lines.push(line);
+      });
+    }
+    const { health, refs, settled } = watch();
+    for (const userId of ['cm9ali', 'cm9vali', 'cm9guli']) await buy(health, userId, HTML_403);
+    await buy(health, 'cm9ali', refused('AUTH'));
+    await settled();
+    expect(refs).toHaveLength(2);
+    expect(JSON.stringify([lines, refs])).not.toContain('cm9');
   });
 });

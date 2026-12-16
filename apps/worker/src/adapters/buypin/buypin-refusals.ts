@@ -1,41 +1,56 @@
 import type { SupplierDownCause } from '@repo/shared';
-import type { BuypinErrorCode } from './buypin-error';
 
-// BuyPin keeps refusing to sell (audit M-2): the account may look healthy in `GET /me` while every
-// purchase is turned down (an IP list, a blocked shop, a pack rule we do not know). Each refusal costs
-// one paid order its only purchase and leaves it to a person, so after a few of them nothing more is
-// sent for a while. The pause makes the adapter DOWN: nobody can start a new sale, an order that is
-// already paid is held as NO_ADAPTER and released by the reconciler when the pause is over.
+// BuyPin keeps not selling (audit M-2, D-1, D-2): the account may look healthy in `GET /me` while every
+// purchase is turned down or gets no clear answer (an IP list, a blocked shop, a proxy's HTML 403).
+// Each of them costs one paid order its only purchase and leaves it to a person, so after a few nothing
+// more is sent for a while. The pause makes the adapter DOWN: nobody can start a new sale, an order
+// that is already paid is held as NO_ADAPTER and released by the reconciler when the pause is over.
 //
-// A refused key (401, 403) is enough at once; any other refusal may be about one pack, so it takes
-// several in a row. Only a purchase that worked ends the row: when the pause is over ONE order tries,
-// and one more refusal starts a longer pause. In memory: a restarted worker finds out again.
+// - A refused key (BuyPin's own 401 or 403) is enough at once: it is never about one order.
+// - Anything else (another refusal, an unclear answer) may be about one customer's player id, so
+//   DIFFERENT customers are counted, not orders: whoever repeats a bad id counts once and cannot stop
+//   the shop for the others. The core's short pause after an unclear answer (30 s to 5 min,
+//   supplier-pause.ts) does not look at who bought.
+// - After a pause the count starts again, and two different customers are enough for the next, longer
+//   one: one customer cannot prolong it, and a shop that is really closed costs few orders.
+// - Only a PROVEN success ends it all, the length of the pauses too: an answer that names the order
+//   BuyPin created. An unclear answer whose order is found in the list later is no such proof: the next
+//   customer would be answered as unclearly.
+//
+// In memory: a restarted worker finds out again. The customers' ids stay here and are never logged.
 
-export const BUYPIN_REFUSALS_IN_A_ROW = 3;
+/** Different customers in a row without one success: the first pause. */
+export const BUYPIN_FAILED_CUSTOMERS = 3;
+/** The same since a pause ended: the next one. */
+export const BUYPIN_FAILED_CUSTOMERS_AGAIN = 2;
 export const BUYPIN_REFUSAL_PAUSE_MS = 30 * 60_000;
 export const BUYPIN_REFUSAL_MAX_PAUSE_MS = 6 * 60 * 60_000;
 
 export class BuypinRefusals {
-  private row = 0;
+  private readonly customers = new Set<string>();
   private pauses = 0;
   private untilMs = 0;
 
-  /** BuyPin took an order: whatever it refused before was not about us. */
+  /** BuyPin took an order and said so: whatever it answered before was not about us. */
   sold(): void {
-    this.row = 0;
+    this.customers.clear();
     this.pauses = 0;
     this.untilMs = 0;
   }
 
-  /** One more refusal. The cause to tell the owner when it starts a pause, else null. */
-  refused(code: BuypinErrorCode, nowMs: number): SupplierDownCause | null {
-    const key = code === 'AUTH';
-    this.row = Math.max(this.row + 1, key ? BUYPIN_REFUSALS_IN_A_ROW : 0);
-    if (this.row < BUYPIN_REFUSALS_IN_A_ROW) return null;
+  /**
+   * One more purchase that did not work. The cause to tell the owner when it starts a pause, else
+   * null. `keyRefused`: BuyPin's own 401 or 403.
+   */
+  failed(keyRefused: boolean, userId: string, nowMs: number): SupplierDownCause | null {
+    this.customers.add(userId);
+    const enough = this.pauses === 0 ? BUYPIN_FAILED_CUSTOMERS : BUYPIN_FAILED_CUSTOMERS_AGAIN;
+    if (!keyRefused && this.customers.size < enough) return null;
     const ms = BUYPIN_REFUSAL_PAUSE_MS * 2 ** Math.min(this.pauses, 10);
+    this.customers.clear();
     this.pauses += 1;
     this.untilMs = nowMs + Math.min(ms, BUYPIN_REFUSAL_MAX_PAUSE_MS);
-    return key ? 'AUTH' : 'PURCHASE';
+    return keyRefused ? 'AUTH' : 'PURCHASE';
   }
 
   paused(nowMs: number): boolean {

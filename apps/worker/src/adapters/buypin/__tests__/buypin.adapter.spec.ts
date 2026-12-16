@@ -98,7 +98,7 @@ describe('send', () => {
     expect(await Promise.all(seen.map(bodyOf))).toEqual([
       '{"product_id":"60uc","user_id":"512345678"}',
     ]);
-    expect(buying.mock.calls).toEqual([[929_970n]]);
+    expect(buying.mock.calls).toEqual([[929_970n, 'cm9user']]);
     expect(ended.mock.calls).toEqual([[{ kind: 'CREATED', orderId: 'S1-8F2KQ7' }]]);
   });
 

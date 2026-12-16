@@ -11,7 +11,7 @@ import { AttemptsRepository, type NewAttempt } from '../attempts.repository';
 const HASH = 'a'.repeat(64);
 const REQ = 'Synth0ReqId0Of24Chars0Ab';
 
-function fakeRepository(order: string[], spentMicroUsdt = 0n) {
+function fakeRepository(order: string[], spentMicroUsdt = 0n, customerReviews = 0) {
   const sql = (strings: TemplateStringsArray, ...values: unknown[]) =>
     strings.reduce(
       (text, part, i) => text + part + (i < values.length ? String(values[i]) : ''),
@@ -23,6 +23,10 @@ function fakeRepository(order: string[], spentMicroUsdt = 0n) {
       if (text.includes('SUM("costMinor")')) {
         order.push(`sum:${String(values[0])}`);
         return Promise.resolve([{ total: spentMicroUsdt.toString() }]);
+      }
+      if (text.includes('COUNT(DISTINCT')) {
+        order.push(`reviews:${values.map(String).join(',')}`);
+        return Promise.resolve([{ total: String(customerReviews) }]);
       }
       order.push(`query:${text.includes('"Order"') ? 'lockOrder' : 'other'}`);
       return Promise.resolve([{ status: 'PROCESSING', statusReason: null }]);
@@ -78,6 +82,7 @@ const input = (request: NewAttempt['request']): NewAttempt => ({
   purchaseTiyin: -100n,
   tonPayloadHash: HASH,
   supplierDailyMaxMicroUsdt: null,
+  countsCustomerReviews: false,
 });
 
 describe('AttemptsRepository.createSending: lock, then check (CR M-5)', () => {
@@ -145,9 +150,27 @@ describe('AttemptsRepository.createSending: the daily limit of a USDT supplier (
     expect(order).not.toContain('create');
   });
 
+  it('the reviews of the customer (E-1): counted under the same lock, two are too many', async () => {
+    const order: string[] = [];
+    const counted = { ...usdt(1n), countsCustomerReviews: true };
+    expect(await fakeRepository(order, 0n, 2).createSending(counted)).toEqual({
+      kind: 'CUSTOMER_REVIEWS',
+    });
+    expect(order.slice(2)).toEqual([
+      'lock:spend:SIM_GAMES',
+      'sum:SIM_GAMES',
+      'reviews:SIM_GAMES,cmorder1',
+    ]);
+    expect((await fakeRepository([], 0n, 1).createSending(counted)).kind).toBe('CREATED');
+    // A supplier with an idempotency key: not asked.
+    const keyed: string[] = [];
+    expect((await fakeRepository(keyed, 0n, 2).createSending(usdt(1n))).kind).toBe('CREATED');
+    expect(keyed.some((step) => step.startsWith('reviews:'))).toBe(false);
+  });
+
   it('a TON attempt never takes the supplier lock nor reads the sum', async () => {
     const order: string[] = [];
     await fakeRepository(order, 10_000n).createSending(input({}));
-    expect(order.filter((step) => /spend|sum/.test(step))).toEqual([]);
+    expect(order.filter((step) => /spend|sum|reviews/.test(step))).toEqual([]);
   });
 });

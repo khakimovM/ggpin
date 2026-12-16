@@ -175,7 +175,7 @@ export class BuypinAdapter implements SupplierOrderAdapter {
     if (code === null || player === null || prepared.externalRef !== externalRef) {
       return notSent('BAD_CALL');
     }
-    const ended = this.deps.health.buying(prepared.costMinor);
+    const ended = this.deps.health.buying(prepared.costMinor, context.userId);
     const placed = await this.deps.orders
       .place(code, player, SEND_HTTP_TIMEOUT_MS, call?.signal)
       .catch((error: unknown) => {

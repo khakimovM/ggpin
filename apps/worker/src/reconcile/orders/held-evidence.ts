@@ -60,6 +60,10 @@ export class HeldEvidence {
       picked: picked?.code ?? null,
       issuer,
       paused: picked !== null && this.takesNoOrder(picked, knownCostMinor),
+      customerReviews:
+        picked !== null &&
+        hasSupplierOrders(picked) &&
+        (await this.sources.customerReviewsFull(picked.code, order.id)),
       orderAgeMs: nowMs - order.createdAt.getTime(),
     };
     const evidence = {

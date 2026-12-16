@@ -24,6 +24,28 @@ export const BUYPIN_PACK = 'pubg-mobile-buykos-v2/60uc';
 export function buypinE2e(t: FulfillE2e) {
   const shop = new FakeBuypinShop();
 
+  // The account of BuyPin is older than this fake: what earlier runs and other suites bought (the test
+  // database is shared) is in its list too. Without it the list would show none of our orders.
+  beforeAll(async () => {
+    const bought = await t.db.fulfillmentAttempt.findMany({
+      where: { adapter: BUYPIN_ADAPTER, supplierOrderId: { not: null } },
+      include: { order: { include: { quote: { include: { costSnapshot: true } } } } },
+      orderBy: { createdAt: 'desc' },
+      take: 50,
+    });
+    for (const { supplierOrderId, createdAt, order } of bought.reverse()) {
+      const { playerId: player } = order.recipient as { readonly playerId: string };
+      shop.orders.push({
+        order_id: supplierOrderId ?? '',
+        product_id: order.quote.costSnapshot.supplierSku?.split('/').at(-1) ?? '',
+        game_user_id: player,
+        game_zone_id: null,
+        created_at: createdAt.toISOString(),
+        status: 'completed',
+      });
+    }
+  });
+
   /** The alerts of the account watch, without their hour. */
   const alerts: string[] = [];
   const queue = {
@@ -57,9 +79,14 @@ export function buypinE2e(t: FulfillE2e) {
     /** A worker process that sells through BuyPin. */
     boot: async (options: BootOptions = {}) => t.boot({ adapters: await registry(), ...options }),
     alerts,
-    async order(player: string = `5${playerId().slice(-10)}`, supplierSku = BUYPIN_PACK) {
+    async order(
+      player: string = `5${playerId().slice(-10)}`,
+      supplierSku = BUYPIN_PACK,
+      userId?: string,
+    ) {
       const ref = namespacedProviderRef(BUYPIN_ADAPTER, `pubg-mobile/${player}`);
-      const options = { adapter: BUYPIN_ADAPTER, supplierSku };
+      const customer = userId === undefined ? {} : { userId };
+      const options = { adapter: BUYPIN_ADAPTER, supplierSku, ...customer };
       const fixture = await paidGameOrder(t.db, player, ref, options);
       t.track(fixture.orderId);
       return fixture;

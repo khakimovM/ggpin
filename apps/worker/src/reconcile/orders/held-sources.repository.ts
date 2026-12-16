@@ -12,6 +12,7 @@ import type { Prisma } from '@repo/db';
 import { PrismaService } from '../../infra/prisma/prisma.service';
 import { BALANCE_CHECK_EVERY_MS } from '../../ton/ton-balance.monitor';
 import { supplierCodeOf } from '../../fulfillment/supplier-code-of';
+import { customerReviewsFull } from '../../fulfillment/supplier-customer-reviews';
 import { supplierSpentLast24h } from '../../fulfillment/supplier-spend';
 import { spentLast24h } from '../../ton/ton-sign-guards';
 import type { PrismaHolder } from '../../ton/ton-transfer.repository';
@@ -211,6 +212,11 @@ export class HeldSourcesRepository {
 
   supplierSpentLast24h(adapter: string): Promise<bigint> {
     return supplierSpentLast24h(this.prisma.client, adapter);
+  }
+
+  /** The SENDING commit's own question (supplier-customer-reviews.ts). */
+  customerReviewsFull(adapter: string, orderId: string): Promise<boolean> {
+    return customerReviewsFull(this.prisma.client, adapter, orderId);
   }
 
   /**

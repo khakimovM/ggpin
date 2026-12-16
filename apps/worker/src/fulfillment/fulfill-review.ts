@@ -34,8 +34,9 @@ export class FulfillReviewer {
     attemptId: string | null,
     reason: OrderStatusReason,
     response: Prisma.InputJsonObject = {},
+    note?: string,
   ): Promise<boolean> {
-    if (!(await this.attempts.toReview(orderId, attemptId, reason, response))) return false;
+    if (!(await this.attempts.toReview(orderId, attemptId, reason, response, note))) return false;
     this.logger.warn(`order ${orderId}: NEEDS_REVIEW (${reason})`);
     await this.notifier.send(reviewNotices(orderId));
     if (attemptId !== null) await this.tonNotices(orderId, attemptId);

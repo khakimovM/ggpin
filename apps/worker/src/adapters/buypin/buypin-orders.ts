@@ -19,7 +19,10 @@ import type { BuypinSku } from './buypin-sku';
 
 /** Pages of the list one lookup reads at most: 500 orders since the day before. */
 export const BUYPIN_MAX_ORDER_PAGES = 5;
-const DAY_MS = 24 * 60 * 60_000;
+/** An order younger than this may not be in their list yet (its POST and the list's own delay). */
+export const BUYPIN_LIST_SETTLE_MS = 5 * 60_000;
+const HOUR_MS = 60 * 60_000;
+const DAY_MS = 24 * HOUR_MS;
 
 /** The order that is looked for, and our other orders the list can be checked against. */
 export interface BuypinLookup {
@@ -110,7 +113,8 @@ export class BuypinOrders {
 
   /**
    * Every order of the list that could be this one. Throws a BuypinError when the list was not read
-   * to its end: "not read" must never look like "not there".
+   * to its end: "not read" must never look like "not there". A list that shows none of our orders
+   * which must be in it (another shop's, a filter that means something else) was not read either.
    */
   async candidates(
     { sku, player, sentAfter, sentBefore, known }: BuypinLookup,
@@ -121,13 +125,25 @@ export class BuypinOrders {
     // The filter takes a day of a time zone their docs do not name: one day more covers every zone.
     const dateFrom = new Date(from.getTime() - DAY_MS).toISOString().slice(0, 10);
     const found = new Set<string>();
+    let showsKnown = !known.some((order) => mustBeListed(order, dateFrom, sentBefore));
     for (let page = 1; page <= BUYPIN_MAX_ORDER_PAGES; page += 1) {
       const json = await this.client.read({ op: 'ORDER_LIST', page, dateFrom }, signal, 'ORDER');
       const read = parseOrderPage(json, { sku, player, from, to, known });
       if (read === null || read.page !== page) throw new BuypinError('SHAPE');
       for (const id of read.orderIds) found.add(id);
-      if (page >= read.lastPage) return [...found];
+      showsKnown ||= read.showsKnown;
+      if (page < read.lastPage) continue;
+      if (!showsKnown) throw new BuypinError('LIST_NOT_OURS');
+      return [...found];
     }
     throw new BuypinError('TOO_LARGE');
   }
+}
+
+/** Surely inside the asked days, in any time zone, and old enough to be shown. */
+function mustBeListed({ sentAt }: BuypinKnownOrder, dateFrom: string, now: Date): boolean {
+  // That day begins last in the zone UTC-12.
+  const coveredFromMs = Date.parse(dateFrom) + 12 * HOUR_MS + SUPPLIER_LOOKUP_MAX_SKEW_MS;
+  const sentMs = sentAt.getTime();
+  return sentMs >= coveredFromMs && sentMs <= now.getTime() - BUYPIN_LIST_SETTLE_MS;
 }

@@ -7,14 +7,9 @@ import {
   describeErrorForLog,
   type OrderStatusReason,
 } from '@repo/shared';
-import {
-  hasProviderRef,
-  type AttemptJson,
-  type FulfillmentAdapter,
-  type PrepareContext,
-  type PreparedFulfillment,
-} from '../adapters/fulfillment-adapter';
+import { hasProviderRef, type PrepareContext } from '../adapters/fulfillment-adapter';
 import { parseProviderRef } from '../adapters/provider-ref';
+import { hasSupplierOrders } from '../adapters/supplier-orders';
 import { WORKER_CONFIG, type WorkerConfig } from '../config/config.module';
 import { TON_PAYLOAD_HASH_KEY } from '../ton/ton-duplicate-payload';
 import { TON_PAY_ADDRESSES, type TonPayAddresses } from '../ton/ton-tokens';
@@ -22,6 +17,7 @@ import { AdapterRouter } from './adapter-router';
 import { toAttemptJson } from './attempt-json';
 import { AttemptsRepository, type AttemptRow } from './attempts.repository';
 import { contextOf } from './fulfill-context';
+import type { Decision } from './fulfill-decision';
 import { FulfillReviewer } from './fulfill-review';
 import { FulfillSupplierRunner } from './fulfill-supplier.runner';
 import {
@@ -48,8 +44,9 @@ import { OperatorReleaseRepository, clampRelease } from './operator-release.repo
 import { OrderStateRepository, type RunOrder } from './order-state.repository';
 import type { DriveStep } from './run-step';
 import { prepareBounded } from './supplier-call';
+import { CUSTOMER_REVIEWS_HOLD } from './supplier-customer-reviews';
 import { supplierOnceProblem } from './supplier-order-rules';
-import { SupplierPause, type PausedOrder } from './supplier-pause';
+import { SupplierPause } from './supplier-pause';
 
 // A new attempt of a PROCESSING order that has no unresolved attempt (plan 6.6 steps 5-9). Up to
 // the SENDING commit nothing has left, so every refusal is a HOLD (with the owner's alert) or, for
@@ -64,22 +61,6 @@ import { SupplierPause, type PausedOrder } from './supplier-pause';
 // order waits outside the queue, with no attempt made.
 // S9f (owner 2026-11-18): when an EARLIER attempt's payout may be out after all (a late chain
 // fact), the database refuses both the hold and the refund (LivePayoutError): NEEDS_REVIEW instead.
-
-type Decision =
-  | { readonly kind: 'HOLD'; readonly reason: OrderStatusReason; readonly why: string }
-  | RecipientRefund
-  | PausedOrder
-  | {
-      readonly kind: 'READY';
-      readonly adapter: FulfillmentAdapter;
-      readonly prepared: PreparedFulfillment;
-      /** The context with the picked adapter's own recipient handle. */
-      readonly context: PrepareContext;
-      /** The attempt's `request`, with the re-checked handle when there was a re-check. */
-      readonly request: AttemptJson;
-      /** The TON payload's hash (TON-paid orders), checked for duplicates at the SENDING commit. */
-      readonly tonPayloadHash: string | null;
-    };
 
 @Injectable()
 export class FreshAttempt {
@@ -139,6 +120,7 @@ export class FreshAttempt {
       purchaseTiyin: purchaseAmountOf(order),
       tonPayloadHash: decision.tonPayloadHash,
       supplierDailyMaxMicroUsdt: tonPaid ? null : this.config.SUPPLIER_MAX_DAILY_MICRO_USDT,
+      countsCustomerReviews: hasSupplierOrders(adapter),
     });
     if (created.kind === 'STALE') return this.afterStale(order.id);
     // SA M-2: another order's live attempt or transfer carries this payload: never paid twice.
@@ -146,6 +128,8 @@ export class FreshAttempt {
       return this.hold(order.id, 'ADAPTER_ERROR', 'DUPLICATE_PAYLOAD');
     if (created.kind === 'SUPPLIER_DAILY_LIMIT')
       return this.hold(order.id, 'LIMIT_DAILY', 'SUPPLIER_MAX_DAILY_MICRO_USDT');
+    if (created.kind === 'CUSTOMER_REVIEWS')
+      return this.hold(order.id, CUSTOMER_REVIEWS_HOLD.reason, CUSTOMER_REVIEWS_HOLD.why);
     if (created.kind === 'NO_PURCHASE') {
       this.logger.error(`order ${order.id}: no matching PURCHASE debit, nothing is sent`);
       const step = await this.hold(order.id, 'ADAPTER_ERROR', 'no matching PURCHASE debit');
@@ -196,6 +180,14 @@ export class FreshAttempt {
     if (routeHold !== null) return routeHold;
     const paused = await this.pause.beforeNewOrder(adapter, () => this.orders.queuedAt(order));
     if (paused !== null) return paused;
+    // Before anything is asked: a held order must not use up the supplier's requests of the others
+    // (F-1). Without a lock, so only a shortcut: the SENDING commit asks again and decides.
+    if (
+      hasSupplierOrders(adapter) &&
+      (await this.attempts.customerReviewsFull(adapter.code, order.id))
+    ) {
+      return CUSTOMER_REVIEWS_HOLD;
+    }
     const recipient = await recipientFor(adapter, context.product, {
       fields: order.fields,
       providerRef: stored,
