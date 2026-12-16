@@ -23,6 +23,7 @@ import {
 import { NotifySourcesRepository } from './notify-sources.repository';
 import { orderProductText } from './order-notify.renderer';
 import { moneyText } from './owner-alert.renderer';
+import { supplierAlertParams } from './supplier-alert.params';
 
 type Params = Record<string, string | number>;
 
@@ -154,6 +155,10 @@ export class FulfillmentAlertRenderer {
       }
       case 'tonBounceUnverified':
         return bounceUnverifiedRefParams(refId);
+      case 'supplierAdapterDown':
+      case 'supplierLowBalance':
+      case 'supplierTariffExpiring':
+        return supplierAlertParams(alert, refId);
       case 'fragmentSessionDead':
       case 'fragmentSessionRestored':
       case 'fragmentAdapterDown':

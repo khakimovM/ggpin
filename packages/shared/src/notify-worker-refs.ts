@@ -3,6 +3,7 @@
 // a row the text is about exists, so a fake id never reaches an owner text. The group `(ID)` of a
 // pattern is the subject row, read by the api; rows are cuid2 ids (`@default(cuid(2))`).
 import { EPISODE_HOUR_MS, EPISODE_PERIOD_MS } from './episode-periods';
+import { SUPPLIER_ALERT_REF_SOURCES } from './fulfillment/supplier-alerts';
 import type { NotifyJob } from './notify';
 import { HELD_ALERT_REASON_SOURCE } from './notify-fulfillment';
 import { TASHKENT_UTC_OFFSET_MINUTES, calendarDayNumber } from './tashkent-time';
@@ -120,6 +121,10 @@ const FULFILLMENT_REFS: Readonly<Record<FulfillmentNotifyAlert, WorkerRefRule>> 
   fixedPriceBelowFloor: of(`${ID}_${PD}`, 'sku'),
   fixedPriceRestored: of(`${ID}_${PD}`, 'sku'),
   priceSourceRefused: of(PRICE_ALERT_REF_SOURCE, null),
+  // supplier-alerts.ts (D-108): supplier, cause or plan, and the hour or UTC day; no row.
+  supplierAdapterDown: of(SUPPLIER_ALERT_REF_SOURCES.supplierAdapterDown, null),
+  supplierLowBalance: of(SUPPLIER_ALERT_REF_SOURCES.supplierLowBalance, null),
+  supplierTariffExpiring: of(SUPPLIER_ALERT_REF_SOURCES.supplierTariffExpiring, null),
 };
 
 const review = row('paymentReview');

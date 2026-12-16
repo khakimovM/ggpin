@@ -54,6 +54,8 @@ const MUST_REFUSE = [
   'HOT_WALLET_PK',
   'TON_WALLET_SK',
   'MOOGOLD_AUTH',
+  'BUYPIN_MODE',
+  'BUYPIN_TOKEN',
   'UNIPIN_CREDENTIALS',
   'SUPPLIER_X_PASSWD',
   // Bank-feed Telegram user session (phase 4): exact names and the prefix rule.

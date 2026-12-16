@@ -1,0 +1,830 @@
+{
+  "readAt": "2026-12-15",
+  "products": {
+    "arena-breakout": {
+      "success": true,
+      "data": [
+        {
+          "id": "1690_bonds",
+          "name": "1580 + 110 Bonds",
+          "price": "20.246",
+          "is_active": true
+        },
+        {
+          "id": "335_bonds",
+          "name": "310 + 25 Bonds",
+          "price": "4.048",
+          "is_active": true
+        },
+        {
+          "id": "3400_bonds",
+          "name": "3200 + 200 Bonds",
+          "price": "40.566",
+          "is_active": true
+        },
+        {
+          "id": "66_bonds",
+          "name": "60 + 6 Bonds",
+          "price": "0.801",
+          "is_active": true
+        },
+        {
+          "id": "675_bonds",
+          "name": "630 + 45 Bonds",
+          "price": "8.105",
+          "is_active": true
+        },
+        {
+          "id": "6820_bonds",
+          "name": "6500 + 320 Bonds",
+          "price": "80.996",
+          "is_active": true
+        },
+        {
+          "id": "monthly_advanced_battle_pass_activation_pass",
+          "name": "Monthly Advanced Battle Pass",
+          "price": "0.853",
+          "is_active": true
+        },
+        {
+          "id": "monthly_premium_battle_pass_activation_pass",
+          "name": "Monthly Premium Battle Pass",
+          "price": "3.434",
+          "is_active": true
+        }
+      ]
+    },
+    "blood-strike": {
+      "success": true,
+      "data": [
+        {
+          "id": "105_bc",
+          "name": "105 Gold",
+          "price": "0.755",
+          "is_active": true
+        },
+        {
+          "id": "1100_bc",
+          "name": "1100 Gold",
+          "price": "7.222",
+          "is_active": true
+        },
+        {
+          "id": "2260_bc",
+          "name": "2260 Gold",
+          "price": "14.331",
+          "is_active": true
+        },
+        {
+          "id": "320_bc",
+          "name": "320 Gold",
+          "price": "2.173",
+          "is_active": true
+        },
+        {
+          "id": "51_bc",
+          "name": "51 Gold",
+          "price": "0.396",
+          "is_active": true
+        },
+        {
+          "id": "540_bc",
+          "name": "540 Gold",
+          "price": "3.611",
+          "is_active": true
+        },
+        {
+          "id": "5800_bc",
+          "name": "5800 Gold",
+          "price": "35.711",
+          "is_active": true
+        },
+        {
+          "id": "level_up_pass",
+          "name": "Level Up Pass",
+          "price": "1.603",
+          "is_active": true
+        },
+        {
+          "id": "strike_pass_elite",
+          "name": "Strike Pass Elite",
+          "price": "3.071",
+          "is_active": true
+        },
+        {
+          "id": "strike_pass_premium",
+          "name": "Strike Pass Premium",
+          "price": "6.936",
+          "is_active": true
+        },
+        {
+          "id": "ultra_skin_lucky_chest",
+          "name": "Ultra Skin Lucky Chest",
+          "price": "0.396",
+          "is_active": true
+        }
+      ]
+    },
+    "delta-force": {
+      "success": true,
+      "data": [
+        {
+          "id": "1480_delta_coins",
+          "name": "1280 + 200 Delta Coins",
+          "price": "15.810",
+          "is_active": true
+        },
+        {
+          "id": "16200_delta_coins",
+          "name": "12960 + 3240 Delta Coins",
+          "price": "160.098",
+          "is_active": true
+        },
+        {
+          "id": "18_delta_coins",
+          "name": "18 Delta Coins",
+          "price": "0.229",
+          "is_active": true
+        },
+        {
+          "id": "1980_delta_coins",
+          "name": "1680 + 300 Delta Coins",
+          "price": "19.768",
+          "is_active": true
+        },
+        {
+          "id": "24300_delta_coins",
+          "name": "19440 + 4860 Delta Coins",
+          "price": "240.145",
+          "is_active": true
+        },
+        {
+          "id": "30_delta_coins",
+          "name": "30 Delta Coins",
+          "price": "0.396",
+          "is_active": true
+        },
+        {
+          "id": "320_delta_coins",
+          "name": "300 + 20 Delta Coins",
+          "price": "3.968",
+          "is_active": true
+        },
+        {
+          "id": "3950_delta_coins",
+          "name": "3280 + 670 Delta Coins",
+          "price": "39.536",
+          "is_active": true
+        },
+        {
+          "id": "460_delta_coins",
+          "name": "420 + 40 Delta Coins",
+          "price": "5.806",
+          "is_active": true
+        },
+        {
+          "id": "60_delta_coins",
+          "name": "60 Delta Coins",
+          "price": "0.796",
+          "is_active": true
+        },
+        {
+          "id": "750_delta_coins",
+          "name": "680 + 70 Delta coins",
+          "price": "7.916",
+          "is_active": true
+        },
+        {
+          "id": "8100_delta_coins",
+          "name": "6480 + 1620 Delta Coins",
+          "price": "79.071",
+          "is_active": true
+        }
+      ]
+    },
+    "free-fire-cis-new": {
+      "success": true,
+      "data": [
+        {
+          "id": "33",
+          "name": "100 + 10 Diamonds",
+          "price": "0.782",
+          "is_active": true
+        },
+        {
+          "id": "34",
+          "name": "310 + 31 Diamonds",
+          "price": "2.365",
+          "is_active": true
+        },
+        {
+          "id": "35",
+          "name": "520 + 52 Diamonds",
+          "price": "3.846",
+          "is_active": true
+        },
+        {
+          "id": "36",
+          "name": "1060 + 106 Diamonds",
+          "price": "7.712",
+          "is_active": true
+        },
+        {
+          "id": "37",
+          "name": "2180 + 218 Diamonds",
+          "price": "15.424",
+          "is_active": true
+        },
+        {
+          "id": "38",
+          "name": "5600 + 560 Diamonds",
+          "price": "38.865",
+          "is_active": true
+        },
+        {
+          "id": "39",
+          "name": "Weekly Membership",
+          "price": "1.543",
+          "is_active": true
+        },
+        {
+          "id": "40",
+          "name": "Monthly Membership",
+          "price": "5.523",
+          "is_active": true
+        },
+        {
+          "id": "41",
+          "name": "Weekly Lite",
+          "price": "0.371",
+          "is_active": true
+        },
+        {
+          "id": "45",
+          "name": "Level Up Package 6",
+          "price": "0.288",
+          "is_active": true
+        },
+        {
+          "id": "46",
+          "name": "Level Up Package 10",
+          "price": "0.515",
+          "is_active": true
+        },
+        {
+          "id": "47",
+          "name": "Level Up Package 15",
+          "price": "0.515",
+          "is_active": true
+        },
+        {
+          "id": "48",
+          "name": "Level Up Package 20",
+          "price": "0.515",
+          "is_active": true
+        },
+        {
+          "id": "49",
+          "name": "Level Up Package 25",
+          "price": "0.515",
+          "is_active": true
+        },
+        {
+          "id": "50",
+          "name": "Level Up Package 30",
+          "price": "0.741",
+          "is_active": true
+        }
+      ]
+    },
+    "honor-of-kings": {
+      "success": true,
+      "data": [
+        {
+          "id": "1245_tokens",
+          "name": "1200 + 45 Tokens",
+          "price": "12.822",
+          "is_active": true
+        },
+        {
+          "id": "16_tokens",
+          "name": "16 Tokens",
+          "price": "0.174",
+          "is_active": true
+        },
+        {
+          "id": "240_tokens",
+          "name": "240 Tokens",
+          "price": "2.561",
+          "is_active": true
+        },
+        {
+          "id": "2508_tokens",
+          "name": "2400 + 108 Tokens",
+          "price": "25.653",
+          "is_active": true
+        },
+        {
+          "id": "400_tokens",
+          "name": "400 Tokens",
+          "price": "4.274",
+          "is_active": true
+        },
+        {
+          "id": "4180_tokens",
+          "name": "4000 + 180 Tokens",
+          "price": "42.759",
+          "is_active": true
+        },
+        {
+          "id": "560_tokens",
+          "name": "560 Tokens",
+          "price": "5.988",
+          "is_active": true
+        },
+        {
+          "id": "80_tokens",
+          "name": "80 Tokens",
+          "price": "0.857",
+          "is_active": true
+        },
+        {
+          "id": "830_tokens",
+          "name": "800 + 30 Tokens",
+          "price": "8.548",
+          "is_active": true
+        },
+        {
+          "id": "8360_tokens",
+          "name": "8000 + 360 Tokens",
+          "price": "85.517",
+          "is_active": true
+        }
+      ]
+    },
+    "magic-chess": {
+      "success": true,
+      "data": [
+        {
+          "id": "23825",
+          "name": "86 Diamonds",
+          "price": "1.269",
+          "is_active": true
+        },
+        {
+          "id": "23826",
+          "name": "172 Diamonds",
+          "price": "2.536",
+          "is_active": true
+        },
+        {
+          "id": "23827",
+          "name": "257 Diamonds",
+          "price": "3.793",
+          "is_active": true
+        },
+        {
+          "id": "23828",
+          "name": "344 Diamonds",
+          "price": "5.071",
+          "is_active": true
+        },
+        {
+          "id": "23829",
+          "name": "516 Diamonds",
+          "price": "7.606",
+          "is_active": true
+        },
+        {
+          "id": "23830",
+          "name": "706 Diamonds",
+          "price": "10.141",
+          "is_active": true
+        },
+        {
+          "id": "23831",
+          "name": "1346 Diamonds",
+          "price": "19.015",
+          "is_active": true
+        },
+        {
+          "id": "23832",
+          "name": "1825 Diamonds",
+          "price": "25.369",
+          "is_active": true
+        },
+        {
+          "id": "23833",
+          "name": "2195 Diamonds",
+          "price": "30.443",
+          "is_active": true
+        },
+        {
+          "id": "23834",
+          "name": "3688 Diamonds",
+          "price": "50.738",
+          "is_active": true
+        },
+        {
+          "id": "23835",
+          "name": "5532 Diamonds",
+          "price": "76.106",
+          "is_active": true
+        },
+        {
+          "id": "23836",
+          "name": "9288 Diamonds",
+          "price": "126.844",
+          "is_active": true
+        },
+        {
+          "id": "23837",
+          "name": "55 Diamonds 2x",
+          "price": "0.811",
+          "is_active": true
+        },
+        {
+          "id": "23838",
+          "name": "165 Diamonds 2x",
+          "price": "2.434",
+          "is_active": true
+        },
+        {
+          "id": "23839",
+          "name": "275 Diamonds 2x",
+          "price": "4.057",
+          "is_active": true
+        },
+        {
+          "id": "23840",
+          "name": "565 Diamonds 2x",
+          "price": "8.113",
+          "is_active": true
+        },
+        {
+          "id": "23841",
+          "name": "Weekly Diamond Pass",
+          "price": "1.623",
+          "is_active": true
+        },
+        {
+          "id": "25585",
+          "name": "Lukas's Battle Bounty",
+          "price": "0.811",
+          "is_active": true
+        },
+        {
+          "id": "25586",
+          "name": "Battle for Discounts",
+          "price": "0.812",
+          "is_active": true
+        }
+      ]
+    },
+    "mobile-legends-global": {
+      "success": true,
+      "data": [
+        {
+          "id": "13",
+          "name": "78+8 Diamond",
+          "price": "1.251",
+          "is_active": true
+        },
+        {
+          "id": "16642",
+          "name": "Weekly Diamond Pass",
+          "price": "1.553",
+          "is_active": true
+        },
+        {
+          "id": "22590",
+          "name": "55 Diamond 2x",
+          "price": "0.793",
+          "is_active": true
+        },
+        {
+          "id": "22591",
+          "name": "165 Diamond 2x",
+          "price": "2.379",
+          "is_active": true
+        },
+        {
+          "id": "22592",
+          "name": "275 Diamond 2x",
+          "price": "3.830",
+          "is_active": true
+        },
+        {
+          "id": "22593",
+          "name": "565 Diamond 2x",
+          "price": "7.864",
+          "is_active": true
+        },
+        {
+          "id": "23",
+          "name": "156+16 Diamond",
+          "price": "2.483",
+          "is_active": true
+        },
+        {
+          "id": "25",
+          "name": "234+23 Diamond",
+          "price": "3.629",
+          "is_active": true
+        },
+        {
+          "id": "26",
+          "name": "625+81 Diamond",
+          "price": "9.790",
+          "is_active": true
+        },
+        {
+          "id": "26555",
+          "name": "Weekly Elite Bundle",
+          "price": "0.793",
+          "is_active": true
+        },
+        {
+          "id": "26556",
+          "name": "Monthly Epic Bundle",
+          "price": "3.988",
+          "is_active": true
+        },
+        {
+          "id": "27",
+          "name": "1860+335 Diamond",
+          "price": "29.599",
+          "is_active": true
+        },
+        {
+          "id": "28",
+          "name": "3099+589 Diamond",
+          "price": "49.373",
+          "is_active": true
+        },
+        {
+          "id": "29",
+          "name": "4649+883 Diamond",
+          "price": "74.480",
+          "is_active": true
+        },
+        {
+          "id": "30",
+          "name": "7740+1548 Diamond",
+          "price": "123.763",
+          "is_active": true
+        },
+        {
+          "id": "33",
+          "name": "Twilight Pass",
+          "price": "8.192",
+          "is_active": true
+        }
+      ]
+    },
+    "oxide": {
+      "success": true,
+      "data": [
+        {
+          "id": "125_20_web_bonus",
+          "name": "125 + 20 WEB BONUS",
+          "price": "5.244",
+          "is_active": true
+        },
+        {
+          "id": "1250_500_web_bonus",
+          "name": "1250 + 500 WEB BONUS",
+          "price": "51.833",
+          "is_active": true
+        },
+        {
+          "id": "1675_coins_30_more_value",
+          "name": "1675 Coins (30% more value)",
+          "price": "0.000",
+          "is_active": false
+        },
+        {
+          "id": "25_bp_coins",
+          "name": "25 BP Coins",
+          "price": "5.244",
+          "is_active": true
+        },
+        {
+          "id": "250_65_web_bonus",
+          "name": "250 + 65 WEB BONUS",
+          "price": "10.425",
+          "is_active": true
+        },
+        {
+          "id": "250_bp_coins",
+          "name": "250 BP Coins",
+          "price": "51.833",
+          "is_active": true
+        },
+        {
+          "id": "250_coins_epic_box",
+          "name": "250 Coins + Epic Box",
+          "price": "5.244",
+          "is_active": true
+        },
+        {
+          "id": "2500_1250_web_bonus",
+          "name": "2500 + 1250 WEB BONUS",
+          "price": "103.572",
+          "is_active": true
+        },
+        {
+          "id": "290_coins_15_more_value",
+          "name": "290 Coins (15% more value)",
+          "price": "0.000",
+          "is_active": false
+        },
+        {
+          "id": "3550_coins_40_more_value",
+          "name": "3550 Coins (40% more value)",
+          "price": "0.000",
+          "is_active": false
+        },
+        {
+          "id": "50_5_web_bonus",
+          "name": "50 + 5 WEB BONUS",
+          "price": "2.185",
+          "is_active": true
+        },
+        {
+          "id": "500_175_web_bonus",
+          "name": "500 + 175 WEB BONUS",
+          "price": "20.777",
+          "is_active": true
+        },
+        {
+          "id": "630_coins_25_more_value",
+          "name": "630 Coins (25% more value)",
+          "price": "0.000",
+          "is_active": false
+        },
+        {
+          "id": "75_bp_coins",
+          "name": "75 BP Coins",
+          "price": "15.409",
+          "is_active": true
+        },
+        {
+          "id": "7500_3750_web_bonus",
+          "name": "7500 + 3750 Web Bonus",
+          "price": "306.742",
+          "is_active": true
+        }
+      ]
+    },
+    "pubg-mobile-buykos-v2": {
+      "success": true,
+      "data": [
+        {
+          "id": "1800uc",
+          "name": "1800 UC",
+          "price": "22.660",
+          "is_active": true,
+          "stock": 83
+        },
+        {
+          "id": "325uc",
+          "name": "325 UC",
+          "price": "4.532",
+          "is_active": true,
+          "stock": 300
+        },
+        {
+          "id": "3850uc",
+          "name": "3850 UC",
+          "price": "44.290",
+          "is_active": true,
+          "fulfillment": "manual",
+          "delivery_note": "Manual processing — usually 5 to 30 minutes."
+        },
+        {
+          "id": "60uc",
+          "name": "60 UC",
+          "price": "0.907",
+          "is_active": true,
+          "stock": 3607
+        },
+        {
+          "id": "660uc",
+          "name": "660 UC",
+          "price": "9.167",
+          "is_active": true,
+          "stock": 289
+        },
+        {
+          "id": "8100uc",
+          "name": "8100 UC",
+          "price": "86.520",
+          "is_active": true,
+          "fulfillment": "manual",
+          "delivery_note": "Manual processing — usually 5 to 30 minutes."
+        }
+      ]
+    },
+    "pubg-mobile-r2": {
+      "success": true,
+      "data": [
+        {
+          "id": "3420",
+          "name": "First Purchase Pack",
+          "price": "0.878",
+          "is_active": true
+        },
+        {
+          "id": "3421",
+          "name": "Mythic Emblem Pack",
+          "price": "4.378",
+          "is_active": true
+        },
+        {
+          "id": "3422",
+          "name": "Prime (1 Month)",
+          "price": "0.878",
+          "is_active": true
+        },
+        {
+          "id": "3423",
+          "name": "Prime (12 Months)",
+          "price": "10.495",
+          "is_active": true
+        },
+        {
+          "id": "3424",
+          "name": "Prime (3 Months)",
+          "price": "2.600",
+          "is_active": true
+        },
+        {
+          "id": "3425",
+          "name": "Prime (6 Months)",
+          "price": "5.248",
+          "is_active": true
+        },
+        {
+          "id": "3426",
+          "name": "Prime Plus (1 Month)",
+          "price": "8.748",
+          "is_active": true
+        },
+        {
+          "id": "3427",
+          "name": "Prime Plus (12 Months)",
+          "price": "104.975",
+          "is_active": true
+        },
+        {
+          "id": "3429",
+          "name": "Prime Plus (6 Months)",
+          "price": "52.488",
+          "is_active": true
+        },
+        {
+          "id": "3430",
+          "name": "Upgradable Firearm Materials Pack",
+          "price": "2.624",
+          "is_active": true
+        },
+        {
+          "id": "3433",
+          "name": "Weekly Mythic Emblem Value Pack",
+          "price": "2.600",
+          "is_active": true
+        }
+      ]
+    },
+    "standoff2-buydon": {
+      "success": true,
+      "data": [
+        {
+          "id": "100G",
+          "name": "100G 🧈",
+          "price": "1.248",
+          "is_active": true
+        },
+        {
+          "id": "200G",
+          "name": "200G 🧈",
+          "price": "2.496",
+          "is_active": true
+        },
+        {
+          "id": "300G",
+          "name": "300G 🧈",
+          "price": "3.744",
+          "is_active": true
+        },
+        {
+          "id": "500G",
+          "name": "500G 🧈",
+          "price": "6.136",
+          "is_active": true
+        }
+      ]
+    }
+  }
+}

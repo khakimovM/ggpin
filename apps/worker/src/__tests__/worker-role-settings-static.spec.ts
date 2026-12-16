@@ -34,6 +34,8 @@ const FULFILLMENT_CONFIG = [
   'ton-witness-cli-env.ts',
   'ton-selftest-env.ts',
   'wallet-secret.ts',
+  'buypin-env.ts',
+  'buypin-record-env.ts',
   'fragment-session-env.ts',
   'fragment-import-env.ts',
   'fragment-record-env.ts',
@@ -57,7 +59,7 @@ const SHARED_CONFIG = [
 
 const BANKFEED_SETTINGS = /\b(TOPUP_[A-Z_]+|BANK_TIME_SKEW_SEC|BANK_FEED_[A-Z_]+)\b/g;
 const FULFILLMENT_SETTINGS =
-  /\b(TON_[A-Z_]+|FRAGMENT_[A-Z_]+|SUPPLIER_MAX_PER_ORDER_MICRO_USDT|PRICE_TOLERANCE_BPS|FULFILLMENT_DRY_RUN|ORDER_RECONCILE_EVERY_MS|HELD_MAX_AGE_MS|RESELLER_[A-Z_]+)\b/g;
+  /\b(TON_[A-Z_]+|FRAGMENT_[A-Z_]+|BUYPIN_[A-Z_]+|SUPPLIER_MAX_PER_ORDER_MICRO_USDT|PRICE_TOLERANCE_BPS|FULFILLMENT_DRY_RUN|ORDER_RECONCILE_EVERY_MS|HELD_MAX_AGE_MS|RESELLER_[A-Z_]+)\b/g;
 
 function sources(dir: string, skip: readonly string[] = []): string[] {
   const found: string[] = [];

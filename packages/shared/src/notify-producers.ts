@@ -6,6 +6,7 @@
 // The api's own queue is trusted and never filtered. Ids only, like every notify job.
 import type { BankFeedAlertKind } from './payments/bank-feed';
 import type { FulfillmentAlertKind } from './fulfillment/fulfillment-alerts';
+import { SUPPLIER_ALERT_KINDS } from './fulfillment/supplier-alerts';
 import { notifyJobId, type NotifyJob, type NotifyKind, type OwnerAlertKind } from './notify';
 import { QUEUES, type QueueName, type QueueProcess } from './queues';
 
@@ -59,6 +60,8 @@ export const FULFILLMENT_NOTIFY_ALERTS = [
   'fixedPriceRestored',
   // K1/K2: a live FX rate or Fragment cost was refused (pricing-sync/price-alert.queue.ts).
   'priceSourceRefused',
+  // D-108: the game suppliers' health watch (adapters/buypin/buypin-health.ts).
+  ...SUPPLIER_ALERT_KINDS,
 ] as const satisfies readonly OwnerAlertKind[];
 export type FulfillmentNotifyAlert = (typeof FULFILLMENT_NOTIFY_ALERTS)[number];
 

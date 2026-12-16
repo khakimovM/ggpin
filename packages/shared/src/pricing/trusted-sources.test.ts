@@ -50,6 +50,14 @@ describe('costSnapshotTrusted', () => {
   });
 });
 
+it('a BUYPIN cost needs exactly its live label (D-108)', () => {
+  expect(costSnapshotTrusted({ adapter: 'BUYPIN', source: 'live:buypin' })).toBe(true);
+  for (const source of ['buypin', 'live:buypin:1', 'live:fragment-usd:15000', 'simulator']) {
+    expect(costSnapshotTrusted({ adapter: 'BUYPIN', source })).toBe(false);
+  }
+  expect(costSnapshotTrusted({ adapter: 'FRAGMENT', source: 'live:buypin' })).toBe(false);
+});
+
 describe('isPlainPositiveRate', () => {
   it('is the FxRate shape, zero excluded', () => {
     expect(isPlainPositiveRate('12650.5')).toBe(true);

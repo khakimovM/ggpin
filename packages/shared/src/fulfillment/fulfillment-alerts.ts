@@ -5,6 +5,7 @@
 // happened. The text never contains a cookie, a mnemonic or a full wallet address.
 import { z } from 'zod';
 import { EPISODE_HOUR_MS, EPISODE_PERIOD_MS } from '../episode-periods';
+import { SUPPLIER_ALERT_KINDS } from './supplier-alerts';
 
 export const FULFILLMENT_ALERT_KINDS = [
   // An order left PROCESSING with an unknown outcome: money may or may not have gone out.
@@ -87,6 +88,8 @@ export const FULFILLMENT_ALERT_KINDS = [
   // fixed-price watch after each cost sync; refId = `<skuId>_<UTC day>` (one per pack and day).
   'fixedPriceBelowFloor',
   'fixedPriceRestored',
+  // D-108: a game supplier's balance, plans and API key (supplier-alerts.ts).
+  ...SUPPLIER_ALERT_KINDS,
 ] as const;
 
 export const FulfillmentAlertKindSchema = z.enum(FULFILLMENT_ALERT_KINDS);

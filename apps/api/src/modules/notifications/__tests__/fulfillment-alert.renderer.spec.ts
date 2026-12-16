@@ -52,6 +52,9 @@ const REF: Readonly<Record<FulfillmentAlertKind, string>> = {
   fragmentConfirmFailed: 'cmorder1',
   fixedPriceBelowFloor: 'cmsku1_21915',
   fixedPriceRestored: 'cmsku1_21915',
+  supplierAdapterDown: 'BUYPIN_VALIDATION_525969',
+  supplierLowBalance: 'BUYPIN_525969',
+  supplierTariffExpiring: 'BUYPIN_RESELLER_21915',
 };
 
 function renderer(fake: FakeSources, prices: SkuPriceBook = FLOOR_BOOK): FulfillmentAlertRenderer {

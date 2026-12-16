@@ -46,6 +46,10 @@ export const FULFILLMENT_ALERT_PARAMS = {
   // margin + the worst-case reward reserve, `fixedPriceFloorTiyin`), read at render time.
   fixedPriceBelowFloor: ['product', 'sku', 'price', 'floor'],
   fixedPriceRestored: ['product', 'sku'],
+  // D-108: from the refId alone (supplier-alerts.ts); never the balance.
+  supplierAdapterDown: ['supplier', 'cause'],
+  supplierLowBalance: ['supplier'],
+  supplierTariffExpiring: ['supplier', 'tariff'],
 } as const satisfies Readonly<Record<FulfillmentAlertKind, readonly string[]>>;
 
 /**

@@ -16,7 +16,7 @@ export const BANK_FEED_ROLE_SECRETS = [
   'BANK_FEED_ENC_KEY_FILE',
 ] as const;
 
-/** The fulfillment container's secrets: the hot wallet, the TON API, Fragment, the reseller. */
+/** The fulfillment container's secrets: the hot wallet, the TON API, Fragment, the suppliers. */
 export const FULFILLMENT_ROLE_SECRETS = [
   'TON_MNEMONIC_ENC',
   'WALLET_ENC_KEY',
@@ -27,6 +27,12 @@ export const FULFILLMENT_ROLE_SECRETS = [
   'RESELLER_STARS_API_KEY',
   'TON_WITNESS_API_KEY_FILE',
   'TON_WITNESS_ENDPOINT',
+  // D-108: every BUYPIN_* setting, the mode included (a bankfeed container never buys anything).
+  'BUYPIN_MODE',
+  'BUYPIN_API_KEY',
+  'BUYPIN_API_KEY_FILE',
+  'BUYPIN_COST_SURCHARGE_BPS',
+  'BUYPIN_MIN_BALANCE_MICRO_USDT',
 ] as const;
 
 /**

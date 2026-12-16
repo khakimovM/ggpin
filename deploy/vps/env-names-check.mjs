@@ -33,6 +33,8 @@ const ROLES = {
   ],
   worker: [
     `${W}env.ts`,
+    `${W}buypin-env.ts`,
+    `${W}buypin-record-env.ts`,
     `${W}fragment-session-env.ts`,
     `${W}healthcheck-env.ts`,
     `${W}order-reconcile-env.ts`,
@@ -80,7 +82,7 @@ const NOT_ENV = new Set(
   (
     'MAX_SAFE_INTEGER BAD_KEY NEVER WORKER_CONFIG APP_CONFIG CAPACITY_HOLD_SEC DAILY_MAX_TIYIN INTENT_TTL_SEC ' +
     'LATE_GRACE_SEC NEW_ACCOUNT_AGE_SEC NEW_ACCOUNT_DAILY_MAX_TIYIN MAX_TIYIN MIN_TIYIN STEP_TIYIN ' +
-    'HEARTBEAT_MAX_AGE_SEC SUFFIX_MAX_SOM TON_WITNESS ' +
+    'HEARTBEAT_MAX_AGE_SEC SUFFIX_MAX_SOM TON_WITNESS BUYPIN ' +
     // FX pair names (pricing-env.ts liveFxBounds), not variables.
     'TON_USDT USDT_UZS'
   ).split(' '),
@@ -95,7 +97,16 @@ const INLINE_KEYS = [
 ];
 const REFUSED = {
   api: [],
-  worker: [...INLINE_KEYS, 'BANK_FEED_API_HASH', 'BANK_FEED_SESSION_ENC', 'BANK_FEED_ENC_KEY_FILE'],
+  worker: [
+    ...INLINE_KEYS,
+    'BUYPIN_API_KEY',
+    // Compose alone may set it (as TON_WITNESS_API_KEY_FILE). Remove this line in the change that adds
+    // the buypin_api_key secret to compose.prod.yml; until then BUYPIN_MODE stays off in production.
+    'BUYPIN_API_KEY_FILE',
+    'BANK_FEED_API_HASH',
+    'BANK_FEED_SESSION_ENC',
+    'BANK_FEED_ENC_KEY_FILE',
+  ],
   bankfeed: [
     ...INLINE_KEYS,
     // The TON_* entries (TON_WITNESS_* included) are documentation only: FULFILLMENT_PREFIXES ^TON_

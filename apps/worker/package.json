@@ -11,6 +11,7 @@
     "test": "jest",
     "bank-feed:login": "node --env-file-if-exists=.env dist/cli/bank-feed-login.js",
     "bank-feed:inject": "node --env-file-if-exists=.env dist/cli/bank-feed-inject.js",
+    "buypin:record": "node --env-file-if-exists=.env dist/cli/buypin-record.js",
     "fragment:record": "node dist/cli/fragment-record.js",
     "fragment:session-import": "node --env-file-if-exists=.env dist/cli/fragment-session-import.js",
     "ton:encrypt-mnemonic": "node --env-file-if-exists=.env dist/cli/ton-encrypt-mnemonic.js",

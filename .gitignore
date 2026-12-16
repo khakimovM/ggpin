@@ -31,6 +31,9 @@ next-env.d.ts
 *cookie*.txt
 *cookie*.json
 
+# Output of `buypin:record` (D-108): masked, but looked through before any of it becomes a fixture.
+*buypin-record*.json
+
 # Production container env files and the Redis ACL file (P11-S6, security audit L-4): real
 # passwords live only on the VPS; the committed templates are the *.example files.
 deploy/env/*.env

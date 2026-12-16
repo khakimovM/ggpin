@@ -39,6 +39,12 @@ export function isLiveFragmentCostSource(source: string): boolean {
   return FRAGMENT_COST_LABEL.test(source);
 }
 
+/**
+ * `CostSnapshot.source` of the BuyPin game supplier (D-108): its price list under our API key, plus
+ * BUYPIN_COST_SURCHARGE_BPS. One fixed label: the price itself is the supplier's, not our setting.
+ */
+export const LIVE_BUYPIN_COST_SOURCE = 'live:buypin';
+
 export function isLiveFxSource(pair: string, source: string): boolean {
   return (Object.entries(LIVE_FX_SOURCES) as [string, string][]).some(
     ([livePair, label]) => livePair === pair && label === source,
