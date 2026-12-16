@@ -98,7 +98,7 @@ export const open = (slug = 'telegram-stars', locale: 'uz' | 'ru' = 'uz') =>
 // The bottom bar and the sticky-panel button are both in the DOM (CSS hides one of them).
 export const buyButtons = () =>
   screen.getAllByRole('button', {
-    name: /^(Sotib olish|Avval qabul|Paketni tanlang|Narx eskirdi|Narx tayyor|Narx hozircha|Bu foydalanuvchiga|Купить|Сначала)/,
+    name: /^(Sotib olish|Avval qabul|Paketni tanlang|Narx eskirdi|Narx tayyor|Narx hozircha|Bu foydalanuvchida|Купить|Сначала)/,
   });
 export const expectBuy = (enabled: boolean) => {
   for (const button of buyButtons()) {

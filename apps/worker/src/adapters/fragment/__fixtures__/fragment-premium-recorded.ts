@@ -54,6 +54,14 @@ export const searchPremiumHolderFound = {
   },
 };
 
+/**
+ * The search of an account Fragment refuses because it has Premium: the sentence as the owner saw it
+ * on fragment.com/premium/gift on 2026-12-16 (a screen, not a fragment:record file).
+ */
+export const searchPremiumRefused = {
+  error: 'This account is already subscribed to Telegram Premium.',
+};
+
 /** The init answer: the display texts were redacted in the staging, these are synthetic. */
 export const initGiftPremium = {
   req_id: RECORDED_PREMIUM_REQ_ID,

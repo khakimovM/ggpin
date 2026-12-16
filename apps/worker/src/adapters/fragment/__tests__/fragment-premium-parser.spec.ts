@@ -23,6 +23,7 @@ import {
   premiumComment,
   searchPremiumFound,
   searchPremiumHolderFound,
+  searchPremiumRefused,
 } from '../__fixtures__/fragment-premium-recorded';
 import { HOT_WALLET, commentBoc } from './fragment-adapter.fakes';
 
@@ -47,7 +48,22 @@ describe('RECORDED_FRAGMENT_PARSER: the recorded Premium answers', () => {
     expect(parser.search('PREMIUM', ok(self))).toMatchObject({ kind: 'FOUND' });
   });
 
-  it('an account that already has Premium is a plain FOUND: no HAS_PREMIUM, no PREMIUM_EXTENDS', () => {
+  it('the known refusal of a Premium holder is HAS_PREMIUM, on the Premium search only', () => {
+    const { error } = searchPremiumRefused;
+    for (const text of [error, `  ${error.toUpperCase()} `, error.slice(0, -1)]) {
+      expect(parser.search('PREMIUM', ok({ error: text }))).toEqual({ kind: 'HAS_PREMIUM' });
+    }
+    expect(parser.search('STARS', ok(searchPremiumRefused))).toEqual(DENIED);
+    expect(parser.init('PREMIUM', ok(searchPremiumRefused))).toEqual(DENIED);
+    // Only the whole sentence, in exactly the known answer.
+    expect(parser.search('PREMIUM', ok({ error: `${error} Try later.` }))).toEqual(DENIED);
+    expect(parser.search('PREMIUM', ok({ error, extra: 1 }))).toEqual(SHAPE);
+    expect(
+      parser.search('PREMIUM', { status: 500, body: JSON.stringify(searchPremiumRefused) }),
+    ).toEqual(SHAPE);
+  });
+
+  it('a holder Fragment does not refuse is a plain FOUND: no HAS_PREMIUM, no PREMIUM_EXTENDS', () => {
     // search-premium-holder.json: Fragment says nothing about a running subscription, so the
     // parser cannot tell and does not guess (docs/suppliers/fragment.md §6).
     expect(parser.search('PREMIUM', ok(searchPremiumHolderFound))).toEqual({

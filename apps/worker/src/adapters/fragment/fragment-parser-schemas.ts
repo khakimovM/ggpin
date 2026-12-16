@@ -10,10 +10,11 @@ import { z } from 'zod';
 // (fragment-latch.ts). Keys we only DISPLAY or ignore are declared with a loose type (their value
 // never decides anything); every key a decision reads has a tight one.
 //
-// Not recorded, so NOT recognised (they are SHAPE or DENIED until a recording shows them): a search
-// that finds nobody, a logged-out or stale-hash answer, a KYC or wallet demand, the answer of
-// confirmReq. Premium's "already has Premium" does not exist as an answer: the 2026-12-07 search of
-// an account that has Premium is the plain FOUND below, and its init succeeded.
+// Not recorded, so NOT recognised (they are SHAPE or DENIED until a recording shows them): a
+// logged-out or stale-hash answer, a KYC or wallet demand, the answer of confirmReq.
+// "Nobody found" and "already has Premium" come as an `{"error"}` with one known sentence each,
+// taken from the owner's screens of 2026-12-16 (fragment-parser.ts). The holder recorded on
+// 2026-12-07 was the plain FOUND below all the same.
 
 /** Fragment's handle / request id / display text: bounded, never empty. */
 const token = z.string().min(1).max(512);
@@ -89,5 +90,5 @@ export const LinkSchema = z.strictObject({
 export const PremiumSearchFoundSchema = SearchFoundSchema;
 export const PremiumLinkSchema = LinkSchema;
 
-/** `{"error": "<text>"}`: a refusal whose text we do not know (DENIED, owner decision 2). */
+/** `{"error": "<text>"}`: a refusal. DENIED (owner decision 2) but for two search sentences (D-111). */
 export const ErrorAnswerSchema = z.strictObject({ error: z.string().min(1).max(1_000) });

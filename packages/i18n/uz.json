@@ -458,8 +458,8 @@
         "summary": "Kimga",
         "unconfirmed": "Tasdiqlanmagan",
         "blocked": {
-          "title": "Bu foydalanuvchiga hozir Premium sovg‘a qilib bo‘lmaydi",
-          "body": "Boshqa username kiriting yoki keyinroq urinib ko‘ring."
+          "title": "Bu foydalanuvchida Telegram Premium allaqachon bor",
+          "body": "Obunani o‘zi sotib olgan bo‘lsa, Telegram unga sovg‘a qo‘shishga ruxsat bermaydi. Obunasi tugagach urinib ko‘ring yoki boshqa username kiriting."
         },
         "expired": "Tasdiq muddati tugadi. Qabul qiluvchini qayta tekshiring.",
         "game": {

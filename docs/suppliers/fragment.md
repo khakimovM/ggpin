@@ -61,7 +61,7 @@ Redirect’lar avtomatik kuzatilmaydi (`redirect: manual`): API javobidagi redir
 
 | #   | Metod                  | So‘rov maydonlari                                                                                                                     | Javob (kutilgan)                                                                                                                                                                            | Pul bilan bog‘liqmi                               | Belgi  |
 | --- | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------- | ------ |
-| 1   | `searchStarsRecipient` | `query` (username, `@`siz), `quantity` (bo‘sh)                                                                                        | `{"ok":true,"found":{"recipient":"<shaffof id>","name":"...","photo":"<img ...>","myself":bool}}`; topilmasa `error` (`"No Telegram users found"` kabi)                                     | yo‘q                                              | taxmin |
+| 1   | `searchStarsRecipient` | `query` (username, `@`siz), `quantity` (bo‘sh)                                                                                        | `{"ok":true,"found":{"recipient":"<shaffof id>","name":"...","photo":"<img ...>","myself":bool}}`; topilmasa `{"error":"No Telegram users found."}` (ekrandan, 2026-12-16)                  | yo‘q                                              | taxmin |
 | 2   | `initBuyStarsRequest`  | `recipient` (1-javobdan), `quantity` (masalan, `50`), `payment_method` (`ton`)                                                        | `{"req_id":"...","amount":"<TON, o‘nlik>", ...}`                                                                                                                                            | so‘rov yaratadi, pul yo‘q                         | taxmin |
 | 3   | `getBuyStarsLink`      | `id` (= `req_id`), `transaction=1`, `show_sender` (`0`/`1`), `account` (TON Connect account JSON), `device` (TON Connect device JSON) | `{"ok":true,"transaction":{"validUntil":<unix>,"messages":[{"address":"<Fragment manzili>","amount":"<nanoton>","payload":"<base64 BOC>"}]},"confirm_method":"...","confirm_params":{...}}` | tranzaksiya **tavsifi**; imzolanmaguncha pul yo‘q | taxmin |
 | —   | `updateStarsBuyState`  | `quantity`                                                                                                                            | narx/holat yangilanishi (narx manbai bo‘lishi mumkin, `CostSource`)                                                                                                                         | yo‘q                                              | taxmin |
@@ -84,7 +84,7 @@ yuborilmagan, sanitizatsiya qilingan staging). Repodagi fixture: `__fixtures__/f
 yozuvdagidek; `req_id`, `confirm_params.id`, recipient, ism, rasm, init matnlari, `from` va payload — sintetik; summa, muddat va
 Fragment payee manzili — yozuvdagidek). Parser (`RECORDED_FRAGMENT_PARSER`) endi `verifiedFor('PREMIUM') = true`: search, init va
 link o‘z strict Zod sxemalari bilan o‘qiladi (`fragment-parser-schemas.ts`: `PremiumSearchFoundSchema`, `PremiumInitSchema`,
-`PremiumLinkSchema`), notanish kalit yoki shakl — SHAPE, `{"error": ...}` — DENIED (Stars bilan bir xil qoidalar, D-83). Nima kodda
+`PremiumLinkSchema`), notanish kalit yoki shakl — SHAPE, `{"error": ...}` — DENIED, qidiruvdagi ikki jumladan tashqari (D-111) (Stars bilan bir xil qoidalar, D-83). Nima kodda
 **qat’iy** (Fragment javobi emas): slug bo‘yicha mahsulot turi, 3/6/12 oy, `REFUSED`/`PREMIUM_EXTENDS` shakli va ularning
 API/worker’dagi natijasi — bular ggpin ichki kontrakti.
 
@@ -94,7 +94,7 @@ Sahifa: `GET /premium/gift` (API chaqiruvlarining `Referer`’i ham shu sahifa).
 
 | Metod                        | So‘rov maydonlari                                                                                | Javob (yozuvdagi shakl)                                                                                                                                                                        | Pul bilan bog‘liqmi                               | Belgi                      |
 | ---------------------------- | ------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------- | -------------------------- |
-| `searchPremiumGiftRecipient` | `query` (username, `@`siz), `months=3`                                                           | `{"ok":true,"found":{"myself":bool,"recipient":"…","photo":"…","name":"…"}}` — Stars qidiruvi bilan bir xil; Premium’i bor akkauntda ham aynan shu                                             | yo‘q                                              | yozib olingan (2026-12-07) |
+| `searchPremiumGiftRecipient` | `query` (username, `@`siz), `months=3`                                                           | `{"ok":true,"found":{"myself":bool,"recipient":"…","photo":"…","name":"…"}}` — Stars qidiruvi bilan bir xil; Premium’i bor akkauntda shu yoki rad (D-111)                                      | yo‘q                                              | yozib olingan (2026-12-07) |
 | `initGiftPremiumRequest`     | `recipient` (qidiruv javobidan), `months`, `payment_method=ton`                                  | `{"req_id","myself","amount":"15.11","item_title","content","button"}` — Stars init’i, lekin **`to_bot` yo‘q**; `amount` — TON o‘nlik satr                                                     | so‘rov yaratadi, pul yo‘q                         | yozib olingan (2026-12-07) |
 | `getGiftPremiumLink`         | `id` (= `req_id`), `transaction=1`, `show_sender=0`, `account`/`device` (`--ton-connect` bo‘lsa) | `{"ok":true,"transaction":{"validUntil","from","messages":[{"address","amount":"15110000000","payload"}]},"confirm_method":"confirmReq","confirm_params":{"id"}}` — Stars link’i bilan bir xil | tranzaksiya **tavsifi**; imzolanmaguncha pul yo‘q | yozib olingan (2026-12-07) |
 | `updatePremiumState`         | —                                                                                                | noma’lum                                                                                                                                                                                       | **chaqirilmaydi** (pastga qarang)                 | taxmin                     |
@@ -181,12 +181,18 @@ Stars va Premium uchun bir xil. Hammasi imzolashdan **oldin** adapterda (`fragme
    `refKey` beradi (paritet). Shu tranzaksiyada payee Order mahsulotining o‘ziniki bo‘lishi ham tekshiriladi (D-89 SA L-3):
    boshqa mahsulotning yozib olingan payee’si → HELD `PAY_ADDRESS_NOT_ALLOWED`, hech narsa imzolanmaydi.
 
-- **«Premium allaqachon bor»:** Fragment bunday belgi bermaydi. Premium’i bor akkauntni qidirish (`search-premium-holder.json`)
-  oddiy `FOUND` qaytaradi, ortiqcha kalit yo‘q. Shu akkaunt uchun init ham muvaffaqiyatli o‘tdi: Fragment bloklamaydi, obuna
-  uzayadi deb hisoblanadi — **tasdiqlanmagan** (sovg‘a to‘lanmagan). Shuning uchun parser `HAS_PREMIUM` ham, `PREMIUM_EXTENDS` ham
-  qaytarmaydi (taxmin qilinmaydi): Premium tekshiruvi faqat `FOUND` yoki `UNAVAILABLE`. `REFUSED HAS_PREMIUM` →
-  `422 RECIPIENT_HAS_PREMIUM` va `FOUND` + `PREMIUM_EXTENDS` → `warnings[]` yo‘llari kodda qoladi, lekin bu parser bilan ishga
-  tushmaydi.
+- **«Premium allaqachon bor»:** Fragment ikki xil javob beradi.
+  - Qidiruvda rad etadi: `{"error":"This account is already subscribed to Telegram Premium."}`. Matnni ega 2026-12-16 da
+    `fragment.com/premium/gift` sahifasida ko‘rgan (jonli do‘konda shu holat «tekshirib bo‘lmadi» bo‘lib chiqardi). Parser aynan shu
+    jumlani `HAS_PREMIUM` deb o‘qiydi: tekshiruvda `422 RECIPIENT_HAS_PREMIUM`, to‘langan buyurtmada pul ketishidan oldin `FAILED` +
+    `REFUND` (D-68 (2)).
+  - 2026-12-07 da yozib olingan Premium’li akkaunt esa oddiy `FOUND` qaytargan, init ham o‘tgan: obuna uzayadi deb hisoblanadi —
+    **tasdiqlanmagan**. Bunday javob `FOUND` bo‘lib qoladi, `PREMIUM_EXTENDS` qo‘shilmaydi (taxmin qilinmaydi).
+  - **Farqi nimada** (norasmiy manba: tginfo.me/managing-telegram-premium-en, 2026-12-16 da o‘qilgan; Telegram buni rasman
+    yozmagan): Premium sovg‘a qilingan yoki Fragment’dan olingan bo‘lsa, yangi sovg‘a muddatiga qo‘shiladi → `FOUND`. Egasi uni
+    App Store, Google Play yoki @PremiumBot orqali o‘zi olgan bo‘lsa, obuna tugamaguncha sovg‘a qabul qilinmaydi → rad.
+- Tekshiruv natija bermasa, worker logida sababi kod bilan yoziladi (`fragment check: no answer (DENIED)`), username va Fragment
+  matni yozilmaydi.
 - `updatePremiumState` faqat o‘qishi isbotlanmagan (nomi holatni o‘zgartirishni bildirishi
   mumkin), shuning uchun ruxsat ro‘yxatiga **qo‘shilmadi**. Narx manbai sifatida kerak bo‘lsa
   (P6-S4), uning xatti-harakati avval brauzer DevTools’da (pulsiz sahifa ochilganda) kuzatiladi.
@@ -208,16 +214,16 @@ ikki holatni ajratishi yozuvdan keyin tanlanadi.
 
 ## 8. Xato holatlari
 
-| Holat                                 | Qanday ko‘rinadi                                                                 | Adapter qarori (reja)                         | Belgi  |
-| ------------------------------------- | -------------------------------------------------------------------------------- | --------------------------------------------- | ------ |
-| `hash` eskirgan                       | `{"error":"Bad request"}`                                                        | sahifani qayta olish, bir marta qayta urinish | taxmin |
-| Sessiya tugagan                       | `{"error":"Session expired"}`/`"Unauthorized"`, yoki sahifada login belgisi yo‘q | `FragmentSession=DEAD`, alert, zaxira (S7)    | taxmin |
-| Qabul qiluvchi topilmadi              | `error` ichida `No Telegram users found`                                         | `RECIPIENT_NOT_FOUND`                         | taxmin |
-| KYC talab qilinadi                    | `need_verify` yoki maxsus `error`                                                | HELD + alert                                  | taxmin |
-| Hamyon ulanmagan / `account` mos emas | `getBuyStarsLink` → `error`                                                      | HELD + alert                                  | taxmin |
-| To‘lov usuli almashgan                | javobda `evm` kabi kutilmagan kalit                                              | adapter `DOWN`                                | taxmin |
-| Boshqa host’ga redirect               | `3xx` + `Location`                                                               | to‘xtash                                      | taxmin |
-| JSON emas / Zod’dan o‘tmaydi          | —                                                                                | adapter `DOWN`, alert (docs/06 4-band)        | taxmin |
+| Holat                                 | Qanday ko‘rinadi                                                                  | Adapter qarori (reja)                         | Belgi      |
+| ------------------------------------- | --------------------------------------------------------------------------------- | --------------------------------------------- | ---------- |
+| `hash` eskirgan                       | `{"error":"Bad request"}`                                                         | sahifani qayta olish, bir marta qayta urinish | taxmin     |
+| Sessiya tugagan                       | `{"error":"Session expired"}`/`"Unauthorized"`, yoki sahifada login belgisi yo‘q  | `FragmentSession=DEAD`, alert, zaxira (S7)    | taxmin     |
+| Qabul qiluvchi topilmadi              | `error` ichida `No Telegram users found.` (Stars va Premium, ega ekranda ko‘rgan) | `RECIPIENT_NOT_FOUND`                         | 2026-12-16 |
+| KYC talab qilinadi                    | `need_verify` yoki maxsus `error`                                                 | HELD + alert                                  | taxmin     |
+| Hamyon ulanmagan / `account` mos emas | `getBuyStarsLink` → `error`                                                       | HELD + alert                                  | taxmin     |
+| To‘lov usuli almashgan                | javobda `evm` kabi kutilmagan kalit                                               | adapter `DOWN`                                | taxmin     |
+| Boshqa host’ga redirect               | `3xx` + `Location`                                                                | to‘xtash                                      | taxmin     |
+| JSON emas / Zod’dan o‘tmaydi          | —                                                                                 | adapter `DOWN`, alert (docs/06 4-band)        | taxmin     |
 
 ## 9. Ochiq savollar (yozuvdan keyin javob beriladi; plan §7)
 

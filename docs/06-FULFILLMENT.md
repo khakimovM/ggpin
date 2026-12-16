@@ -106,7 +106,7 @@ receive the product, e.g. Telegram Premium appeared after the quote); nothing wa
   - **TON natijasi noma’lum** (to‘lov yuborilgan, tasdiq yo‘q) → `NEEDS_REVIEW` (`CONFIRM_TIMEOUT`), refund yo‘q, faqat reconcile yoki
     admin isboti bilan chiqadi (yuqoridagi 3-band va 4-invariant).
 - **Taxminlar (fixture yo‘q, P6-S3):** `show_sender` qiymati va «Premium gift» xabarida yuboruvchi qanday ko‘rinishi; haqiqiy
-  `searchPremiumGiftRecipient` / `initGiftPremiumRequest` / `getGiftPremiumLink` maydonlari; «Premium bor» javobi (rad yoki uzaytirish);
+  `searchPremiumGiftRecipient` / `initGiftPremiumRequest` / `getGiftPremiumLink` maydonlari; «Premium bor» javobi (ikkalasi ham uchraydi: D-111);
   Premium to‘lov manzili (reja bo‘yicha `FRAGMENT_PAY_ADDRESSES` da, Stars bilan bir ro‘yxatda). Hammasi `docs/suppliers/fragment.md` §6
   da `taxmin`. Haqiqiy adapter `fragmentProductKind(slug) === null` va oy ∉ {3, 6, 12} holatlarida `REFUSED` (HELD) qaytarishi shart;
   dry-run simulyatoridagi «noma’lum slug = Stars» xatti-harakati ko‘chirilmaydi.

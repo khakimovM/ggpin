@@ -1,3 +1,4 @@
+import { Logger } from '@nestjs/common';
 import { Cell } from '@ton/core';
 import { judgePrepared, tonInstructionOf } from '../../../fulfillment/fulfill-steps';
 import {
@@ -7,8 +8,9 @@ import {
   giftPremiumLink,
   searchPremiumFound,
   searchPremiumHolderFound,
+  searchPremiumRefused,
 } from '../__fixtures__/fragment-premium-recorded';
-import { accessDenied } from '../__fixtures__/fragment-stars-recorded';
+import { accessDenied, searchNobodyFound } from '../__fixtures__/fragment-stars-recorded';
 import {
   HOT_WALLET,
   NO_SIGNAL,
@@ -50,7 +52,35 @@ describe('Premium recipient check on the recorded search', () => {
     expect(built.api.methods).toEqual(['searchPremiumGiftRecipient']);
   });
 
-  it('an account that already has Premium: FOUND too, no HAS_PREMIUM and no PREMIUM_EXTENDS', async () => {
+  it('an account Fragment refuses because it has Premium: REFUSED HAS_PREMIUM, no latch', async () => {
+    const built = buildRecordedAdapter();
+    built.api.bodies.set('searchPremiumGiftRecipient', searchPremiumRefused);
+    await expect(
+      built.adapter.validateRecipient(PREMIUM, { username: 'synthetic_holder' }, NO_SIGNAL),
+    ).resolves.toEqual({ status: 'REFUSED', reason: 'HAS_PREMIUM' });
+    expect(built.latches).toEqual([]);
+  });
+
+  it('the same refusal for a paid order: RECIPIENT_REFUSED before anything is asked to pay', async () => {
+    const built = buildRecordedAdapter();
+    built.api.bodies.set('searchPremiumGiftRecipient', searchPremiumRefused);
+    await expect(built.adapter.prepare(order(3))).resolves.toEqual({ status: 'RECIPIENT_REFUSED' });
+    expect(built.api.methods).toEqual(['searchPremiumGiftRecipient']);
+    expect(built.latches).toEqual([]);
+  });
+
+  it('a username nobody has: NOT_FOUND; a paid order is RECIPIENT_GONE before any init', async () => {
+    const built = buildRecordedAdapter();
+    built.api.bodies.set('searchPremiumGiftRecipient', searchNobodyFound);
+    await expect(
+      built.adapter.validateRecipient(PREMIUM, { username: 'synthetic_nobody' }, NO_SIGNAL),
+    ).resolves.toEqual({ status: 'NOT_FOUND' });
+    await expect(built.adapter.prepare(order(3))).resolves.toEqual({ status: 'RECIPIENT_GONE' });
+    expect(new Set(built.api.methods)).toEqual(new Set(['searchPremiumGiftRecipient']));
+    expect(built.latches).toEqual([]);
+  });
+
+  it('a holder Fragment does not refuse: FOUND too, no HAS_PREMIUM and no PREMIUM_EXTENDS', async () => {
     // Fragment gives no "has Premium" sign and its init succeeds for such an account: the gift is
     // assumed to extend the subscription, not verified (docs/suppliers/fragment.md §6).
     const built = buildRecordedAdapter();
@@ -64,13 +94,16 @@ describe('Premium recipient check on the recorded search', () => {
     });
   });
 
-  it('a denied search: UNAVAILABLE, never counted, no latch', async () => {
+  it('a denied search: UNAVAILABLE, never counted, no latch; the log says why, not who', async () => {
+    const warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
     const built = buildRecordedAdapter();
     built.api.bodies.set('searchPremiumGiftRecipient', accessDenied);
     await expect(
       built.adapter.validateRecipient(PREMIUM, { username: 'synthetic_user' }, NO_SIGNAL),
     ).resolves.toEqual({ status: 'UNAVAILABLE' });
     expect(built.latches).toEqual([]);
+    expect(warn.mock.calls).toEqual([['fragment check: no answer (DENIED)']]);
+    warn.mockRestore();
   });
 });
 
