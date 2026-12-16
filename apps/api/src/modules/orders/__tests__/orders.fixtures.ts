@@ -40,6 +40,9 @@ export function quoteRow(over: Partial<QuoteForOrder> = {}): QuoteForOrder {
     usedAt: null,
     order: null,
     product: { deliveryType: 'TG_USERNAME', inputSchema: [] },
+    // Stars: Fragment's product-level cost row, priced by no supplier code.
+    costSnapshot: { adapter: 'FRAGMENT', skuId: null, supplierSku: null },
+    sku: { supplierSku: null },
     ...over,
   };
 }

@@ -99,6 +99,29 @@ describe('AdminCatalogWriteService — owner rules (S8a fix)', () => {
       expect(margin.alerts.raised).toEqual([IDS.audit]);
     });
 
+    it('a supplier SKU raises it, the first one written too (D-109: what is delivered)', async () => {
+      const { alerts, service } = setup();
+      await service.updateSku(ownerActor(), IDS.sku, { supplierSku: 'pubg/60' });
+      expect(alerts.raised).toEqual([IDS.audit]);
+    });
+
+    it('a new size raises it only on a package with a supplier SKU (D-109), and needs the code', async () => {
+      const bare = setup();
+      await bare.service.updateSku(ownerActor(), IDS.sku, { quantity: 60 });
+      expect(bare.alerts.raised).toEqual([]);
+
+      const coded = setup();
+      coded.fake.skus = coded.fake.skus.map((row) => ({ ...row, supplierSku: 'pubg/60' }));
+      const { stepUp: _verified, ...codeless } = ownerActor();
+      const refused = await refusal(coded.service.updateSku(codeless, IDS.sku, { quantity: 60 }));
+      expect(refused.details).toEqual({ field: 'otp', reason: 'OTP_REQUIRED' });
+      expect(coded.alerts.raised).toEqual([]);
+      await coded.service.updateSku(ownerActor(), IDS.sku, { quantity: 60 });
+      expect(coded.alerts.raised).toEqual([IDS.audit]);
+      await coded.service.updateSku(ownerActor(), IDS.sku, { labelUz: 'Yangi' });
+      expect(coded.alerts.raised).toEqual([IDS.audit]);
+    });
+
     it('availability: a package, a product or a route switched off raises it; a new package too', async () => {
       const sku = setup();
       await sku.service.updateSku(ownerActor(), IDS.sku, { isActive: false });

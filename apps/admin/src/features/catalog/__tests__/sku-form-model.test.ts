@@ -89,7 +89,7 @@ describe('SKU bodies', () => {
   });
 
   it('names the wrong fields', () => {
-    const issues = skuIssues({ ...emptySkuDraft(0), markup: '12.555', quantity: '0' });
+    const issues = skuIssues({ ...emptySkuDraft(0), markup: '12.555', quantity: '0' }, null);
     expect(issues).toMatchObject({ labelUz: 'required', quantity: 'invalid', markup: 'invalid' });
   });
 
@@ -101,6 +101,23 @@ describe('SKU bodies', () => {
       quantityChanged: false,
       fixedPriceToConfirm: false,
     });
+  });
+
+  it('an older supplier SKU left as it is blocks no other edit and is not sent (D-109)', () => {
+    const old = { ...SKU, supplierSku: 'eski kod / 60 / x' };
+    const draft = { ...skuDraftOf(old), markup: '15', isActive: false };
+    expect(skuIssues(draft, old)).toEqual({});
+    expect(skuUpdateChange(old, draft).body).toEqual({ markupBps: 1500, isActive: false });
+    expect(skuUpdateChange(old, skuDraftOf(old))).toMatchObject({ body: null, empty: true });
+    // A code typed now must have the shape; clearing the old one is fine.
+    const typed = { ...draft, supplierSku: 'yana eski' };
+    expect(skuIssues(typed, old)).toEqual({ supplierSku: 'invalid' });
+    expect(skuUpdateChange(old, typed).body).toBeNull();
+    expect(skuUpdateChange(old, { ...skuDraftOf(old), supplierSku: '' }).body).toEqual({
+      supplierSku: null,
+    });
+    // A new package has no older code to keep.
+    expect(skuIssues(draft, null)).toEqual({ supplierSku: 'invalid' });
   });
 
   it('an untouched draft is empty; a new quantity is flagged', () => {
@@ -167,7 +184,7 @@ describe('fixed price in the SKU bodies', () => {
   it('a wrong fixed price names the field and blocks both bodies', () => {
     for (const fixedPrice of ['0', '15000,50', '100000001']) {
       const draft = { ...skuDraftOf(SKU), fixedPrice };
-      expect(skuIssues(draft), fixedPrice).toEqual({ fixedPrice: 'invalid' });
+      expect(skuIssues(draft, SKU), fixedPrice).toEqual({ fixedPrice: 'invalid' });
       expect(skuCreateBody(draft), fixedPrice).toBeNull();
       expect(skuUpdateChange(SKU, draft).body, fixedPrice).toBeNull();
     }

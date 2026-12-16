@@ -61,8 +61,12 @@ export interface AuditDiff {
   readonly before: Prisma.InputJsonObject;
   readonly after: Prisma.InputJsonObject;
 }
-/** Writes the one audit row of a catalog write (the service's `write` builds it per attempt). */
+/**
+ * Writes the one audit row of a catalog write (the service's `write` builds it per attempt).
+ * `coded`: the edited package already had a supplier SKU (`raisesAlert`).
+ */
 export type AuditWriter = (
   diff: AuditDiff,
   target: Pick<CatalogAudit, 'action' | 'targetType' | 'targetId'>,
+  coded?: boolean,
 ) => Promise<void>;

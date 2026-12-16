@@ -210,6 +210,7 @@ export class AdminCatalogWriteService {
         await audit(
           { ...diff, after },
           { action: 'SKU_UPDATE', targetType: 'Sku', targetId: skuId },
+          current.supplierSku !== null,
         );
       }
       const sku = await this.repo.sku(tx, productId, skuId);
@@ -265,8 +266,8 @@ export class AdminCatalogWriteService {
       // Per attempt: only an audit row written in the committed transaction raises the alert.
       const raised = { alert: false };
       const who: ActorAfter = await confirmActorInTx(tx, checked, now);
-      const audit: AuditWriter = (diff, target) => {
-        raised.alert = raisesAlert(diff);
+      const audit: AuditWriter = (diff, target, coded = false) => {
+        raised.alert = raisesAlert(diff, coded);
         return this.repo.createAudit(tx, {
           id: actor.request.auditId,
           actorId: actor.adminId,

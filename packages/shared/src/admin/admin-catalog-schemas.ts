@@ -8,6 +8,7 @@ import { SKU_PRICE_SOURCES } from '../money-pricing';
 import { SignedTiyinStringSchema, TiyinStringSchema } from '../money-schemas';
 import { ADMIN_MAX_MIN_MARGIN_TIYIN } from './admin-catalog-rules';
 import { MEDIA_PATH_PATTERN } from './admin-media-schemas';
+import { AdminSupplierSkuSchema } from './admin-supplier-sku';
 import {
   AdminOtpAnswerSchema,
   AdminReasonSchema,
@@ -215,8 +216,6 @@ export type AdminProductReorderBody = z.infer<typeof AdminProductReorderBodySche
 
 /** A package's size (units, stars, months...). */
 export const AdminSkuQuantitySchema = z.number().int().min(1).max(1_000_000_000);
-/** The supplier's own id of the package; null: none. */
-export const AdminSupplierSkuSchema = adminSingleLine(128).nullable();
 
 const skuFields = {
   tab: adminSingleLine(64).nullable().optional(),
@@ -258,8 +257,8 @@ export const AdminSkuUpdateBodySchema = z
     reason: AdminReasonSchema.optional(),
     /**
      * The step-up answer (K15 A-3, matrix RULE): needed when a price field really changes, or the
-     * quantity or supplier SKU of a package WITH a fixed price changes (the price then sells
-     * another thing).
+     * quantity or supplier SKU of a package that has a fixed price or a supplier SKU changes (it
+     * then sells or delivers another thing, D-109).
      */
     otp: AdminOtpAnswerSchema.optional(),
   })

@@ -23,9 +23,9 @@ import {
   AdminMinMarginTiyinSchema,
   AdminSkuCreateBodySchema,
   AdminSkuQuantitySchema,
-  AdminSupplierSkuSchema,
   MarkupBpsSchema,
 } from './admin-catalog-schemas';
+import { AdminSupplierSkuSchema } from './admin-supplier-sku';
 import { AdminTxHashSchema } from './admin-orders-schemas';
 import { AdminResolveProofSchema } from './admin-resolve-proof-schemas';
 import { AdminConfirmSetSchema } from './admin-users-schemas';
@@ -139,8 +139,8 @@ export const AdminConfirmationBodySchema = z.discriminatedUnion('action', [
   targetOnly('users.unfreeze'),
   // D-106: a broadcast send, always the code, bound to the broadcast.
   targetOnly('broadcasts.send'),
-  // K15 A-3: a SKU edit that changes a price field, or the quantity / supplier SKU of a package
-  // with a fixed price. The code binds those fields exactly as the PATCH sends them (an absent
+  // K15 A-3, D-109: a SKU edit that changes a price field, or the quantity / supplier SKU of a
+  // package that has a fixed price or a supplier SKU. The code binds those fields exactly as the PATCH sends them (an absent
   // field stays absent; `null` removes the fixed price), so a code for one price or size cannot
   // save another. Labels, tab, sort and isActive need no code and are not bound.
   z

@@ -11,7 +11,8 @@ import {
 import type { AdminSkuSource, CatalogWriteStore } from '../admin-catalog-write.repository';
 
 // K15 A-3: a package write needs the step-up code when a price really changes, when the size or
-// supplier SKU of a package WITH a fixed price changes, and for every new package (SA M-2).
+// supplier SKU of a package that has a fixed price or a supplier SKU changes (D-109), and for every
+// new package (SA M-2).
 const formula = {
   markupBps: 1500,
   minMarginTiyin: 0n,
@@ -20,6 +21,8 @@ const formula = {
   supplierSku: 'S-60',
 };
 const fixed = { ...formula, fixedPriceTiyin: 1_300_000n };
+/** Neither a fixed price nor a supplier SKU. */
+const plain = { ...formula, supplierSku: null };
 const admin = {
   kind: 'ADMIN',
   permission: 'catalog.skuUpdate',
@@ -49,9 +52,20 @@ describe('skuUpdateNeedsCode', () => {
     expect(skuUpdateNeedsCode(fixed, { fixedPriceTiyin: null })).toBe(true);
   });
 
-  it('size or supplier SKU: a code only on a package with a fixed price', () => {
-    expect(skuUpdateNeedsCode(formula, { quantity: 75 })).toBe(false);
-    expect(skuUpdateNeedsCode(formula, { supplierSku: 'S-75' })).toBe(false);
+  it('a package with a supplier SKU: another size or SKU, or none, needs the code (D-109)', () => {
+    expect(skuUpdateNeedsCode(formula, { supplierSku: 'S-75' })).toBe(true);
+    expect(skuUpdateNeedsCode(formula, { supplierSku: null })).toBe(true);
+    expect(skuUpdateNeedsCode(formula, { quantity: 8100 })).toBe(true);
+    expect(skuUpdateNeedsCode(formula, { quantity: 60, supplierSku: 'S-60' })).toBe(false);
+    expect(skuUpdateNeedsCode(formula, { labelUz: '8100 UC' } as object)).toBe(false);
+  });
+
+  it('a package with neither: a new size and the first supplier SKU need none', () => {
+    expect(skuUpdateNeedsCode(plain, { quantity: 75, supplierSku: 'S-75' })).toBe(false);
+  });
+
+  it('a package with a fixed price: size or supplier SKU, the first one too', () => {
+    expect(skuUpdateNeedsCode({ ...fixed, supplierSku: null }, { supplierSku: 'S-60' })).toBe(true);
     expect(skuUpdateNeedsCode(fixed, { quantity: 75, fixedPriceTiyin: '1300000' })).toBe(true);
     expect(skuUpdateNeedsCode(fixed, { supplierSku: 'S-75' })).toBe(true);
     expect(skuUpdateNeedsCode(fixed, { supplierSku: null })).toBe(true);

@@ -152,8 +152,21 @@ const FIELD_OF: Record<string, SkuField> = {
   sort: 'sort',
 };
 
-/** What is wrong with the draft, field by field (the shared schema has the last word). */
-export function skuIssues(draft: SkuDraft): SkuIssues {
+/**
+ * The saved supplier SKU left as it is. It is not sent, so its shape is not checked (D-109 (4)): a
+ * package with a code older than the shape rule can still be repriced or switched off.
+ */
+const keepsSupplierSku = (sku: Sku | null, draft: SkuDraft) =>
+  sku !== null && draft.supplierSku === (sku.supplierSku ?? '');
+const checkedDraft = (sku: Sku | null, draft: SkuDraft): SkuDraft =>
+  keepsSupplierSku(sku, draft) ? { ...draft, supplierSku: '' } : draft;
+
+/**
+ * What is wrong with the draft, field by field (the shared schema has the last word). `sku`: the
+ * package being edited; null for a new one.
+ */
+export function skuIssues(typed: SkuDraft, sku: Sku | null): SkuIssues {
+  const draft = checkedDraft(sku, typed);
   const issues: SkuIssues = {};
   // Blank is a valid fixed price (none); anything typed must be a whole so‘m within the bounds.
   if (!fixedPriceToTiyin(draft.fixedPrice).ok) issues.fixedPrice = 'invalid';
@@ -190,12 +203,13 @@ export interface SkuChange {
 }
 
 export function skuUpdateChange(sku: Sku, draft: SkuDraft): SkuChange {
-  const wire = skuCreateBody(draft);
+  const wire = skuCreateBody(checkedDraft(sku, draft));
   if (wire === null) {
     return { body: null, empty: false, quantityChanged: false, fixedPriceToConfirm: false };
   }
   const changed: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(wire)) {
+    if (key === 'supplierSku' && keepsSupplierSku(sku, draft)) continue;
     const before = sku[key as keyof Sku];
     if (value !== before) changed[key] = value;
   }

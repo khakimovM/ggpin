@@ -638,6 +638,8 @@ konvert shaklida (`success:false`) bo‘lmasin (devops). Javob shakli o‘zgarma
 
 Kotirovka `CHECKOUT_MAX_TON_NANO` kamaytirilishidan oldin olingan bo‘lsa va uning TON tannarxi yangi limitdan katta bo‘lsa (K7), `POST /orders`
 hamyon qulfi ostida uni muddati o‘tgan kotirovka kabi rad etadi: `410 QUOTE_EXPIRED`, hech narsa yozilmaydi; yangi kotirovka `503 PRICE_UNAVAILABLE` oladi.
+Kotirovkadan keyin paketning ta’minotchi kodi (`supplierSku`) o‘zgargan bo‘lsa ham (D-109 (1)) javob xuddi shunday: `410 QUOTE_EXPIRED`, pul yechilmaydi.
+Takroriy so‘rov (o‘sha `Idempotency-Key`) oldin yaratilgan buyurtmani qaytaraveradi (D-49).
 
 `422 INSUFFICIENT_BALANCE` `details`: uchalasi tiyin string; `balance` manfiy bo‘lishi mumkin (masalan `TOPUP_REVERSAL` dan keyin, D-60), `required` va `shortfall` doim musbat.
 
@@ -1423,7 +1425,7 @@ emas, faqat UX):
 | Karta: limitni pasaytirish                                               | yo‘q                     | yo‘q                                         | ha               | **har doim** (2026-11-18)                                             |
 | Karta: retire (oddiy va favqulodda)                                      | yo‘q                     | yo‘q                                         | ha               | **har doim** (2026-11-18)                                             |
 | Karta: davom (resume)                                                    | yo‘q                     | yo‘q                                         | ha               | SECURITY pauzani ochishda (D-65 D3)                                   |
-| Katalog yozuvi                                                           | yo‘q                     | yo‘q                                         | ha               | yangi paket — har doim; paket narxi yoki qat’iy narxli paket o‘lchami |
+| Katalog yozuvi                                                           | yo‘q                     | yo‘q                                         | ha               | yangi paket — har doim; narx, miqdor yoki kod o‘zgarsa (K15, D-109)   |
 | Rassilka (yaratish, tahrir, test, yuborish, bekor qilish; D-106)         | yo‘q (faqat ko‘radi)     | yo‘q (faqat ko‘radi)                         | ha               | yuborish — har doim (ega qarori 2026-12-13)                           |
 | Qo‘lda kurs                                                              | yo‘q                     | yo‘q                                         | ha               | sakrash qoidasi (D-56 (3))                                            |
 | Adminlar (qo‘shish, o‘zgartirish, sessiyalar)                            | yo‘q                     | yo‘q                                         | ha               | har doim                                                              |
@@ -1435,12 +1437,13 @@ emas, faqat UX):
 
 **K15 A-3 (panel internetdan ochiq).** Paket yozuviga kod kerak (server o‘z o‘qigan qator bilan solishtiradi):
 `PATCH /admin/skus/:id` da `markupBps`, `minMarginTiyin` yoki `fixedPriceTiyin` saqlangan qiymatdan farq qilsa; qat’iy
-narxi bor paketda `quantity` yoki `supplierSku` o‘zgarsa (o‘sha narx boshqa narsani sotardi; yangi miqdor uchun qat’iy
-narxni takrorlash ham shu yerga kiradi) — kod yuborilgan `markupBps`, `minMarginTiyin`, `fixedPriceTiyin`, `quantity`,
+narxi yoki `supplierSku` si **bor** paketda `quantity` yoki `supplierSku` o‘zgarsa yoki `supplierSku` o‘chirilsa (o‘sha narx yoki kod boshqa
+narsani sotardi, masalan «60 UC» kodi «8100 UC» paketida — D-109 (2), (3); yangi miqdor uchun qat’iy narxni takrorlash ham shu yerga kiradi) —
+tasdiq kodi yuborilgan `markupBps`, `minMarginTiyin`, `fixedPriceTiyin`, `quantity`,
 `supplierSku` ga bog‘lanadi. `POST /admin/products/:id/skus` — **har doim** (K15 delta review SA M-2: ustama 0 / marja 0
 formula paketi va eski paketni o‘chirish narxni kodsiz o‘zgartirardi); kod so‘rov tanasining `reason` va `otp` dan
-boshqa barcha maydoniga aynan yuborilganidek bog‘lanadi. Formula paketining o‘lchami, nom, tartib, mahsulot va route
-yozuvlari — kodsiz. Kod xabarida obyekt — mahsulot va paket nomi, maydonlar admin tilida (ustama foizda). Kodsiz, lekin ega xabari bilan:
+boshqa barcha maydoniga aynan yuborilganidek bog‘lanadi. Qat’iy narxi ham, `supplierSku` si ham yo‘q paketning o‘lchami va birinchi
+`supplierSku` si, nom, tartib, mahsulot va route yozuvlari — kodsiz. Kod xabarida obyekt — mahsulot va paket nomi, maydonlar admin tilida (ustama foizda). Kodsiz, lekin ega xabari bilan:
 telefonni to‘liq ko‘rish (`users.phoneFull`, `GET /admin/users/:id` da telefon bor bo‘lsa) va bank xabarining xom
 maydonlari (`payments.bankMessageRaw`, review detali va `GET /admin/payments/bank-messages/:id`) — har biri `AuditLog`
 qatorini yozadi (`USER_PHONE_VIEW` / `BANK_MESSAGE_RAW_VIEW`, bir admin, bir nishon, bir Toshkent kuni uchun bitta qator,
@@ -1950,6 +1953,9 @@ priority, isEnabled, health: "OK" | "DEGRADED" | "DOWN" | "UNKNOWN", healthCheck
 - GET’lar OWNER va OPERATOR uchun (D-65 D4). Yozuv hech narsani o‘zgartirmasa (har maydon allaqachon so‘ralgan qiymatda) —
   audit qatori yozilmaydi: `auditId: null`, `applied: false` (CR-M2). Nom, label, tab, `supplierSku`, `regionBadge` — bir
   qatorli ko‘rinadigan matn; tavsif va yordamda faqat `\n` ruxsat («Umumiy qoidalar» → «Matn maydonlari»).
+- `supplierSku` yozuvda (paket POST/PATCH va kod so‘rovi): 1–128 belgi, faqat lotin harflari, raqam, `-`, `_`, `.` va ko‘pi bilan bitta `/`
+  (ikki qism orasida, masalan `pubg/60`); hech bir qism nuqtadan boshlanmaydi, `..` mumkin emas — aks holda `400 VALIDATION_ERROR` (D-109 (4)).
+  O‘qishda eski qiymat qanday bo‘lsa shunday qaytadi; panel o‘zgarmagan eski kodni yubormaydi va tekshirmaydi.
 - `price-preview` so‘rovidagi `quantity` (1..1 000 000) va `markupBps` (0..10 000) — faqat oddiy o‘nlik raqam (`0x10`, `1e3`,
   `+5`, `05` — `400`). Javobdagi `fxRate` — `null` bo‘lishi mumkin (tannarx so‘mda bo‘lsa).
 - PATCH’da kamida bitta maydon o‘zgarishi shart. `markupBps` 0–10 000, `minMarginTiyin` 0–10 000 000 000 (100 mln so‘m;
@@ -1961,12 +1967,13 @@ priority, isEnabled, health: "OK" | "DEGRADED" | "DOWN" | "UNKNOWN", healthCheck
   `reorder` — barcha mahsulotlarning to‘liq to‘plami, har biri bir marta, takror ham shu kod (`PRODUCT_SET_MISMATCH`).
   Nofaol mahsulotni yoqish (`isActive: false → true`) uchun kamida bitta yoqilgan route kerak (`ROUTE_REQUIRED`, D-107 (5); tekshiruv va
   yozuv bitta tranzaksiyada, `Product` qulfi ostida). Allaqachon faol mahsulotni tahrirlash va o‘chirish bunga bog‘liq emas.
-  Narx (`markupBps`, `minMarginTiyin`, `fixedPriceTiyin`) yoki mavjudlik (`isActive`, `isEnabled`) o‘zgarsa yoki yangi paket qo‘shilsa,
-  commit’dan keyin egalarga `adminAction` alerti ketadi; matn tahrirlarida alert yo‘q. `supplierSku` o‘zgarsa, yangi tannarx kelguncha narx yo‘q
+  Narx (`markupBps`, `minMarginTiyin`, `fixedPriceTiyin`), mavjudlik (`isActive`, `isEnabled`) yoki `supplierSku` o‘zgarsa, `supplierSku` si bor paketning `quantity` si
+  o‘zgarsa (D-109 (2), (3)) yoki yangi paket qo‘shilsa, commit’dan keyin egalarga `adminAction` alerti ketadi; matn tahrirlarida alert yo‘q. `supplierSku` o‘zgarsa, yangi tannarx kelguncha narx yo‘q
   (`503 PRICE_UNAVAILABLE`, katalogda shu paketning `fromPriceTiyin` i `null`; D-108 (1)). Fragment mahsulotlarida (Stars, Premium) kod
-  ishlatilmaydi va narxga ta’sir qilmaydi.
+  ishlatilmaydi va narxga ta’sir qilmaydi (alert va tasdiq kodi qoidasi ularga ham tegishli).
   O‘zgarish mavjud kotirovkalar narxiga ta’sir qilmaydi (narx kotirovkada qulflangan). Istisno: kotirovkadan keyin `supplierSku` o‘zgarsa,
-  o‘sha kotirovkadan berilgan buyurtma ta’minotchiga yuborilmaydi — `HELD`, `ADAPTER_ERROR` (docs/06 «Ta’minotchi kodi»). Preview hisobi faqat `money-pricing.ts`.
+  o‘sha kotirovka sotilmaydi — `POST /orders` `410 QUOTE_EXPIRED`, pul yechilmaydi (D-109 (1)). Kod buyurtma to‘langandan keyin o‘zgarsa, u ta’minotchiga
+  yuborilmaydi — `HELD`, `ADAPTER_ERROR` (docs/06 «Ta’minotchi kodi»). Preview hisobi faqat `money-pricing.ts`.
 - **Qat’iy narx (D-87).** `fixedPriceTiyin` — paketning egasi qo‘ygan narxi (tiyin qatori, butun so‘m, `100`..`10000000000`,
   ya’ni 1 so‘m..100 mln so‘m) yoki `null` (formula). POST’da ixtiyoriy (yo‘q = `null`); PATCH’da `null` qat’iy narxni olib
   tashlaydi. Noto‘g‘ri qiymat — `400 VALIDATION_ERROR` (`fields[{ path: "fixedPriceTiyin", code: "INVALID" }]`). Faqat OWNER,

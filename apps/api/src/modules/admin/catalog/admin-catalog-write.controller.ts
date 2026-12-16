@@ -140,8 +140,8 @@ export class AdminCatalogWriteController {
     @Body() body: AdminSkuUpdateBodyDto,
   ): Promise<CatalogResults['sku']> {
     const targetId = adminResourceId(id);
-    // K15 A-3: a price change (or a new size of a fixed price) needs the code, bound to the price,
-    // quantity and supplier SKU fields as this PATCH sends them.
+    // K15 A-3, D-109: a price change, or a new size or supplier SKU of a package that has a fixed
+    // price or a supplier SKU, needs the code, bound to those fields as this PATCH sends them.
     return this.runner.run(
       {
         ...{ principal, ip, receivedAtMs, key, targetId, body, permission: 'catalog.skuUpdate' },

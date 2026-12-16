@@ -1,8 +1,8 @@
 // K15 A-3: the package dialog asks for the owner's step-up code exactly where the API does: a
-// changed price field, a new size or supplier SKU of a fixed-price package, and EVERY new package
-// (SA M-2); bound to the fields sent. A label edit, or a size change of a formula package,
-// asks for none. If the API still answers OTP_REQUIRED (this page's package was stale), the code
-// step opens instead of the dialog hanging. The API modules are faked.
+// changed price field, a new size or supplier SKU of a package that has a fixed price or a supplier
+// SKU (D-109), and EVERY new package (SA M-2); bound to the fields sent. A label edit, or a new size
+// of a package with neither, asks for none. If the API still answers OTP_REQUIRED (this page's
+// package was stale), the code step opens instead of the dialog hanging. The API modules are faked.
 import { AdminSkuResponseSchema } from '@repo/shared';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -13,7 +13,6 @@ import { createSku, updateSku } from '../../../lib/api/writes-catalog';
 import { asOwner, typeCode } from '../../admins/__tests__/admins-kit';
 import { SkuEditDialog } from '../SkuEditDialog';
 import { openNew, pubg } from './sku-price-code.kit';
-import { skuCreateConfirmation, skuUpdateConfirmation } from '../sku-price-confirmation';
 
 const api = vi.hoisted(() => ({ getPricePreview: vi.fn() }));
 vi.mock('../../../lib/api/reads', async (original) => ({
@@ -39,79 +38,10 @@ afterEach(() => {
   vi.mocked(requestConfirmation).mockReset();
 });
 
-describe('skuUpdateConfirmation / skuCreateConfirmation', () => {
-  it('a price change binds every sent bound field; no change, no code', () => {
-    const { formula } = pubg();
-    expect(skuUpdateConfirmation(formula, { labelUz: 'X' })).toBeNull();
-    expect(
-      skuUpdateConfirmation(formula, { markupBps: formula.markupBps, quantity: 5 }),
-    ).toBeNull();
-    expect(skuUpdateConfirmation(formula, { supplierSku: 'S-9' })).toBeNull();
-    expect(
-      skuUpdateConfirmation(formula, { markupBps: formula.markupBps + 1, quantity: 5 }),
-    ).toEqual({
-      action: 'catalog.skuUpdate',
-      targetId: formula.id,
-      markupBps: formula.markupBps + 1,
-      quantity: 5,
-    });
-  });
-
-  it('a fixed-price package: a new size or supplier SKU needs the code', () => {
-    const { fixed } = pubg();
-    const restated = { quantity: fixed.quantity + 5, fixedPriceTiyin: fixed.fixedPriceTiyin };
-    expect(skuUpdateConfirmation(fixed, restated)).toEqual({
-      action: 'catalog.skuUpdate',
-      targetId: fixed.id,
-      ...restated,
-    });
-    expect(skuUpdateConfirmation(fixed, { supplierSku: 'OTHER' })).toMatchObject({
-      supplierSku: 'OTHER',
-    });
-    expect(skuUpdateConfirmation(fixed, { fixedPriceTiyin: fixed.fixedPriceTiyin })).toBeNull();
-  });
-
-  it('force (the API said OTP_REQUIRED): the code for what is sent', () => {
-    const { formula } = pubg();
-    expect(skuUpdateConfirmation(formula, { quantity: 5 }, true)).toEqual({
-      action: 'catalog.skuUpdate',
-      targetId: formula.id,
-      quantity: 5,
-    });
-    expect(skuUpdateConfirmation(formula, { labelUz: 'X' }, true)).toBeNull();
-  });
-
-  it('a new package: a code only with a fixed price', () => {
-    const base = {
-      labelUz: 'a',
-      labelRu: 'b',
-      quantity: 75,
-      markupBps: 1200,
-      minMarginTiyin: '0',
-      isActive: true,
-      sort: 1,
-    };
-    // SA M-2: a formula package needs the code too; every create field is bound, reason/otp not.
-    expect(skuCreateConfirmation('p1', base)).toEqual({
-      action: 'catalog.skuCreate',
-      targetId: 'p1',
-      ...base,
-    });
-    const priced = { ...base, fixedPriceTiyin: '1500000', supplierSku: null, tab: null };
-    expect(
-      skuCreateConfirmation('p1', {
-        ...priced,
-        reason: REASON,
-        otp: { challengeId: 'c', code: '1' },
-      }),
-    ).toEqual({ action: 'catalog.skuCreate', targetId: 'p1', ...priced });
-  });
-});
-
 describe('SKU dialog: the code step', { timeout: 30_000 }, () => {
-  function open(which: 'fixed' | 'formula') {
+  function open(which: 'fixed' | 'formula', over: { supplierSku?: null } = {}) {
     const rows = pubg();
-    const sku = rows[which];
+    const sku = { ...rows[which], ...over };
     asOwner(<SkuEditDialog product={rows.product} sku={sku} open onOpenChange={() => {}} />);
     const dialog = screen.getByRole('dialog', { name: 'SKUʼni tahrirlash' });
     fireEvent.change(within(dialog).getByRole('textbox', { name: /Sabab/ }), {
@@ -179,9 +109,25 @@ describe('SKU dialog: the code step', { timeout: 30_000 }, () => {
     });
   });
 
-  it('the API says OTP_REQUIRED (a stale package): the code step opens, the retry carries it', async () => {
+  it('a new size of a formula package with a supplier SKU asks for the code (D-109)', async () => {
     const user = userEvent.setup();
     const { dialog, sku } = open('formula');
+    fireEvent.change(within(dialog).getByRole('textbox', { name: 'Miqdor' }), {
+      target: { value: '8100' },
+    });
+    expect(within(dialog).getByRole('button', { name: 'Saqlash' })).toBeDisabled();
+    await typeCode(user);
+    expect(requestConfirmation).toHaveBeenCalledWith({
+      action: 'catalog.skuUpdate',
+      targetId: sku.id,
+      quantity: 8100,
+    });
+  });
+
+  it('the API says OTP_REQUIRED (a stale package): the code step opens, the retry carries it', async () => {
+    const user = userEvent.setup();
+    // This page has the package without the supplier SKU it was given meanwhile.
+    const { dialog, sku } = open('formula', { supplierSku: null });
     vi.mocked(updateSku).mockRejectedValueOnce(
       new ApiError({
         status: 400,

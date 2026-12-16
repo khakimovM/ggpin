@@ -79,11 +79,13 @@ Interfeys tili — o‘zbekcha.
   Pastki chegaradan past narx ham saqlanadi, lekin panel ogohlantiradi va do‘kon bu paketni sotmaydi (katalogda narx yo‘q,
   kotirovka 503). O‘zgarish egalarga `adminAction` alerti bilan boradi. Qat’iy narxi bor paketning miqdori o‘zgarsa,
   dialog narxni yangi miqdor uchun qayta tasdiqlashni so‘raydi (yoki maydon bo‘shatiladi).
-- Paket narxini o‘zgartirish (ustama, min marja yoki qat’iy narx saqlangan qiymatdan farq qilsa), qat’iy narxli paketning
-  miqdori yoki ta’minotchi SKU’sini o‘zgartirish va har qanday yangi paket qo‘shish (formula paketi ham, K15 SA M-2) —
+- Paket narxini o‘zgartirish (ustama, min marja yoki qat’iy narx saqlangan qiymatdan farq qilsa), qat’iy narxi yoki ta’minotchi
+  SKU’si bor paketning miqdori yoki SKU’sini o‘zgartirish (SKU’ni o‘chirish ham; D-109) va har qanday yangi paket qo‘shish (formula paketi ham, K15 SA M-2) —
   botga kelgan tasdiq kodi bilan, kod aynan yuborilgan maydonlarga bog‘langan (yangi paketda — barcha maydonlarga), bot
-  xabarida mahsulot va paket nomi, ustama foizda (K15 A-3). Nom, tartib, formula paketining miqdori
-  yoki o‘sha narxni qayta yuborish — kodsiz. Server baribir kod so‘rasa (sahifadagi paket eskirgan), dialog kod bosqichini
+  xabarida mahsulot va paket nomi, ustama foizda (K15 A-3). Nom, tartib, o‘sha narxni qayta yuborish, qat’iy narxi ham SKU’si ham
+  yo‘q paketning miqdori va birinchi SKU’si — kodsiz. Ta’minotchi SKU’sining har o‘zgarishi (birinchisi ham) va SKU’si bor paketning
+  miqdori egalarga `adminAction` alerti bilan boradi. SKU shakli faqat u o‘zgarganda tekshiriladi: eski shakldagi SKU’li paketning
+  narxini o‘zgartirish va o‘chirish mumkin (D-109 (4)). Server baribir kod so‘rasa (sahifadagi paket eskirgan), dialog kod bosqichini
   ochadi.
 - Mahsulot rasmi (D-105, faqat OWNER): faylni yuklash — PNG, JPEG yoki WEBP (turi baytlaridan aniqlanadi, SVG yo‘q), ≤ 1 MiB,
   har tomoni ≤ 4096 px; kuniga (UTC) jami ≤ 200 ta yangi rasm va ≤ 200 MiB (`MEDIA_DAILY_LIMIT`). Yuklangan rasm forma qoralamasiga

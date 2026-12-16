@@ -59,7 +59,9 @@ export function catalogRuleError(path: string, code: AdminCatalogFieldErrorCode 
 /**
  * Audited fields whose change the owners hear about (owner decision 2026-11-22, D-87): the price
  * (`markupBps`, `minMarginTiyin`, `fixedPriceTiyin`) and what the store sells (`isActive` of a
- * product or a package, `isEnabled` of a route). Text, order and image edits raise nothing.
+ * product or a package, `isEnabled` of a route, `supplierSku`: the item the supplier delivers,
+ * D-109). Text, order and image edits raise nothing. Nor does the quantity, unless the package
+ * already had a supplier SKU (`coded`): its code would then deliver another size than it says.
  */
 const ALERT_FIELDS = [
   'markupBps',
@@ -67,8 +69,13 @@ const ALERT_FIELDS = [
   'fixedPriceTiyin',
   'isActive',
   'isEnabled',
+  'supplierSku',
 ] as const;
-export const raisesAlert = (diff: { readonly before: object; readonly after: object }): boolean =>
+export const raisesAlert = (
+  diff: { readonly before: object; readonly after: object },
+  coded: boolean,
+): boolean =>
+  (coded && 'quantity' in diff.after) ||
   ALERT_FIELDS.some((field) => field in diff.before || field in diff.after);
 
 /** A tiyin string of a body as a bigint: `undefined` = not asked, `null` = clear (as asked). */
