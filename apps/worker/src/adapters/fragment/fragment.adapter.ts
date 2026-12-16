@@ -115,8 +115,8 @@ export class FragmentAdapter implements FulfillmentAdapter {
   ): Promise<RecipientCheckResult> {
     const kind = fragmentProductKind(product.slug);
     // Stage 2: a product whose answers were never recorded is not checked (owner). Stars and
-    // Premium are both recorded now; a Premium check is FOUND or NOT_FOUND only — Fragment gives no
-    // "has Premium" sign (fragment-parser.ts), so HAS_PREMIUM / PREMIUM_EXTENDS are never answered.
+    // Premium are both recorded now. A Premium check is REFUSED HAS_PREMIUM when Fragment says so in
+    // the words we know (fragment-parser.ts); PREMIUM_EXTENDS is never answered.
     if (kind === null || !this.usable() || !this.deps.parser.verifiedFor(kind)) return UNAVAILABLE;
     // The lookup normalized the input against the product's form; a value that is not a username
     // here is NOT_FOUND (no Telegram account can have it), a missing field UNAVAILABLE. Neither
@@ -138,13 +138,23 @@ export class FragmentAdapter implements FulfillmentAdapter {
         (a) => a.kind === 'FAILED' && a.failure === 'STALE_HASH',
       );
       found = checkFound(kind, answer);
+      // Why a check could not tell, as our own code: never the username nor Fragment's text.
+      if (found.kind === 'UNAVAILABLE') {
+        this.logger.warn(
+          `fragment check: no answer (${answer.kind === 'FAILED' ? answer.failure : 'NAME'})`,
+        );
+      }
     } catch (error) {
       if (error instanceof FragmentShapeError) {
         found = { kind: 'SHAPE' };
       } else {
-        if (!(error instanceof FragmentUnavailableError)) {
-          this.logger.warn(`fragment check failed: ${error instanceof Error ? error.name : '?'}`);
-        }
+        const why =
+          error instanceof FragmentUnavailableError
+            ? error.code
+            : error instanceof Error
+              ? error.name
+              : '?';
+        this.logger.warn(`fragment check failed: ${why}`);
         return UNAVAILABLE;
       }
     }

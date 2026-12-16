@@ -50,3 +50,9 @@ export function buyStarsLink(address: string, from: string, payload: string) {
 
 /** initGiftPremiumRequest sent without payment_method=ton (recordings of 2026-11-30 and 2026-12-07). */
 export const accessDenied = { error: 'Access denied' };
+
+/**
+ * The search of a username no account has, Stars and Premium alike: the sentence as the owner saw it
+ * on fragment.com on 2026-12-16 (a screen, not a fragment:record file).
+ */
+export const searchNobodyFound = { error: 'No Telegram users found.' };

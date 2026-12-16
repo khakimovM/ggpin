@@ -5,6 +5,7 @@ import {
   accessDenied,
   buyStarsLink,
   initBuyStars,
+  searchNobodyFound,
   searchStarsFound,
 } from '../__fixtures__/fragment-stars-recorded';
 import { HOT_WALLET, PAYEE, commentBoc } from './fragment-adapter.fakes';
@@ -37,6 +38,21 @@ describe('RECORDED_FRAGMENT_PARSER: the recorded Stars answers', () => {
     expect(parser.search('STARS', ok(other))).toMatchObject({ kind: 'FOUND' });
     const noPhoto = { ...searchStarsFound, found: { ...searchStarsFound.found, photo: null } };
     expect(parser.search('STARS', ok(noPhoto))).toMatchObject({ kind: 'FOUND' });
+  });
+
+  it.each(['STARS', 'PREMIUM'] as const)('%s search: nobody found is NOT_FOUND', (kind) => {
+    const { error } = searchNobodyFound;
+    for (const text of [error, `  ${error.toUpperCase()} `, error.slice(0, -1)]) {
+      expect(parser.search(kind, ok({ error: text }))).toEqual({ kind: 'NOT_FOUND' });
+    }
+    // Only the whole sentence, in exactly the known answer, and only on the search.
+    expect(parser.search(kind, ok({ error: `${error} Try later.` }))).toEqual(DENIED);
+    expect(parser.search(kind, ok({ error, extra: 1 }))).toEqual(SHAPE);
+    expect(parser.search(kind, { status: 500, body: JSON.stringify(searchNobodyFound) })).toEqual(
+      SHAPE,
+    );
+    expect(parser.init(kind, ok(searchNobodyFound))).toEqual(DENIED);
+    expect(parser.link(kind, ok(searchNobodyFound))).toEqual(DENIED);
   });
 
   it('init: the request id and the price "0.77" TON = 770 000 000 nanotons', () => {

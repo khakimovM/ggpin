@@ -155,7 +155,7 @@ describe('the recipient messages', () => {
     [
       'premium blocked',
       new ApiError({ status: 422, code: 'RECIPIENT_HAS_PREMIUM' }),
-      'Bu foydalanuvchiga hozir Premium sovg‘a qilib bo‘lmaydi',
+      'Bu foydalanuvchida Telegram Premium allaqachon bor',
     ],
   ];
   it.each(cases)('%s', async (_name, error, text) => {
