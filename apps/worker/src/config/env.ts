@@ -6,6 +6,7 @@ import {
 } from '@repo/shared';
 import { z } from 'zod';
 import { workerBankFeedProblems, workerBankFeedShape } from './bank-feed-env';
+import { buypinSource, forgetBuypinKey, type BuypinConfig } from './buypin-env';
 import {
   FragmentSessionKey,
   forgetFragmentSessionKey,
@@ -119,6 +120,8 @@ export type Env = Readonly<
     readonly FRAGMENT_SESSION_ENC_KEY?: FragmentSessionKey | undefined;
     /** D-60 (2) witness (tonapi): a live fulfillment worker with both variables set. */
     readonly TON_WITNESS?: TonWitnessConfig | undefined;
+    /** D-108: the game supplier (buypin-env.ts); undefined = it makes no request. */
+    readonly BUYPIN?: BuypinConfig | undefined;
     /** D-76: which side this process runs; the other side's secrets were never read. */
     readonly WORKER_ROLE: WorkerRole;
   }
@@ -226,6 +229,13 @@ export function loadEnv(
       ),
     );
   }
+  const buypin = buypinSource(fulfillment ? clean : {}, {
+    production,
+    dryRun,
+    others: { wallet: walletKey.key, fragment: fragmentKey.key, witness: witness.witness?.key },
+    read: readSecret,
+  });
+  problems.push(...buypin.problems);
   const data = parsed.success
     ? {
         ...parsed.data,
@@ -262,6 +272,7 @@ export function loadEnv(
     ...config,
     WORKER_ROLE: role,
     TON_WITNESS: witness.witness,
+    BUYPIN: buypin.buypin,
     TON_WALLET_SECRET: walletSecretOf(blob, walletKeyText),
     TON_API_KEY: apiKey === undefined ? undefined : new TonApiKey(apiKey),
   });
@@ -284,5 +295,6 @@ export function loadProcessEnv(source: NodeJS.ProcessEnv = process.env): Env {
     forgetBankFeedKey(source);
     forgetWalletSecrets(source);
     forgetFragmentSessionKey(source);
+    forgetBuypinKey(source);
   }
 }

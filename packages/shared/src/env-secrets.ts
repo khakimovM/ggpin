@@ -33,6 +33,13 @@ export const WORKER_ONLY_SECRETS = [
   // the worker's business only: an API that sees either refuses to boot.
   'TON_WITNESS_API_KEY_FILE',
   'TON_WITNESS_ENDPOINT',
+  // D-108: the BuyPin game supplier. Only the key is a secret, but which supplier is live and what
+  // its settings are is the fulfillment worker's business only: the API refuses every one of them.
+  'BUYPIN_MODE',
+  'BUYPIN_API_KEY',
+  'BUYPIN_API_KEY_FILE',
+  'BUYPIN_COST_SURCHARGE_BPS',
+  'BUYPIN_MIN_BALANCE_MICRO_USDT',
 ] as const;
 
 // Secrets that only apps/api may hold. The worker refuses to boot with one: a worker that
@@ -91,6 +98,7 @@ export const WORKER_PRODUCTION_ISSUED_CREDENTIALS = [
   'TON_API_KEY',
   'RESELLER_STARS_API_KEY',
   'BANK_FEED_API_HASH',
+  'BUYPIN_API_KEY',
 ] as const;
 
 /** Every secret env name the system knows; log redaction derives its key names from this. */
@@ -132,6 +140,7 @@ export const WORKER_ENV_PREFIXES = [
   'FAZERCARDS_',
   'WDGZONE_',
   'MOOGOLD_',
+  'BUYPIN_',
   'UNIPIN_',
   'SMILEONE_',
   'STEAM_',

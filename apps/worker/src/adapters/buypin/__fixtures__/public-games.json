@@ -1,0 +1,159 @@
+{
+  "readAt": "2026-12-15",
+  "games": {
+    "arena-breakout": {
+      "success": true,
+      "data": {
+        "key": "arena-breakout",
+        "name": "Arena Breakout",
+        "type": "top_up",
+        "supports_second_id": false,
+        "next": {
+          "products": "/api/v1/games/arena-breakout/products",
+          "order": "/api/v1/games/arena-breakout/order",
+          "order_status": "/api/v1/games/arena-breakout/order/status"
+        }
+      }
+    },
+    "blood-strike": {
+      "success": true,
+      "data": {
+        "key": "blood-strike",
+        "name": "Blood Strike",
+        "type": "top_up",
+        "supports_second_id": false,
+        "next": {
+          "products": "/api/v1/games/blood-strike/products",
+          "order": "/api/v1/games/blood-strike/order",
+          "order_status": "/api/v1/games/blood-strike/order/status"
+        }
+      }
+    },
+    "delta-force": {
+      "success": true,
+      "data": {
+        "key": "delta-force",
+        "name": "Delta Force",
+        "type": "top_up",
+        "supports_second_id": false,
+        "next": {
+          "products": "/api/v1/games/delta-force/products",
+          "order": "/api/v1/games/delta-force/order",
+          "order_status": "/api/v1/games/delta-force/order/status"
+        }
+      }
+    },
+    "free-fire-cis-new": {
+      "success": true,
+      "data": {
+        "key": "free-fire-cis-new",
+        "name": "Free Fire (CIS)",
+        "type": "top_up",
+        "supports_second_id": false,
+        "next": {
+          "products": "/api/v1/games/free-fire-cis-new/products",
+          "order": "/api/v1/games/free-fire-cis-new/order",
+          "order_status": "/api/v1/games/free-fire-cis-new/order/status"
+        }
+      }
+    },
+    "honor-of-kings": {
+      "success": true,
+      "data": {
+        "key": "honor-of-kings",
+        "name": "Honor of Kings",
+        "type": "top_up",
+        "supports_second_id": false,
+        "next": {
+          "products": "/api/v1/games/honor-of-kings/products",
+          "order": "/api/v1/games/honor-of-kings/order",
+          "order_status": "/api/v1/games/honor-of-kings/order/status"
+        }
+      }
+    },
+    "magic-chess": {
+      "success": true,
+      "data": {
+        "key": "magic-chess",
+        "name": "Magic Chess Go Go",
+        "type": "top_up",
+        "supports_second_id": true,
+        "next": {
+          "products": "/api/v1/games/magic-chess/products",
+          "order": "/api/v1/games/magic-chess/order",
+          "order_status": "/api/v1/games/magic-chess/order/status"
+        }
+      }
+    },
+    "mobile-legends-global": {
+      "success": true,
+      "data": {
+        "key": "mobile-legends-global",
+        "name": "MLBB (Global)",
+        "type": "top_up",
+        "supports_second_id": true,
+        "next": {
+          "products": "/api/v1/games/mobile-legends-global/products",
+          "order": "/api/v1/games/mobile-legends-global/order",
+          "order_status": "/api/v1/games/mobile-legends-global/order/status"
+        }
+      }
+    },
+    "oxide": {
+      "success": true,
+      "data": {
+        "key": "oxide",
+        "name": "Oxide Survival Island",
+        "type": "top_up",
+        "supports_second_id": false,
+        "next": {
+          "products": "/api/v1/games/oxide/products",
+          "order": "/api/v1/games/oxide/order",
+          "order_status": "/api/v1/games/oxide/order/status"
+        }
+      }
+    },
+    "pubg-mobile-buykos-v2": {
+      "success": true,
+      "data": {
+        "key": "pubg-mobile-buykos-v2",
+        "name": "PUBGM (FAST)",
+        "type": "top_up",
+        "supports_second_id": false,
+        "next": {
+          "products": "/api/v1/games/pubg-mobile-buykos-v2/products",
+          "order": "/api/v1/games/pubg-mobile-buykos-v2/order",
+          "order_status": "/api/v1/games/pubg-mobile-buykos-v2/order/status"
+        }
+      }
+    },
+    "pubg-mobile-r2": {
+      "success": true,
+      "data": {
+        "key": "pubg-mobile-r2",
+        "name": "PUBGM (PACKS)",
+        "type": "top_up",
+        "supports_second_id": false,
+        "next": {
+          "products": "/api/v1/games/pubg-mobile-r2/products",
+          "order": "/api/v1/games/pubg-mobile-r2/order",
+          "order_status": "/api/v1/games/pubg-mobile-r2/order/status"
+        }
+      }
+    },
+    "standoff2-buydon": {
+      "success": true,
+      "data": {
+        "key": "standoff2-buydon",
+        "name": "Standoff 2",
+        "type": "top_up",
+        "supports_second_id": false,
+        "next": {
+          "products": "/api/v1/games/standoff2-buydon/products",
+          "order": "/api/v1/games/standoff2-buydon/order",
+          "order_status": "/api/v1/games/standoff2-buydon/order/status"
+        }
+      }
+    }
+  }
+}

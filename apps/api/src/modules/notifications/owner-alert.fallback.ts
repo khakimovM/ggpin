@@ -7,6 +7,7 @@ import {
   PriceAlertKindSchema,
   QUEUE_STUCK_AFTER_MS,
   RewardAlertKindSchema,
+  SUPPLIER_ALERT_KINDS,
   daytimeMinutesBetween,
   parseBankChatAnomalyRef,
   parseForeignChatAlertRef,
@@ -22,6 +23,7 @@ import { translate } from '../../common/i18n/translate';
 import { bounceUnverifiedRefParams, groupedHoldRefParams } from './held-alert.params';
 import { priceAlertText } from './price-alert.text';
 import { rewardAlertText } from './reward-alert.text';
+import { supplierAlertParams } from './supplier-alert.params';
 
 const OWNER_LOCALE = 'uz' as const;
 const UNKNOWN = '?';
@@ -123,6 +125,9 @@ function fulfillmentParams(alert: FulfillmentAlertKind, refId: string, now: Date
     return groupedHoldRefParams(alert, refId).params;
   // K4 review finding 2: grouped, the hour of the look comes from the refId.
   if (alert === 'tonBounceUnverified') return bounceUnverifiedRefParams(refId);
+  // D-108: a game supplier's alert names no row either.
+  const supplier = SUPPLIER_ALERT_KINDS.find((kind) => kind === alert);
+  if (supplier !== undefined) return supplierAlertParams(supplier, refId);
   // The order or transfer id (the order id of a composite `<orderId>_<suffix>` ref).
   const params: Params = { ref: refIdSubject(refId) ?? refId };
   if (alert === 'queueStuck') params['minutes'] = QUEUE_STUCK_AFTER_MS / 60_000;

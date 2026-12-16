@@ -15,6 +15,7 @@ export * from './fulfillment/cost-ceiling';
 export * from './fulfillment/fragment-product';
 export * from './fulfillment/fulfill-order-config';
 export * from './fulfillment/fulfillment-alerts';
+export * from './fulfillment/supplier-alerts';
 export * from './fulfillment/health-keys';
 export * from './fulfillment/recipient-check';
 export * from './fulfillment/recipient-warnings';

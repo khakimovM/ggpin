@@ -1522,7 +1522,21 @@
       "tonLateConfirmed": "🚨 KRITIK: #{number} buyurtmaning «yuborilmagan» deb hisoblangan TON transferi (seqno {seqno}, {amount} → {to}) zanjirda keyin topildi. Buyurtma holati: {status}. Pul ikki marta chiqqan bo‘lishi mumkin. Transfer: {ref}",
       "fragmentConfirmFailed": "⚠️ Fragment to‘lov tasdig‘ini (confirmReq) qabul qilmadi. Buyurtma {order} zanjirda to‘langan va DELIVERED; Fragmentʼda yetkazilganini qo‘lda tekshiring.",
       "fixedPriceBelowFloor": "🟡 Qatʼiy narx zararga tushdi: {product} · {sku}. Narx {price}, zarar chegarasi {floor}. Paket vaqtincha sotilmaydi (katalogda narxsiz turadi). Narxni yangilang yoki qatʼiy narxni olib tashlang.",
-      "fixedPriceRestored": "🟢 Qatʼiy narx yana zarar chegarasini qoplaydi: {product} · {sku}. Paket yana sotuvda."
+      "fixedPriceRestored": "🟢 Qatʼiy narx yana zarar chegarasini qoplaydi: {product} · {sku}. Paket yana sotuvda.",
+      "supplierAdapterDown": "🔴 {supplier} ishlamayapti: {cause}. Uning mahsulotlari sotilmaydi. docs/suppliers bo‘yicha tekshiring.",
+      "supplierLowBalance": "🟠 {supplier} balansi belgilangan eng kam miqdordan past. Uning mahsulotlari sotilmaydi, balansni to‘ldiring.",
+      "supplierTariffExpiring": "🟡 {supplier}: {tariff} 3 kun ichida tugaydi. Uzaytirilmasa, uning mahsulotlari sotuvdan to‘xtaydi."
+    },
+    "supplierCause": {
+      "RESELLER": "Reseller tarifi yo‘q yoki tugagan",
+      "VALIDATION": "Validation tarifi (nik tekshirish) yo‘q yoki tugagan",
+      "AUTH": "API kalit rad etildi",
+      "SHAPE": "javob shakli notanish",
+      "UNREACHABLE": "uzoq vaqtdan beri javob bermayapti"
+    },
+    "supplierTariff": {
+      "RESELLER": "Reseller tarifi",
+      "VALIDATION": "Validation tarifi (nik tekshirish)"
     },
     "rewards": {
       "settingsInvalid": "⚠️ Mukofot sozlamalari noto‘g‘ri ({day}): referal bonusi va keshbek berilmadi, buyurtmalar yetkazilmoqda. Setting jadvalidagi REFERRAL_BPS, CASHBACK_BPS, COIN_UNIT_TIYIN va REFERRAL_DAILY_CAP_TIYIN qiymatlarini tekshiring."
