@@ -123,10 +123,14 @@ it('SIGTERM while a payout runs: the one that waits for its turn pays nothing an
   const states = () => Promise.all(orders.map(({ orderId }) => queue.getJobState(orderId)));
   const paidBefore = t.executedOnChain();
   try {
-    for (const { orderId } of orders) await add(orderId);
+    // One after the other: jobs that come together enter the lane in either order.
+    await add(first ?? '');
+    await until(() => Promise.resolve(started.length === 1));
+    await add(second ?? '');
+    await add(third ?? '');
     await until(async () => (await states()).join() === 'active,active,waiting');
-    // Not only taken by the consumer: the first one runs, and the second one waits in the lane.
-    await until(() => Promise.resolve(started.length === 1 && lane.mock.calls.length === 2));
+    // Not only taken by the consumer: the second one waits in the lane.
+    await until(() => Promise.resolve(lane.mock.calls.length === 2));
     await Promise.all(lane.mock.results.map(({ value }): unknown => value));
     await sleep(20);
     const stopped = stop();
