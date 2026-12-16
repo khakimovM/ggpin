@@ -7,6 +7,14 @@ import { isGuardRefusal } from '../ton/ton-db-errors';
 import { lockAttempt, lockOrder } from '../ton/ton-row-locks';
 import { storedObject } from './attempt-json';
 import {
+  ATTEMPT_SELECT,
+  type AttemptRow,
+  type CreateResult,
+  type FailHoldResult,
+  type NewAttempt,
+} from './attempt-rows';
+import { fitsSupplierDailyLimit } from './supplier-spend';
+import {
   duplicatePayload,
   fragmentRefKeyOf,
   fragmentReqIdOf,
@@ -19,55 +27,7 @@ import {
 // CONFIRMED only together with DELIVERED: N1-B). A write that finds the rows moved returns a
 // "stale" answer instead of throwing; the caller re-reads.
 
-export interface AttemptRow {
-  readonly id: string;
-  readonly attemptNo: number;
-  readonly adapter: string;
-  readonly status: AttemptStatus;
-  readonly externalRef: string | null;
-  readonly request: Prisma.JsonValue;
-  readonly response: Prisma.JsonValue | null;
-  readonly error: string | null;
-}
-
-const ATTEMPT_SELECT = {
-  id: true,
-  attemptNo: true,
-  adapter: true,
-  status: true,
-  externalRef: true,
-  request: true,
-  response: true,
-  error: true,
-} satisfies Prisma.FulfillmentAttemptSelect;
-
-export interface NewAttempt {
-  readonly orderId: string;
-  readonly attemptNo: number;
-  readonly adapter: string;
-  readonly request: Prisma.InputJsonObject;
-  readonly externalRef: string | null;
-  readonly costMinor: bigint;
-  /** What the PURCHASE entry of the order must carry (negative tiyin). */
-  readonly purchaseTiyin: bigint;
-  /** The TON payload's hash of a TON-paid attempt (ton-duplicate-payload.ts), else null. */
-  readonly tonPayloadHash: string | null;
-}
-
-export type CreateResult =
-  | { readonly kind: 'CREATED'; readonly attempt: AttemptRow }
-  /** The order left PROCESSING, or another run committed a live attempt first. */
-  | { readonly kind: 'STALE' }
-  /** No PURCHASE debit of the paid amount (S2 audit M1): nothing may leave for this order. */
-  | { readonly kind: 'NO_PURCHASE' }
-  /** Another order's live attempt or transfer carries the same TON payload (SA M-2). */
-  | { readonly kind: 'DUPLICATE_PAYLOAD' };
-
-export type FailHoldResult =
-  | { readonly kind: 'HELD'; readonly eventId: string }
-  /** The attempt owns a TON transfer after all: it may have been sent, never failed here. */
-  | { readonly kind: 'HAS_TRANSFER' }
-  | { readonly kind: 'STALE' };
+export type { AttemptRow, CreateResult, FailHoldResult, NewAttempt } from './attempt-rows';
 
 const OPEN: readonly AttemptStatus[] = ['SENDING', 'SENT'];
 
@@ -102,6 +62,13 @@ export class AttemptsRepository {
         if (hash !== null) await lockPayloadKeys(tx, hash, reqId, refKey);
         if (hash !== null && (await duplicatePayload(tx, input.orderId, hash, reqId, refKey))) {
           return { kind: 'DUPLICATE_PAYLOAD' };
+        }
+        const { adapter, costMinor, supplierDailyMaxMicroUsdt: dailyMax } = input;
+        if (
+          dailyMax !== null &&
+          !(await fitsSupplierDailyLimit(tx, adapter, costMinor, dailyMax))
+        ) {
+          return { kind: 'SUPPLIER_DAILY_LIMIT' };
         }
         const attempt = await tx.fulfillmentAttempt.create({
           data: {

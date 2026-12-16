@@ -22,6 +22,14 @@ import type {
   NeedsReviewProof,
   RecipientCheckResult,
 } from '@repo/shared';
+import type {
+  SupplierCall,
+  SupplierConfirmCall,
+  SupplierLookupQuery,
+  SupplierLookupResult,
+  SupplierNotDelivered,
+  SupplierOrdersCapability,
+} from './supplier-orders';
 
 /** `ProductRoute.adapter` value: FRAGMENT, RESELLER_STARS, FAZERCARDS... */
 export type AdapterCode = string;
@@ -149,8 +157,16 @@ export class AdapterTransientError extends Error {
 }
 
 export type SendResult =
-  /** Handed to the provider / the chain. Not yet confirmed. */
-  | { readonly status: 'SENT'; readonly externalRef: string; readonly response?: AttemptJson }
+  /**
+   * Handed to the provider / the chain. Not yet confirmed. `supplierOrderId`: the id the supplier gave
+   * the order (supplier-orders.ts), when its answer names one.
+   */
+  | {
+      readonly status: 'SENT';
+      readonly externalRef: string;
+      readonly supplierOrderId?: string;
+      readonly response?: AttemptJson;
+    }
   /**
    * PROVABLY not sent (e.g. refused before signing). The only result that allows FAILED +
    * refund without NEEDS_REVIEW, and only with the proof. The proof says WHAT is proven; WHO
@@ -168,6 +184,7 @@ export type ConfirmResult =
   | { readonly status: 'PENDING' }
   /** Provably not paid out (the proof decides FAILED + refund). */
   | { readonly status: 'NOT_SENT'; readonly proof: NeedsReviewProof }
+  | SupplierNotDelivered
   /** The payout is final but failed on the provider side: conservative, goes to NEEDS_REVIEW. */
   | { readonly status: 'PROVIDER_FAILED'; readonly detail?: string }
   | { readonly status: 'UNKNOWN'; readonly detail?: string };
@@ -216,11 +233,34 @@ export interface FulfillmentAdapter {
 
   prepare(context: PrepareContext): Promise<PrepareResult>;
 
-  /** Called only after SENDING is committed with `prepared.request`. Must not throw for "unknown". */
-  send(context: PrepareContext, prepared: PreparedFulfillment): Promise<SendResult>;
+  /** Present: a supplier without an idempotency key, one `send` per order for life (supplier-orders.ts). */
+  readonly supplierOrders?: SupplierOrdersCapability;
 
-  /** `externalRef` is the one persisted with the attempt; safe to call any number of times. */
-  confirm(context: PrepareContext, externalRef: string): Promise<ConfirmResult>;
+  /**
+   * Called only after SENDING is committed with `prepared.request`. Must not throw for "unknown".
+   * `call` is passed to an adapter with `supplierOrders` only.
+   */
+  send(
+    context: PrepareContext,
+    prepared: PreparedFulfillment,
+    call?: SupplierCall,
+  ): Promise<SendResult>;
+
+  /**
+   * `externalRef` is the one persisted with the attempt; safe to call any number of times. `call`
+   * carries the supplier's own order id, for an adapter with `supplierOrders` only.
+   */
+  confirm(
+    context: PrepareContext,
+    externalRef: string,
+    call?: SupplierConfirmCall,
+  ): Promise<ConfirmResult>;
+
+  /**
+   * With `supplierOrders` only: which orders of the supplier's list could be this one, after `send`
+   * had no answer. Reads only. Without it such an order goes to NEEDS_REVIEW at once.
+   */
+  lookup?(query: SupplierLookupQuery): Promise<SupplierLookupResult>;
 
   getBalance(): Promise<AdapterBalance>;
 

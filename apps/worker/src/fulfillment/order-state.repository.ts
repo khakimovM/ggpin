@@ -52,7 +52,8 @@ export interface HeldEvent {
   readonly note: string | null;
 }
 
-function fieldsOf(recipient: Prisma.JsonValue): Record<string, string> {
+/** The text fields of a stored recipient (Order.recipient). */
+export function fieldsOf(recipient: Prisma.JsonValue): Record<string, string> {
   if (typeof recipient !== 'object' || recipient === null || Array.isArray(recipient)) return {};
   const fields: Record<string, string> = {};
   for (const [key, value] of Object.entries(recipient)) {

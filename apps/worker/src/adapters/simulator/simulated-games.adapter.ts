@@ -2,8 +2,6 @@ import type { CostCurrency, NeedsReviewProof, RecipientCheckResult } from '@repo
 import {
   AdapterTransientError,
   type AdapterBalance,
-  type ConfirmResult,
-  type FulfillmentAdapter,
   type PrepareContext,
   type PrepareResult,
   type PreparedFulfillment,
@@ -11,25 +9,35 @@ import {
   type SendResult,
   type SkuRef,
 } from '../fulfillment-adapter';
+import {
+  SUPPLIER_LOOKUP_MAX_SKEW_MS,
+  type SupplierCall,
+  type SupplierConfirmCall,
+  type SupplierConfirmResult,
+  type SupplierLookupQuery,
+  type SupplierLookupResult,
+  type SupplierOrderAdapter,
+} from '../supplier-orders';
 import { SIM_GAMES_ADAPTER, simulatedGameCost } from './simulated-games-prices';
 import { assertSimulatorAllowed, type SimulatorEnv } from './simulator-guard';
 import {
-  SIM_PLAYER_LOST_ANSWER_PREFIX,
   SIM_PLAYER_UNAVAILABLE_PREFIX,
+  simulatedGameScenario,
   simulatedPlayerOf,
   simulatedPlayerProblem,
   simulatedPlayerValidation,
-  type SimScenario,
-  type SimulatorScript,
-} from './simulator-script';
+} from './simulated-players';
+import type { SimScenario, SimulatorScript } from './simulator-script';
 
 // The game supplier of a dry run (D-107): a GAME_ID order (`playerId`, or `playerId` + `zone`) paid
-// in USDT from a supplier balance, through send -> confirm. Fake prices, no network, memory only.
-// What it does per order or per player id: the table in simulator-script.ts.
+// in USDT from a supplier balance. It behaves like the suppliers without an idempotency key (D-108):
+// every `send` is a new order with its own id, `confirm` asks by that id, `lookup` lists the
+// orders that could be ours. Fake prices, no network, memory only. What it does per order or per
+// player id: the table in simulator-script.ts.
 
 /**
- * Our reference at the supplier, known before sending (rules/45 step 5): the order id is the
- * idempotency key (CLAUDE.md §5.4), never the attempt number.
+ * Our own name of the payout, known before sending (rules/45 step 5). The supplier never sees it; on
+ * the attempt it keeps UNIQUE (adapter, externalRef) at one payout per order (CLAUDE.md §5.4).
  */
 export function simulatedGamesRef(orderId: string): string {
   return `sim-games-${orderId}`;
@@ -43,11 +51,10 @@ const REFUSAL_PROOF: NeedsReviewProof = {
   reason: 'simulated refusal',
 };
 
-export class SimulatedGamesAdapter implements FulfillmentAdapter {
+export class SimulatedGamesAdapter implements SupplierOrderAdapter {
   readonly code = SIM_GAMES_ADAPTER;
   readonly costCurrency = 'USDT';
-  /** Every top-up the simulated supplier carried out, by our reference, in order. */
-  private readonly topups: string[] = [];
+  readonly supplierOrders = { sendTimeoutMs: 5_000, readTimeoutMs: 2_000 };
 
   constructor(
     env: SimulatorEnv,
@@ -104,34 +111,79 @@ export class SimulatedGamesAdapter implements FulfillmentAdapter {
     });
   }
 
-  send(context: PrepareContext, prepared: PreparedFulfillment): Promise<SendResult> {
-    const scenario = this.script.scenarioFor(context.orderId);
+  send(
+    context: PrepareContext,
+    prepared: PreparedFulfillment,
+    _call?: SupplierCall,
+  ): Promise<SendResult> {
+    const scenario = this.scenarioOf(context);
     const ref = simulatedGamesRef(context.orderId);
-    if (prepared.externalRef !== ref) {
+    const player = simulatedPlayerOf(context.recipient.fields);
+    if (prepared.externalRef !== ref || player === null) {
       return Promise.resolve({ status: 'UNKNOWN', detail: 'not the reference of this order' });
     }
-    const taken = this.topups.includes(ref);
-    if (!taken) {
-      if (scenario === 'NOT_SENT') {
-        return Promise.resolve({ status: 'NOT_SENT', proof: REFUSAL_PROOF });
-      }
-      // A repeat of a reference is answered like the first time, never carried out twice.
-      this.topups.push(ref);
+    if (scenario === 'NOT_SENT') {
+      return Promise.resolve({ status: 'NOT_SENT', proof: REFUSAL_PROOF });
     }
-    if (this.answerLost(context, scenario)) {
+    const book = this.script.gameOrders;
+    const now = Date.now();
+    const order = book.add({
+      ourRef: ref,
+      supplierSku: context.sku.supplierSku ?? '',
+      ...player,
+      createdAtMs: now,
+      listedAtMs:
+        scenario === 'UNKNOWN' ? Infinity : scenario === 'LATE_ID' ? now + book.lateIdMs : now,
+      doneAtMs:
+        scenario === 'TIMEOUT' ? Infinity : scenario === 'SLOW' ? now + book.slowTopupMs : now,
+      outcome: scenario === 'SUPPLIER_FAILED' ? 'FAILED' : 'COMPLETED',
+    });
+    if (scenario === 'UNKNOWN' || scenario === 'LOST_ANSWER') {
       return Promise.resolve({ status: 'UNKNOWN', detail: 'simulated: sent, no answer' });
     }
-    return Promise.resolve({ status: 'SENT', externalRef: ref, response: { simulated: true } });
+    return Promise.resolve({
+      status: 'SENT',
+      externalRef: ref,
+      response: { simulated: true },
+      ...(scenario === 'LATE_ID' ? {} : { supplierOrderId: order.id }),
+    });
   }
 
-  confirm(context: PrepareContext, externalRef: string): Promise<ConfirmResult> {
-    const scenario = this.script.scenarioFor(context.orderId);
-    if (scenario === 'TIMEOUT') return Promise.resolve({ status: 'PENDING' });
-    // A reference it does not know (a restarted worker lost this memory) proves nothing.
-    if (!this.topups.includes(externalRef) || this.answerLost(context, scenario)) {
-      return Promise.resolve({ status: 'UNKNOWN', detail: 'simulated' });
-    }
-    return Promise.resolve({ status: 'DELIVERED', response: { simulated: true } });
+  confirm(
+    _context: PrepareContext,
+    _externalRef: string,
+    call: SupplierConfirmCall,
+  ): Promise<SupplierConfirmResult> {
+    const order = this.script.gameOrders.byId(call.supplierOrderId);
+    // An order it does not know (a restarted worker lost this memory) proves nothing.
+    if (order === null) return Promise.resolve({ status: 'UNKNOWN', detail: 'simulated' });
+    // The id of the order it found: a real answer carries its own, and the core compares it.
+    const about = { supplierOrderId: order.id };
+    if (Date.now() < order.doneAtMs) return Promise.resolve({ status: 'PENDING', ...about });
+    const response = { simulated: true };
+    return Promise.resolve(
+      order.outcome === 'COMPLETED'
+        ? { status: 'DELIVERED', ...about, response }
+        : { status: 'NOT_DELIVERED', ...about, supplierStatus: order.outcome, response },
+    );
+  }
+
+  lookup(query: SupplierLookupQuery): Promise<SupplierLookupResult> {
+    const player = simulatedPlayerOf(query.context.recipient.fields);
+    if (player === null) return Promise.resolve({ status: 'UNAVAILABLE' });
+    const from = query.sentAfter.getTime() - SUPPLIER_LOOKUP_MAX_SKEW_MS;
+    const to = query.sentBefore.getTime() + SUPPLIER_LOOKUP_MAX_SKEW_MS;
+    const ours = this.script.gameOrders
+      .listed(Date.now())
+      .filter(
+        (order) =>
+          order.supplierSku === query.context.sku.supplierSku &&
+          order.playerId === player.playerId &&
+          order.zone === player.zone &&
+          order.createdAtMs >= from &&
+          order.createdAtMs <= to,
+      );
+    return Promise.resolve({ status: 'FOUND', supplierOrderIds: ours.map((order) => order.id) });
   }
 
   getBalance(): Promise<AdapterBalance> {
@@ -142,13 +194,16 @@ export class SimulatedGamesAdapter implements FulfillmentAdapter {
     return Promise.resolve('OK');
   }
 
-  /** The references of the top-ups carried out so far (tests: one per order, whatever is repeated). */
+  /** Our references of the orders the supplier took, one per `send` (tests: never two the same). */
   carriedOut(): readonly string[] {
-    return [...this.topups];
+    return this.script.gameOrders.all().map((order) => order.ourRef);
   }
 
-  private answerLost(context: PrepareContext, scenario: SimScenario): boolean {
-    return scenario === 'UNKNOWN' || this.playerStartsWith(context, SIM_PLAYER_LOST_ANSWER_PREFIX);
+  private scenarioOf(context: PrepareContext): SimScenario {
+    return simulatedGameScenario(
+      this.script.scenarioFor(context.orderId),
+      context.recipient.fields,
+    );
   }
 
   private playerStartsWith(context: PrepareContext, prefix: string): boolean {

@@ -1,6 +1,8 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { resolveNeedsReview, type ResolveNeedsReviewResult, type Tx } from '@repo/db';
-import { ORDER_EFFECTS_ACTIONS } from '@repo/shared';
+import { ORDER_EFFECTS_ACTIONS, type SupplierStatusProof } from '@repo/shared';
+import { WORKER_CONFIG, type WorkerConfig } from '../../config/config.module';
+import { assertSupplierRefundCap } from '../../fulfillment/supplier-refund-cap';
 import { PrismaService } from '../../infra/prisma/prisma.service';
 import { isDeadlock } from '../../ton/ton-db-errors';
 import type { PrismaHolder } from '../../ton/ton-transfer.repository';
@@ -9,7 +11,8 @@ import type { TonNotSentProof, TonTxProof } from './review-evidence';
 import { evidenceKey } from './review-evidence';
 
 // The reconciler's one write that moves money (phase 5 S9, plan §4.2): NEEDS_REVIEW -> DELIVERED
-// (TON_TX) or -> FAILED + REFUND (TON_NOT_SENT), ONLY through `resolveNeedsReview`, which locks the
+// (TON_TX, or a supplier's COMPLETED) or -> FAILED + REFUND (TON_NOT_SENT, or a supplier's final
+// failed / refunded, D-108 (4)), ONLY through `resolveNeedsReview`, which locks the
 // wallet first (FAILED), then the order, binds the proof to the order's own rows, closes the
 // attempts, runs the compare-and-set transition and the refund, and writes the audit row LAST, all
 // in this one transaction. After it the evidence is read again under those locks: if a TON write
@@ -29,8 +32,8 @@ export class EvidenceChangedError extends Error {
 }
 
 export type ReconcilerResolution =
-  | { readonly to: 'DELIVERED'; readonly proof: TonTxProof }
-  | { readonly to: 'FAILED'; readonly proof: TonNotSentProof };
+  | { readonly to: 'DELIVERED'; readonly proof: TonTxProof | SupplierStatusProof }
+  | { readonly to: 'FAILED'; readonly proof: TonNotSentProof | SupplierStatusProof };
 
 export interface ResolvedReview {
   readonly result: ResolveNeedsReviewResult;
@@ -40,7 +43,10 @@ export interface ResolvedReview {
 
 @Injectable()
 export class ReviewResolver {
-  constructor(@Inject(PrismaService) private readonly prisma: PrismaHolder) {}
+  constructor(
+    @Inject(PrismaService) private readonly prisma: PrismaHolder,
+    @Inject(WORKER_CONFIG) private readonly config: WorkerConfig,
+  ) {}
 
   /** `evidence` is `evidenceKey` of the rows the decision was made on. */
   async resolve(
@@ -73,6 +79,11 @@ export class ReviewResolver {
     });
     if (evidenceKey(await readReviewPayout(tx, orderId)) !== evidence) {
       throw new EvidenceChangedError(orderId);
+    }
+    // A refund on the supplier's word alone stays under its daily cap, or is rolled back here.
+    if (resolution.to === 'FAILED' && resolution.proof.kind === 'SUPPLIER_STATUS') {
+      const max = this.config.SUPPLIER_MAX_AUTO_REFUND_DAILY_MICRO_USDT;
+      await assertSupplierRefundCap(tx, resolution.proof.adapter, max);
     }
     // An order leaves NEEDS_REVIEW once (its exits lead only to REFUNDED): one such row, this one.
     const audit = await tx.auditLog.findFirstOrThrow({

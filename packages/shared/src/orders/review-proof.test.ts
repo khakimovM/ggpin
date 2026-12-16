@@ -47,6 +47,15 @@ const manual = {
   reason: 'recipient confirmed the Stars arrived',
 } as const;
 
+const supplier = {
+  kind: 'SUPPLIER_STATUS',
+  adapter: 'SIM_GAMES',
+  supplierOrderId: 'ORD-1',
+  status: 'FAILED',
+  observedAt: '2026-12-15T10:06:00.000Z',
+  reason: 'the supplier reported the order as failed',
+} as const;
+
 const bounced = {
   kind: 'TON_BOUNCED',
   transferId: 'transfer_1',
@@ -75,7 +84,7 @@ const unmatched = {
   reason: 'seqno 41 was used by a wallet self-test that moved no value',
 } as const;
 
-const ALL = [tonTx, notSent, notDebited, bounced, unmatched, fragment, manual] as const;
+const ALL = [tonTx, notSent, notDebited, bounced, unmatched, fragment, supplier, manual] as const;
 const parse = (value: unknown) => NeedsReviewProofSchema.safeParse(value);
 
 describe('NeedsReviewProofSchema', () => {
@@ -175,7 +184,14 @@ describe('proofJustifies: which proof may justify which exit', () => {
   const proofs: readonly NeedsReviewProof[] = ALL;
   const matrix: Readonly<Record<NeedsReviewOutcome, readonly string[]>> = {
     DELIVERED: ['TON_TX', 'FRAGMENT_STATUS', 'MANUAL'],
-    FAILED: ['TON_NOT_SENT', 'TON_NOT_DEBITED', 'TON_BOUNCED', 'TON_UNMATCHED_RESOLVED', 'MANUAL'],
+    FAILED: [
+      'TON_NOT_SENT',
+      'TON_NOT_DEBITED',
+      'TON_BOUNCED',
+      'TON_UNMATCHED_RESOLVED',
+      'SUPPLIER_STATUS',
+      'MANUAL',
+    ],
   };
 
   it.each(['DELIVERED', 'FAILED'] as const)('%s', (outcome) => {

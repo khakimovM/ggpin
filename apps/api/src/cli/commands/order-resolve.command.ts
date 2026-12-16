@@ -95,6 +95,7 @@ export const ORDER_RESOLVE_COMMAND: CliCommand = {
         ctx.io.err('nothing written: if you did, run again with --delivered-outside-system');
       }
     }
+    if (preview.supplierCheck !== null) ctx.io.err(`warning: ${preview.supplierCheck}`);
     // Nothing is asked for an order that already left review (a re-run) or a refusal to come: the
     // I-8 flag must be given exactly when it applies (re-review N4).
     const ask = preview.status === 'NEEDS_REVIEW' && preview.outsideSystem === confirmOutsideSystem;

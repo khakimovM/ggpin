@@ -3,6 +3,7 @@ import {
   TON_BOUNCE_FEE_MAX_NANO,
   TON_NOT_SENT_MARGIN_MS,
   proofIsOperatorOnly,
+  proofIsReconcilerOnly,
   proofNeedsOwnerOtp,
   type NeedsReviewOutcome,
   type NeedsReviewProof,
@@ -16,6 +17,7 @@ import {
   type PayoutTransfer,
 } from './payout-state.js';
 import type { VerifiedResolver } from './review-resolver.js';
+import { bindSupplierStatus } from './supplier-proof-binding.js';
 
 export type { ReviewResolver } from './review-resolver.js';
 
@@ -66,7 +68,8 @@ function findTransfer(
  * the order may have gone out. Anything else is `ReviewProofError` (MISMATCH, LIVE_PAYOUT, ...) and
  * nothing is written.
  *
- * Who may carry it: the reconciler only TON_TX and TON_NOT_SENT (`proofIsOperatorOnly`); the owner
+ * Who may carry it: the reconciler only TON_TX, TON_NOT_SENT and SUPPLIER_STATUS, the last one never
+ * an operator (`proofIsOperatorOnly`, `proofIsReconcilerOnly`); the owner
  * proofs and MANUAL need an operator whose OTP was verified (`proofNeedsOwnerOtp`, rules/60). The
  * operator is already a verified OWNER here (`verifyResolver` read the role from the database).
  *
@@ -94,6 +97,7 @@ function findTransfer(
  * - FRAGMENT_STATUS (-> DELIVERED, operator only): `requestRef` is the `externalRef` of one attempt,
  *   which is in flight or CONFIRMED, whose transfer is not EXPIRED (a message that never landed
  *   cannot have paid Fragment: audit Y4), and no other attempt is unresolved (audit N3, review R5).
+ * - SUPPLIER_STATUS (either exit, by its status): `bindSupplierStatus`.
  * - MANUAL (an owner's evidence, OTP): either exit; to FAILED not while a transfer is not EXPIRED
  *   (an EXPIRED one with a late chain fact is the owner's call here: MANUAL is the one way out of
  *   a late transfer that paid nothing as signed), an
@@ -109,7 +113,7 @@ export function bindProof(input: BindInput): ProofBinding {
   const { orderId, to, proof, resolver, state, now } = input;
   const mismatch = () => new ReviewProofError('MISMATCH', orderId);
   const live = () => new ReviewProofError('LIVE_PAYOUT', orderId);
-  if (proofIsOperatorOnly(proof) && resolver === null) {
+  if (resolver === null ? proofIsOperatorOnly(proof) : proofIsReconcilerOnly(proof)) {
     throw new ReviewProofError('ACTOR_MISMATCH', orderId);
   }
   if (proofNeedsOwnerOtp(proof) && resolver?.otpVerified !== true) {
@@ -235,6 +239,10 @@ export function bindProof(input: BindInput): ProofBinding {
         throw mismatch();
       }
       toClose = closeOnlyOwn(own);
+      break;
+    }
+    case 'SUPPLIER_STATUS': {
+      toClose = [bindSupplierStatus(orderId, proof, state, now)];
       break;
     }
     case 'MANUAL': {

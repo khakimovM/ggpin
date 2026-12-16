@@ -463,20 +463,23 @@ enum AttemptStatus {
 }
 
 model FulfillmentAttempt {
-  id          String        @id @default(cuid(2))
-  orderId     String
-  order       Order         @relation(fields: [orderId], references: [id], onDelete: Restrict)
-  attemptNo   Int
-  adapter     String
-  status      AttemptStatus
-  externalRef String? // TON message hash / supplier order id / Fragment req_id
-  request     Json // sirlarsiz
-  response    Json?
-  costMinor   BigInt?
-  error       String?
-  createdAt   DateTime      @default(now())
-  updatedAt   DateTime      @updatedAt
-  tonTransfer TonTransfer? // the TON message that paid for this attempt (FRAGMENT adapter)
+  id              String        @id @default(cuid(2))
+  orderId         String
+  order           Order         @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  attemptNo       Int
+  adapter         String
+  status          AttemptStatus
+  externalRef     String? // TON message hash / our own reference at the supplier / Fragment req_id
+  /// The order id the SUPPLIER answered with (D-108 (3)): NULL at birth, written once while the
+  /// attempt is in flight (SQL guard ggpin_attempt_supplier_guard).
+  supplierOrderId String?
+  request         Json // sirlarsiz
+  response        Json?
+  costMinor       BigInt?
+  error           String?
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+  tonTransfer     TonTransfer? // the TON message that paid for this attempt (FRAGMENT adapter)
 
   @@unique([orderId, attemptNo])
   // One external payout (TON message hash / supplier order id) belongs to exactly one attempt;
@@ -484,7 +487,11 @@ model FulfillmentAttempt {
   // lookups by externalRef ALONE (reconciler: tx hash from the chain), which this unique
   // cannot (it leads with adapter).
   @@unique([adapter, externalRef])
+  // One order in the supplier's books belongs to exactly one attempt.
+  @@unique([adapter, supplierOrderId])
   @@index([externalRef])
+  // The rolling 24 h spend of a supplier (SUPPLIER_MAX_DAILY_MICRO_USDT).
+  @@index([adapter, createdAt])
 }
 
 // ---------- To‘lovlar ----------

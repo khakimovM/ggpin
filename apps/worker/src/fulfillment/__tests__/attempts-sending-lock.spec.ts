@@ -11,7 +11,7 @@ import { AttemptsRepository, type NewAttempt } from '../attempts.repository';
 const HASH = 'a'.repeat(64);
 const REQ = 'Synth0ReqId0Of24Chars0Ab';
 
-function fakeRepository(order: string[]) {
+function fakeRepository(order: string[], spentMicroUsdt = 0n) {
   const sql = (strings: TemplateStringsArray, ...values: unknown[]) =>
     strings.reduce(
       (text, part, i) => text + part + (i < values.length ? String(values[i]) : ''),
@@ -19,7 +19,12 @@ function fakeRepository(order: string[]) {
     );
   const tx = {
     $queryRaw: (strings: TemplateStringsArray, ...values: unknown[]) => {
-      order.push(`query:${sql(strings, ...values).includes('"Order"') ? 'lockOrder' : 'other'}`);
+      const text = sql(strings, ...values);
+      if (text.includes('SUM("costMinor")')) {
+        order.push(`sum:${String(values[0])}`);
+        return Promise.resolve([{ total: spentMicroUsdt.toString() }]);
+      }
+      order.push(`query:${text.includes('"Order"') ? 'lockOrder' : 'other'}`);
       return Promise.resolve([{ status: 'PROCESSING', statusReason: null }]);
     },
     $executeRaw: (strings: TemplateStringsArray, ...values: unknown[]) => {
@@ -28,7 +33,9 @@ function fakeRepository(order: string[]) {
         ? 'lock:hash'
         : text.includes('ggpin:fragment-ref:')
           ? 'lock:ref'
-          : 'lock:req';
+          : text.includes('ggpin:supplier-spend:')
+            ? `lock:spend:${text.split('ggpin:supplier-spend:')[1]?.split(',')[0] ?? ''}`
+            : 'lock:req';
       order.push(key);
       return Promise.resolve(1);
     },
@@ -70,6 +77,7 @@ const input = (request: NewAttempt['request']): NewAttempt => ({
   costMinor: 1n,
   purchaseTiyin: -100n,
   tonPayloadHash: HASH,
+  supplierDailyMaxMicroUsdt: null,
 });
 
 describe('AttemptsRepository.createSending: lock, then check (CR M-5)', () => {
@@ -105,5 +113,41 @@ describe('AttemptsRepository.createSending: lock, then check (CR M-5)', () => {
     await fakeRepository(order).createSending(input({}));
     expect(order.filter((step) => step.startsWith('lock:'))).toEqual(['lock:hash']);
     expect(order.indexOf('lock:hash')).toBeLessThan(order.indexOf('check:attempt'));
+  });
+});
+
+describe('AttemptsRepository.createSending: the daily limit of a USDT supplier (D-108 (7))', () => {
+  const usdt = (costMinor: bigint): NewAttempt => ({
+    ...input({}),
+    adapter: 'SIM_GAMES',
+    costMinor,
+    tonPayloadHash: null,
+    supplierDailyMaxMicroUsdt: 500n,
+  });
+
+  it('the sum is read under the lock of that supplier, right before the attempt is made', async () => {
+    const order: string[] = [];
+    const result = await fakeRepository(order, 400n).createSending(usdt(100n));
+    expect(result.kind).toBe('CREATED');
+    expect(order).toEqual([
+      'query:lockOrder',
+      'purchase',
+      'lock:spend:SIM_GAMES',
+      'sum:SIM_GAMES',
+      'create',
+    ]);
+  });
+
+  it('one micro-USDT over the limit: no attempt', async () => {
+    const order: string[] = [];
+    const result = await fakeRepository(order, 400n).createSending(usdt(101n));
+    expect(result).toEqual({ kind: 'SUPPLIER_DAILY_LIMIT' });
+    expect(order).not.toContain('create');
+  });
+
+  it('a TON attempt never takes the supplier lock nor reads the sum', async () => {
+    const order: string[] = [];
+    await fakeRepository(order, 10_000n).createSending(input({}));
+    expect(order.filter((step) => /spend|sum/.test(step))).toEqual([]);
   });
 });

@@ -369,8 +369,12 @@ CREATE POLICY audit_select ON "AuditLog" FOR SELECT
 CREATE POLICY audit_insert_api ON "AuditLog" FOR INSERT TO ggpin_api WITH CHECK (true);
 -- needs-review-resolve.ts with resolver = null (the order reconciler): operator, osUser and
 -- otpVerified are JSON null, and the proof is one the reconciler builds (review-evidence.ts: TON_TX
--- to deliver, TON_NOT_SENT to refund), never an owner's proof (security audit M-1). A missing key
--- gives SQL NULL from ->, which is not 'null'::jsonb, so such a row is refused too.
+-- to deliver, TON_NOT_SENT to refund; supplier-status: SUPPLIER_STATUS), never an owner's proof
+-- (security audit M-1). A missing key gives SQL NULL from ->, which is not 'null'::jsonb, so such a
+-- row is refused too.
+-- SUPPLIER_STATUS (D-108 (4)) must name an attempt of THIS order by the supplier order id stored on
+-- it, already closed the way the status says (the resolution closes the attempt before it writes
+-- the row): a proof about an id the order never had is refused here as well as in bindSupplierStatus.
 CREATE POLICY audit_insert_fulfillment ON "AuditLog" FOR INSERT TO ggpin_fulfillment
   WITH CHECK (
     "actorType" = 'SYSTEM' AND "actorId" IS NULL AND "ip" IS NULL
@@ -384,7 +388,19 @@ CREATE POLICY audit_insert_fulfillment ON "AuditLog" FOR INSERT TO ggpin_fulfill
             'reason'] = '{}'::jsonb)
       OR ("after" -> 'proof' ->> 'kind' = 'TON_NOT_SENT'
           AND ("after" -> 'proof') - ARRAY['kind', 'extMsgHash', 'walletAddress', 'seqno',
-            'validUntil', 'checkedSeqno', 'checkedAt', 'reason'] = '{}'::jsonb))
+            'validUntil', 'checkedSeqno', 'checkedAt', 'reason'] = '{}'::jsonb)
+      OR ("after" -> 'proof' ->> 'kind' = 'SUPPLIER_STATUS'
+          AND ("after" -> 'proof') - ARRAY['kind', 'adapter', 'supplierOrderId', 'status',
+            'observedAt', 'reason'] = '{}'::jsonb
+          AND EXISTS (
+            SELECT 1 FROM "FulfillmentAttempt" a
+            WHERE a."orderId" = "AuditLog"."targetId"
+              AND a."adapter" = "AuditLog"."after" -> 'proof' ->> 'adapter'
+              AND a."supplierOrderId" = "AuditLog"."after" -> 'proof' ->> 'supplierOrderId'
+              AND ((a."status" = 'FAILED'
+                    AND "AuditLog"."after" -> 'proof' ->> 'status' IN ('FAILED', 'REFUNDED'))
+                OR (a."status" = 'CONFIRMED'
+                    AND "AuditLog"."after" -> 'proof' ->> 'status' = 'COMPLETED')))))
   );
 -- security-pause.repository.ts (CARD_PAUSE), card-drain.repository.ts (CARD_RETIRE_DRAINED),
 -- reconcile.repository.ts (PAYMENT_RECONCILE).

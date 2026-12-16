@@ -61,7 +61,12 @@ export class HeldEvidence {
       knownCostMinor,
       supplierMaxPerOrderMicroUsdt: this.config.SUPPLIER_MAX_PER_ORDER_MICRO_USDT,
     };
-    if (currency !== 'TON' || picked === null) return { ...evidence, ton: null };
+    if (picked === null) return { ...evidence, ton: null, supplierDaily: null };
+    if (currency !== 'TON') {
+      const spentMicroUsdt = await this.sources.supplierSpentLast24h(picked.code);
+      const maxMicroUsdt = this.config.SUPPLIER_MAX_DAILY_MICRO_USDT;
+      return { ...evidence, ton: null, supplierDaily: { spentMicroUsdt, maxMicroUsdt } };
+    }
     const scope = { network: this.wallet.network, rawAddress: this.wallet.rawAddress };
     const [spentLast24hNano, balanceNano] = await Promise.all([
       this.sources.spentLast24h(scope),
@@ -69,6 +74,7 @@ export class HeldEvidence {
     ]);
     return {
       ...evidence,
+      supplierDaily: null,
       ton: {
         limits: {
           perOrderMaxNano: this.config.TON_MAX_PER_ORDER_NANO,

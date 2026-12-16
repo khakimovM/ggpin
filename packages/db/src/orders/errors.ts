@@ -119,7 +119,10 @@ export type ReviewProofProblem =
   | 'WRONG_KIND'
   /** The resolver is malformed: an operator without an id, a field of the wrong type (audit L2). */
   | 'OPERATOR_REQUIRED'
-  /** A proof only an operator may carry (MANUAL, FRAGMENT_STATUS, the owner-only ones), signed by the reconciler. */
+  /**
+   * A proof only an operator may carry (MANUAL, FRAGMENT_STATUS, the owner-only ones), signed by the
+   * reconciler; or the reconciler's own SUPPLIER_STATUS, signed by an operator (D-108 (4)).
+   */
   | 'ACTOR_MISMATCH'
   /**
    * The proof needs an OWNER who typed the OTP: the ADMIN is not an active OWNER in `AdminUser`

@@ -1,5 +1,5 @@
 import { FULFILL_ORDER_LOCK_DURATION_MS } from '@repo/shared';
-import { UnrecoverableError } from 'bullmq';
+import { DelayedError, UnrecoverableError } from 'bullmq';
 import type { FulfillEnqueuer } from '../fulfill-enqueuer';
 import type { FulfillOrderService } from '../fulfill-order.service';
 import { FulfillOrderProcessor, isFailedForGood } from '../fulfill-order.processor';
@@ -76,6 +76,31 @@ describe('FulfillOrderProcessor', () => {
     run.mockRejectedValueOnce(new Error('pre-send failure'));
     await expect(processor.process(job(4))).rejects.toThrow('pre-send failure');
     expect(run).toHaveBeenLastCalledWith(ORDER, { finalAttempt: true });
+  });
+
+  it('D-108: an order still with the supplier: the same job is delayed, not finished or failed', async () => {
+    const { processor, run, enqueue } = setup();
+    run.mockResolvedValueOnce({ waitMs: 15_000 });
+    const moveToDelayed = jest.fn((_at: number, _token?: string) => Promise.resolve());
+    const before = Date.now();
+    await expect(
+      processor.process({ ...job(0), moveToDelayed }, 'lock-token'),
+    ).rejects.toBeInstanceOf(DelayedError);
+    expect(moveToDelayed).toHaveBeenCalledTimes(1);
+    const [at, token] = moveToDelayed.mock.calls[0] ?? [];
+    expect(token).toBe('lock-token');
+    expect(at).toBeGreaterThanOrEqual(before + 15_000);
+    expect(at).toBeLessThanOrEqual(Date.now() + 15_000);
+    expect(enqueue).not.toHaveBeenCalled();
+  });
+
+  it('D-108: a job that could not be delayed fails as usual (BullMQ retries it)', async () => {
+    const { processor, run } = setup();
+    run.mockResolvedValue({ waitMs: 15_000 });
+    const moveToDelayed = () => Promise.reject(new Error('redis down'));
+    await expect(processor.process({ ...job(0), moveToDelayed }, 't')).rejects.toThrow(
+      'redis down',
+    );
   });
 
   it('end of run: re-enqueues an order that is still QUEUED, nothing else, never throws', async () => {

@@ -55,6 +55,9 @@ export const FULFILLMENT_NOTIFY_ALERTS = [
   'fragmentConfirmFailed',
   'adminAction',
   'rewardsSettingsInvalid',
+  // D-108: refunds on a supplier's word (supplier-order-settler.ts, review-sweep.step.ts).
+  'supplierOrderRefunded',
+  'supplierRefundLimit',
   // D-87 (5): the fixed-price watch after each cost sync (pricing-sync/fixed-price-watch.ts).
   'fixedPriceBelowFloor',
   'fixedPriceRestored',

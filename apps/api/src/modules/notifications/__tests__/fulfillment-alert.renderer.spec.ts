@@ -55,6 +55,8 @@ const REF: Readonly<Record<FulfillmentAlertKind, string>> = {
   supplierAdapterDown: 'BUYPIN_VALIDATION_525969',
   supplierLowBalance: 'BUYPIN_525969',
   supplierTariffExpiring: 'BUYPIN_RESELLER_21915',
+  supplierOrderRefunded: 'cmorder1',
+  supplierRefundLimit: 'cmorder1',
 };
 
 function renderer(fake: FakeSources, prices: SkuPriceBook = FLOOR_BOOK): FulfillmentAlertRenderer {
@@ -122,7 +124,8 @@ describe('fulfillment alert texts (alerts.fulfillment.*)', () => {
       },
     });
     const text = await r.render('held', 'LIMIT_DAILY_525969');
-    expect(text).toContain('kunlik TON limiti');
+    // A hold of a game order is a supplier's limit, not the TON wallet's (D-108).
+    expect(text).toContain('kunlik to‘lov limiti');
     expect(text).not.toContain('LIMIT_DAILY');
     expect(text).toContain('01.01.2030 14:00');
     expect(text).toContain('HELD: 3 ta');
@@ -202,6 +205,16 @@ describe('fulfillment alert texts (alerts.fulfillment.*)', () => {
   });
 
   describe('phase 5 S9 alerts (D-64 (6), (7))', () => {
+    it('supplierOrderRefunded: what the customer got back; supplierRefundLimit: nothing yet', async () => {
+      const refunded = (await full.render('supplierOrderRefunded', 'cmorder1')).normalize('NFKC');
+      expect(refunded).toContain('#1042');
+      expect(refunded).toContain('50 000');
+      const capped = (await full.render('supplierRefundLimit', 'cmorder1')).normalize('NFKC');
+      expect(capped).toContain('#1042');
+      expect(capped).toContain('hali pul qaytarilmadi');
+      expect(capped).toContain('cmorder1');
+    });
+
     it('orderNoPurchase: the order #, product and id of the order with no PURCHASE entry', async () => {
       const text = (await full.render('orderNoPurchase', 'cmorder1')).normalize('NFKC');
       expect(text).toContain('#1042 buyurtmaning to‘lov (PURCHASE) yozuvi topilmadi');

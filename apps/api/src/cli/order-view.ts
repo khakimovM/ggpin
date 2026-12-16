@@ -3,6 +3,7 @@ import { formatMajor, totalAfterDiscount } from '@repo/shared';
 import type { OrderShow } from '../modules/orders/admin/order-admin-read.service';
 import type { OrderListRow } from '../modules/orders/admin/order-admin.repository';
 import { storedBounce } from '../modules/orders/admin/order-review.input';
+import { supplierCheckOf } from '../modules/orders/admin/supplier-check';
 import { terminalSafe } from './cli-io';
 import { money, report, type CliContext } from './commands/command';
 import { deadEndOf } from './order-dead-end';
@@ -180,6 +181,8 @@ export function printShow(ctx: CliContext, show: OrderShow, hints: readonly Hint
   });
   const deadEnd = deadEndOf(order.status, order.attempts);
   if (deadEnd !== null) report(ctx, { deadEnd });
+  const supplierCheck = supplierCheckOf(order.status, order.costCurrency, order.attempts);
+  if (supplierCheck !== null) report(ctx, { supplierCheck });
   for (const e of order.events) {
     const note = e.note === null ? '' : ` (${e.note})`;
     report(ctx, {
@@ -188,7 +191,7 @@ export function printShow(ctx: CliContext, show: OrderShow, hints: readonly Hint
   }
   for (const a of order.attempts) {
     report(ctx, {
-      attempt: `#${String(a.attemptNo)} ${a.id} ${a.adapter} ${a.status} ref=${a.externalRef ?? '-'} error=${a.error ?? '-'} at=${a.createdAt.toISOString()}`,
+      attempt: `#${String(a.attemptNo)} ${a.id} ${a.adapter} ${a.status} ref=${a.externalRef ?? '-'} supplierOrderId=${a.supplierOrderId ?? '-'} error=${a.error ?? '-'} at=${a.createdAt.toISOString()}`,
     });
     const t = a.tonTransfer;
     if (t !== null) {

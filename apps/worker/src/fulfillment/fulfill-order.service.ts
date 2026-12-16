@@ -12,10 +12,11 @@ import { FulfillReviewer } from './fulfill-review';
 import { FulfillSettler, type SettleOutcome } from './fulfill-settle';
 import { RetryLaterError, isLiveAttempt, isTonPaid } from './fulfill-steps';
 import { FulfillSupplierRunner } from './fulfill-supplier.runner';
-import { FulfillTonRunner, type RunStep } from './fulfill-ton.runner';
+import { FulfillTonRunner } from './fulfill-ton.runner';
 import { FULFILL_TIMING, ORDER_LOCK_STORE, type FulfillTiming } from './fulfill-tokens';
 import { OrderLock } from './order-lock';
 import { OrderStateRepository, type RunOrder } from './order-state.repository';
+import { isWait, type DriveStep, type WaitStep } from './run-step';
 
 // One run of a fulfill-order job (rules/45 "Every attempt", plan 6.6):
 //  1. `lock:order:{id}` (cooperative; the database is the fence);
@@ -24,14 +25,17 @@ import { OrderStateRepository, type RunOrder } from './order-state.repository';
 //  3. an unresolved attempt (SENDING / SENT / UNKNOWN) is only FOLLOWED, never paid again;
 //  4. otherwise a fresh attempt (fulfill-fresh.ts): route, re-check the recipient, prepare, the
 //     ceiling and the supplier limit, the PURCHASE debit, SENDING commit, then the payout;
-//  5. a payout PROVEN not sent may be followed by one more attempt (MAX_SEND_ATTEMPTS).
+//  5. a payout PROVEN not sent may be followed by one more attempt (MAX_SEND_ATTEMPTS);
+//  6. an order a slow supplier is still working on gives the queue back: the run ends with a wait,
+//     the processor delays the same job, and the next run goes on at step 3 (D-108).
 // A throw before SENDING is retried by the queue; after SENDING nothing throws for "unknown" on the
 // job's last attempt (it is NEEDS_REVIEW). A throw on the last attempt anyway (a database error, a
 // lost commit answer, a payout guard) is settled before the lease goes (fulfill-settle.ts), and so
 // is a job BullMQ failed for good without running it (settleAbandoned, from the processor). The
 // end-of-run re-read (safeguard 1) is the processor's, after BullMQ marked the job finished.
 
-export type RunOutcome = 'MISSING' | 'BUSY' | 'NOOP' | 'REPLAYED' | 'DONE';
+/** A WaitStep: the order is with a slow supplier, the job must look again later (the processor). */
+export type RunOutcome = 'MISSING' | 'BUSY' | 'NOOP' | 'REPLAYED' | 'DONE' | WaitStep;
 
 /** Tries of a settle that meets a held lease (audit L-1): 3 tries, a pause between two. */
 export const SETTLE_BUSY_TRIES = 3;
@@ -132,11 +136,10 @@ export class FulfillOrderService {
     if (order.status !== 'PROCESSING') {
       return (await this.replay.replay(order)) ? 'REPLAYED' : 'NOOP';
     }
-    await this.drive(order, final);
-    return 'DONE';
+    return this.drive(order, final);
   }
 
-  private async drive(order: RunOrder, final: boolean): Promise<void> {
+  private async drive(order: RunOrder, final: boolean): Promise<'DONE' | WaitStep> {
     // Each round ends an attempt; fresh() holds the order once MAX_SEND_ATTEMPTS were used.
     for (let round = 0; round <= MAX_SEND_ATTEMPTS; round += 1) {
       const attempts = await this.attempts.list(order.id);
@@ -145,13 +148,13 @@ export class FulfillOrderService {
         live === undefined
           ? await this.fresh.run(order, attempts, final)
           : await this.resume(order, live, final);
-      if (step === 'DONE') return;
+      if (step === 'DONE' || isWait(step)) return step;
     }
     throw new Error(`fulfill-order: order ${order.id} did not settle within the attempt cap`);
   }
 
   /** rules/45 step 2: an attempt that may have been sent is followed, never paid again. */
-  private async resume(order: RunOrder, live: AttemptRow, final: boolean): Promise<RunStep> {
+  private async resume(order: RunOrder, live: AttemptRow, final: boolean): Promise<DriveStep> {
     if (live.status === 'UNKNOWN') {
       // Written together with NEEDS_REVIEW everywhere, so an order still PROCESSING here was left
       // half-done by hand: the outcome is unknown, a human decides.

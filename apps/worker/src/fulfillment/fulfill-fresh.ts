@@ -15,7 +15,6 @@ import {
   type PreparedFulfillment,
 } from '../adapters/fulfillment-adapter';
 import { parseProviderRef } from '../adapters/provider-ref';
-import { WalletCacheInvalidator } from '../bank-feed/wallet-cache-invalidator';
 import { WORKER_CONFIG, type WorkerConfig } from '../config/config.module';
 import { TON_PAYLOAD_HASH_KEY } from '../ton/ton-duplicate-payload';
 import { TON_PAY_ADDRESSES, type TonPayAddresses } from '../ton/ton-tokens';
@@ -40,12 +39,16 @@ import {
 } from './fulfill-steps';
 import { FulfillTonRunner, type RunStep } from './fulfill-ton.runner';
 import { recipientRefund, type RecipientRefund } from './fulfill-eligibility';
+import { RefundEffects } from './fulfill-refund-effects';
 import { FULFILL_HOOKS, type FulfillHooks } from './fulfill-tokens';
 import { RECHECKED_REF_KEY, recipientFor } from './fulfill-recipient';
 import { FulfillmentNotifier } from './fulfillment-notifier';
-import { heldAtOrNow, holdNotices, noPurchaseNotice } from './held-policy';
+import { coreHoldNotices, heldAtOrNow, noPurchaseNotice } from './held-policy';
 import { OperatorReleaseRepository, clampRelease } from './operator-release.repository';
 import { OrderStateRepository, type RunOrder } from './order-state.repository';
+import type { DriveStep } from './run-step';
+import { supplierOnceProblem } from './supplier-order-rules';
+import { SupplierPause, type PausedOrder } from './supplier-pause';
 
 // A new attempt of a PROCESSING order that has no unresolved attempt (plan 6.6 steps 5-9). Up to
 // the SENDING commit nothing has left, so every refusal is a HOLD (with the owner's alert) or, for
@@ -56,12 +59,15 @@ import { OrderStateRepository, type RunOrder } from './order-state.repository';
 // with Fragment DOWN is HELD, NO_ADAPTER, before any provider is asked), then prefers the adapter
 // that issued the recipient handle; another adapter checks the recipient again first
 // (fulfill-recipient.ts, S7 CR #2), and only while the confirmation is fresh (STALE -> HELD).
+// A supplier without an idempotency key that is down now (supplier-pause.ts) is not sent to: the
+// order waits outside the queue, with no attempt made.
 // S9f (owner 2026-11-18): when an EARLIER attempt's payout may be out after all (a late chain
 // fact), the database refuses both the hold and the refund (LivePayoutError): NEEDS_REVIEW instead.
 
 type Decision =
   | { readonly kind: 'HOLD'; readonly reason: OrderStatusReason; readonly why: string }
   | RecipientRefund
+  | PausedOrder
   | {
       readonly kind: 'READY';
       readonly adapter: FulfillmentAdapter;
@@ -87,13 +93,14 @@ export class FreshAttempt {
     private readonly supplier: FulfillSupplierRunner,
     private readonly notifier: FulfillmentNotifier,
     private readonly reviewer: FulfillReviewer,
-    private readonly wallets: WalletCacheInvalidator,
+    private readonly refundEffects: RefundEffects,
+    private readonly pause: SupplierPause,
     @Inject(FULFILL_HOOKS) private readonly hooks: FulfillHooks,
     @Inject(WORKER_CONFIG) private readonly config: WorkerConfig,
     @Inject(TON_PAY_ADDRESSES) private readonly payAddresses: TonPayAddresses,
   ) {}
 
-  async run(order: RunOrder, previous: readonly AttemptRow[], final: boolean): Promise<RunStep> {
+  async run(order: RunOrder, previous: readonly AttemptRow[], final: boolean): Promise<DriveStep> {
     // The shared cap (S9b): attempts a hold failed before signing do not count, only payouts
     // PROVEN not sent do, and only those after the OWNER's latest release (null: all of them).
     if (attemptLimitReached(previous, await this.releasedAfter(order.id, previous))) {
@@ -113,23 +120,31 @@ export class FreshAttempt {
       const failed = prepareFailureHold(error);
       return this.hold(order.id, failed.reason, failed.why);
     }
+    if (decision.kind === 'WAIT') return decision.step;
     if (decision.kind === 'HOLD') return this.hold(order.id, decision.reason, decision.why);
     if (decision.kind === 'REFUND') return this.refund(order.id, decision);
     const { adapter, prepared } = decision;
+    // D-108 (2): a supplier without an idempotency key gets one order in the life of ours.
+    const once = supplierOnceProblem(order.id, adapter, previous, prepared);
+    if (once !== null) return this.hold(order.id, 'ADAPTER_ERROR', once);
+    const tonPaid = isTonPaid(order.costCurrency);
     const created = await this.attempts.createSending({
       orderId: order.id,
       attemptNo: context.attemptNo,
       adapter: adapter.code,
       request: toAttemptJson(decision.request),
-      externalRef: isTonPaid(order.costCurrency) ? null : prepared.externalRef,
+      externalRef: tonPaid ? null : prepared.externalRef,
       costMinor: prepared.costMinor,
       purchaseTiyin: purchaseAmountOf(order),
       tonPayloadHash: decision.tonPayloadHash,
+      supplierDailyMaxMicroUsdt: tonPaid ? null : this.config.SUPPLIER_MAX_DAILY_MICRO_USDT,
     });
     if (created.kind === 'STALE') return this.afterStale(order.id);
     // SA M-2: another order's live attempt or transfer carries this payload: never paid twice.
     if (created.kind === 'DUPLICATE_PAYLOAD')
       return this.hold(order.id, 'ADAPTER_ERROR', 'DUPLICATE_PAYLOAD');
+    if (created.kind === 'SUPPLIER_DAILY_LIMIT')
+      return this.hold(order.id, 'LIMIT_DAILY', 'SUPPLIER_MAX_DAILY_MICRO_USDT');
     if (created.kind === 'NO_PURCHASE') {
       this.logger.error(`order ${order.id}: no matching PURCHASE debit, nothing is sent`);
       const step = await this.hold(order.id, 'ADAPTER_ERROR', 'no matching PURCHASE debit');
@@ -138,7 +153,7 @@ export class FreshAttempt {
       return step;
     }
     await this.hooks.afterSendingCommitted(created.attempt.id);
-    if (isTonPaid(order.costCurrency)) return this.ton.run(order.id, created.attempt, final);
+    if (tonPaid) return this.ton.run(order.id, created.attempt, final);
     return this.supplier.run(decision.context, created.attempt, adapter, prepared);
   }
 
@@ -151,16 +166,8 @@ export class FreshAttempt {
     return clampRelease(await this.releases.lastOwnerRelease(orderId), previous);
   }
 
-  /** Refunded after the commit: the cached balance goes, the customer hears (stable ids). */
-  async afterRefund(orderId: string, userId: string): Promise<void> {
-    try {
-      await this.wallets.invalidate(userId);
-    } catch (error) {
-      this.logger.error(
-        `order ${orderId}: wallet cache not invalidated: ${describeErrorForLog(error)}`,
-      );
-    }
-    await this.notifier.refunded(orderId);
+  afterRefund(orderId: string, userId: string): Promise<void> {
+    return this.refundEffects.afterRefund(orderId, userId);
   }
 
   private async decide(
@@ -179,6 +186,8 @@ export class FreshAttempt {
     }
     const routeHold = supplierCodeRouteHold(order.supplierCode, adapter.code);
     if (routeHold !== null) return routeHold;
+    const paused = this.pause.beforeNewOrder(adapter, order.createdAt);
+    if (paused !== null) return paused;
     const recipient = await recipientFor(adapter, context.product, {
       fields: order.fields,
       providerRef: stored,
@@ -267,7 +276,7 @@ export class FreshAttempt {
     if (eventId !== null) {
       this.logger.warn(`order ${orderId} held: ${reason} (${why})`);
       const heldAtMs = await heldAtOrNow(() => this.orders.heldAtMs(orderId));
-      await this.notifier.send(holdNotices(orderId, reason, heldAtMs));
+      await this.notifier.send(coreHoldNotices(orderId, reason, heldAtMs));
     }
     return 'DONE';
   }

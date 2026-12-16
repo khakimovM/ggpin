@@ -60,6 +60,10 @@ export const FULFILL_TEST_TIMING: FulfillTiming = {
   confirmTimeoutMs: 1_500,
   orderLockTtlMs: 10_000,
   settleBusyPauseMs: 200,
+  supplierConfirmTimeoutMs: 60_000,
+  supplierInlineWaitMs: 300,
+  supplierLookupSettleMs: 0,
+  supplierReadPauseMs: 0,
 };
 export const WALLET_BALANCE = parseMajor('TON', '100');
 

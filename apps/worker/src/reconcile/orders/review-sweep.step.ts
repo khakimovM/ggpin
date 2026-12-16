@@ -9,6 +9,8 @@ import {
 } from '@repo/db';
 import { RECONCILE_BATCH_LIMIT, describeErrorForLog, effectsOf } from '@repo/shared';
 import { OrderLockUnavailableError } from '../../fulfillment/order-lock';
+import { SupplierLateStatus } from '../../fulfillment/supplier-late-status';
+import { SupplierRefundCapError } from '../../fulfillment/supplier-refund-cap';
 import { rewardCommitFailedLine, rewardCommitFailure } from '../../rewards/reward-commit-failure';
 import { isGuardRefusal } from '../../ton/ton-db-errors';
 import {
@@ -41,10 +43,15 @@ import { EvidenceChangedError, ReviewResolver, type ReconcilerResolution } from 
 // decides (review-evidence.ts); a TON_TX or TON_NOT_SENT proof is resolved through
 // `resolveNeedsReview` (review-resolver.ts), and only AFTER the commit the customer hears, the
 // cached balance goes (refund) and the owner gets `reviewResolved` (`<orderId>_<auditId>`): the
-// shared `effectsOf` plan with stable ids. Errors (plan §3 S9c):
+// shared `effectsOf` plan with stable ids. An order no TON transfer paid for is asked about at its
+// supplier, when the supplier named it (supplier-late-status.ts, D-108 (4)): a late "completed"
+// delivers it, a late final "failed / refunded" refunds it, anything else leaves it to the owner.
+// Errors (plan §3 S9c):
 // - StaleOrderStateError: another resolver won, a silent no-op;
 // - ReviewProofError / LivePayoutError / DeliveryNotProvenError / EvidenceChangedError: nothing was
 //   written, a warning with the code only, no alert (the order stays the owner's);
+// - SupplierRefundCapError: too many refunds on that supplier's word today, rolled back; the owner
+//   hears once per order (`supplierRefundLimit`), a later tick refunds it when there is room again;
 // - PurchaseEntryMissing / Mismatch: the money does not add up, `orderNoPurchase` (D-64 (6));
 // - GG001: a DB guard refused, `reconcileGuardRefused` (one per order and hour), never retried;
 // - Redis cannot lock: the step stops (fail-closed); anything else: logged, the next order goes on.
@@ -64,10 +71,12 @@ export class ReviewSweepStep implements ReconcileStep {
     @Inject(RECONCILE_ORDER_LOCK) private readonly lock: ReconcileOrderLock,
     @Inject(TON_HOT_WALLET_ADDRESS) private readonly wallet: TonHotWalletAddress,
     @Inject(TON_TIMING) private readonly timing: TonTiming,
+    private readonly supplier: SupplierLateStatus,
   ) {}
 
   async run(context: ReconcileContext): Promise<StepReport> {
     const tally = new StepTally(this.name);
+    this.supplier.beginTick();
     const page = await this.repository.reviewPage(this.cursor, RECONCILE_BATCH_LIMIT);
     this.cursor = page.length < RECONCILE_BATCH_LIMIT ? null : (page[page.length - 1] ?? null);
     for (const order of page) {
@@ -97,11 +106,18 @@ export class ReviewSweepStep implements ReconcileStep {
     const consumed = await this.remindConsumed(orderId, consumedTransferIds(attempts), context);
     const decision = decideReview(attempts, this.evidenceContext());
     switch (decision.kind) {
-      case 'SKIP':
+      case 'SKIP': {
+        const late =
+          decision.reason === 'NO_TRANSFER' ? await this.supplier.proofOf(orderId) : null;
+        if (late !== null) {
+          const to = late.status === 'COMPLETED' ? 'DELIVERED' : 'FAILED';
+          return this.resolve(orderId, { to, proof: late }, attempts, context);
+        }
         return {
           outcome: consumed ? 'consumedUnmatched' : `skip:${decision.reason}`,
           decided: false,
         };
+      }
       case 'ALERT_CONSUMED':
         return { outcome: 'consumedUnmatched', decided: false };
       // I-5 (S9f): a transfer found on the chain late is the owner's; its alert, never a proof.
@@ -182,6 +198,13 @@ export class ReviewSweepStep implements ReconcileStep {
     ) {
       this.logger.warn(`order ${orderId}: not resolved (${error.name})`);
       return { outcome: 'refused', decided: false };
+    }
+    if (error instanceof SupplierRefundCapError) {
+      this.logger.warn(
+        `order ${orderId}: not refunded, the daily cap of ${error.adapter} is used up`,
+      );
+      await this.notifier.alert('supplierRefundLimit', orderId);
+      return { outcome: 'refundCapped', decided: false };
     }
     if (error instanceof PurchaseEntryMissingError || error instanceof PurchaseEntryMismatchError) {
       this.logger.error(`order ${orderId}: the PURCHASE entry does not match (${error.name})`);

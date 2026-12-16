@@ -8,15 +8,18 @@ import type {
   PreparedFulfillment,
   SendResult,
 } from '../adapters/fulfillment-adapter';
+import { hasSupplierOrders } from '../adapters/supplier-orders';
 import { rewardCommitFailedLine, rewardCommitFailure } from '../rewards/reward-commit-failure';
 import { toAttemptJson } from './attempt-json';
 import { AttemptsRepository, type AttemptRow } from './attempts.repository';
 import { FulfillReviewer } from './fulfill-review';
 import { supplierNotSentProven } from './fulfill-steps';
+import { FulfillSupplierOrderRunner } from './fulfill-supplier-order.runner';
 import type { RunStep } from './fulfill-ton.runner';
 import { FULFILL_TIMING, type FulfillTiming } from './fulfill-tokens';
 import { FulfillmentNotifier } from './fulfillment-notifier';
 import { deliveredNotice } from './held-policy';
+import type { DriveStep } from './run-step';
 
 // The payout of a SENDING attempt through a supplier adapter (send -> confirm; rules/45 steps 6-7).
 // After the SENDING commit nothing here throws for "unknown": every outcome is a result.
@@ -28,6 +31,8 @@ import { deliveredNotice } from './held-policy';
 //   reference committed with SENDING; whatever is not a clear DELIVERED goes to NEEDS_REVIEW.
 // - the watch ends at TON_CONFIRM_TIMEOUT_MS after the attempt was committed (database clock):
 //   NEEDS_REVIEW (CONFIRM_TIMEOUT).
+// A supplier that gives its own order ids and has no idempotency key (`supplierOrders`, D-108) has
+// its own runner (fulfill-supplier-order.runner.ts); nothing below applies to it.
 
 @Injectable()
 export class FulfillSupplierRunner {
@@ -38,6 +43,7 @@ export class FulfillSupplierRunner {
     private readonly notifier: FulfillmentNotifier,
     private readonly reviewer: FulfillReviewer,
     @Inject(FULFILL_TIMING) private readonly timing: FulfillTiming,
+    private readonly supplierOrders: FulfillSupplierOrderRunner,
   ) {}
 
   async run(
@@ -45,7 +51,10 @@ export class FulfillSupplierRunner {
     attempt: AttemptRow,
     adapter: FulfillmentAdapter | null,
     prepared: PreparedFulfillment | null,
-  ): Promise<RunStep> {
+  ): Promise<DriveStep> {
+    if (adapter !== null && hasSupplierOrders(adapter)) {
+      return this.supplierOrders.run(context, attempt, adapter, prepared);
+    }
     const orderId = context.orderId;
     if (adapter === null || attempt.externalRef === null) {
       this.logger.error(`order ${orderId}: attempt ${attempt.id} cannot be followed here`);

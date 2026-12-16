@@ -4,6 +4,7 @@ import { Queue } from 'bullmq';
 import { Redis } from 'ioredis';
 import { RedisLockStore } from '../../../bank-feed/client/leader-lock';
 import { WorkerConfigModule } from '../../../config/config.module';
+import type { Env } from '../../../config/env';
 import { FulfillOrderProcessor } from '../../../fulfillment/fulfill-order.processor';
 import { OrderLock } from '../../../fulfillment/order-lock';
 import { PrismaModule } from '../../../infra/prisma/prisma.module';
@@ -80,6 +81,8 @@ export interface ReconcilerOptions {
   /** The order lock always grants: two reconcilers meet only at the database fence. */
   readonly grantingLock?: boolean;
   readonly witnesses?: readonly TonChainWitness[];
+  /** On top of the run's settings (a limit under test). */
+  readonly env?: Partial<Env>;
 }
 
 export function useReconcileE2e() {
@@ -122,7 +125,7 @@ export function useReconcileE2e() {
     let builder = overrideTon(
       Test.createTestingModule({
         imports: [
-          WorkerConfigModule.forRoot(t.env),
+          WorkerConfigModule.forRoot({ ...t.env, ...options.env }),
           PrismaModule,
           RedisModule,
           QueueModule.forRole('fulfillment'),

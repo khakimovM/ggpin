@@ -106,6 +106,7 @@ describe('a fresh attempt', () => {
       { send: () => Promise.resolve() },
       {},
       {},
+      { beforeNewOrder: () => null },
       {},
       {},
       new Set<string>(),

@@ -47,7 +47,7 @@ const UNKNOWN = '?';
  * the raw refId (our own id, from the worker) to look it up.
  *
  * refIds (worker ton-notices, docs/06 "S6 uchun"): needsReview / reviewResolved /
- * heldExpiredRefunded / orderNoPurchase = orderId (an abandoned fulfill-order job:
+ * heldExpiredRefunded / orderNoPurchase / supplierOrderRefunded / supplierRefundLimit = orderId (an abandoned fulfill-order job:
  * `<orderId>_abandoned`, so the plain id stays free for a later real review); held =
  * `<reason>_<hour>` and tonDailyLimit = the Tashkent day `yyyymmdd` (K6: grouped, about no order;
  * the text adds how many orders are HELD for that reason now);
@@ -113,8 +113,10 @@ export class FulfillmentAlertRenderer {
       case 'reviewResolved':
       case 'orderNoPurchase':
       case 'reconcileGuardRefused':
+      case 'supplierRefundLimit':
         return this.orderParams(refId);
       case 'heldExpiredRefunded':
+      case 'supplierOrderRefunded':
         return this.orderParams(refId, { withRefund: true });
       case 'held':
       case 'tonDailyLimit': {
