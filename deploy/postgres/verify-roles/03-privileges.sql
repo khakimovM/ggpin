@@ -33,7 +33,8 @@ DECLARE
     'FulfillmentAttempt|SIU|SIU|-',
     'FxRate|SI|SI|-',
     'LedgerEntry|SI|SI|SI',
-    'LoginRequest|SIU|-|-',
+    -- K15: the api deletes dead admin login rows a day after they expired (grants.sql).
+    'LoginRequest|SIUD|-|-',
     -- D-105: catalog pictures, insert-only (admin upload + public read).
     'MediaAsset|SI|-|-',
     'Order|SIU|SU|-',

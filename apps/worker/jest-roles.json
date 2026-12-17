@@ -1,5 +1,6 @@
 {
   "rootDir": "test",
+  "roots": ["<rootDir>", "<rootDir>/../../api/src/modules"],
   "testEnvironment": "node",
   "testRegex": ".*\\.roles-spec\\.ts$",
   "moduleFileExtensions": ["ts", "js", "json"],

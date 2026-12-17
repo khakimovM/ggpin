@@ -220,7 +220,8 @@ kodi + rol + pul amallarida qo‘shimcha kod); VPN bergan qatlam o‘rniga quyid
 - **Birinchi deploy** (SA L-5): 9-B dan oldin ochilgan sessiyalarda `userAgent = NULL`. User-Agent bog‘lanishi ularni birinchi
   so‘rovda tugatadi va har biri uchun bitta `adminSessionUaChanged` alerti keladi — kutilgan, adminlar qayta kiradi.
 - **Uzoq muddat tugagan admin login qatorlari** (24 soatdan eski, sessiya ochmagan) `start` vaqtida, 10 daqiqada ko‘pi bilan bir
-  marta o‘chiriladi; `USED`/`DENIED` qatorlar qoladi.
+  marta o‘chiriladi; `USED`/`DENIED` qatorlar qoladi. Buning uchun `ggpin_api` da shu jadvalga `DELETE` bor (`grants.sql`);
+  `AdminSession`, `WebSession` va `AuditLog` da `DELETE` yo‘q.
 - **Cookie va CORS** VPN’ga tayanmagan: `__Host-adm_session` (production), `HttpOnly`, `Secure`, `SameSite=Strict`, `Path=/`,
   `Domain` yo‘q; har yozuvda `X-CSRF-Token` va `Origin === ADMIN_URL`; `Sec-Fetch-*` tekshiruvi; admin CORS faqat `ADMIN_URL`;
   `X-Forwarded-For` faqat `TRUST_PROXY` dagi proxy’dan qabul qilinadi.

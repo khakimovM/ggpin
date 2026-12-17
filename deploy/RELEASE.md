@@ -285,3 +285,15 @@ Migratsiya `20261215100000_cost_snapshot_supplier_sku` (faqat qo‘shish) va `gg
 migratsiya va grants, 8-qadam — worker), qo‘lda deployda ham shu tartib shart. Huquq bo‘lmasa: Stars va Premium buyurtmalari ishlayveradi
 (worker TON buyurtmasida `Quote` ni o‘qimaydi), USDT (taʼminotchi) buyurtmasi esa yuklanmaydi va hech narsa yuborilmaydi. Migratsiya bo‘lmasa
 yangi worker va API narx qatorlarini o‘qiy olmaydi. Tekshiruv: `deploy/postgres/verify-roles/` (`Quote|id` va `Quote|costSnapshotId`).
+
+### Redis ACL: admin kirish himoyasi kalitlari (2026-12-17, K15 tuzatishi)
+
+`api` Redis foydalanuvchisiga to‘rtta naqsh qo‘shildi: `adm:login-fail:*`, `adm:login-cleanup`, `adm:session-ip:*`, `adm:alert:*`. Ular
+2026-12-10 dan beri yetishmagan, kod esa Redis xatosida ataylab ochiq qoladi: **10 ta xato koddan keyingi 30 daqiqalik admin qulfi
+production’da ishlamagan** (bitta koddagi 5 urinish chegarasi Postgres’da ishlagan).
+
+`adm:login-cleanup` ochilgach API muddati o‘tgan admin kirish qatorlarini o‘chira boshlaydi, shuning uchun shu relizda `ggpin_api` ga
+`LoginRequest` jadvalida `DELETE` ham berildi (`grants.sql`, migratsiya yo‘q). **Redis restart’i grants’dan keyin**, aks holda Postgres logida
+`permission denied` chiqadi va `preflight.sh --expect-running` FAIL beradi. Tartib — [vps/README-3.md](vps/README-3.md) B-1: reliz fayllari →
+1–3-bloklar (ACL fayli, restartsiz) → deploy (`grants.sql`) → 4–5-bloklar (restart, tekshirish). Kutilgan `diff` — aynan to‘rtta
+`> api ~adm:...` qatori; deploy oxiridagi preflight’da shu kalitlarning `ACL DRYRUN` FAIL’lari va bitta `ACL LOG` FAIL’i kutilgan (aniq ro‘yxat B-1 da), restart’dan keyin `fail=0`.

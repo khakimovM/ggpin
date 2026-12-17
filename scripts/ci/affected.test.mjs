@@ -64,8 +64,8 @@ test('a shared package selects everything built from it', () => {
   ]);
 });
 
-test('the production grants select the DB suite, the rest of deploy/ none', () => {
-  assert.deepEqual(suitesOf('deploy/postgres/grants.sql'), ['db']);
+test('the production grants select the DB and api suites, the rest of deploy/ none', () => {
+  assert.deepEqual(suitesOf('deploy/postgres/grants.sql'), ['api', 'db']);
   assert.deepEqual(suitesOf('deploy/vps/preflight.sh'), []);
 });
 

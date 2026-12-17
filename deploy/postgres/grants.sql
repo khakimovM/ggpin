@@ -112,6 +112,10 @@ REVOKE ALL ON ALL SEQUENCES IN SCHEMA public FROM PUBLIC, ggpin_api, ggpin_fulfi
 -- BankMessageOutcome (nothing in apps/api reads them).
 GRANT SELECT, INSERT, UPDATE ON "User", "Quote", "Order", "PaymentIntent", "Payment", "TopupCard",
   "WebSession", "LoginRequest" TO ggpin_api;
+-- LoginRequest rows are the one auth record the api deletes: dead admin login links and codes a day
+-- after they expired (K15, docs/10; deleteExpiredBefore in admin-login-request.repository.ts). The
+-- statement keeps USED and DENIED rows; the sessions themselves and AuditLog have no DELETE.
+GRANT DELETE ON "LoginRequest" TO ggpin_api;
 GRANT SELECT, INSERT ON "FxRate", "OrderEvent", "LedgerEntry", "AuditLog" TO ggpin_api;
 GRANT SELECT, UPDATE ON "FulfillmentAttempt", "PaymentReview" TO ggpin_api;
 -- The restore delivery of the ops CLI (order:deliver-after-restore, owner 2026-12-04, review B1)
