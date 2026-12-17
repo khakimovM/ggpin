@@ -54,6 +54,29 @@ describe('judgeLiveRate', () => {
     expect(judge('11400', [row('12500')], null, { downsideBps: null })).toEqual({ ok: true });
   });
 
+  it.each(['TON_USDT', 'TON_UZS'] as const)(
+    'D-116: %s may move 20% from every anchor of the window, not more, both ways',
+    (pair) => {
+      const ton = { pair, downsideBps: null, bounds: null };
+      const window = [row('100'), row('110')];
+      expect(judge('120', window, null, ton)).toEqual({ ok: true });
+      expect(judge('120.01', window, null, ton)).toEqual({ ok: false, cause: 'JUMP' });
+      expect(judge('88', window, null, ton)).toEqual({ ok: true }); // -20% of the high
+      expect(judge('87.99', window, null, ton)).toEqual({ ok: false, cause: 'JUMP' });
+      // The owner's row is an anchor too: 20% of it, whatever came after.
+      expect(judge('125', [row('110')], row('100', 'm'), ton)).toEqual({
+        ok: false,
+        cause: 'JUMP',
+      });
+    },
+  );
+
+  it('D-116: the incident of 2026-12-17 (0.6916 -> 0.769 in a day) is a legal TON move', () => {
+    const ton = { pair: 'TON_USDT' as const, downsideBps: null, bounds: { min: '0.5', max: '2' } };
+    const window = [row('0.6916360294117647'), row('0.759')];
+    expect(judge('0.769', window, null, ton)).toEqual({ ok: true });
+  });
+
   it('BOUNDS first, NOREF without anchors, the derived rate written without anchors', () => {
     expect(judge('30000', [row('12500')], null)).toEqual({ ok: false, cause: 'BOUNDS' });
     expect(judge('12500', [], null)).toEqual({ ok: false, cause: 'NOREF' });

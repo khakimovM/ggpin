@@ -167,7 +167,7 @@ export class LiveFxSync {
       references: { extremes, manual },
       firstAllowed: true,
       // Decision 1a: TON's moves are guarded by two sources and the divergence; the derived rate
-      // keeps the 10% rule and its parents' bounds, no DOWNSIDE.
+      // keeps its own JUMP rule and its parents' bounds, no DOWNSIDE.
       downsideBps: null,
     });
     if (verdict.ok) return rate;

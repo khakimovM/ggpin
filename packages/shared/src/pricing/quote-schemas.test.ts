@@ -3,6 +3,7 @@ import {
   FX_MAX_AGE_MS,
   COST_MAX_AGE_MS,
   FX_MAX_JUMP_BPS,
+  LIVE_FX_MAX_JUMP_BPS,
   MAX_CLOCK_SKEW_MS,
   PRICE_SYNC_EVERY_MS,
   PRICE_SYNC_JOBS,
@@ -289,6 +290,7 @@ describe('pricing constants', () => {
     expect(COST_MAX_AGE_MS).toBe(1_800_000);
     expect(PRICE_SYNC_EVERY_MS).toBe(300_000);
     expect(FX_MAX_JUMP_BPS).toBe(1000);
+    expect(LIVE_FX_MAX_JUMP_BPS).toEqual({ TON_USDT: 2000, USDT_UZS: 1000, TON_UZS: 2000 });
     expect(PRICE_SYNC_JOBS).toEqual({ FX: 'fx', COST: 'cost' });
     expect(MAX_CLOCK_SKEW_MS).toBe(60_000);
     // the skew allowance is small next to the freshness window it widens

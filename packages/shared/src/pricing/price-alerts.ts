@@ -29,7 +29,7 @@ export type PriceAlertScope = (typeof PRICE_ALERT_SCOPES)[number];
  * - DIVERGENCE: tonapi and Binance differ by more than FX_SOURCE_MAX_DIVERGENCE_BPS;
  * - BOUNDS: outside the configured absolute bounds (FX_*_MIN/MAX, the per-product cost bounds);
  * - DOWNSIDE: USDT_UZS more than FX_DOWNSIDE_MAX_BPS below the highest anchor (SA M2);
- * - JUMP: more than FX_MAX_JUMP_BPS away from a same-class row of the last 24 h (or the owner's
+ * - JUMP: more than LIVE_FX_MAX_JUMP_BPS away from a same-class row of the last 24 h (or the owner's
  *   newer `fx:set` rate), or from the previous cost snapshot;
  * - NOREF: no same-class row and no owner rate in the last 24 h: the owner anchors with `fx:set`;
  * - SKEW: the worker's clock and the database's differ by more than half MAX_CLOCK_SKEW_MS;

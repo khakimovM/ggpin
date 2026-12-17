@@ -1,4 +1,4 @@
-import { FX_MAX_JUMP_BPS, compareRates, rateMovedMoreThan, type FxPair } from '@repo/shared';
+import { LIVE_FX_MAX_JUMP_BPS, compareRates, rateMovedMoreThan, type FxPair } from '@repo/shared';
 import { rateWithin } from '../config/pricing-env';
 import type { FxReferences } from './live-price.repository';
 
@@ -28,13 +28,14 @@ export interface LiveFxCandidate {
  * (a) outside its configured bounds: BOUNDS;
  * the anchors: the lowest and the highest SAME-CLASS row of the window, PLUS the owner's `fx:set`
  *   row of the window when there is one (SA M1: the owner's rate always stays an anchor, so two
- *   10% steps after it cannot walk 21% away). Same class = the same live label (simulator,
+ *   legal steps after it cannot walk further than one). Same class = the same live label (simulator,
  *   fixtures and the other live label never count; D-35 (c)). The window starts at the owner's
  *   newer row (D-35 (e): that row is the owner's confirmation of a move);
  * SA M2: USDT_UZS (downsideBps set) more than downsideBps BELOW the highest anchor: DOWNSIDE
  *   (a too low rate sells below cost; the owner confirms a real fall with `fx:set`);
- * (b) more than FX_MAX_JUMP_BPS (10%) from any anchor: JUMP. Checking both extremes is checking
- *   every row of the window: ten 9% steps cannot walk a rate 90% away;
+ * (b) more than the pair's LIVE_FX_MAX_JUMP_BPS (TON_USDT and TON_UZS 20%, USDT_UZS 10%; D-116) from
+ *   any anchor: JUMP. Checking both extremes is checking every row of the window: many small steps
+ *   cannot walk a rate further than one step;
  * nothing to compare with in 24 h (the first live rate, or a source dead for a day): NOREF, the
  *   owner anchors with `fx:set` (docs/06 runbook). The derived TON_UZS is the exception
  *   (`firstAllowed`): its parents were each guarded already.
@@ -58,6 +59,7 @@ export function judgeLiveRate(candidate: LiveFxCandidate): LiveFxVerdict {
       return { ok: false, cause: 'DOWNSIDE' };
     }
   }
-  const jumped = anchors.some((row) => rateMovedMoreThan(pair, row.rate, rate, FX_MAX_JUMP_BPS));
+  const limit = LIVE_FX_MAX_JUMP_BPS[pair];
+  const jumped = anchors.some((row) => rateMovedMoreThan(pair, row.rate, rate, limit));
   return jumped ? { ok: false, cause: 'JUMP' } : { ok: true };
 }

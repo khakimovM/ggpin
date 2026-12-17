@@ -159,8 +159,8 @@ export class FragmentCostSource implements CostSource {
       latestAnchorCreatedAt(now),
     );
     if (previous === null) return null;
-    // The cost is the USD price over TON_USDT: a legal 10% TON_USDT drop is +11.1% here, so the
-    // limit is the one derived from FX_MAX_JUMP_BPS (1112 bps), not the same 10% (CR item 3).
+    // The cost is the USD price over TON_USDT: a legal 20% TON_USDT drop is +25% here, so the
+    // limit is the one derived from the live TON_USDT limit (2501 bps), not the same (CR item 3).
     return amountMovesMoreThan(previous.costMinor, line.costMinor, COST_MAX_JUMP_BPS)
       ? 'JUMP'
       : null;
