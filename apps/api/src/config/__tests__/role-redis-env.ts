@@ -12,9 +12,8 @@ export function buildRoleRedisEnv(user: 'api'): Env {
   if (!host || !port) {
     throw new Error('REDIS_ACL_HOST/PORT unset: run with `npm run test:roles -w worker`');
   }
-  const password = `${user}-pw-secret`;
-  return buildTestEnv({
-    LOG_LEVEL: 'silent',
-    REDIS_URL: `redis://${user}:${password}@${host}:${port}`,
-  });
+  const url = new URL(`redis://${host}:${port}`);
+  url.username = user;
+  url.password = `${user}-pw-secret`;
+  return buildTestEnv({ LOG_LEVEL: 'silent', REDIS_URL: url.toString() });
 }
