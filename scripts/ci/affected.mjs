@@ -22,8 +22,8 @@ const RULES = [
   [/^apps\/(web|admin)\/src\/.*\.test\.tsx?$/, []],
   [/^apps\/(api|worker)\/src\/.*(?<!\.e2e-spec)(?<=\.spec)\.ts$/, []],
   [/^packages\/[^/]+\/.*(?<!\.e2e)\.test\.tsx?$/, []],
-  // The DB e2e suite applies the production grants.
-  [/^deploy\/postgres\//, ['db']],
+  // The DB e2e suite applies the production grants, and so does the admin login one of the api.
+  [/^deploy\/postgres\//, ['api', 'db']],
   // Checked by the jobs that always run (roles, env names, preflight stubs) or only at release.
   [/^deploy\//, []],
   [/^\.github\/workflows\/(release|security)\.yml$/, []],

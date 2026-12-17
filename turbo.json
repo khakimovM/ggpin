@@ -54,6 +54,16 @@
       "dependsOn": ["^build"],
       "outputs": []
     },
+    "@repo/shared#test": {
+      "dependsOn": ["^build"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/deploy/env/redis-users.acl.example",
+        "$TURBO_ROOT$/apps/api/src/**/*.ts",
+        "$TURBO_ROOT$/apps/worker/src/**/*.ts"
+      ],
+      "outputs": []
+    },
     "test:e2e": {
       "dependsOn": ["^build"],
       "outputs": [],
