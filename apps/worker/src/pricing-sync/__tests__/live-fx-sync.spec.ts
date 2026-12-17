@@ -161,10 +161,10 @@ describe('live FX sync (K1, D-35)', () => {
     expect(alerts.raised).toEqual(['USDTUZS_NOREF', 'TONUSDT_NOREF']);
   });
 
-  it("(e) the owner's fx:set anchors the first live rate, within 10% only", async () => {
+  it("(e) the owner's fx:set anchors the first live rate, within 20% only", async () => {
     reads.add('TON_USDT', '3.2', MANUAL_FX_SOURCE, HOUR);
     reads.add('USDT_UZS', '12650', MANUAL_FX_SOURCE, HOUR);
-    expect((await sync.run(liveSource('3.6', '12700'), NOW)).written).toEqual(['USDT_UZS']);
+    expect((await sync.run(liveSource('3.9', '12700'), NOW)).written).toEqual(['USDT_UZS']);
     expect(alerts.raised).toEqual(['TONUSDT_JUMP']);
   });
 
@@ -172,8 +172,8 @@ describe('live FX sync (K1, D-35)', () => {
     reads.add('USDT_UZS', '12650', CBU, HOUR);
     reads.add('TON_USDT', '3.0', TON, 20 * HOUR);
     reads.add('TON_USDT', '3.25', TON, 10 * HOUR);
-    reads.add('TON_USDT', '3.29', TON, HOUR); // 3.32 is within 10% of 3.29, not of 3.0
-    expect((await sync.run(liveSource('3.32', '12700'), NOW)).skipped).toEqual(['TON_USDT']);
+    reads.add('TON_USDT', '3.5', TON, HOUR); // 3.62 is within 20% of 3.5, not of 3.0
+    expect((await sync.run(liveSource('3.62', '12700'), NOW)).skipped).toEqual(['TON_USDT']);
     expect(alerts.raised).toEqual(['TONUSDT_JUMP']);
   });
 
@@ -181,7 +181,7 @@ describe('live FX sync (K1, D-35)', () => {
     reads.add('USDT_UZS', '12650', CBU, HOUR);
     reads.add('TON_USDT', '3.0', TON, 24 * HOUR + 1);
     reads.add('TON_USDT', '3.25', TON, HOUR);
-    expect((await sync.run(liveSource('3.32', '12700'), NOW)).written).toContain('TON_USDT');
+    expect((await sync.run(liveSource('3.62', '12700'), NOW)).written).toContain('TON_USDT');
   });
 
   it('(c) rows of another class are no reference: simulator, fixtures, the other live label', async () => {
@@ -212,8 +212,8 @@ describe('live FX sync (K1, D-35)', () => {
     const ton = reads.add('TON_USDT', '3.2', TON, HOUR);
     const usdt = reads.add('USDT_UZS', '12650', CBU, HOUR);
     reads.add('TON_UZS', '40480', derivedFxSource(ton.id, usdt.id), HOUR);
-    // +9.4% and +5.3%: each parent passes, the product moves 15.2% and is refused.
-    const result = await sync.run(liveSource('3.5', '13320'), NOW);
+    // +18.75% and +5.3%: each parent passes, the product moves 25% and is refused.
+    const result = await sync.run(liveSource('3.8', '13320'), NOW);
     expect(result.written).toEqual(['USDT_UZS', 'TON_USDT']);
     expect(alerts.raised).toEqual(['TONUZS_JUMP']);
   });
@@ -227,14 +227,23 @@ describe('live FX sync (K1, D-35)', () => {
     expect(alerts.raised).toEqual([]);
   });
 
-  it('decision 1a: the derived TON_UZS keeps the 10% JUMP rule', async () => {
+  it('decision 1a: the derived TON_UZS keeps its own JUMP rule', async () => {
     const ton = reads.add('TON_USDT', '3.2', TON, HOUR);
     const usdt = reads.add('USDT_UZS', '12650', CBU, HOUR);
     reads.add('TON_UZS', '40480', derivedFxSource(ton.id, usdt.id), HOUR);
-    // TON -9% and USDT_UZS -2.5%: each passes, the product falls 11.3%.
-    const result = await sync.run(liveSource('2.912', '12333.75'), NOW);
+    // TON -19% and USDT_UZS -2.5%: each passes, the product falls 21%.
+    const result = await sync.run(liveSource('2.592', '12333.75'), NOW);
     expect(result.written).toEqual(['USDT_UZS', 'TON_USDT']);
     expect(alerts.raised).toEqual(['TONUZS_JUMP']);
+  });
+
+  it('D-116: TON 15% up in a day is written with its derived TON_UZS, nothing is alerted', async () => {
+    const ton = reads.add('TON_USDT', '3.2', TON, HOUR);
+    const usdt = reads.add('USDT_UZS', '12650', CBU, HOUR);
+    reads.add('TON_UZS', '40480', derivedFxSource(ton.id, usdt.id), HOUR);
+    const result = await sync.run(liveSource('3.68', '12650'), NOW);
+    expect(result.written).toEqual(['USDT_UZS', 'TON_USDT', 'TON_UZS']);
+    expect(alerts.raised).toEqual([]);
   });
 
   it('decision 1d: USDT_UZS 4% down is DOWNSIDE until the owner confirms it with fx:set', async () => {

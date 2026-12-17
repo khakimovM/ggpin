@@ -2,7 +2,7 @@
 // module (.claude/rules/40-domain-money.md): rates are decimal strings and are compared only as
 // BigInts, never as floats.
 import { FX_PAIRS, MoneyError, convertPair, mulDiv, percentOf, type FxPair } from './money';
-import { FX_MAX_JUMP_BPS } from './pricing/pricing-constants';
+import { LIVE_FX_MAX_JUMP_BPS } from './pricing/pricing-constants';
 
 // Both rates convert the same reference amount of the pair's base currency into the quote
 // currency. 10^30 minor units keep the result exact for every stored pair and every rate with up
@@ -77,10 +77,11 @@ export function inverseJumpLimitBps(rateMaxJumpBps: number): number {
 }
 
 /**
- * The live Fragment cost's JUMP limit (D-35 (f)), derived from the FX jump limit because the cost
- * is the USD price over TON_USDT: 1112 bps for FX_MAX_JUMP_BPS = 1000.
+ * The live Fragment cost's JUMP limit (D-35 (f)), derived from the live TON_USDT limit because
+ * the cost is the USD price over TON_USDT: a legal 20% drop is +25% here. One bps more
+ * (2501): 2000 converts exactly, and the cost itself is rounded up to a whole nanoTON.
  */
-export const COST_MAX_JUMP_BPS = inverseJumpLimitBps(FX_MAX_JUMP_BPS);
+export const COST_MAX_JUMP_BPS = inverseJumpLimitBps(LIVE_FX_MAX_JUMP_BPS.TON_USDT) + 1;
 
 /**
  * True when `next` is more than `maxJumpBps` away from `previous` (minor units), in either

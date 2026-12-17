@@ -79,14 +79,14 @@ describe('live Fragment cost on the real database (K2)', () => {
         source: 'live:fragment-usd:15000',
       },
     ]);
-    // +23.9% from the previous snapshot: more than COST_MAX_JUMP_BPS (1112), refused.
+    // +31.2% from the previous snapshot: more than COST_MAX_JUMP_BPS (2501), refused.
     const previous = await prisma.costSnapshot.create({
       data: {
         productId: h.fixtures().starsId,
         adapter: 'FRAGMENT',
         currency: 'TON',
         basisQuantity: 1,
-        costMinor: 9_000_000n,
+        costMinor: 8_500_000n,
         source: 'live:fragment-usd:15000',
       },
     });
