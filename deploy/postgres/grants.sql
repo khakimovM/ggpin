@@ -124,6 +124,10 @@ GRANT SELECT, UPDATE ON "FulfillmentAttempt", "PaymentReview" TO ggpin_api;
 GRANT INSERT ON "FulfillmentAttempt" TO ggpin_api;
 GRANT SELECT ON "Category", "Product", "Sku", "Voucher", "CostSnapshot", "TonTransfer",
   "WalletSnapshot", "BankMessage", "BankMessageText", "ProductRoute" TO ggpin_api;
+-- Voucher (D-115): the api opens a bought gift-card code for the owner of its order, stamps
+-- "revealedAt" once, and an admin marks a bad code INVALID. Never INSERT (only the worker buys),
+-- never the code, its hash, its key version or its links (ggpin_voucher_guard refuses them too).
+GRANT UPDATE ("status", "revealedAt", "updatedAt") ON "Voucher" TO ggpin_api;
 -- Wallet: created with the user; locked FOR UPDATE by lockWallet (UPDATE on one harmless column).
 GRANT SELECT, INSERT ON "Wallet" TO ggpin_api;
 GRANT UPDATE ("createdAt") ON "Wallet" TO ggpin_api;
@@ -195,6 +199,9 @@ GRANT SELECT, INSERT ON "OrderEvent", "WalletSnapshot", "CostSnapshot", "FxRate"
 -- Order_status_guard reads Quote only in its INSERT branch, and only the api inserts orders.
 GRANT SELECT ("id", "costSnapshotId") ON "Quote" TO ggpin_fulfillment;
 GRANT SELECT ON "Product", "Sku", "ProductRoute" TO ggpin_fulfillment;
+-- Voucher (D-115): the worker stores the code it bought, once (INSERT), and reads it back; the
+-- commit check of a VOUCHER order's DELIVERED reads it too. Never UPDATE or DELETE.
+GRANT SELECT, INSERT ON "Voucher" TO ggpin_fulfillment;
 GRANT SELECT ON "Wallet" TO ggpin_fulfillment;
 GRANT UPDATE ("createdAt") ON "Wallet" TO ggpin_fulfillment;
 -- Phase 10 (D-79): the worker's deliveries (fulfill-order, TON outcomes, the order reconciler) grant

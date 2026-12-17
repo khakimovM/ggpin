@@ -3,6 +3,7 @@ import { expectCheck, expectGuard } from './check-helpers';
 import { db } from './client';
 import { createOrder, createUser } from './factories';
 import { walkTo } from './order-fixtures';
+import { cardOrder, soldVoucher } from './voucher-fixtures';
 
 const createAdmin = () =>
   db.adminUser.create({ data: { telegramId: 42n, name: 'a', role: 'OWNER' } });
@@ -175,14 +176,10 @@ describe('catalog, promo and misc families', () => {
   });
 
   it('Voucher cost and WalletSnapshot balances cannot be negative', async () => {
-    const order = await createOrder(await createUser());
-    const sku = await db.sku.create({
-      data: { productId: order.productId, labelUz: 'a', labelRu: 'b', quantity: 1, markupBps: 0 },
-    });
+    // A sealed code of its own order: the row guard (D-115) runs before the CHECK.
+    const card = await cardOrder();
     await expectCheck(
-      db.voucher.create({
-        data: { skuId: sku.id, codeEnc: 'x', codeHash: 'vh', costMicroUsdt: 0n },
-      }),
+      db.voucher.create({ data: soldVoucher(card, { costMicroUsdt: 0n }) }),
       'Voucher_cost_check',
     );
     await expectCheck(

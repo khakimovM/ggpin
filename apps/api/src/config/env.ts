@@ -18,6 +18,7 @@ import { topupEnvProblems, topupTuningProblems, topupTuningShape } from './topup
 import { tonWalletEnvShape } from './hot-wallet-env';
 import { telegramIdList } from './telegram-id-list';
 import { parseTrustedProxies } from './trust-proxy';
+import { voucherKeySource, type VoucherKeyConfig } from './voucher-key-env';
 import { watchdogShape } from './watchdog-env';
 
 // Strict booleans: "yes", "1", "TRUE" are errors, not silently false.
@@ -197,7 +198,7 @@ const EnvSchema = z
     }
   });
 
-export type Env = Readonly<z.infer<typeof EnvSchema>>;
+export type Env = Readonly<z.infer<typeof EnvSchema> & VoucherKeyConfig>;
 
 // Carries every problem at once so an operator fixes the env in one pass. Messages name the
 // variable and the reason, never the value (values may be secrets).
@@ -235,7 +236,8 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
   problems.push(...databaseUrlProblems(clean));
   problems.push(...duplicateSecretProblems(clean));
   problems.push(...telegramModeProblems(clean));
-  problems.push(...betaEnvProblems(clean));
+  const voucher = voucherKeySource(clean);
+  problems.push(...betaEnvProblems(clean), ...voucher.problems);
   let productionReported: readonly string[] = [];
 
   if (clean.NODE_ENV === 'production') {
@@ -280,7 +282,7 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
   problems.push(...placeholderSecretProblems(clean).filter((p) => !named.has(p.split(':')[0])));
 
   if (!parsed.success || problems.length > 0) throw new EnvValidationError(problems);
-  return Object.freeze(parsed.data);
+  return Object.freeze({ ...parsed.data, ...voucher.config });
 }
 
 /**

@@ -54,6 +54,18 @@ export const AUDIT_VISIBLE_KEYS = Object.freeze([
   'expiredLoginCodes',
 ]);
 
+/**
+ * Gift cards (D-115): a code, its pin, its one-time link and the objects that hold them, also as one
+ * lower-case word (`pincode`), which the `code` and `pin` word rules miss. `voucher` is hidden
+ * whole: it may be the bare code. `voucherId` and `giftCardId` stay visible.
+ */
+const GIFT_CARD_KEYS: readonly string[] = (
+  'voucher giftCard codes codeEnc voucherCode giftCode giftCardCode cardCode redeemCode redemptionCode ' +
+  'activationCode claimCode promoCode steamCode pinCode cardPin voucherPin cdKey serial redeemUrl'
+)
+  .split(' ')
+  .flatMap((key) => [key, `${key}s`]);
+
 /** Hidden by their whole (normalised) name. */
 export const AUDIT_SECRET_KEYS = Object.freeze([
   // card data
@@ -70,6 +82,7 @@ export const AUDIT_SECRET_KEYS = Object.freeze([
   'bonusCode',
   'promoCode',
   'discountCode',
+  ...GIFT_CARD_KEYS,
   // keys and secrets
   'mnemonic',
   'seed',

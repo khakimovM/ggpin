@@ -2,7 +2,12 @@
 // sends value out (TON wallet, Fragment, suppliers) and `bankfeed` takes value in (the bank-feed
 // Telegram session, the P2P matcher). `all` is both in one process, for dev and tests only.
 // Names, never values; nothing here reads `process.env`.
-import { isBlank, isWalletMaterialName, isWorkerOnlySecretName } from './env-secrets';
+import {
+  VOUCHER_SHARED_SECRETS,
+  isBlank,
+  isWalletMaterialName,
+  isWorkerOnlySecretName,
+} from './env-secrets';
 import { BANKFEED_PROCESS_HEARTBEAT_KEY, WORKER_HEARTBEAT_KEY } from './health';
 
 export const WORKER_ROLES = ['fulfillment', 'bankfeed', 'all'] as const;
@@ -33,6 +38,7 @@ export const FULFILLMENT_ROLE_SECRETS = [
   'BUYPIN_API_KEY_FILE',
   'BUYPIN_COST_SURCHARGE_BPS',
   'BUYPIN_MIN_BALANCE_MICRO_USDT',
+  'VOUCHER_HASH_KEY_FILE',
 ] as const;
 
 /**
@@ -70,6 +76,8 @@ function belongsElsewhere(role: Exclude<WorkerRole, 'all'>, name: string): boole
   // new supplier key forgotten in the lists is still refused); wallet material under any name.
   return (
     (FULFILLMENT_ROLE_SECRETS as readonly string[]).includes(upper) ||
+    // Shared with the api, so it is in neither list above; the bank feed has no use for it.
+    (VOUCHER_SHARED_SECRETS as readonly string[]).includes(upper) ||
     isWalletMaterialName(upper) ||
     (!bankFeedName && isWorkerOnlySecretName(upper))
   );

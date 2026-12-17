@@ -33,15 +33,17 @@ K="$C -f /opt/ggpin/compose.prod.yml -f /opt/ggpin/vps/compose.keytool.yml"   # 
 
 ## 1. Docker secret fayllari (`/etc/ggpin/secrets/`)
 
-| Fayl                       | Konteyner | Egasi, mode        | Yaratish                                                                  | Almashtirish        | Oflayn zaxira                                                     |
-| -------------------------- | --------- | ------------------ | ------------------------------------------------------------------------- | ------------------- | ----------------------------------------------------------------- |
-| `wallet_enc_key`           | worker    | `10003:10003` 0400 | 1-buyruq                                                                  | 4.1                 | Shart emas: tiklash yo‘li — qog‘ozdagi ibora (D-71) + yangi kalit |
-| `fragment_session_enc_key` | worker    | `10003:10003` 0400 | 1-buyruq                                                                  | 4.2                 | Shart emas: yangi kalit + Fragment sessiyasini qayta import       |
-| `ton_witness_api_key`      | worker    | `10003:10003` 0400 | 1-buyruq (placeholder), haqiqiy: [SECRETS-TONAPI.md](SECRETS-TONAPI.md) 3 | SECRETS-TONAPI.md 4 | Shart emas: TON Console’da yangi kalit                            |
-| `buypin_api_key`           | worker    | `10003:10003` 0400 | [SECRETS-BUYPIN.md](SECRETS-BUYPIN.md) 2; bo‘lmasligi mumkin (`off`)      | SECRETS-BUYPIN.md 6 | Shart emas: BuyPin kabinetida yangi kalit                         |
-| `bank_feed_enc_key`        | bankfeed  | `10004:10004` 0400 | 1-buyruq                                                                  | 4.3                 | To‘plamda (5-bo‘lim); yo‘qolsa — yangi login (runbook 1)          |
-| `postgres_password`        | postgres  | `70:70` 0400       | 1-buyruq                                                                  | kerak emas          | Shart emas (pastga qarang)                                        |
-| `redis_users.acl`          | redis     | `999:999` 0400     | README-3 3-qadam                                                          | 4.5                 | Parol fayllaridan qayta yasaladi                                  |
+| Fayl                                  | Konteyner | Egasi, mode        | Yaratish                                                                         | Almashtirish         | Oflayn zaxira                                                     |
+| ------------------------------------- | --------- | ------------------ | -------------------------------------------------------------------------------- | -------------------- | ----------------------------------------------------------------- |
+| `wallet_enc_key`                      | worker    | `10003:10003` 0400 | 1-buyruq                                                                         | 4.1                  | Shart emas: tiklash yo‘li — qog‘ozdagi ibora (D-71) + yangi kalit |
+| `fragment_session_enc_key`            | worker    | `10003:10003` 0400 | 1-buyruq                                                                         | 4.2                  | Shart emas: yangi kalit + Fragment sessiyasini qayta import       |
+| `ton_witness_api_key`                 | worker    | `10003:10003` 0400 | 1-buyruq (placeholder), haqiqiy: [SECRETS-TONAPI.md](SECRETS-TONAPI.md) 3        | SECRETS-TONAPI.md 4  | Shart emas: TON Console’da yangi kalit                            |
+| `buypin_api_key`                      | worker    | `10003:10003` 0400 | [SECRETS-BUYPIN.md](SECRETS-BUYPIN.md) 2; bo‘lmasligi mumkin (`off`)             | SECRETS-BUYPIN.md 6  | Shart emas: BuyPin kabinetida yangi kalit                         |
+| `voucher_enc_key`, `voucher_hash_key` | worker    | `10003:10003` 0400 | [SECRETS-VOUCHER.md](SECRETS-VOUCHER.md) 1; bo‘lmasligi mumkin (kartalar o‘chiq) | SECRETS-VOUCHER.md 3 | **Shart:** yo‘qolsa sotilgan kodlar ochilmaydi                    |
+| `voucher_enc_key_api`                 | api       | `10001:10001` 0400 | SECRETS-VOUCHER.md 1 (`voucher_enc_key` nusxasi)                                 | SECRETS-VOUCHER.md 3 | Asl nusxaniki yetadi                                              |
+| `bank_feed_enc_key`                   | bankfeed  | `10004:10004` 0400 | 1-buyruq                                                                         | 4.3                  | To‘plamda (5-bo‘lim); yo‘qolsa — yangi login (runbook 1)          |
+| `postgres_password`                   | postgres  | `70:70` 0400       | 1-buyruq                                                                         | kerak emas           | Shart emas (pastga qarang)                                        |
+| `redis_users.acl`                     | redis     | `999:999` 0400     | README-3 3-qadam                                                                 | 4.5                  | Parol fayllaridan qayta yasaladi                                  |
 
 1-buyruq — kalit faylga to‘g‘ridan-to‘g‘ri, ekransiz (32 tasodifiy bayt, base64; hamma kalit **har xil** bo‘lishi shart — worker bir xil
 kalitni rad etadi). Har fayl **faqat YO‘Q bo‘lsa** yaratiladi, tekshiruv va yozuv bitta root jarayonida (SA S-1): mavjudi — `bor, tegilmadi`;
@@ -178,6 +180,7 @@ passphrase bilan ochiladi (5). To‘plamda `/etc/ggpin` ning **hammasi** bor, sh
 - **Backup (B2 + restic):** B2 konsolida VPS kaliti va bucket’ning boshqa kalitlari o‘chiriladi, yangi kalit → `backup_s3_credentials`.
   `restic_password` ni almashtirish **yetmaydi** (master kalit o‘zgarmaydi): yangi repozitoriy (`init --from-repo` va `copy`) — aynan B2.md 5-bo‘lim.
 - **`backup_pgpass`** (`ggpin_backup` roli paroli): `deploy/backup/RESTORE.md` dagi tartib bilan yangi parol, keyin `$C up -d backup`.
+- **Sovg‘a kartasi kalitlari** (D-115, ulangan bo‘lsa): `voucher_enc_key` ga yangi versiya (SECRETS-VOUCHER.md 3); eski kodlar ochilgan hisoblanadi. `voucher_hash_key` almashmaydi.
 - **ops bot:** BotFather → ops bot → `/revoke`, yangi token → `ops_bot_token` (10006), `$C up -d --force-recreate --no-deps monitor`.
 - **Dead-man URL’lari:** Healthchecks.io’da ikkala check uchun yangi ping URL (eskisini o‘chirish) → `deadman_host_url` (10006),
   `deadman_backup_url` (70); monitor va backup qayta yaratiladi. Eski URL bilan begona «tirik» signal yubora olmasin.

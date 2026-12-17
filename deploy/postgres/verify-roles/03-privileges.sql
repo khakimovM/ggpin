@@ -51,7 +51,7 @@ DECLARE
     'TonTransfer|S|SIU|-',
     'TopupCard|SIU|-|S',
     'User|SIU|-|-',
-    'Voucher|S|-|-',
+    'Voucher|S|SI|-',
     'Wallet|SI|S|S',
     'WalletSnapshot|S|SI|-',
     'WebSession|SIU|-|-'];
@@ -138,6 +138,10 @@ DECLARE
     'Banner|sortOrder|ggpin_api|UPDATE',
     'Banner|isActive|ggpin_api|UPDATE',
     'Banner|updatedAt|ggpin_api|UPDATE',
+    -- D-115: the reveal stamp and the INVALID mark of a gift-card code (grants.sql).
+    'Voucher|status|ggpin_api|UPDATE',
+    'Voucher|revealedAt|ggpin_api|UPDATE',
+    'Voucher|updatedAt|ggpin_api|UPDATE',
     'TopupCard|status|ggpin_bankfeed|UPDATE',
     'TopupCard|verifiedAt|ggpin_bankfeed|UPDATE',
     'TopupCard|retiredAt|ggpin_bankfeed|UPDATE',

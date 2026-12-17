@@ -54,6 +54,7 @@ DECLARE
     'Order|Order_review_audit_check|ggpin_order_review_audit_check',
     'Order|Order_special_transfer_check|ggpin_order_special_transfer_check',
     'Order|Order_status_guard|ggpin_order_status_guard',
+    'Order|Order_voucher_delivered_check|ggpin_order_voucher_delivered_check',
     'Order|Order_delivered_reward_check|ggpin_order_delivered_reward_check',
     'Order|Order_discount_code_check|ggpin_order_discount_code_check',
     'OrderEvent|OrderEvent_append_only|ggpin_forbid_mutation',
@@ -70,7 +71,9 @@ DECLARE
     'TonTransfer|TonTransfer_guard|ggpin_ton_transfer_guard',
     'TonTransfer|TonTransfer_no_delete|ggpin_forbid_delete_guard',
     'TopupCard|TopupCard_identity_immutable|ggpin_topup_card_identity_guard',
-    'User|User_referrer_write_once|ggpin_user_referrer_guard'];
+    'User|User_referrer_write_once|ggpin_user_referrer_guard',
+    'Voucher|Voucher_guard|ggpin_voucher_guard',
+    'Voucher|Voucher_no_delete|ggpin_forbid_delete_guard'];
   -- The only search_path a public function may run with (migrations 10-12; ALTER FUNCTION in 10).
   pinned_path CONSTANT text := 'search_path=public, pg_temp';
   -- md5(prosrc) of ggpin_payment_card_cap_check (migration p11_ledger_links, rounds 6-7).
