@@ -75,6 +75,18 @@ describe('ProductImage', () => {
     expect(getByRole('img', { name: 'Steam' })).toBeInTheDocument();
   });
 
+  it('fallback "none": a named picture, and nothing at all when it fails', () => {
+    const { container } = render(
+      <ProductImage src="/media/a.jpg" alt="Steam" sizes="50vw" fallback="none" priority />,
+    );
+    const image = container.querySelector('img');
+    expect(image).toHaveAttribute('alt', 'Steam');
+    expect(image).toHaveAttribute('fetchpriority', 'high');
+    expect(image).not.toHaveAttribute('loading', 'lazy');
+    if (image) fireEvent.error(image);
+    expect(container).toBeEmptyDOMElement();
+  });
+
   it('decorative: an empty alt with a picture, nothing at all without one', () => {
     const withPicture = render(
       <ProductImage src="/assets/a.svg" alt="Steam" sizes="64px" decorative />,

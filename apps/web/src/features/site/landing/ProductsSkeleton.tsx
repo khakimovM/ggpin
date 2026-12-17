@@ -1,5 +1,6 @@
 import { cn } from '@repo/ui';
 import type { ReactNode } from 'react';
+import { COMING_SOON, LAUNCH_PRODUCTS } from './coming-soon';
 import { PRODUCT_GRID } from './landing-styles';
 
 // A grid-shaped placeholder while the catalog is read (the Suspense fallback of the products
@@ -18,7 +19,8 @@ export function Block({ className, children }: { className: string; children?: R
   );
 }
 
-export const SKELETON_TILES = 6;
+/** As many tiles as the block usually ends with: the launch products and the announced ones. */
+export const SKELETON_TILES = LAUNCH_PRODUCTS.length + COMING_SOON.length;
 
 export function ProductsSkeleton({
   label,

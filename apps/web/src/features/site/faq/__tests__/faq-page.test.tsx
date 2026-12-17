@@ -63,7 +63,9 @@ describe('the questions of the FAQ page (landing + help screen, each once)', () 
     '%s: no question twice, no placeholder left, the brand from the brand module',
     async (locale) => {
       const items = await getFaqPageItems(locale);
-      expect(items).toHaveLength(8);
+      expect(items).toHaveLength(9);
+      // What the shop is comes first: the answer to a search for the brand.
+      expect(items[0]?.question).toContain(BRAND.name);
       const questions = items.map((item) => item.question.trim().toLowerCase());
       expect(new Set(questions).size).toBe(questions.length);
       for (const item of items) {
@@ -84,7 +86,7 @@ describe.each(['uz', 'ru'] as const)('the FAQ page (%s)', (locale) => {
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(copy.meta.faq.title);
     expect(screen.getByText(copy.faq.lead)).toBeInTheDocument();
     const items = container.querySelectorAll('main details');
-    expect(items).toHaveLength(8);
+    expect(items).toHaveLength(9);
     expect(items[0]).toHaveAttribute('open');
     expect(items[1]).not.toHaveAttribute('open');
     // Its own group: the landing's accordion and this one never close each other.

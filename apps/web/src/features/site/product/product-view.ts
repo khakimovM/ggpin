@@ -13,7 +13,9 @@ export type ProductPageState =
   /** The catalog could not be used: no price, no package list, the way to the store stays. */
   | 'unavailable'
   /** The catalog says the product does not exist (any more): "Hozircha mavjud emas", no way to buy. */
-  | 'not-found';
+  | 'not-found'
+  /** A game the owner has not switched on (the catalog does not know it): "Tez orada", no way to buy. */
+  | 'soon';
 
 export interface ProductPackage {
   id: string;
@@ -43,7 +45,7 @@ const priceOrNull = (tiyin: string | null): string | null =>
 export function buildProductView(lookup: SiteProductLookup, seo: SeoProduct): ProductView {
   if (lookup.status === 'not-found') {
     return {
-      state: 'not-found',
+      state: seo.packs === undefined ? 'not-found' : 'soon',
       auto: false,
       regionBadge: null,
       packages: [],
@@ -86,9 +88,12 @@ export type ProductFact =
   | { kind: 'min'; quantity: number }
   | { kind: 'plans'; count: number }
   | { kind: 'delivery' }
-  | { kind: 'recipient' };
+  | { kind: 'recipient' }
+  | { kind: 'currency' }
+  | { kind: 'packs'; count: number }
+  | { kind: 'gameId' };
 
-function factOf(kind: FactKind, view: ProductView): ProductFact | null {
+function factOf(kind: FactKind, view: ProductView, seo: SeoProduct): ProductFact | null {
   switch (kind) {
     case 'unitPrice':
       return view.unitPriceTiyin === null ? null : { kind, tiyin: view.unitPriceTiyin };
@@ -98,7 +103,14 @@ function factOf(kind: FactKind, view: ProductView): ProductFact | null {
       return view.packages.length === 0 ? null : { kind, count: view.packages.length };
     case 'delivery':
       return view.auto ? { kind } : null;
+    case 'packs': {
+      // On sale, the API's packs; before that, the announced ones.
+      const count = view.state === 'soon' ? seo.packages : view.packages.length;
+      return count === 0 ? null : { kind, count };
+    }
     case 'recipient':
+    case 'currency':
+    case 'gameId':
       return { kind };
   }
 }
@@ -111,7 +123,7 @@ function factOf(kind: FactKind, view: ProductView): ProductFact | null {
 export function productFacts(view: ProductView, seo: SeoProduct): ProductFact[] {
   if (view.state === 'not-found') return [];
   return seo.facts.flatMap((kind) => {
-    const fact = factOf(kind, view);
+    const fact = factOf(kind, view, seo);
     return fact === null ? [] : [fact];
   });
 }

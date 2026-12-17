@@ -2,6 +2,7 @@ import { BRAND, DEFAULT_LOCALE, LOCALES, type Locale } from '@repo/shared';
 import type { Metadata } from 'next';
 import { env } from '../../../env';
 import { localizedPath } from '../../../i18n/paths';
+import { ogCardPath, OG_SIZE, type OgCardName } from '../og/og-path';
 
 // Metadata of a marketing page, built in one place so that every page gets the same canonical,
 // hreflang and Open Graph rules. The URLs are absolute: crawlers and link previews do not resolve
@@ -27,8 +28,8 @@ export interface PageMetadataInput {
   /** The title already names the brand: do not add the layout's " — ggpin". */
   titleAbsolute?: boolean;
   description?: string;
-  /** Path (`/og/stars.png`) or full URL of the share image; no image tag when absent. */
-  ogImage?: string;
+  /** Whose share picture the page has (og/og-path.ts); the site's own (`home`) when not given. */
+  ogCard?: OgCardName;
   /** A page that exists but must not be indexed (a draft legal text). */
   noindex?: boolean;
 }
@@ -51,15 +52,28 @@ export function pageUrl(siteUrl: string, locale: Locale, path: string): string {
   return local === '/' ? siteUrl : `${siteUrl}${local}`;
 }
 
+/**
+ * The texts of the pages hold "1–2" together with word joiners (U+2060). In a search result or a
+ * link preview they do nothing useful and may show as a box, so they never reach the metadata.
+ */
+const withoutJoiners = (text: string | undefined): string | undefined =>
+  text?.replaceAll('\u2060', '');
+
 export function pageMetadata(
   input: PageMetadataInput,
   siteUrl: string = env.NEXT_PUBLIC_SITE_URL,
 ): Metadata {
-  const { locale, title, titleAbsolute = false, description, ogImage, noindex = false } = input;
+  const { locale, title, titleAbsolute = false, ogCard = 'home', noindex = false } = input;
+  const description = withoutJoiners(input.description);
   const absolute = (loc: Locale) => pageUrl(siteUrl, loc, input.path);
   const url = absolute(locale);
   const ogTitle = titleAbsolute ? title : `${title}${TITLE_SEPARATOR}${BRAND.name}`;
-  const image = ogImage === undefined ? undefined : new URL(ogImage, `${siteUrl}/`).toString();
+  const image = {
+    url: `${siteUrl}${ogCardPath(ogCard, locale)}`,
+    ...OG_SIZE,
+    type: 'image/png',
+    alt: ogTitle,
+  };
 
   return {
     title: titleAbsolute ? { absolute: title } : title,
@@ -80,13 +94,13 @@ export function pageMetadata(
       url,
       locale: OG_LOCALE[locale],
       alternateLocale: LOCALES.filter((loc) => loc !== locale).map((loc) => OG_LOCALE[loc]),
-      ...(image === undefined ? {} : { images: [{ url: image }] }),
+      images: [image],
     },
     twitter: {
       card: 'summary_large_image',
       title: ogTitle,
       ...(description === undefined ? {} : { description }),
-      ...(image === undefined ? {} : { images: [image] }),
+      images: [{ url: image.url, alt: image.alt }],
     },
   };
 }

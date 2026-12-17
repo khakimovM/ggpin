@@ -3,7 +3,7 @@ import { getTranslations } from 'next-intl/server';
 import type { LandingFaqId } from '../landing/faq-items';
 import type { FaqItem } from './FaqAccordion';
 
-// The questions of the FAQ page (P8-Q9): the landing's five (`site.faq.items`) and the help
+// The questions of the FAQ page (P8-Q9): the landing's six (`site.faq.items`) and the help
 // screen's six (`account.help.faq`), each question asked once. Only texts the owner has already
 // approved are used, so the page makes no new promise. Where the two ask the same thing, the
 // landing's wording is kept: it is the newer text, written for the website.
@@ -23,8 +23,9 @@ export const HELP_ASKED_ON_LANDING: Readonly<Partial<Record<HelpFaqId, LandingFa
   '3': '3',
 };
 
-/** The order on the page: the order itself, then the money, then the extras. */
+/** The order on the page: what the shop is, the order itself, then the money, then the extras. */
 export const FAQ_PAGE: readonly FaqSource[] = [
+  { from: 'landing', id: '6' },
   { from: 'landing', id: '1' },
   { from: 'landing', id: '2' },
   { from: 'landing', id: '3' },
@@ -45,7 +46,10 @@ export async function getFaqPageItems(locale: Locale): Promise<FaqItem[]> {
   ]);
   return FAQ_PAGE.map((source) =>
     source.from === 'landing'
-      ? { question: landing(`q${source.id}`), answer: landing(`a${source.id}`) }
+      ? {
+          question: landing(`q${source.id}`, { brand: BRAND.name }),
+          answer: landing(`a${source.id}`, { brand: BRAND.name }),
+        }
       : {
           question: help(`q${source.id}`),
           // One help answer (a6, the wallet is for purchases only) names the brand.

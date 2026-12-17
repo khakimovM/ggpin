@@ -28,3 +28,12 @@ export const E2E_SPARSE_CATALOG_ORIGIN = `http://localhost:${E2E_SPARSE_CATALOG_
 export const E2E_SPARSE_CATALOG_API_URL = `${E2E_SPARSE_CATALOG_ORIGIN}/api/v1`;
 export const E2E_SPARSE_SITE_PORT = 3102;
 export const E2E_SPARSE_SITE_URL = `http://localhost:${E2E_SPARSE_SITE_PORT}`;
+
+// The changing pair: a healthy catalog that catalog-change.http.spec.ts alone switches while it
+// runs (a product off and on again, then the API down), and the site server that reads it. No other
+// spec may use it.
+export const E2E_CHANGING_CATALOG_PORT = 5103;
+export const E2E_CHANGING_CATALOG_ORIGIN = `http://localhost:${E2E_CHANGING_CATALOG_PORT}`;
+export const E2E_CHANGING_CATALOG_API_URL = `${E2E_CHANGING_CATALOG_ORIGIN}/api/v1`;
+export const E2E_CHANGING_SITE_PORT = 3103;
+export const E2E_CHANGING_SITE_URL = `http://localhost:${E2E_CHANGING_SITE_PORT}`;

@@ -1,7 +1,8 @@
 import ru from '@repo/i18n/ru.json';
 import uz from '@repo/i18n/uz.json';
-import { expect, test, type APIRequestContext } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 import { BRAND } from '@repo/shared';
+import { SEO_PRODUCTS } from '../../src/features/site/product/seo-products';
 import { SITE_PAGES } from '../../src/features/site/seo/site-pages';
 import {
   E2E_BOT_URL,
@@ -9,6 +10,7 @@ import {
   E2E_CATALOG_ORIGIN,
   E2E_CHANNEL_URL,
 } from '../support/app-env';
+import { hreflangs, metaContent, sitemapLocs, tags } from './html-support';
 
 // Protocol-level SEO checks (phase 8 S0-A), run once in the `http` project: robots.txt, the
 // sitemap and, for every URL in it, canonical, hreflang pairs, Open Graph and JSON-LD. The site
@@ -16,41 +18,6 @@ import {
 // fetched as it is.
 
 const SITE = 'http://localhost:3100';
-
-type Attrs = Record<string, string>;
-
-// The attributes (names lower-cased: React writes hrefLang) of every `<tag ...>` in the HTML (double-quoted values, as React writes them).
-function tags(html: string, tag: string): Attrs[] {
-  const found: Attrs[] = [];
-  for (const match of html.matchAll(new RegExp(`<${tag}\\b([^>]*)>`, 'g'))) {
-    const attrs: Attrs = {};
-    for (const pair of (match[1] ?? '').matchAll(/([\w:-]+)="([^"]*)"/g)) {
-      attrs[(pair[1] ?? '').toLowerCase()] = pair[2] ?? '';
-    }
-    found.push(attrs);
-  }
-  return found;
-}
-
-// hreflang -> href of the page's <link rel="alternate" hreflang> tags.
-function hreflangs(html: string): Record<string, string> {
-  const map: Record<string, string> = {};
-  for (const link of tags(html, 'link')) {
-    const lang = link['hreflang'];
-    if (link['rel'] === 'alternate' && lang !== undefined) map[lang] = link['href'] ?? '';
-  }
-  return map;
-}
-
-const metaContent = (html: string, key: 'name' | 'property', value: string): string[] =>
-  tags(html, 'meta')
-    .filter((meta) => meta[key] === value)
-    .map((meta) => meta['content'] ?? '');
-
-async function sitemapLocs(request: APIRequestContext): Promise<string[]> {
-  const xml = await (await request.get('/sitemap.xml')).text();
-  return [...xml.matchAll(/<loc>([^<]+)<\/loc>/g)].map((match) => match[1] ?? '');
-}
 
 const pathOf = (url: string) => {
   const { pathname } = new URL(url);
@@ -168,6 +135,12 @@ test.describe('every sitemap URL: canonical, hreflang, language, Open Graph', ()
       ]);
       expect(metaContent(html, 'property', 'og:title'), loc).toHaveLength(1);
       expect(metaContent(html, 'name', 'twitter:card'), loc).toEqual(['summary_large_image']);
+      // The share picture, of the page's own language.
+      const [image] = metaContent(html, 'property', 'og:image');
+      expect(image, loc).toMatch(new RegExp(`^${SITE}/og/\\w+-${ru ? 'ru' : 'uz'}\\.png$`));
+      expect(metaContent(html, 'name', 'twitter:image'), loc).toEqual([image]);
+      expect(metaContent(html, 'property', 'og:image:width'), loc).toEqual(['1200']);
+      expect(metaContent(html, 'property', 'og:image:height'), loc).toEqual(['630']);
     }
   });
 
@@ -226,12 +199,11 @@ test.describe('home page head', () => {
 });
 
 test.describe('product pages head (phase 8 S3)', () => {
-  for (const [lang, path, copy] of [
-    ['uz', '/telegram-stars', uz.site.product.stars],
-    ['ru', '/ru/telegram-stars', ru.site.product.stars],
-    ['uz', '/telegram-premium', uz.site.product.premium],
-    ['ru', '/ru/telegram-premium', ru.site.product.premium],
-  ] as const) {
+  const pages = SEO_PRODUCTS.flatMap(({ path, contentKey }) => [
+    { lang: 'uz', path, copy: uz.site.product[contentKey] },
+    { lang: 'ru', path: `/ru${path}`, copy: ru.site.product[contentKey] },
+  ]);
+  for (const { lang, path, copy } of pages) {
     test(`${path}: the title and the description are inside <head>, in the page's language`, async ({
       request,
     }) => {

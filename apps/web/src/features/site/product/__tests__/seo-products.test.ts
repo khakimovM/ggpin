@@ -37,8 +37,14 @@ describe('the SEO product registry', () => {
     expect(registryProducts.sort()).toEqual(productPaths);
   });
 
-  it('a path is the slug (the folder under (marketing) and the catalog slug are one name)', () => {
-    for (const product of SEO_PRODUCTS) expect(product.path).toBe(`/${product.slug}`);
+  it("a path is the slug, and a game's also names its currency", () => {
+    for (const product of SEO_PRODUCTS) {
+      if (product.packs === undefined) expect(product.path).toBe(`/${product.slug}`);
+      else expect(product.path).toMatch(new RegExp(`^/${product.slug}-[a-z]+$`));
+      // The registry of pages answers for the same slug.
+      const page = SITE_PAGES.find((candidate) => candidate.path === product.path);
+      expect(page?.slug ?? product.path.slice(1)).toBe(product.slug);
+    }
   });
 
   it('has the texts of every product in both languages: meta, lead, packages, steps, questions', () => {
@@ -46,12 +52,16 @@ describe('the SEO product registry', () => {
       for (const product of SEO_PRODUCTS) {
         const copy = MESSAGES[locale].site.product[product.contentKey];
         expect(copy.meta.title.trim(), `${locale}:${product.slug}`).not.toBe('');
-        expect(copy.meta.description.length).toBeLessThanOrEqual(170);
+        expect(copy.meta.description.length).toBeLessThanOrEqual(155);
         expect(copy.lead).not.toBe('');
         expect(copy.packages.label).not.toBe('');
-        for (const step of ['s1', 's2', 's3'] as const) {
-          expect(copy.how[step].title).not.toBe('');
-          expect(copy.how[step].text).not.toBe('');
+        // A game's "how to buy" steps are shared; its own are where the id is.
+        const steps =
+          product.packs === undefined
+            ? ['how.s1.title', 'how.s1.text', 'how.s3.title', 'how.s3.text']
+            : ['id.title', 'id.s1', 'id.s2', 'id.s3', 'currency', 'idName', 'packages.pack'];
+        for (const path of [...steps, 'heading', 'how.title']) {
+          expect(textAt(copy, path), `${locale}:${product.slug}:${path}`).toBeTruthy();
         }
         const items: Record<string, string> = copy.faq.items;
         for (let n = 1; n <= product.faqCount; n += 1) {

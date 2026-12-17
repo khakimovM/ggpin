@@ -28,11 +28,11 @@
     "meta": {
       "home": {
         "title": "{brand} — Telegram Stars, Premium va o‘yin donatlari",
-        "description": "Telegram Stars va Premium — Humo yoki Uzcard kartasidan o‘tkazma bilan to‘lang, buyurtma 1⁠–⁠2 daqiqada avtomatik yetkaziladi. O‘yin donatlari tez orada."
+        "description": "{brand} — O‘zbekistonda Telegram Stars va Premium do‘koni: to‘lov so‘mda, Humo yoki Uzcard kartasidan. Sayt va Telegram bot. O‘yin donatlari ham qo‘shiladi."
       },
       "faq": {
         "title": "Ko‘p beriladigan savollar",
-        "description": "Telegram Stars va Premium xaridi, to‘lov, hamyon va pul qaytarish haqidagi savollarga javoblar."
+        "description": "{brand} nima, Telegram Stars va Premium qanday olinadi, Humo va Uzcard orqali to‘lov, hamyon va pul qaytarish haqida savol-javoblar."
       },
       "terms": {
         "title": "Ommaviy oferta"
@@ -75,7 +75,8 @@
         "terms": "Ommaviy oferta",
         "privacy": "Maxfiylik siyosati",
         "contacts": "Aloqa"
-      }
+      },
+      "games": "O‘yinlar"
     },
     "error": {
       "title": "Xatolik yuz berdi",
@@ -113,12 +114,12 @@
       }
     },
     "products": {
-      "title": "Mahsulotlar",
-      "lead": "Bitta hamyon — barcha raqamli xaridlar.",
+      "title": "Telegram Stars, Premium va o‘yin donati",
+      "lead": "Bitta hamyon — barcha raqamli xaridlar. To‘lov so‘mda, Humo yoki Uzcard kartasidan.",
       "all": "Katalogga o‘tish",
       "fromPrice": "{price} <muted>dan boshlab</muted>",
       "soon": "Tez orada",
-      "soonNote": "Ishga tushganda xabar beramiz",
+      "soonNote": "Sotuv hali ochilmagan",
       "empty": "Mahsulotlar tez orada qo‘shiladi.",
       "loading": "Mahsulotlar yuklanmoqda…",
       "names": {
@@ -127,11 +128,18 @@
         "pubg": "PUBG Mobile",
         "mlbb": "Mobile Legends",
         "steam": "Steam",
-        "roblox": "Roblox"
+        "roblox": "Roblox",
+        "freeFire": "Free Fire",
+        "standoff2": "Standoff 2",
+        "magicChess": "Magic Chess: Go Go",
+        "honorOfKings": "Honor of Kings",
+        "bloodStrike": "Blood Strike",
+        "arenaBreakout": "Arena Breakout",
+        "deltaForce": "Delta Force"
       }
     },
     "how": {
-      "title": "Qanday ishlaydi",
+      "title": "{brand} qanday ishlaydi",
       "lead": "Uch qadam. Ro‘yxatdan o‘tish shart emas — Telegram orqali kirasiz.",
       "steps": {
         "s1": "Hisobni to‘ldiring",
@@ -154,7 +162,7 @@
       }
     },
     "why": {
-      "title": "Nega biz?",
+      "title": "Nega {brand}?",
       "items": {
         "auto": {
           "title": "Avtomatik yetkazish",
@@ -188,7 +196,9 @@
         "q4": "Qaysi to‘lov usullari bor?",
         "a4": "Humo yoki Uzcard kartasiga istalgan bank ilovasidan o‘tkazma. Hamyon so‘mda to‘ldiriladi, xaridlar hamyondan to‘lanadi.",
         "q5": "Telegram Premium sovg‘a qilsam bo‘ladimi?",
-        "a5": "Ha. Qabul qiluvchi sifatida do‘stingizning usernameʼini kiriting — Premium uning akkauntiga ulanadi."
+        "a5": "Ha. Qabul qiluvchi sifatida do‘stingizning usernameʼini kiriting — Premium uning akkauntiga ulanadi.",
+        "q6": "{brand} nima?",
+        "a6": "{brand} — O‘zbekistondagi raqamli to‘ldirish do‘koni. Bu yerda Telegram Stars va Telegram Premium so‘mda sotib olinadi: hamyonni Humo yoki Uzcard kartasidan o‘tkazma bilan to‘ldirasiz, xarid esa username orqali yetkaziladi. Saytda ham, Telegram botda ham ishlaydi."
       }
     },
     "cta": {
@@ -222,6 +232,16 @@
           "recipient": {
             "label": "Qabul qiluvchi",
             "value": "Username orqali"
+          },
+          "currency": {
+            "label": "Valyuta"
+          },
+          "packs": {
+            "label": "Paketlar",
+            "value": "{count, number} ta paket"
+          },
+          "gameId": {
+            "label": "Kerak bo‘ladi"
           }
         },
         "packages": {
@@ -245,9 +265,10 @@
         }
       },
       "stars": {
+        "heading": "Telegram Stars",
         "meta": {
-          "title": "Telegram Stars sotib olish",
-          "description": "Telegram Stars sotib oling: username kiriting, Humo yoki Uzcard kartasidan o‘tkazma bilan to‘lang — Stars 1⁠–⁠2 daqiqada akkauntga tushadi."
+          "title": "Telegram Stars sotib olish, so‘mda",
+          "description": "Telegram Stars sotib oling: username kiriting va Humo yoki Uzcard kartasidan o‘tkazma bilan so‘mda to‘lang. Stars akkauntga bir necha daqiqada tushadi."
         },
         "lead": "Telegramʼda sovg‘alar, reaksiyalar, kanal obunalari va botlar uchun ishlatiladigan yulduzlar. O‘zingizga yoki do‘stingizga username orqali yuboring — 1⁠–⁠2 daqiqada akkauntga tushadi.",
         "packages": {
@@ -294,9 +315,10 @@
         }
       },
       "premium": {
+        "heading": "Telegram Premium",
         "meta": {
-          "title": "Telegram Premium sotib olish",
-          "description": "Telegram Premium sotib oling yoki do‘stingizga sovg‘a qiling: username kiriting, Humo yoki Uzcard kartasidan o‘tkazma bilan to‘lang — 1⁠–⁠2 daqiqada ulanadi."
+          "title": "Telegram Premium sotib olish, so‘mda",
+          "description": "Telegram Premium sotib oling yoki sovg‘a qiling: username kiriting va Humo yoki Uzcard kartasidan so‘mda to‘lang. Obuna bir necha daqiqada ulanadi."
         },
         "lead": "Telegram Premium obunasi. O‘zingizga yoki do‘stingizga sovg‘a qiling: username kiriting — 1⁠–⁠2 daqiqada akkauntga ulanadi.",
         "packages": {
@@ -331,6 +353,358 @@
             "a4": "Pul avtomatik ravishda balansingizga qaytadi. Buyurtma “Bajarilmadi — pul qaytarildi” holatida ko‘rinadi."
           }
         }
+      },
+      "game": {
+        "soon": "Sotuv hali ochilmagan. Ochilganda narxlar va “Sotib olish” tugmasi shu sahifada paydo bo‘ladi.",
+        "unknown": "Hozir narxlarni ko‘rsatib bo‘lmadi. Birozdan so‘ng sahifani qayta oching.",
+        "noPackages": "Bu o‘yin paketlari hozircha yo‘q. Keyinroq shu sahifani qayta oching.",
+        "how": {
+          "s1": {
+            "title": "ID raqamingizni kiriting",
+            "text": "Kerak bo‘ladi: {id}. ID to‘lovdan oldin tekshiriladi."
+          },
+          "s2": {
+            "title": "Paketni tanlang",
+            "text": "Ro‘yxatdan o‘zingizga kerakli miqdorni belgilang."
+          },
+          "s3": {
+            "title": "Hamyondan so‘mda to‘lang",
+            "text": "Hamyon Humo yoki Uzcard kartasidan o‘tkazma bilan to‘ldiriladi. Buyurtma holatini “Tarix”da kuzatasiz."
+          }
+        }
+      },
+      "pubg": {
+        "heading": "PUBG Mobile UC",
+        "meta": {
+          "title": "PUBG Mobile UC sotib olish, donat so‘mda",
+          "description": "PUBG Mobile UC donat O‘zbekistonda: narxlar va paketlar. To‘lov so‘mda bo‘ladi, Humo yoki Uzcard kartasidan. Player ID qayerdan topilishi shu sahifada."
+        },
+        "lead": "UC — PUBG Mobile o‘yinining ichki valyutasi. Unga qurol va kiyim skinlari, Royale Pass olinadi. UC akkauntga Player ID orqali tushadi, o‘yin paroli so‘ralmaydi.",
+        "currency": "UC",
+        "idName": "Player ID",
+        "packages": {
+          "label": "UC paketlari",
+          "amount": "Miqdor",
+          "pack": "{count, number} UC"
+        },
+        "how": {
+          "title": "PUBG Mobile UC qanday sotib olinadi"
+        },
+        "id": {
+          "title": "PUBG Mobile Player ID qayerda",
+          "s1": "O‘yinni oching va chap yuqoridagi avatarga bosing.",
+          "s2": "Profil sahifasida nik ostidagi ID raqamini toping.",
+          "s3": "Raqamni nusxalab, xarid paytida ID maydoniga qo‘ying."
+        },
+        "faq": {
+          "title": "PUBG Mobile UC bo‘yicha savollar",
+          "items": {
+            "q1": "UC bilan nima olish mumkin?",
+            "a1": "Qurol, kiyim va transport skinlari, sandiqlar hamda Royale Pass. UC o‘yin ichidagi do‘konda sarflanadi.",
+            "q2": "UC olish uchun PUBG parolini berish kerakmi?",
+            "a2": "Yo‘q. Faqat Player ID kerak. Parol yoki tasdiqlash kodini so‘ragan odamga ularni bermang.",
+            "q3": "Do‘stimga UC yuborsam bo‘ladimi?",
+            "a3": "Xaridda Player ID kiritiladi, u do‘stingizniki ham bo‘lishi mumkin. To‘lovdan oldin akkaunt to‘g‘riligini tekshiring.",
+            "q4": "UC uchun qanday to‘lanadi?",
+            "a4": "To‘lov so‘mda, hamyondan bo‘ladi. Hamyon Humo yoki Uzcard kartasidan istalgan bank ilovasi orqali o‘tkazma bilan to‘ldiriladi."
+          }
+        }
+      },
+      "mlbb": {
+        "heading": "Mobile Legends olmoslari",
+        "meta": {
+          "title": "Mobile Legends olmos sotib olish, donat",
+          "description": "Mobile Legends (MLBB) olmos donati: narxlar va paketlar. To‘lov so‘mda bo‘ladi, Humo yoki Uzcard kartasidan. User ID va Zone ID qayerda turishi shu yerda."
+        },
+        "lead": "Olmos — Mobile Legends: Bang Bang (MLBB) valyutasi: qahramonlar va skinlar unga olinadi. To‘ldirish uchun ikkita raqam kerak: User ID va Zone ID.",
+        "currency": "Olmos",
+        "idName": "User ID va Zone ID",
+        "packages": {
+          "label": "Olmos paketlari",
+          "amount": "Miqdor",
+          "pack": "{count, number} olmos"
+        },
+        "how": {
+          "title": "Mobile Legends olmos qanday sotib olinadi"
+        },
+        "id": {
+          "title": "User ID va Zone ID qayerda",
+          "s1": "O‘yinda chap yuqoridagi avatarga bosing.",
+          "s2": "Nik ostida “ID: 12345678 (1234)” ko‘rinadi.",
+          "s3": "Birinchi raqam — User ID, qavsdagisi — Zone ID."
+        },
+        "faq": {
+          "title": "Mobile Legends olmoslari bo‘yicha savollar",
+          "items": {
+            "q1": "Zone ID nima va nega kerak?",
+            "a1": "Bu akkauntingiz joylashgan server raqami. Olmos to‘g‘ri akkauntga tushishi uchun User ID bilan birga kiritiladi.",
+            "q2": "Olmosga nima olish mumkin?",
+            "a2": "Qahramonlar, skinlar va o‘yin ichidagi do‘kondagi boshqa buyumlarni.",
+            "q3": "Raqamni xato yozsam nima bo‘ladi?",
+            "a3": "ID to‘lovdan oldin tekshiriladi. Ikkala raqamni ham o‘yindagi profil bilan solishtirib, keyin tasdiqlang.",
+            "q4": "MLBB donati uchun qaysi karta kerak bo‘ladi?",
+            "a4": "Humo yoki Uzcard. To‘lov so‘mda bo‘ladi: avval hamyon kartadan to‘ldiriladi, so‘ng paket hamyondan to‘lanadi."
+          }
+        }
+      },
+      "freeFire": {
+        "heading": "Free Fire olmoslari",
+        "meta": {
+          "title": "Free Fire olmos sotib olish, donat so‘mda",
+          "description": "Free Fire olmos donati: narxlar va paketlar, SNG regioni. To‘lov so‘mda bo‘ladi, Humo yoki Uzcard kartasidan. Player ID qayerdan topilishi haqida."
+        },
+        "lead": "Olmosga Free Fire personajlari, skinlari va Booyah Pass olinadi. Bu sahifadagi paketlar SNG (CIS) regioni akkauntlari uchun, to‘ldirish Player ID orqali.",
+        "currency": "Olmos",
+        "idName": "Player ID",
+        "packages": {
+          "label": "Free Fire olmos paketlari",
+          "amount": "Miqdor",
+          "pack": "{count, number} olmos"
+        },
+        "how": {
+          "title": "Free Fire olmos qanday sotib olinadi"
+        },
+        "id": {
+          "title": "Free Fire ID qayerda",
+          "s1": "O‘yin lobbisida chap yuqoridagi profilingizga bosing.",
+          "s2": "Nik yonida yoki ostida UID raqami turadi.",
+          "s3": "Shu raqam — Player ID. Uni nusxalab, ID maydoniga qo‘ying."
+        },
+        "faq": {
+          "title": "Free Fire donati bo‘yicha savollar",
+          "items": {
+            "q1": "Qaysi region akkauntlari mos keladi?",
+            "a1": "Paketlar SNG (CIS) regioni uchun. Akkauntingiz boshqa regionda ochilgan bo‘lsa, xariddan oldin yordamga yozing.",
+            "q2": "Olmos nimaga sarflanadi?",
+            "a2": "Personajlar, kiyim va qurol skinlari, Booyah Pass hamda o‘yindagi tadbirlarga.",
+            "q3": "Player ID o‘rniga nik yozsa bo‘ladimi?",
+            "a3": "Yo‘q, nik o‘zgarishi mumkin. Faqat raqamli Player ID (UID) kerak.",
+            "q4": "Free Fire donati uchun to‘lov qaysi valyutada?",
+            "a4": "To‘lov so‘mda bo‘ladi. Hamyonni Humo yoki Uzcard kartasidan o‘tkazma bilan to‘ldirasiz, paket narxi hamyondan yechiladi."
+          }
+        }
+      },
+      "standoff2": {
+        "heading": "Standoff 2 Gold",
+        "meta": {
+          "title": "Standoff 2 gold sotib olish, donat so‘mda",
+          "description": "Standoff 2 gold donati: narxlar va paketlar. To‘lov so‘mda bo‘ladi, Humo yoki Uzcard kartasidan. Gold nimaga kerak va Player ID qayerda — shu sahifada."
+        },
+        "lead": "Gold — Standoff 2 valyutasi: unga o‘yin bozoridan qurol skinlari, pichoq va stikerlar olinadi. Gold akkauntga Player ID orqali tushadi.",
+        "currency": "Gold",
+        "idName": "Player ID",
+        "packages": {
+          "label": "Gold paketlari",
+          "amount": "Miqdor",
+          "pack": "{count, number} Gold"
+        },
+        "how": {
+          "title": "Standoff 2 gold qanday sotib olinadi"
+        },
+        "id": {
+          "title": "Standoff 2 ID qayerda",
+          "s1": "O‘yinni oching va o‘z profilingizga kiring: odatda buning uchun avataringizga bosiladi.",
+          "s2": "Nik yonidagi yoki ostidagi raqamni toping.",
+          "s3": "Raqamni nusxalang: nik emas, aynan ID raqami kerak."
+        },
+        "faq": {
+          "title": "Standoff 2 gold bo‘yicha savollar",
+          "items": {
+            "q1": "Gold bilan bozordan skin olsa bo‘ladimi?",
+            "a1": "Ha, Standoff 2 ichidagi bozorda skinlar aynan gold bilan sotiladi.",
+            "q2": "Gold trade orqali beriladimi?",
+            "a2": "Yo‘q, skin ayirboshlash kerak emas: to‘ldirish Player ID bo‘yicha amalga oshiriladi.",
+            "q3": "Akkauntimga kirish maʼlumotlari kerakmi?",
+            "a3": "Kerak emas. Faqat Player ID kiritiladi, login va parolni hech kimga bermang.",
+            "q4": "Gold uchun Humo yoki Uzcard to‘g‘ri keladimi?",
+            "a4": "Ha, hamyon shu kartalardan o‘tkazma bilan to‘ldiriladi. Gold uchun to‘lov hamyondan, so‘mda bo‘ladi."
+          }
+        }
+      },
+      "magicChess": {
+        "heading": "Magic Chess: Go Go olmoslari",
+        "meta": {
+          "title": "Magic Chess: Go Go olmos sotib olish",
+          "description": "Magic Chess: Go Go olmos donati: narxlar va paketlar. To‘lov so‘mda bo‘ladi, Humo yoki Uzcard kartasidan. Player ID va Zone ID bo‘yicha savol-javob."
+        },
+        "lead": "Magic Chess: Go Go — Mobile Legends olamidagi strategik avtoshaxmat. Olmosga komandirlar va bezaklar olinadi; to‘ldirish uchun Player ID va Zone ID kerak.",
+        "currency": "Olmos",
+        "idName": "Player ID va Zone ID",
+        "packages": {
+          "label": "Magic Chess olmos paketlari",
+          "amount": "Miqdor",
+          "pack": "{count, number} olmos"
+        },
+        "how": {
+          "title": "Magic Chess olmos qanday sotib olinadi"
+        },
+        "id": {
+          "title": "Player ID va Zone ID qayerda",
+          "s1": "Magic Chess: Go Go o‘yinini oching va o‘z profilingizga kiring.",
+          "s2": "Profildagi ID maʼlumotini toping: Player ID va Zone ID ikkita alohida raqam.",
+          "s3": "Xarid paytida har birini o‘z maydoniga yozing."
+        },
+        "faq": {
+          "title": "Magic Chess: Go Go bo‘yicha savollar",
+          "items": {
+            "q1": "Bu Mobile Legends olmosi bilan bir xilmi?",
+            "a1": "Yo‘q. Magic Chess: Go Go — alohida o‘yin va uning paketlari ham alohida. MLBB uchun Mobile Legends sahifasini oching.",
+            "q2": "Nega ikkita raqam so‘raladi?",
+            "a2": "Player ID akkauntni, Zone ID esa serverni bildiradi. Ikkalasi birga akkauntingizni aniq ko‘rsatadi.",
+            "q3": "Kichik paketlar ham bormi?",
+            "a3": "Ha, paketlar ro‘yxati kichik miqdordan boshlanadi. Akkauntni keyin yana to‘ldirish mumkin bo‘ladi.",
+            "q4": "To‘lov qanday bo‘ladi?",
+            "a4": "So‘mda, hamyon orqali. Hamyonni Humo yoki Uzcard kartasidan o‘tkazma bilan to‘ldirasiz."
+          }
+        }
+      },
+      "honorOfKings": {
+        "heading": "Honor of Kings Tokens",
+        "meta": {
+          "title": "Honor of Kings token sotib olish, donat",
+          "description": "Honor of Kings (HoK) token donati: narxlar va paketlar. To‘lov so‘mda bo‘ladi, Humo yoki Uzcard kartasidan. O‘yindagi Player ID haqida."
+        },
+        "lead": "Tokens — Honor of Kings (HoK) o‘yinining pullik valyutasi. Unga qahramon skinlari va o‘yin do‘konidagi boshqa takliflar olinadi. Akkaunt Player ID bo‘yicha aniqlanadi.",
+        "currency": "Tokens",
+        "idName": "Player ID",
+        "packages": {
+          "label": "Token paketlari",
+          "amount": "Miqdor",
+          "pack": "{count, number} Tokens"
+        },
+        "how": {
+          "title": "Honor of Kings token qanday sotib olinadi"
+        },
+        "id": {
+          "title": "Honor of Kings ID qayerda",
+          "s1": "O‘yinni oching va o‘z profilingizga kiring: odatda buning uchun avataringizga bosiladi.",
+          "s2": "Nik yonidagi yoki ostidagi raqamni toping.",
+          "s3": "Raqamni nusxalang: nik emas, aynan ID raqami kerak."
+        },
+        "faq": {
+          "title": "Honor of Kings tokenlari bo‘yicha savollar",
+          "items": {
+            "q1": "Tokens nima uchun kerak?",
+            "a1": "Skinlar, qahramonlar va o‘yin ichidagi do‘kon takliflari uchun.",
+            "q2": "HoK va Honor of Kings bitta o‘yinmi?",
+            "a2": "Ha, HoK — Honor of Kings nomining qisqartmasi.",
+            "q3": "Player ID to‘g‘riligini qanday bilaman?",
+            "a3": "Uni o‘yindagi profildan nusxalang. To‘lovdan oldin ID tekshiriladi va siz tasdiqlaysiz.",
+            "q4": "Tokenlar uchun to‘lov qaysi valyutada?",
+            "a4": "To‘lov so‘mda bo‘ladi. Hamyon Humo yoki Uzcard kartasidan o‘tkazma bilan to‘ldiriladi."
+          }
+        }
+      },
+      "bloodStrike": {
+        "heading": "Blood Strike Gold",
+        "meta": {
+          "title": "Blood Strike gold sotib olish, donat so‘mda",
+          "description": "Blood Strike gold donati: narxlar va paketlar. To‘lov so‘mda bo‘ladi, Humo yoki Uzcard kartasidan. Gold nimaga ketishi va Player ID haqida."
+        },
+        "lead": "Blood Strike — tezkor jangovar otishma o‘yini. Gold bilan qurol va personaj skinlari hamda Strike Pass olinadi. To‘ldirish faqat Player ID orqali.",
+        "currency": "Gold",
+        "idName": "Player ID",
+        "packages": {
+          "label": "Blood Strike gold paketlari",
+          "amount": "Miqdor",
+          "pack": "{count, number} Gold"
+        },
+        "how": {
+          "title": "Blood Strike gold qanday sotib olinadi"
+        },
+        "id": {
+          "title": "Blood Strike ID qayerda",
+          "s1": "O‘yinni oching va o‘z profilingizga kiring: odatda buning uchun avataringizga bosiladi.",
+          "s2": "Nik yonidagi yoki ostidagi raqamni toping.",
+          "s3": "Raqamni nusxalang: nik emas, aynan ID raqami kerak."
+        },
+        "faq": {
+          "title": "Blood Strike donati bo‘yicha savollar",
+          "items": {
+            "q1": "Gold bilan Strike Pass olsa bo‘ladimi?",
+            "a1": "Ha, gold o‘yin do‘konida, jumladan Strike Pass uchun sarflanadi.",
+            "q2": "Telefon va kompyuterdagi akkaunt uchun farqi bormi?",
+            "a2": "To‘ldirish Player ID bo‘yicha bajariladi, shuning uchun aynan o‘zingiz o‘ynaydigan akkaunt ID raqamini kiriting.",
+            "q3": "Parol yoki SMS kod so‘raladimi?",
+            "a3": "Yo‘q, o‘yin akkauntingiz paroli ham, kodi ham kerak emas.",
+            "q4": "Qaysi kartalar mos keladi?",
+            "a4": "Humo va Uzcard. O‘tkazma istalgan bank ilovasidan qilinadi va hamyon so‘mda to‘ladi."
+          }
+        }
+      },
+      "arenaBreakout": {
+        "heading": "Arena Breakout Bonds",
+        "meta": {
+          "title": "Arena Breakout Bonds sotib olish, donat",
+          "description": "Arena Breakout Bonds donati: narxlar va paketlar. To‘lov so‘mda bo‘ladi, Humo yoki Uzcard kartasidan. Bonds nimaga kerakligi va Player ID haqida."
+        },
+        "lead": "Arena Breakout — realistik taktik otishma, unda yig‘ilgan o‘ljani omon olib chiqish kerak. Bonds — do‘kondagi pullik takliflar uchun valyuta; u Player ID orqali to‘ldiriladi.",
+        "currency": "Bonds",
+        "idName": "Player ID",
+        "packages": {
+          "label": "Bonds paketlari",
+          "amount": "Miqdor",
+          "pack": "{count, number} Bonds"
+        },
+        "how": {
+          "title": "Arena Breakout Bonds qanday sotib olinadi"
+        },
+        "id": {
+          "title": "Arena Breakout ID qayerda",
+          "s1": "O‘yinni oching va o‘z profilingizga kiring: odatda buning uchun avataringizga bosiladi.",
+          "s2": "Nik yonidagi yoki ostidagi raqamni toping.",
+          "s3": "Raqamni nusxalang: nik emas, aynan ID raqami kerak."
+        },
+        "faq": {
+          "title": "Arena Breakout Bonds bo‘yicha savollar",
+          "items": {
+            "q1": "Bonds va Koen bir xil narsami?",
+            "a1": "Yo‘q. Koen o‘yin davomida topiladi, Bonds esa pulga olinadigan alohida valyuta.",
+            "q2": "Bonds boshqa akkauntga tushib qolmaydimi?",
+            "a2": "Ular siz kiritgan Player ID ga tushadi. Shuning uchun raqamni profildan nusxalang va to‘lovdan oldin yana bir bor tekshiring.",
+            "q3": "To‘ldirish uchun nima kerak?",
+            "a3": "Player ID va tanlangan paket. O‘yin akkauntining paroli kerak emas.",
+            "q4": "Bonds uchun to‘lov qaysi valyutada?",
+            "a4": "So‘mda bo‘ladi. Humo yoki Uzcard kartasidan o‘tkazma qilib, hamyoningizni to‘ldirasiz."
+          }
+        }
+      },
+      "deltaForce": {
+        "heading": "Delta Force Delta Coins",
+        "meta": {
+          "title": "Delta Force Delta Coins sotib olish, donat",
+          "description": "Delta Force uchun Delta Coins donati: narxlar va paketlar. To‘lov so‘mda bo‘ladi, Humo yoki Uzcard kartasidan. Player ID bo‘yicha yo‘riqnoma."
+        },
+        "lead": "Delta Coins — Delta Force otishma o‘yinining pullik valyutasi: operator va qurol ko‘rinishlari, jangovar propusk uchun. Tangalar Player ID orqali tushadi.",
+        "currency": "Delta Coins",
+        "idName": "Player ID",
+        "packages": {
+          "label": "Delta Coins paketlari",
+          "amount": "Miqdor",
+          "pack": "{count, number} Delta Coins"
+        },
+        "how": {
+          "title": "Delta Coins qanday sotib olinadi"
+        },
+        "id": {
+          "title": "Delta Force ID qayerda",
+          "s1": "O‘yinni oching va o‘z profilingizga kiring: odatda buning uchun avataringizga bosiladi.",
+          "s2": "Nik yonidagi yoki ostidagi raqamni toping.",
+          "s3": "Raqamni nusxalang: nik emas, aynan ID raqami kerak."
+        },
+        "faq": {
+          "title": "Delta Coins bo‘yicha savollar",
+          "items": {
+            "q1": "Delta Coins nimaga sarflanadi?",
+            "a1": "Operator va qurol ko‘rinishlari, jangovar propusk va do‘kondagi boshqa takliflarga.",
+            "q2": "Qaysi ID kerak: nikmi yoki raqammi?",
+            "a2": "Raqam. Nik o‘zgarishi mumkin, Player ID esa faqat sizniki.",
+            "q3": "Buyurtma bajarilmasa-chi?",
+            "a3": "Pul avtomatik ravishda balansingizga qaytadi.",
+            "q4": "Delta Coins uchun O‘zbekiston kartasi to‘g‘ri keladimi?",
+            "a4": "Ha, hamyon Humo yoki Uzcard kartasidan o‘tkazma bilan to‘ldiriladi. Paket uchun to‘lov hamyondan, so‘mda bo‘ladi."
+          }
+        }
       }
     },
     "contacts": {
@@ -352,6 +726,10 @@
       "hours": {
         "title": "Operator ish vaqti"
       }
+    },
+    "og": {
+      "home": "Telegram Stars, Premium va o‘yin donatlari",
+      "pay": "Humo va Uzcard · so‘mda"
     }
   },
   "legal": {

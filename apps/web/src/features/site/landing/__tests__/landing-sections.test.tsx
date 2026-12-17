@@ -1,3 +1,4 @@
+import { BRAND } from '@repo/shared';
 import { render, screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { MESSAGES } from '../../../../i18n/messages';
@@ -96,11 +97,15 @@ describe.each(['uz', 'ru'] as const)('the landing sections (%s)', (locale) => {
     expect(screen.getByRole('link', { name: copy.cta.store })).toHaveAttribute('href', store);
   });
 
-  it('FAQ: five questions, the first answer open, and the support button when configured', async () => {
+  it('FAQ: six questions, what the shop is first, the first answer open, and the support button when configured', async () => {
     const { container } = render(await settleServerTree(await FaqSection({ locale })));
-    expect(container.querySelectorAll('details')).toHaveLength(5);
+    expect(container.querySelectorAll('details')).toHaveLength(6);
+    expect(screen.getAllByRole('heading', { level: 3 })[0]).toHaveTextContent(
+      copy.faq.items.q6.replace('{brand}', BRAND.name),
+    );
     expect([...container.querySelectorAll('details')].map((item) => item.open)).toEqual([
       true,
+      false,
       false,
       false,
       false,
@@ -116,7 +121,7 @@ describe.each(['uz', 'ru'] as const)('the landing sections (%s)', (locale) => {
     links.value = { ...links.value, support: null };
     render(await settleServerTree(await FaqSection({ locale })));
     expect(screen.queryByRole('link', { name: copy.faq.support })).toBeNull();
-    expect(screen.getAllByRole('heading', { level: 3 })).toHaveLength(5);
+    expect(screen.getAllByRole('heading', { level: 3 })).toHaveLength(6);
   });
 
   it('how it works: three numbered steps, Humo and Uzcard, and the id the header points at', async () => {

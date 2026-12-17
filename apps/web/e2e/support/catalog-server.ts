@@ -7,18 +7,21 @@
 // Answers like the real API: the `{ success, data, meta }` envelope, `Cache-Control: public,
 // max-age=60` on a 200, a strict query (an unknown key is a 400), a 404 for an unknown product.
 // `POST /__fixture/mode {"mode":"ok|error|slow|drop|sparse"}` breaks it on purpose (degradation specs),
+// `POST /__fixture/off {"slugs":["pubg-mobile"]}` takes products off sale (a 404, out of the list),
 // `GET /__fixture/stats` counts the catalog requests it has served (cache specs).
-// `FIXTURE_MODE=error` starts it already broken: the site keeps a catalog answer in its data cache
-// for 60 s, so a spec cannot switch ONE server from ok to error and expect the page to follow. A
-// scenario that needs a broken API gets its own fixture (own port, own cache key) and, with it, its
-// own site server (see playwright.config.ts).
+// `FIXTURE_MODE=error` starts it already broken: the site keeps a catalog answer for
+// 60 s, so a spec cannot switch ONE server from ok to error and expect the page to follow. A
+// scenario that needs a broken API gets its own fixture (own port, own cache) and, with it, its own
+// site server (see playwright.config.ts). catalog-change.http.spec.ts waits the 60 s out instead.
 // `sparse` is a catalog that is up but thin: the list is whole, the Stars detail has no packages and
-// the Premium detail is a 404 (the product pages' "no packages" and "not for sale" states).
+// the Premium detail is a 404 (the product pages' "no packages" and "not for sale" states). PUBG
+// Mobile has an uploaded picture there.
 import { ProductListQuerySchema, SlugSchema } from '@repo/shared';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import {
   assertFixturesMatchContract,
   categories,
+  FIXTURE_PICTURE,
   productDetail,
   productList,
   type FixtureLocale,
@@ -35,6 +38,7 @@ const isMode = (value: unknown): value is Mode => MODES.some((mode) => mode === 
 
 const initialMode: unknown = process.env.FIXTURE_MODE;
 let mode: Mode = isMode(initialMode) ? initialMode : 'ok';
+let off: readonly string[] = [];
 const stats = { catalog: 0, products: 0, details: 0 };
 
 assertFixturesMatchContract();
@@ -50,6 +54,11 @@ function send(res: ServerResponse, status: number, body: unknown, cacheable = fa
 const failure = (code: string) => ({ success: false, error: { code, message: `errors.${code}` } });
 const localeOf = (value: string | null): FixtureLocale | null =>
   value === null || value === 'uz' ? 'uz' : value === 'ru' ? 'ru' : null;
+
+const pictured = <T extends { slug: string; imageUrl: string }>(product: T): T =>
+  mode === 'sparse' && product.slug === 'pubg-mobile'
+    ? { ...product, imageUrl: FIXTURE_PICTURE }
+    : product;
 
 function readBody(req: IncomingMessage): Promise<string> {
   return new Promise((resolve) => {
@@ -69,8 +78,17 @@ async function control(req: IncomingMessage, res: ServerResponse, path: string):
     mode = next;
     return send(res, 200, { mode });
   }
+  if (path === '/__fixture/off' && req.method === 'POST') {
+    const parsed: unknown = JSON.parse((await readBody(req)) || '{}');
+    const slugs: unknown =
+      typeof parsed === 'object' && parsed !== null ? Reflect.get(parsed, 'slugs') : null;
+    if (!Array.isArray(slugs)) return send(res, 400, failure('BAD_SLUGS'));
+    off = slugs.map(String);
+    return send(res, 200, { off });
+  }
   if (path === '/__fixture/reset' && req.method === 'POST') {
     mode = 'ok';
+    off = [];
     stats.catalog = stats.products = stats.details = 0;
     return send(res, 200, { mode });
   }
@@ -98,10 +116,11 @@ async function catalog(req: IncomingMessage, res: ServerResponse, url: URL): Pro
     const { category, q, page, limit } = query.data;
     const matching = productList().filter(
       (product) =>
+        !off.includes(product.slug) &&
         (category === undefined || product.categorySlug === category) &&
         (q === undefined || product.name.toLowerCase().includes(q.toLowerCase())),
     );
-    const items = matching.slice((page - 1) * limit, page * limit);
+    const items = matching.slice((page - 1) * limit, page * limit).map(pictured);
     const meta = { page, limit, total: matching.length };
     return send(res, 200, { success: true, data: items, meta }, true);
   }
@@ -110,9 +129,10 @@ async function catalog(req: IncomingMessage, res: ServerResponse, url: URL): Pro
   if (slug !== undefined) {
     stats.details += 1;
     const found = SlugSchema.safeParse(slug).success ? productDetail(slug, locale) : null;
-    const gone = mode === 'sparse' && slug === 'telegram-premium';
+    const gone = off.includes(slug) || (mode === 'sparse' && slug === 'telegram-premium');
     if (found === null || gone) return send(res, 404, failure('NOT_FOUND'));
-    const detail = mode === 'sparse' && slug === 'telegram-stars' ? { ...found, skus: [] } : found;
+    const thin = mode === 'sparse' && slug === 'telegram-stars';
+    const detail = pictured(thin ? { ...found, skus: [] } : found);
     return send(res, 200, { success: true, data: detail }, true);
   }
   return send(res, 404, failure('NOT_FOUND'));

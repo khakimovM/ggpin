@@ -76,14 +76,26 @@ describe('pageMetadata', () => {
     expect(meta('uz').twitter).toMatchObject({ card: 'summary_large_image', title: 'FAQ — ggpin' });
   });
 
-  it('adds the share image as a full URL only when there is one', () => {
-    expect(meta('uz').openGraph).not.toHaveProperty('images');
-    const withImage = pageMetadata(
-      { locale: 'uz', path: '/faq', title: 'FAQ', ogImage: '/og/faq.png' },
-      SITE,
-    );
-    expect(withImage.openGraph?.images).toEqual([{ url: `${SITE}/og/faq.png` }]);
-    expect(withImage.twitter?.images).toEqual([`${SITE}/og/faq.png`]);
+  it("has a share image on every page: the site's own, or the one the page names", () => {
+    const image = (file: string, alt: string) => ({
+      url: `${SITE}/og/${file}`,
+      width: 1200,
+      height: 630,
+      type: 'image/png',
+      alt,
+    });
+    expect(meta('uz').openGraph?.images).toEqual([image('home-uz.png', 'FAQ — ggpin')]);
+    expect(meta('ru').openGraph?.images).toEqual([image('home-ru.png', 'FAQ — ggpin')]);
+    const own = pageMetadata({ locale: 'ru', path: '/x', title: 'X', ogCard: 'pubg' }, SITE);
+    expect(own.openGraph?.images).toEqual([image('pubg-ru.png', 'X — ggpin')]);
+    expect(own.twitter?.images).toEqual([{ url: `${SITE}/og/pubg-ru.png`, alt: 'X — ggpin' }]);
+  });
+
+  it('keeps the invisible word joiners of the page texts out of the metadata', () => {
+    const description = '1\u2060–\u20602';
+    const clean = pageMetadata({ locale: 'uz', path: '/x', title: 'X', description }, SITE);
+    expect(clean.description).toBe('1–2');
+    expect(clean.openGraph?.description).toBe('1–2');
   });
 
   it('leaves description out when there is none (no empty tag)', () => {

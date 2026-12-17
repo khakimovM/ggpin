@@ -1,4 +1,4 @@
-import type { Locale } from '@repo/shared';
+import { BRAND, type Locale } from '@repo/shared';
 import { cn, Icon } from '@repo/ui';
 import {
   Activity,
@@ -60,7 +60,7 @@ export async function HowItWorks({ locale }: { locale: Locale }) {
       <div className={cn(LANDING_CONTAINER, 'flex flex-col gap-8')}>
         <Reveal className="flex flex-col gap-2">
           <h2 id="how-title" className={LANDING_H2}>
-            {t('title')}
+            {t('title', { brand: BRAND.name })}
           </h2>
           <p className={LANDING_LEAD}>{t('lead')}</p>
         </Reveal>

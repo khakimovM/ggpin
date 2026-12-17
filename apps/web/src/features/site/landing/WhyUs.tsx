@@ -1,4 +1,4 @@
-import type { Locale } from '@repo/shared';
+import { BRAND, type Locale } from '@repo/shared';
 import { cn, Icon } from '@repo/ui';
 import { Eye, MessagesSquare, ShieldCheck, Zap, type LucideIcon } from 'lucide-react';
 import { getTranslations } from 'next-intl/server';
@@ -25,7 +25,7 @@ export async function WhyUs({ locale }: { locale: Locale }) {
       <div className={cn(LANDING_CONTAINER, 'flex flex-col gap-8')}>
         <Reveal>
           <h2 id="why-title" className={LANDING_H2}>
-            {t('title')}
+            {t('title', { brand: BRAND.name })}
           </h2>
         </Reveal>
         <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,250px),1fr))] gap-4">

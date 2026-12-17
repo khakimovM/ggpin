@@ -28,7 +28,7 @@ const FORM_FACTORS = [
 const slugOf = (path) => (path === '/' ? 'home' : path.replace(/^\//, '').replaceAll('/', '_'));
 
 async function warmUp(urls) {
-  // The first hit of a route compiles nothing in a production build, but it fills the data cache
+  // The first hit of a route compiles nothing in a production build, but it fills the site's memory
   // (the catalog fetch): measure the steady state, not the cold start.
   for (const url of urls) await fetch(url).then((res) => res.text());
 }

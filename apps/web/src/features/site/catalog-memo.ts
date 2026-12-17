@@ -1,12 +1,12 @@
 // In-process guard in front of the catalog API for the marketing pages (p8 S6 audit L-3).
 //
-// The Next.js data cache keeps only 200 answers, so with the API failing, or for a slug that does
-// not exist, every page view was a new API request: a crawler or a script could turn page views
-// into API load one to one. This memo:
+// Without it every page view would be a new API request: a crawler or a script could turn page
+// views into API load one to one. This memo:
 //  - joins requests for the same key that are in flight at the same time (single-flight): ten
 //    parallel views of a page are one API request;
-//  - keeps a negative outcome for a short time (the caller decides which and how long), so a 404
-//    or an outage is not asked again on every view;
+//  - keeps an outcome for a short time (the caller decides which and how long), so an answer, a 404
+//    or an outage is not asked again on every view. The time is hard: once it is over the outcome is
+//    dropped, whatever the next request brings, so an old answer never outlives it;
 //  - is bounded: at most `maxEntries` kept outcomes, the oldest goes first.
 // It lives in the server process memory only (one per Node process), never in a shared store.
 

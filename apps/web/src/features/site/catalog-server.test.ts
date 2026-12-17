@@ -3,7 +3,6 @@ import { notFound } from 'next/navigation';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-  CATALOG_REVALIDATE_SECONDS,
   getSiteProduct,
   getSiteProducts,
   lookupSiteProduct,
@@ -55,7 +54,7 @@ const fetchMock = vi.fn<typeof fetch>();
 let logged: string[];
 
 beforeEach(() => {
-  // Negative outcomes are kept in process memory (catalog-memo.ts): every test starts clean.
+  // Outcomes are kept in process memory (catalog-memo.ts): every test starts clean.
   resetSiteCatalogMemo();
   fetchMock.mockReset();
   vi.stubGlobal('fetch', fetchMock);
@@ -85,13 +84,13 @@ describe('getSiteProducts', () => {
     expect(calledUrl()).toBe('http://localhost:5000/api/v1/catalog/products?locale=ru&limit=100');
   });
 
-  it('is cached for 60 s in the Next.js data cache and cut off after 3 s', async () => {
+  it('never enters the Next.js data cache (it would outlive a product) and is cut off after 3 s', async () => {
     const timeout = vi.spyOn(AbortSignal, 'timeout');
     fetchMock.mockResolvedValue(ok([]));
     await getSiteProducts('uz');
     expect(timeout).toHaveBeenCalledExactlyOnceWith(3000);
-    expect(CATALOG_REVALIDATE_SECONDS).toBe(60);
-    expect(calledInit().next).toEqual({ revalidate: 60 });
+    expect(calledInit().cache).toBe('no-store');
+    expect(calledInit().next).toBeUndefined();
     expect(calledInit().signal).toBeInstanceOf(AbortSignal);
     expect(calledInit().signal?.aborted).toBe(false);
   });

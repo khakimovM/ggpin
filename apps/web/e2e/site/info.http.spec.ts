@@ -105,7 +105,9 @@ test.describe('the FAQ and the contacts', () => {
         const meta = copy.site.meta[which];
         expect(metaNamed(head, 'robots')).toEqual([]);
         expect(head).toContain(`<title>${meta.title} — ${BRAND.name}</title>`);
-        expect(metaNamed(head, 'description')).toEqual([meta.description]);
+        expect(metaNamed(head, 'description')).toEqual([
+          meta.description.replace('{brand}', BRAND.name),
+        ]);
         expect(html).toContain(`<html lang="${lang}"`);
       });
     }
@@ -126,7 +128,7 @@ test.describe('the FAQ and the contacts', () => {
         (block) => JSON.parse(block[1] ?? '') as { '@type': string; mainEntity?: unknown[] },
       );
       expect(documents.map((doc) => doc['@type'])).toEqual(['BreadcrumbList', 'FAQPage']);
-      expect(documents[1]?.mainEntity).toHaveLength(8);
+      expect(documents[1]?.mainEntity).toHaveLength(9);
       // Every answer is in the HTML, open or closed: a crawler reads them all.
       expect(html).toContain(copy.site.faq.items.a5);
     });

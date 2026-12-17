@@ -16,5 +16,6 @@ export async function productMetadata(locale: Locale, seo: SeoProduct): Promise<
     path: seo.path,
     title: t('title'),
     description: t('description'),
+    ogCard: seo.contentKey,
   });
 }

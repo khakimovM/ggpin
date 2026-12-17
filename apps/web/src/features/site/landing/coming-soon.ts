@@ -1,11 +1,27 @@
-// The products the landing announces as "Tez orada" (phase 8 plan P8-Q4, D-02 order): no price, no
-// link, only the brand's name. A product leaves this list by itself the moment the API serves it
-// (its slug is then a live tile).
+import { SEO_GAMES } from '../product/seo-games';
+
+// The products the landing announces as "Tez orada" (phase 8 plan P8-Q4): no price, only the
+// product's name, and a link when the site has a page about it (the games do). A product leaves this
+// list by itself the moment the API serves it (its
+// slug is then a live tile).
 //
 // `nameKey` is a key of `site.products.names`: brand names are not translated, but they live with
 // the other texts and not in the components.
 
-export type ProductNameKey = 'stars' | 'premium' | 'pubg' | 'mlbb' | 'steam' | 'roblox';
+export type ProductNameKey =
+  | 'stars'
+  | 'premium'
+  | 'pubg'
+  | 'mlbb'
+  | 'freeFire'
+  | 'standoff2'
+  | 'magicChess'
+  | 'honorOfKings'
+  | 'bloodStrike'
+  | 'arenaBreakout'
+  | 'deltaForce'
+  | 'steam'
+  | 'roblox';
 
 export interface ComingSoonProduct {
   slug: string;
@@ -13,8 +29,7 @@ export interface ComingSoonProduct {
 }
 
 export const COMING_SOON: readonly ComingSoonProduct[] = [
-  { slug: 'pubg-mobile', nameKey: 'pubg' },
-  { slug: 'mobile-legends', nameKey: 'mlbb' },
+  ...SEO_GAMES.map(({ slug, nameKey }) => ({ slug, nameKey })),
   { slug: 'steam', nameKey: 'steam' },
   { slug: 'roblox', nameKey: 'roblox' },
 ];

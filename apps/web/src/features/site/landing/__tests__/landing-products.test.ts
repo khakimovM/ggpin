@@ -2,6 +2,7 @@ import type { CatalogProductListItem } from '@repo/shared';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { SEO_GAMES } from '../../product/seo-games';
 import type { SitePage } from '../../seo/site-pages';
 import { COMING_SOON } from '../coming-soon';
 import { buildLandingProducts, landingPriceAmount, productPath } from '../landing-products';
@@ -78,27 +79,36 @@ describe('buildLandingProducts', () => {
     );
   });
 
-  it('draws "soon" tiles with no price and no link', () => {
+  it('draws "soon" tiles with no price, linked to the page about the product when there is one', () => {
     const soon = buildLandingProducts([product('telegram-stars')]).tiles.filter(
       (tile) => tile.kind === 'soon',
     );
     expect(soon).toHaveLength(COMING_SOON.length);
     for (const tile of soon) {
-      expect(tile.path).toBeNull();
+      // Never into the store: nothing is on sale there.
+      expect(tile.path ?? '').not.toContain('/store');
       expect(tile.fromPriceTiyin).toBeNull();
       expect(tile.name).toBeNull();
       expect(tile.nameKey).not.toBeNull();
     }
+    expect(soon.filter((tile) => tile.path !== null).map((tile) => tile.path)).toEqual(
+      SEO_GAMES.map((game) => game.path),
+    );
+    expect(soon.filter((tile) => tile.path === null).map((tile) => tile.slug)).toEqual([
+      'steam',
+      'roblox',
+    ]);
   });
 
-  it('degrades to Stars and Premium without prices when the API cannot be used', () => {
+  it('degrades to plain links without prices when the API cannot be used, calling no game "soon"', () => {
     const view = buildLandingProducts(null);
     expect(view.state).toBe('unavailable');
     expect(view.tiles.map((tile) => [tile.slug, tile.kind])).toEqual([
       ['telegram-stars', 'live'],
       ['telegram-premium', 'live'],
-      ...soonSlugs.map((slug) => [slug, 'soon']),
+      ...SEO_GAMES.map(({ slug }) => [slug, 'live']),
     ]);
+    expect(view.tiles.slice(2).map((tile) => tile.path)).toEqual(SEO_GAMES.map(({ path }) => path));
     expect(view.tiles.every((tile) => tile.fromPriceTiyin === null)).toBe(true);
     expect(view.tiles[0]).toMatchObject({
       nameKey: 'stars',
@@ -128,6 +138,11 @@ describe('productPath', () => {
     const pages = [page('/'), page('/telegram-stars')];
     expect(productPath('telegram-stars', pages)).toBe('/telegram-stars');
     expect(productPath('telegram-premium', pages)).toBe('/store/products/telegram-premium');
+  });
+
+  it("finds a game's page, whose path also names the currency, by its catalog slug", () => {
+    expect(productPath('pubg-mobile')).toBe('/pubg-mobile-uc');
+    expect(productPath('roblox')).toBe('/store/products/roblox');
   });
 
   it('builds the tile links with the same rule', () => {

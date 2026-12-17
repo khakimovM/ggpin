@@ -124,7 +124,7 @@ COPY --from=build --chown=root:root /app/apps/web/.next/standalone ./
 COPY --from=build --chown=root:root /app/apps/web/.next/static apps/web/.next/static
 COPY --from=build --chown=root:root /app/apps/web/boot apps/web/boot
 COPY --chown=root:root apps/web/docker/start.mjs apps/web/start.mjs
-# The Next cache (fetch data cache of the 60 s catalog, image optimizer) is written at run time to
+# The Next cache (fetch data cache, image optimizer) is written at run time to
 # .next/cache. The root filesystem is read-only, so .next/cache points at /tmp, which always exists
 # (a tmpfs in production); Next creates fetch-cache/ and images/ there on first use.
 RUN test ! -e apps/web/.next/cache && ln -s /tmp apps/web/.next/cache

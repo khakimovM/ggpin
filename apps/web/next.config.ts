@@ -57,6 +57,13 @@ export default function config(phase: string): NextConfig {
     // Standalone output (server.js + traced files) only for the production image: apps/web/Dockerfile
     // sets NEXT_OUTPUT=standalone in its build stage. Local builds and `next start` stay as they were.
     output: process.env.NEXT_OUTPUT === 'standalone' ? 'standalone' : undefined,
+    // The share pictures (app/og) are drawn while the site is built and served as files. The fonts
+    // and tokens.css they are drawn from are needed only then, so they stay out of the traced
+    // files: the production image carries no source (apps/web/Dockerfile checks that it does not).
+    // (Next matches these patterns on Linux, where the image is built; on Windows `**` finds nothing.)
+    outputFileTracingExcludes: {
+      '/og/[[]file[]]': ['./src/**/*', '../../packages/ui/tokens.css'],
+    },
     // @repo/ui is consumed as TypeScript source (no build step).
     transpilePackages: ['@repo/ui'],
     // Imports from the @repo/ui barrel are rewritten to the single component modules used, so a

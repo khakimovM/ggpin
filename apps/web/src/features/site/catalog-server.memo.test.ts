@@ -3,7 +3,7 @@ import { OutcomeMemo } from './catalog-memo';
 import { getSiteProducts, lookupSiteProduct, resetSiteCatalogMemo } from './catalog-server';
 
 // p8 S6 audit L-3: page views must not turn into API requests one to one when the API fails or a
-// slug does not exist. Single-flight for parallel views, a short negative memory, a bounded size.
+// slug does not exist. Single-flight for parallel views, a short memory with a hard end, a bounded size.
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
@@ -71,7 +71,33 @@ describe('catalog requests through the memo', () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
-  it('a 4xx other than 404/429, a timeout and a success are not kept', async () => {
+  it('an answer is kept for 60 s, then asked for again', async () => {
+    vi.useFakeTimers();
+    answer(() => json({ success: true, data: [] }));
+    await getSiteProducts('uz');
+    vi.advanceTimersByTime(59_000);
+    expect(await getSiteProducts('uz')).toEqual([]);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    vi.advanceTimersByTime(2_000);
+    await getSiteProducts('uz');
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([
+    ['a 404', () => Promise.resolve(json({}, 404))],
+    ['a 500', () => Promise.resolve(json({}, 500))],
+    ['a timeout', () => Promise.reject(new DOMException('timed out', 'TimeoutError'))],
+  ])('an answer that has run out is never served again when %s follows', async (_name, next) => {
+    vi.useFakeTimers();
+    answer(() => json({ success: true, data: [] }));
+    expect(await getSiteProducts('uz')).toEqual([]);
+    vi.advanceTimersByTime(61_000);
+    fetchMock.mockImplementation(next);
+    expect(await getSiteProducts('uz')).toBeNull();
+    expect(await getSiteProducts('uz')).toBeNull();
+  });
+
+  it('a 4xx other than 404/429 and a timeout are not kept', async () => {
     answer(() => json({}, 400));
     await getSiteProducts('uz');
     await getSiteProducts('uz');
@@ -79,12 +105,6 @@ describe('catalog requests through the memo', () => {
     fetchMock.mockRejectedValue(new DOMException('timed out', 'TimeoutError'));
     await getSiteProducts('ru');
     await getSiteProducts('ru');
-    expect(fetchMock).toHaveBeenCalledTimes(2);
-    fetchMock.mockReset();
-    answer(() => json({ success: true, data: [] }));
-    await getSiteProducts('uz');
-    await getSiteProducts('uz');
-    // Success is the Next.js data cache's job (60 s), not this memo's.
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 });

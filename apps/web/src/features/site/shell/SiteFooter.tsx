@@ -6,7 +6,12 @@ import { SiteLink } from './SiteLink';
 import type { ReactNode } from 'react';
 import { homePath, localizedPath } from '../../../i18n/paths';
 import { yearInDisplayZone } from './current-year';
-import { FOOTER_INFO_LINKS, FOOTER_PRODUCT_LINKS, linksToExistingPages } from './footer-links';
+import {
+  FOOTER_GAME_LINKS,
+  FOOTER_INFO_LINKS,
+  FOOTER_PRODUCT_LINKS,
+  linksToExistingPages,
+} from './footer-links';
 import { LINK_FOCUS } from './nav-config';
 import { SiteLangSwitch } from './SiteLangSwitch';
 import { siteLinks } from './site-links';
@@ -20,12 +25,14 @@ const LINK_CLASS = cn(
   LINK_FOCUS,
 );
 
+const LINK_GAP = 'gap-y-[max(2px,calc(var(--hit-min,24px)-32px))]';
+
 function Column({ title, children }: { title: string; children: ReactNode }) {
   return (
     // The links are 32 px high with a 2 px gap. On a touch screen their invisible pressable area
     // is 44 px (--hit-min), which would overlap the next link's by 10 px: there the gap grows to
     // the difference, so the areas touch and do not overlap. The drawn links keep their size.
-    <nav aria-label={title} className="flex flex-col gap-[max(2px,calc(var(--hit-min,24px)-32px))]">
+    <nav aria-label={title} className={cn('flex flex-col', LINK_GAP)}>
       <span className="mb-2 text-xs leading-4 font-bold tracking-[.06em] text-foreground-muted uppercase">
         {title}
       </span>
@@ -35,7 +42,7 @@ function Column({ title, children }: { title: string; children: ReactNode }) {
 }
 
 /**
- * Site.dc.html footer: the brand, the products, the information pages, Telegram, the copyright
+ * Site.dc.html footer: the brand, the products, the games, the information pages, Telegram, the copyright
  * and the language. The products and information columns list only pages that exist (the site
  * registry), so no link leads to a 404; a column with no page yet is not drawn at all. The
  * channel and the bot come from configuration and are left out when it is empty.
@@ -44,6 +51,7 @@ export async function SiteFooter({ locale }: { locale: Locale }) {
   const t = await getTranslations({ locale, namespace: 'site' });
   const links = siteLinks();
   const products = linksToExistingPages(FOOTER_PRODUCT_LINKS);
+  const games = linksToExistingPages(FOOTER_GAME_LINKS);
   const info = linksToExistingPages(FOOTER_INFO_LINKS);
   const langLabels = {
     group: t('nav.language'),
@@ -81,6 +89,24 @@ export async function SiteFooter({ locale }: { locale: Locale }) {
                   {t(`footer.productLinks.${link.labelKey}`)}
                 </SiteLink>
               ))}
+            </Column>
+          )}
+          {games.length === 0 ? null : (
+            <Column title={t('footer.games')}>
+              {/* Nine links: two side by side where the footer is one column (a phone). Not
+                  prefetched: each would be one more page for the server to render. */}
+              <div className={cn('grid gap-x-4 max-[423px]:grid-cols-2', LINK_GAP)}>
+                {games.map((link) => (
+                  <SiteLink
+                    key={link.path}
+                    href={localizedPath(locale, link.path)}
+                    prefetch={false}
+                    className={LINK_CLASS}
+                  >
+                    {t(`products.names.${link.nameKey}`)}
+                  </SiteLink>
+                ))}
+              </div>
             </Column>
           )}
           {info.length === 0 ? null : (

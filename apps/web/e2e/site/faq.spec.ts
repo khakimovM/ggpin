@@ -5,16 +5,17 @@ import { INFO_LANGS, infoPath, openInfo, SITE, type InfoLang } from './info-supp
 import { jsonLdBlocks } from './landing-support';
 import { seriousViolations } from './shell-support';
 
-// The FAQ page of phase 8 S4 (P8-Q9): the landing's five questions and the help screen's six, each
-// asked once (eight in all), as the landing's accordion with a trail above it, and the FAQPage
+// The FAQ page of phase 8 S4 (P8-Q9): the landing's six questions and the help screen's six, each
+// asked once (nine in all), as the landing's accordion with a trail above it, and the FAQPage
 // structured data of the very same texts. The head's protocol checks are in info.http.spec.ts.
 
 for (const lang of ['uz', 'ru'] as const satisfies InfoLang[]) {
   const { copy, prefix } = INFO_LANGS[lang];
   const landing = copy.site.faq.items;
   const help = copy.account.help.faq;
-  // The order of the page (src/features/site/faq/faq-page.ts): the order, the money, the extras.
+  // The order of the page (src/features/site/faq/faq-page.ts): the shop, the order, the money, the extras.
   const QUESTIONS = [
+    landing.q6.replace('{brand}', BRAND.name),
     landing.q1,
     landing.q2,
     landing.q3,
@@ -30,7 +31,7 @@ for (const lang of ['uz', 'ru'] as const satisfies InfoLang[]) {
       await openInfo(page, 'faq', lang);
     });
 
-    test('the title, the trail, eight questions with the first open, one at a time', async ({
+    test('the title, the trail, nine questions with the first open, one at a time', async ({
       page,
     }) => {
       const main = page.getByRole('main');
@@ -48,18 +49,18 @@ for (const lang of ['uz', 'ru'] as const satisfies InfoLang[]) {
         QUESTIONS,
       );
       await expect(items.nth(0)).toHaveAttribute('open', '');
-      await expect(main.getByText(landing.a1)).toBeVisible();
+      await expect(main.getByText(landing.a6.replace('{brand}', BRAND.name))).toBeVisible();
       await expect(main.getByText(help.a4)).toBeHidden();
 
-      await items.nth(4).locator('summary').click();
+      await items.nth(5).locator('summary').click();
       await expect(main.getByText(help.a4)).toBeVisible();
       await expect(items.nth(0)).not.toHaveAttribute('open', '');
 
       // Keyboard: Enter on a focused question opens it and closes the one open before it.
-      await items.nth(5).locator('summary').focus();
+      await items.nth(6).locator('summary').focus();
       await page.keyboard.press('Enter');
       await expect(main.getByText(help.a6.replace('{brand}', BRAND.name))).toBeVisible();
-      await expect(items.nth(4)).not.toHaveAttribute('open', '');
+      await expect(items.nth(5)).not.toHaveAttribute('open', '');
       expect(await overflow(page)).toBeLessThanOrEqual(0);
     });
 
@@ -77,7 +78,7 @@ for (const lang of ['uz', 'ru'] as const satisfies InfoLang[]) {
       );
     });
 
-    test('structured data: the trail and FAQPage with the eight questions, under the nonce', async ({
+    test('structured data: the trail and FAQPage with the nine questions, under the nonce', async ({
       page,
     }) => {
       const blocks = await jsonLdBlocks(page);
@@ -97,9 +98,9 @@ for (const lang of ['uz', 'ru'] as const satisfies InfoLang[]) {
         acceptedAnswer: { text: string };
       }[];
       expect(entities.map((entity) => entity.name)).toEqual(QUESTIONS);
-      expect(entities[0]?.acceptedAnswer.text).toBe(landing.a1);
+      expect(entities[0]?.acceptedAnswer.text).toBe(landing.a6.replace('{brand}', BRAND.name));
       // The help answer that names the brand has it filled in, never the placeholder.
-      expect(entities[5]?.acceptedAnswer.text).toBe(help.a6.replace('{brand}', BRAND.name));
+      expect(entities[6]?.acceptedAnswer.text).toBe(help.a6.replace('{brand}', BRAND.name));
       expect(JSON.stringify(blocks)).not.toContain('{brand}');
     });
 
@@ -107,7 +108,7 @@ for (const lang of ['uz', 'ru'] as const satisfies InfoLang[]) {
       await expect(page).toHaveTitle(`${copy.site.meta.faq.title} — ${BRAND.name}`);
       await expect(page.locator('meta[name="description"]')).toHaveAttribute(
         'content',
-        copy.site.meta.faq.description,
+        copy.site.meta.faq.description.replace('{brand}', BRAND.name),
       );
       await expect(page.locator('meta[name="robots"]')).toHaveCount(0);
       await expect(page.locator('link[rel="canonical"]')).toHaveAttribute(

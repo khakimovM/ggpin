@@ -194,10 +194,13 @@ describe.each(['uz', 'ru'] as const)('the Stars page (%s)', (locale) => {
     const hrefs = within(related)
       .getAllByRole('link')
       .map((link) => link.getAttribute('href'));
-    // Premium is a page of its own now; PUBG still leads into the store.
+    // Each has a page of its own, the games on sale and the announced ones alike.
+    const prefix = locale === 'uz' ? '' : '/ru';
     expect(hrefs).toEqual([
-      locale === 'uz' ? '/telegram-premium' : '/ru/telegram-premium',
-      `${store}/products/pubg-mobile`,
+      `${prefix}/telegram-premium`,
+      `${prefix}/pubg-mobile-uc`,
+      `${prefix}/mobile-legends-diamonds`,
+      `${prefix}/free-fire-diamonds`,
     ]);
     expect(within(related).queryByRole('link', { name: /Telegram Stars/ })).toBeNull();
   });

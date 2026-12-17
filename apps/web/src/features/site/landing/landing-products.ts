@@ -16,7 +16,7 @@ import {
 export type LandingProductsState =
   /** The API answered with products. */
   | 'ok'
-  /** The API could not be used: Stars and Premium without a price, plus "Tez orada". */
+  /** The API could not be used: the products that have a page, as plain links, nothing said of them. */
   | 'unavailable'
   /** The API answered with an empty catalog: only "Tez orada" and a way into the bot. */
   | 'empty';
@@ -46,11 +46,17 @@ export interface LandingProducts {
 }
 
 /**
- * Where a tile leads: the product's own SEO page when the site has one (it is in the registry),
- * else its page in the store.
+ * The path of the page the site has about a product (it is in the registry), or `null`. A game's
+ * page is not named after its slug alone (`/pubg-mobile-uc`): its entry says whose page it is.
  */
+function sitePagePath(slug: string, pages: readonly SitePage[]): `/${string}` | null {
+  const page = pages.find((entry) => (entry.slug ?? entry.path.slice(1)) === slug);
+  return page === undefined ? null : page.path;
+}
+
+/** Where a live tile leads: the product's own page when there is one, else its page in the store. */
 export function productPath(slug: string, pages: readonly SitePage[] = SITE_PAGES): `/${string}` {
-  return pages.some((page) => page.path === `/${slug}`) ? `/${slug}` : `/store/products/${slug}`;
+  return sitePagePath(slug, pages) ?? `/store/products/${slug}`;
 }
 
 function liveTile(product: CatalogProductListItem, pages: readonly SitePage[]): LandingTile {
@@ -69,7 +75,8 @@ function liveTile(product: CatalogProductListItem, pages: readonly SitePage[]): 
   };
 }
 
-function launchTile(product: ComingSoonProduct, pages: readonly SitePage[]): LandingTile {
+/** A product the catalog could not be asked about: its name and its page, no price and no claim. */
+function unknownTile(product: ComingSoonProduct, pages: readonly SitePage[]): LandingTile {
   return {
     kind: 'live',
     slug: product.slug,
@@ -85,13 +92,14 @@ function launchTile(product: ComingSoonProduct, pages: readonly SitePage[]): Lan
   };
 }
 
-function soonTile(product: ComingSoonProduct): LandingTile {
+function soonTile(product: ComingSoonProduct, pages: readonly SitePage[]): LandingTile {
   return {
     kind: 'soon',
     slug: product.slug,
     name: null,
     nameKey: product.nameKey,
-    path: null,
+    // Never the store: there is nothing to buy there yet.
+    path: sitePagePath(product.slug, pages),
     fromPriceTiyin: null,
     regionBadge: null,
     featured: false,
@@ -112,16 +120,20 @@ export function buildLandingProducts(
   if (products === null) {
     return {
       state: 'unavailable',
+      // Without the catalog nobody knows which games are on sale, so none is called "Tez orada"
+      // here. A product without a page is left out: its tile would say and lead to nothing.
       tiles: [
-        ...LAUNCH_PRODUCTS.map((product) => launchTile(product, pages)),
-        ...COMING_SOON.map(soonTile),
-      ],
+        ...LAUNCH_PRODUCTS,
+        ...COMING_SOON.filter((product) => sitePagePath(product.slug, pages) !== null),
+      ].map((product) => unknownTile(product, pages)),
     };
   }
 
   const live = products.map((product) => liveTile(product, pages));
   const served = new Set(products.map((product) => product.slug));
-  const soon = COMING_SOON.filter((product) => !served.has(product.slug)).map(soonTile);
+  const soon = COMING_SOON.filter((product) => !served.has(product.slug)).map((product) =>
+    soonTile(product, pages),
+  );
   return { state: live.length === 0 ? 'empty' : 'ok', tiles: [...live, ...soon] };
 }
 
