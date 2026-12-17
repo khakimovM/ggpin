@@ -1,6 +1,8 @@
 import ru from '@repo/i18n/ru.json';
 import uz from '@repo/i18n/uz.json';
 import { expect, type Page } from '@playwright/test';
+import type { SeoGameSlug } from '../../src/features/site/product/seo-games';
+import { seoProduct } from '../../src/features/site/product/seo-products';
 import { settle } from '../support/settle';
 
 // The product pages (phase 8 S3) under test: `/telegram-stars` and `/telegram-premium`, in Uzbek
@@ -35,7 +37,16 @@ export const productCopy = (key: ProductKey, lang: ProductLang) => ({
  * over.
  */
 export async function openProduct(page: Page, slug: ProductSlug, lang: ProductLang) {
-  await page.goto(productPath(slug, lang));
+  await openPage(page, productPath(slug, lang));
+}
+
+/** The same for a game's page; its path comes from the registry (`/pubg-mobile-uc`). */
+export async function openGame(page: Page, slug: SeoGameSlug, lang: ProductLang) {
+  await openPage(page, `${PRODUCT_LANGS[lang].prefix}${seoProduct(slug).path}`);
+}
+
+async function openPage(page: Page, path: string) {
+  await page.goto(path);
   await page.getByRole('heading', { level: 1 }).waitFor();
   // Two placeholders can be up at once (the package block and the other products).
   await expect(page.locator('[role="status"][aria-busy="true"]')).toHaveCount(0);

@@ -1,11 +1,12 @@
-import type { Locale } from '@repo/shared';
+import { BRAND, type Locale } from '@repo/shared';
 import { getTranslations } from 'next-intl/server';
 import type { FaqItem } from '../faq/FaqAccordion';
 
-// The questions of the landing's FAQ, in the order they are shown. The answers come only from
+// The questions of the landing's FAQ, in the order they are shown: what the shop is comes first
+// (the answer a search for the brand's name should find). The answers come only from
 // texts the owner has approved (the landing design and `account.help.faq`): no new promise is
 // made here.
-export const LANDING_FAQ_IDS = ['1', '2', '3', '4', '5'] as const;
+export const LANDING_FAQ_IDS = ['6', '1', '2', '3', '4', '5'] as const;
 export type LandingFaqId = (typeof LANDING_FAQ_IDS)[number];
 
 /**
@@ -14,5 +15,8 @@ export type LandingFaqId = (typeof LANDING_FAQ_IDS)[number];
  */
 export async function getLandingFaq(locale: Locale): Promise<FaqItem[]> {
   const t = await getTranslations({ locale, namespace: 'site.faq.items' });
-  return LANDING_FAQ_IDS.map((id) => ({ question: t(`q${id}`), answer: t(`a${id}`) }));
+  return LANDING_FAQ_IDS.map((id) => ({
+    question: t(`q${id}`, { brand: BRAND.name }),
+    answer: t(`a${id}`, { brand: BRAND.name }),
+  }));
 }

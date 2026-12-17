@@ -1,7 +1,14 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { JsonLd } from './JsonLd';
-import { breadcrumbLd, faqLd, organizationLd, serializeJsonLd, websiteLd } from './json-ld';
+import {
+  breadcrumbLd,
+  faqLd,
+  brandAlternateNames,
+  organizationLd,
+  serializeJsonLd,
+  websiteLd,
+} from './json-ld';
 
 describe('serializeJsonLd', () => {
   it('cannot be closed by a </script> in a value, and stays the same JSON', () => {
@@ -53,6 +60,16 @@ describe('JsonLd component', () => {
 });
 
 describe('documents', () => {
+  it('the other names of the brand: in two words, and the domain', () => {
+    expect(brandAlternateNames()).toEqual(['gg pin', 'ggpin.uz']);
+    const names = { name: 'ggpin', alternateName: ['gg pin'], url: 'u' };
+    expect(organizationLd({ ...names, sameAs: [] })).toMatchObject({ alternateName: ['gg pin'] });
+    expect(websiteLd({ ...names, inLanguage: 'ru' })).toMatchObject({
+      alternateName: ['gg pin'],
+      inLanguage: 'ru',
+    });
+  });
+
   it('Organization: name, url, sameAs; no logo until there is one', () => {
     const doc = organizationLd({
       name: 'ggpin',

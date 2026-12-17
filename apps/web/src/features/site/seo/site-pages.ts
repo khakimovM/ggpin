@@ -16,6 +16,8 @@ export interface SitePage {
   /** Path without a locale prefix: `/` or `/telegram-stars`. */
   path: `/${string}`;
   kind: SitePageKind;
+  /** The catalog slug of a product page whose path is not the slug itself (the games). */
+  slug?: string;
   /**
    * `false` for a page that exists but is not ready for search (a legal text that is still a
    * draft): it renders with `noindex` and stays out of the sitemap.
@@ -28,13 +30,23 @@ export interface SitePage {
   priority: number;
 }
 
+const game = (path: SitePage['path'], slug: string): SitePage => ({
+  path,
+  kind: 'product',
+  slug,
+  indexable: true,
+  lastModified: '2026-12-17',
+  changeFrequency: 'weekly',
+  priority: 0.8,
+});
+
 export const SITE_PAGES: readonly SitePage[] = [
   // The landing (phase 8 S2).
   {
     path: '/',
     kind: 'home',
     indexable: true,
-    lastModified: '2026-11-12',
+    lastModified: '2026-12-17',
     changeFrequency: 'weekly',
     priority: 1,
   },
@@ -44,7 +56,7 @@ export const SITE_PAGES: readonly SitePage[] = [
     path: '/telegram-stars',
     kind: 'product',
     indexable: true,
-    lastModified: '2026-11-12',
+    lastModified: '2026-12-17',
     changeFrequency: 'weekly',
     priority: 0.9,
   },
@@ -52,16 +64,26 @@ export const SITE_PAGES: readonly SitePage[] = [
     path: '/telegram-premium',
     kind: 'product',
     indexable: true,
-    lastModified: '2026-11-12',
+    lastModified: '2026-12-17',
     changeFrequency: 'weekly',
     priority: 0.9,
   },
+  // The games (product/seo-games.ts): listed whether or not a game is on sale, the page says which.
+  game('/pubg-mobile-uc', 'pubg-mobile'),
+  game('/mobile-legends-diamonds', 'mobile-legends'),
+  game('/free-fire-diamonds', 'free-fire'),
+  game('/standoff-2-gold', 'standoff-2'),
+  game('/magic-chess-go-go-diamonds', 'magic-chess-go-go'),
+  game('/honor-of-kings-tokens', 'honor-of-kings'),
+  game('/blood-strike-gold', 'blood-strike'),
+  game('/arena-breakout-bonds', 'arena-breakout'),
+  game('/delta-force-coins', 'delta-force'),
   // The information pages (phase 8 S4).
   {
     path: '/faq',
     kind: 'faq',
     indexable: true,
-    lastModified: '2026-11-13',
+    lastModified: '2026-12-17',
     changeFrequency: 'monthly',
     priority: 0.6,
   },

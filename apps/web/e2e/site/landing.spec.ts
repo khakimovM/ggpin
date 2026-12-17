@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 import ru from '@repo/i18n/ru.json';
 import uz from '@repo/i18n/uz.json';
 import { BRAND } from '@repo/shared';
+import { SITE_PAGES } from '../../src/features/site/seo/site-pages';
 import { E2E_BOT_URL, E2E_CHANNEL_URL } from '../support/app-env';
 import { overflow } from '../tg/support';
 import { heroTitle, jsonLdBlocks, LANDING, openLanding, type LandingLang } from './landing-support';
@@ -37,8 +38,8 @@ for (const lang of ['uz', 'ru'] as const satisfies LandingLang[]) {
       await expect(page.getByRole('heading', { level: 1 })).toHaveText(heroTitle(lang));
       expect(await page.getByRole('heading', { level: 2 }).allTextContents()).toEqual([
         copy.products.title,
-        copy.how.title,
-        copy.why.title,
+        copy.how.title.replace('{brand}', BRAND.name),
+        copy.why.title.replace('{brand}', BRAND.name),
         copy.faq.title,
         copy.cta.title,
       ]);
@@ -131,7 +132,7 @@ for (const lang of ['uz', 'ru'] as const satisfies LandingLang[]) {
     }) => {
       const products = page.locator('#products');
       const stars = products.getByRole('link', { name: /Telegram Stars/ });
-      // Stars and Premium have a page of their own (phase 8 S3); the other tiles lead into the store.
+      // Stars and Premium have a page of their own (phase 8 S3); so do the games.
       await expect(stars).toHaveAttribute('href', `${prefix}/telegram-stars`);
       await expect(stars).toContainText(PRICE_LINE[lang]('11\\s000'));
       const premium = products.getByRole('link', { name: /Telegram Premium/ });
@@ -141,14 +142,22 @@ for (const lang of ['uz', 'ru'] as const satisfies LandingLang[]) {
       const freeFire = products.getByRole('link', { name: /Free Fire/ });
       await expect(freeFire).toContainText(catalog.soldOut);
       await expect(freeFire).not.toContainText(unit);
-      // The API serves the four announced games, so none of them is announced as "soon".
-      await expect(products.getByText(copy.products.soon, { exact: true })).toHaveCount(0);
+      await expect(freeFire).toHaveAttribute('href', `${prefix}/free-fire-diamonds`);
+      // The API serves three of the nine games: the other six are announced, and lead to their pages.
+      await expect(products.getByText(copy.products.soon, { exact: true })).toHaveCount(6);
+      const soon = products.getByRole('link', { name: /Standoff 2/ });
+      await expect(soon).toHaveAttribute('href', `${prefix}/standoff-2-gold`);
+      await expect(soon).not.toContainText(unit);
       const hrefs = await products
         .locator('ul a')
         .evaluateAll((links) => links.map((link) => link.getAttribute('href')));
       expect(hrefs.length).toBeGreaterThanOrEqual(2);
       for (const href of hrefs) {
-        expect(href).toMatch(/\/(?:store\/products\/[a-z0-9-]+|telegram-(?:stars|premium))$/);
+        const path = (href ?? '').replace(/^\/ru(?=\/)/, '');
+        expect(
+          SITE_PAGES.some((site) => site.path === path) || path.startsWith('/store/products/'),
+          path,
+        ).toBe(true);
       }
     });
 
@@ -156,20 +165,20 @@ for (const lang of ['uz', 'ru'] as const satisfies LandingLang[]) {
       page,
     }) => {
       const items = page.locator('#faq details');
-      await expect(items).toHaveCount(5);
+      await expect(items).toHaveCount(6);
       await expect(items.nth(0)).toHaveAttribute('open', '');
       await expect(items.nth(1)).not.toHaveAttribute('open', '');
-      await expect(page.getByText(copy.faq.items.a1)).toBeVisible();
-      await expect(page.getByText(copy.faq.items.a2)).toBeHidden();
+      await expect(page.getByText(copy.faq.items.a6.replace('{brand}', BRAND.name))).toBeVisible();
+      await expect(page.getByText(copy.faq.items.a1)).toBeHidden();
 
       await items.nth(1).locator('summary').click();
-      await expect(page.getByText(copy.faq.items.a2)).toBeVisible();
+      await expect(page.getByText(copy.faq.items.a1)).toBeVisible();
       await expect(items.nth(0)).not.toHaveAttribute('open', '');
 
       // Keyboard: a focused summary opens with Enter, and the one open before it closes.
       await items.nth(2).locator('summary').focus();
       await page.keyboard.press('Enter');
-      await expect(page.getByText(copy.faq.items.a3)).toBeVisible();
+      await expect(page.getByText(copy.faq.items.a2)).toBeVisible();
       await expect(items.nth(1)).not.toHaveAttribute('open', '');
     });
 
@@ -184,8 +193,13 @@ for (const lang of ['uz', 'ru'] as const satisfies LandingLang[]) {
       expect([...nonces][0]).not.toBe('');
       const [organization, website] = blocks.map((block) => block.data);
       expect(organization?.name).toBe(BRAND.name);
-      // No logo asset exists yet, so the field is absent rather than a dead URL.
-      expect(organization).not.toHaveProperty('logo');
+      expect(organization?.alternateName).toEqual(['gg pin', BRAND.domain]);
+      expect(website?.alternateName).toEqual(['gg pin', BRAND.domain]);
+      // The logo is a real picture, not a dead URL.
+      expect(organization?.logo).toBe(`${SITE}/icon.png`);
+      const logo = await page.request.get(`${SITE}/icon.png`);
+      expect(logo.status()).toBe(200);
+      expect(logo.headers()['content-type']).toBe('image/png');
       expect(organization?.sameAs).toEqual([E2E_BOT_URL, E2E_CHANNEL_URL]);
       expect(website?.inLanguage).toBe(lang);
       expect(JSON.stringify(blocks)).not.toMatch(/"Product"|"Offer"|"price"|"FAQPage"/);
@@ -195,9 +209,9 @@ for (const lang of ['uz', 'ru'] as const satisfies LandingLang[]) {
       const title = copy.meta.home.title.replace('{brand}', BRAND.name);
       await expect(page).toHaveTitle(title);
       const description = await page.locator('meta[name="description"]').getAttribute('content');
-      expect(description).toBe(copy.meta.home.description);
+      expect(description).toBe(copy.meta.home.description.replace('{brand}', BRAND.name));
       expect(description?.length ?? 0).toBeGreaterThan(50);
-      expect(description?.length ?? 0).toBeLessThanOrEqual(170);
+      expect(description?.length ?? 0).toBeLessThanOrEqual(155);
       await expect(page.locator('link[rel="canonical"]')).toHaveAttribute(
         'href',
         lang === 'uz' ? SITE : `${SITE}/ru`,
@@ -246,7 +260,7 @@ for (const lang of ['uz', 'ru'] as const satisfies LandingLang[]) {
         await page.emulateMedia({ colorScheme: scheme });
         await openLanding(page, lang);
         await page.locator('#faq details').nth(3).locator('summary').click();
-        await expect(page.getByText(copy.faq.items.a4)).toBeVisible();
+        await expect(page.getByText(copy.faq.items.a3)).toBeVisible();
         expect(await seriousViolations(page)).toEqual([]);
       });
     }

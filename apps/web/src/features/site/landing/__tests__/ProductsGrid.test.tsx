@@ -2,6 +2,8 @@ import type { CatalogProductListItem } from '@repo/shared';
 import { render, screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { MESSAGES } from '../../../../i18n/messages';
+import { SEO_GAMES } from '../../product/seo-games';
+import { COMING_SOON } from '../coming-soon';
 import { ProductsGrid } from '../ProductsGrid';
 import { ProductsSkeleton } from '../ProductsSkeleton';
 
@@ -54,19 +56,23 @@ describe('ProductsGrid (the four states of the products block)', () => {
     expect(within(stars).getByText('dan boshlab')).toBeInTheDocument();
     const premium = screen.getByRole('link', { name: /Telegram Premium/ });
     expect(within(premium).getByText('165 000 so‘m')).toBeInTheDocument();
-    // The four announced games are there, with no link and no price.
-    expect(screen.getAllByText('Tez orada')).toHaveLength(4);
-    expect(screen.getAllByRole('link')).toHaveLength(2);
+    // The announced products are there with no price; the games lead to their own pages.
+    expect(screen.getAllByText('Tez orada')).toHaveLength(COMING_SOON.length);
+    expect(screen.getAllByRole('link')).toHaveLength(2 + SEO_GAMES.length);
+    const pubg = screen.getByRole('link', { name: /PUBG Mobile/ });
+    expect(pubg).toHaveAttribute('href', '/pubg-mobile-uc');
+    expect(pubg).not.toHaveTextContent('so‘m');
+    expect(screen.queryByRole('link', { name: /Roblox/ })).toBeNull();
   });
 
   it('puts the Russian prefix before the price and the Russian unit after it', async () => {
     await draw('ru');
     const stars = screen.getByRole('link', { name: /Telegram Stars/ });
     expect(stars).toHaveTextContent(/от\s*5\s500\sсум/);
-    expect(screen.getAllByText('Скоро')).toHaveLength(4);
+    expect(screen.getAllByText('Скоро')).toHaveLength(COMING_SOON.length);
   });
 
-  it('error: no price anywhere, no banner, Stars and Premium still lead to their pages', async () => {
+  it('error: no price and no claim about a game, every product still leads to its page', async () => {
     catalog.answer = null;
     const { container } = await draw('uz');
     expect(screen.getByRole('link', { name: /Telegram Stars/ })).toHaveAttribute(
@@ -78,7 +84,14 @@ describe('ProductsGrid (the four states of the products block)', () => {
       'href',
       '/telegram-premium',
     );
-    expect(screen.getAllByText('Tez orada')).toHaveLength(4);
+    // Any of the games may be on sale right now: neither the badge nor the note is true here.
+    expect(screen.queryByText('Tez orada')).toBeNull();
+    expect(screen.queryByText(MESSAGES.uz.site.products.soonNote)).toBeNull();
+    expect(screen.getByRole('link', { name: 'PUBG Mobile' })).toHaveAttribute(
+      'href',
+      '/pubg-mobile-uc',
+    );
+    expect(screen.getAllByRole('link')).toHaveLength(2 + SEO_GAMES.length);
     expect(container.textContent).not.toMatch(/so‘m|dan boshlab/);
     expect(screen.queryByRole('alert')).toBeNull();
     expect(screen.queryByRole('button')).toBeNull();
@@ -94,7 +107,7 @@ describe('ProductsGrid (the four states of the products block)', () => {
   it('empty: only the "soon" tiles and a way into the bot', async () => {
     catalog.answer = [];
     await draw('uz');
-    expect(screen.getAllByText('Tez orada')).toHaveLength(4);
+    expect(screen.getAllByText('Tez orada')).toHaveLength(COMING_SOON.length);
     expect(screen.getByText(MESSAGES.uz.site.products.empty)).toBeInTheDocument();
     const cta = screen.getByRole('link', { name: MESSAGES.uz.site.cta.telegram });
     expect(cta).toHaveAttribute('href', 'https://t.me/ggpin_bot');

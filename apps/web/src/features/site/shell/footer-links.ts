@@ -1,3 +1,4 @@
+import { SEO_GAMES } from '../product/seo-games';
 import { SITE_PAGES, type SitePage } from '../seo/site-pages';
 
 // The links the footer would like to show. A link is drawn only when its page is in the site
@@ -8,6 +9,9 @@ export const FOOTER_PRODUCT_LINKS = [
   { path: '/telegram-stars', labelKey: 'stars' },
   { path: '/telegram-premium', labelKey: 'premium' },
 ] as const;
+
+/** The games' pages; the labels are the names of `site.products.names`. */
+export const FOOTER_GAME_LINKS = SEO_GAMES.map(({ path, nameKey }) => ({ path, nameKey }));
 
 export const FOOTER_INFO_LINKS = [
   { path: '/faq', labelKey: 'faq' },

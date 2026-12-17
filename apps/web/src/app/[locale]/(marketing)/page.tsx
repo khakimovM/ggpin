@@ -12,7 +12,7 @@ import { HowItWorks } from '../../../features/site/landing/HowItWorks';
 import { ProductsSection } from '../../../features/site/landing/ProductsSection';
 import { WhyUs } from '../../../features/site/landing/WhyUs';
 import { JsonLd } from '../../../features/site/seo/JsonLd';
-import { organizationLd, websiteLd } from '../../../features/site/seo/json-ld';
+import { brandAlternateNames, organizationLd, websiteLd } from '../../../features/site/seo/json-ld';
 import { pageMetadata, pageUrl } from '../../../features/site/seo/page-metadata';
 import { siteLinks } from '../../../features/site/shell/site-links';
 import { routing } from '../../../i18n/routing';
@@ -29,7 +29,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     // The title names the brand itself ("ggpin — ..."), so the layout's template is not added.
     title: t('title', { brand: BRAND.name }),
     titleAbsolute: true,
-    description: t('description'),
+    description: t('description', { brand: BRAND.name }),
   });
 }
 
@@ -53,7 +53,10 @@ export default async function HomePage({ params }: Props) {
         nonce={nonce}
         data={organizationLd({
           name: BRAND.name,
+          alternateName: brandAlternateNames(),
           url: pageUrl(env.NEXT_PUBLIC_SITE_URL, 'uz', '/'),
+          // The app icon (src/app/icon.png, 192 px), served by Next.js at this path.
+          logo: `${env.NEXT_PUBLIC_SITE_URL}/icon.png`,
           sameAs: [bot, channel].filter((link): link is string => link !== null),
         })}
       />
@@ -61,6 +64,7 @@ export default async function HomePage({ params }: Props) {
         nonce={nonce}
         data={websiteLd({
           name: BRAND.name,
+          alternateName: brandAlternateNames(),
           url: pageUrl(env.NEXT_PUBLIC_SITE_URL, locale, '/'),
           inLanguage: locale,
         })}

@@ -19,14 +19,11 @@ import { SiteProductCard } from './SiteProductCard';
  */
 export async function ProductsGrid({
   locale,
-  exclude,
-  limit,
+  select = (tiles) => tiles,
 }: {
   locale: Locale;
-  /** Slug of a product to leave out (the product page shows the OTHER products). */
-  exclude?: string;
-  /** At most this many tiles. */
-  limit?: number;
+  /** Which tiles to draw, in which order (a product page shows a few OTHER products). */
+  select?: (tiles: LandingTile[]) => LandingTile[];
 }) {
   const [t, catalog, money, cta] = await Promise.all([
     getTranslations({ locale, namespace: 'site.products' }),
@@ -35,7 +32,7 @@ export async function ProductsGrid({
     getTranslations({ locale, namespace: 'site.cta' }),
   ]);
   const view = buildLandingProducts(await getSiteProducts(locale));
-  const tiles = view.tiles.filter((tile) => tile.slug !== exclude).slice(0, limit);
+  const tiles = select(view.tiles);
   const links = siteLinks();
 
   const labels = {

@@ -188,8 +188,14 @@ for (const lang of ['uz', 'ru'] as const) {
     }) => {
       const { copy } = INFO_LANGS[lang];
       await openInfo(page, 'faq', lang);
-      // The first question is open: the landing's "Odatda 1–2 daqiqa".
-      await expectJoinedAtEveryWidth(page, 'faq, the first answer');
+      // The landing's "Odatda 1–2 daqiqa".
+      const howLong = page
+        .getByRole('main')
+        .locator('details')
+        .filter({ hasText: copy.site.faq.items.q1 });
+      await howLong.locator('summary').click();
+      await expect(howLong).toHaveAttribute('open', '');
+      await expectJoinedAtEveryWidth(page, 'faq, how long it takes');
       // The help screen's wallet top-up answer ("1–2 daqiqada tushadi"); opening it closes the first.
       const topUp = page
         .getByRole('main')

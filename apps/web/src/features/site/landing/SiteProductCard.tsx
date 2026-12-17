@@ -1,8 +1,9 @@
 import { Badge, cn, Icon } from '@repo/ui';
-import { Clock, Crown, Flame, ImageIcon, Star } from 'lucide-react';
+import { Clock, Flame, ImageIcon } from 'lucide-react';
 import { SiteLink } from '../shell/SiteLink';
 import type { ReactNode } from 'react';
 import { ProductImage } from '../../catalog/ProductImage';
+import { glyphOf } from '../product/product-glyphs';
 import { LINK_FOCUS } from '../shell/nav-config';
 import type { LandingTile } from './landing-products';
 
@@ -26,17 +27,11 @@ export interface SiteProductCardProps {
   labels: SiteProductCardLabels;
 }
 
-// Stars and Premium without an uploaded picture (D-105) are drawn with their glyph on their own
-// tint (as in the Mini App's tiles): a tile with the glyph reads better than an empty slot.
-const GLYPH: Record<string, { icon: typeof Star; box: string; glyph: string }> = {
-  'telegram-stars': { icon: Star, box: 'bg-star-soft', glyph: 'text-star' },
-  'telegram-premium': { icon: Crown, box: 'bg-premium-soft', glyph: 'text-premium' },
-};
-
 const CHIP =
   'inline-flex h-5 items-center gap-1 self-start rounded-xs px-1.5 text-[10px] leading-5 font-extrabold whitespace-nowrap';
 
 function Art({ tile, name }: { tile: LandingTile; name: string }) {
+  const glyph = glyphOf(tile.slug);
   if (tile.kind === 'soon') {
     // The opacity is on the fill only: the label stays at full contrast. The name is printed under
     // the picture, so this slot adds nothing for assistive technology.
@@ -44,16 +39,15 @@ function Art({ tile, name }: { tile: LandingTile; name: string }) {
       <span aria-hidden="true" className="absolute inset-0 grid place-items-center px-2">
         <span className="absolute inset-0 bg-muted opacity-60" />
         <span className="relative flex flex-col items-center gap-1.5 text-center text-xs leading-4 font-bold text-foreground-muted">
-          <Icon icon={ImageIcon} size={24} />
+          <Icon icon={glyph?.icon ?? ImageIcon} size={24} />
           {name}
         </span>
       </span>
     );
   }
-  const glyph = GLYPH[tile.slug];
   return (
     <>
-      {/* Under the picture: the product's glyph on its tint (Stars, Premium) or the design's empty
+      {/* Under the picture: the product's glyph on its tint or the design's empty
           slot. It shows while there is no picture, or when the picture fails to load. */}
       {glyph === undefined ? (
         <span
@@ -82,8 +76,8 @@ function Art({ tile, name }: { tile: LandingTile; name: string }) {
 
 /**
  * One tile of the landing's product grid (Site.dc.html `products`). A live tile is a link; a
- * "Tez orada" tile is not (no page exists for it). Every price is the server's: with no price the
- * line is simply not drawn.
+ * "Tez orada" tile is one only when the site has a page about the product. Every
+ * price is the server's: with no price the line is simply not drawn.
  */
 export function SiteProductCard({ tile, name, href, price, labels }: SiteProductCardProps) {
   const body = (

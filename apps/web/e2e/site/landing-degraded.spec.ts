@@ -1,4 +1,6 @@
 import { expect, test } from '@playwright/test';
+import { BRAND } from '@repo/shared';
+import { SEO_GAMES } from '../../src/features/site/product/seo-games';
 import { E2E_DEGRADED_SITE_URL } from '../support/app-env';
 import { heroTitle, LANDING, openLanding, type LandingLang } from './landing-support';
 import { seriousViolations } from './shell-support';
@@ -24,7 +26,12 @@ for (const lang of ['uz', 'ru'] as const satisfies LandingLang[]) {
       expect(response.status()).toBe(200);
       await openLanding(page, lang);
       await expect(page.getByRole('heading', { level: 1 })).toHaveText(heroTitle(lang));
-      for (const heading of [copy.how.title, copy.why.title, copy.faq.title, copy.cta.title]) {
+      for (const heading of [
+        copy.how.title.replace('{brand}', BRAND.name),
+        copy.why.title.replace('{brand}', BRAND.name),
+        copy.faq.title,
+        copy.cta.title,
+      ]) {
         await expect(page.getByRole('heading', { level: 2, name: heading })).toBeVisible();
       }
 
@@ -38,16 +45,20 @@ for (const lang of ['uz', 'ru'] as const satisfies LandingLang[]) {
       await expect(
         products.getByRole('link', { name: copy.products.names.premium }),
       ).toHaveAttribute('href', `${prefix}/telegram-premium`);
-      await expect(products).not.toContainText(unit);
+      // The tiles: the sentence above them names the currency, not a price.
+      await expect(products.locator('ul')).not.toContainText(unit);
     });
 
-    test('the announced games are named, with no link and no price', async ({ page }) => {
+    test('no product is said to be on sale or not: the games are plain links to their pages', async ({
+      page,
+    }) => {
       await openLanding(page, lang);
       const products = page.locator('#products');
-      await expect(products.getByText(copy.products.soon, { exact: true })).toHaveCount(4);
-      await expect(products.getByText(copy.products.soonNote)).toHaveCount(4);
-      // Two links only: Stars and Premium.
-      await expect(products.locator('ul a')).toHaveCount(2);
+      await expect(products.getByText(copy.products.soon, { exact: true })).toHaveCount(0);
+      await expect(products.getByText(copy.products.soonNote)).toHaveCount(0);
+      // Stars, Premium and the games; what has no page yet (Steam, Roblox) is left out.
+      await expect(products.locator('ul li')).toHaveCount(2 + SEO_GAMES.length);
+      await expect(products.locator('ul a')).toHaveCount(2 + SEO_GAMES.length);
     });
 
     test('no error banner and no retry button: a visitor still reaches the store', async ({
@@ -74,7 +85,7 @@ for (const lang of ['uz', 'ru'] as const satisfies LandingLang[]) {
       expect(types).toEqual(['Organization', 'WebSite']);
       await expect(page.locator('meta[name="description"]')).toHaveAttribute(
         'content',
-        copy.meta.home.description,
+        copy.meta.home.description.replace('{brand}', BRAND.name),
       );
     });
 

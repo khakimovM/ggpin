@@ -7,6 +7,7 @@ import { siteLinks } from '../shell/site-links';
 import { PackagePicker, type PackageOption } from './PackagePicker';
 import { BuyDisabled, BuyLink, TelegramButton } from './ProductButtons';
 import { loadProduct } from './product-data';
+import { GamePacksSoon } from './GamePacksSoon';
 import { PRODUCT_BUTTONS } from './product-styles';
 import { pickerNotes } from './product-texts';
 import { buildProductView } from './product-view';
@@ -33,6 +34,9 @@ function Note({ title, children }: { title?: string; children: ReactNode }) {
  *  - no packages: the minimum and a note, the buy button still leads into the store;
  *  - catalog unavailable: no price anywhere, a note, the buy button stays;
  *  - the product does not exist: "Hozircha mavjud emas", the buy button is disabled (HTTP is 200).
+ * A game differs in three of them, because its link into the store would lead to nothing to buy: not
+ * on sale yet, it lists its packs without a price (GamePacksSoon); with no packages, or with the
+ * catalog unavailable, it only says so. None of these has a buy button.
  * Nothing is computed here: every amount is a tiyin string of the server, laid out by `formatMoney`.
  */
 export async function ProductBuyPanel({ locale, seo }: { locale: Locale; seo: SeoProduct }) {
@@ -50,6 +54,25 @@ export async function ProductBuyPanel({ locale, seo }: { locale: Locale; seo: Se
   // A typed amount (and the unit it is counted in) is a thing of the products whose page lists a
   // minimum; the texts about it live in that product's own namespace.
   const typedQty = view.customQty && view.minQty !== null && seo.facts.includes('min');
+
+  if (view.state === 'soon') {
+    return (
+      <>
+        <GamePacksSoon locale={locale} seo={seo} />
+        {telegram}
+      </>
+    );
+  }
+
+  if (seo.packs !== undefined && (view.state === 'unavailable' || view.state === 'no-packages')) {
+    const game = await getTranslations({ locale, namespace: 'site.product.game' });
+    return (
+      <>
+        <Note>{game(view.state === 'unavailable' ? 'unknown' : 'noPackages')}</Note>
+        {telegram}
+      </>
+    );
+  }
 
   if (view.state === 'not-found') {
     return (

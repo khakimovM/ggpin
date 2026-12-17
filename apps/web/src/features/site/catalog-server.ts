@@ -18,21 +18,21 @@ import { OutcomeMemo } from './catalog-memo';
 //  - the page must render whatever the API does, so every failure ends as "no data" (null), never
 //    as an exception; the page then shows itself without prices;
 //  - at most 3 seconds are spent on the API, so a slow API cannot stall the page or its crawler;
-//  - the answer sits in the Next.js data cache for 60 s (the API sends `max-age=60` too), so a page
-//    view is not an API request;
+//  - an answer is kept in process memory for 60 s at most (catalog-memo.ts; the API sends
+//    `max-age=60` too), so a page view is not an API request, and then it is gone. The data cache
+//    of Next.js is NOT used: it replaces a stored 200 only with another 200, so a product that was
+//    switched off (404), or an API that started to fail, would leave the old price and the buy
+//    button on the page for as long as that lasts;
 //  - the body is validated with the shared Zod schemas; a payload that does not match is treated
 //    as an outage, and is never logged (it may carry anything);
 //  - the browser-side client and its mock transport are deliberately NOT imported here.
-// Next.js behaviour that shapes how a page must use this (verified in next 15.5 patch-fetch):
-//  - when it refreshes a stale entry in the background it drops the `signal`, and it stores only a
-//    200 answer. With the API down and nothing cached, every page view therefore waits the full
-//    3 seconds. The product block of a page MUST sit inside <Suspense> (phase 8 S2), so the hero
-//    and the rest of the page do not wait for it.
+// What it means for a page: the first view after an answer has run out waits for the API, up to the
+// full 3 seconds when the API hangs. The product block of a page MUST sit inside <Suspense> (phase 8
+// S2), so the hero and the rest of the page do not wait for it.
 // Prices are passed on exactly as the server sent them (tiyin strings or null): nothing is
 // computed in this module.
 
 const TIMEOUT_MS = 3_000;
-export const CATALOG_REVALIDATE_SECONDS = 60;
 // The list endpoint allows at most 100 per page (CATALOG_MAX_LIMIT); the catalog is far below that.
 const LIST_LIMIT = 100;
 
@@ -53,17 +53,18 @@ function failureOf(error: unknown): Failure {
   return name === 'TimeoutError' || name === 'AbortError' ? 'TIMEOUT' : 'NETWORK';
 }
 
-// How long a negative outcome is kept in process memory (catalog-memo.ts, p8 S6 audit L-3): a
-// product the API does not know is not asked again for 45 s, an overloaded or failing API (5xx,
-// 429) for 8 s. Success is left to the Next.js data cache (60 s); timeouts and network failures
-// already cost the caller the full wait and are not kept, so the API is retried as soon as it is up.
+// How long an outcome is kept in process memory (catalog-memo.ts, p8 S6 audit L-3): an answer for
+// 60 s and never longer, a product the API does not know for 45 s, an overloaded or failing API
+// (5xx, 429) for 8 s. Timeouts and network failures already cost the caller the full wait and are
+// not kept, so the API is retried as soon as it is up.
+const OK_TTL_MS = 60_000;
 const NOT_FOUND_TTL_MS = 45_000;
 const FAILING_TTL_MS = 8_000;
 const MEMO_MAX_ENTRIES = 500;
 
 function ttlOf(outcome: Outcome<unknown>): number {
+  if (outcome.kind === 'ok') return OK_TTL_MS;
   if (outcome.kind === 'not-found') return NOT_FOUND_TTL_MS;
-  if (outcome.kind !== 'unavailable') return 0;
   // Matched as text: this module does no number parsing at all (see its "no arithmetic" test).
   const failing = outcome.failure === 'HTTP_429' || /^HTTP_5\d\d$/.test(outcome.failure);
   return failing ? FAILING_TTL_MS : 0;
@@ -112,7 +113,7 @@ async function fetchOutcome<S extends z.ZodType>(
   try {
     response = await fetch(url, {
       headers: { Accept: 'application/json' },
-      next: { revalidate: CATALOG_REVALIDATE_SECONDS },
+      cache: 'no-store',
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
   } catch (error) {

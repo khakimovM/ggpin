@@ -17,6 +17,16 @@ export type FixtureLocale = 'uz' | 'ru';
 const STAR_TIYIN = 22_000;
 const STAR_PACKS = [50, 100, 250, 500, 1000, 2500];
 const PREMIUM_PRICE: Record<number, string> = { 3: '16500000', 6: '22000000', 12: '39600000' };
+/** Games that are on sale in the fixture, with a few packs; the rest of the list has none. */
+const GAME_PACKS: Record<
+  string,
+  { unit: Record<FixtureLocale, string>; packs: Record<number, string> }
+> = {
+  'pubg-mobile': {
+    unit: { uz: 'UC', ru: 'UC' },
+    packs: { 60: '1215000', 325: '6100000', 660: '12075000', 1800: '30500000' },
+  },
+};
 const MONTHS: Record<FixtureLocale, (months: number) => string> = {
   uz: (months) => `${months} oylik`,
   ru: (months) => `${months} мес.`,
@@ -33,6 +43,11 @@ export const categories = (locale: FixtureLocale): CatalogCategory[] =>
 // one as a 404 in its console. The fixture sends a value that is not a local path: the site draws the
 // empty picture slot of the design and makes no request.
 const NO_PICTURE = 'fixture-no-picture';
+/**
+ * The one uploaded picture (D-105): PUBG Mobile's in the thin catalog. No server of the tests has
+ * the file: the spec that looks at it answers the request itself (product-picture.spec.ts).
+ */
+export const FIXTURE_PICTURE = `/media/${'a'.repeat(64)}.jpg`;
 
 // The list's "from" price is the cheapest package of the detail, as the real API's is, so a tile and
 // the product page it leads to never disagree. Stars is priced by the star here; Premium's cheapest
@@ -100,13 +115,20 @@ export function productDetail(slug: string, locale: FixtureLocale): CatalogProdu
       stock: null,
     };
   }
+  const game = GAME_PACKS[slug];
   return {
     ...common,
     description: null,
     allowCustomQty: false,
     minQty: null,
     maxQty: null,
-    skus: [],
+    skus: Object.entries(game?.packs ?? {}).map(([quantity, fromPriceTiyin]) => ({
+      id: `sku_${slug}_${quantity}`,
+      label: `${quantity} ${game?.unit[locale] ?? ''}`,
+      quantity: Number(quantity),
+      tab: null,
+      fromPriceTiyin,
+    })),
     unitPriceTiyin: null,
     stock: item.inStock ? null : 0,
   };

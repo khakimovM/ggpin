@@ -6,14 +6,15 @@ import { LANDING_CONTAINER } from '../landing/landing-styles';
 import { ProductsGrid } from '../landing/ProductsGrid';
 import { ProductsSkeleton } from '../landing/ProductsSkeleton';
 import { PRODUCT_H2 } from './product-styles';
-import { RELATED_LIMIT } from './seo-products';
+import { relatedTiles } from './related-tiles';
+import { RELATED_LIMIT, type SeoProduct } from './seo-products';
 
 /**
  * Site.dc.html "Boshqa mahsulotlar": the landing's tiles (same card, same prices, same "Tez orada"
  * ones) without the page's own product. The heading is static; only the grid waits for the
  * catalog, inside <Suspense>.
  */
-export async function RelatedProducts({ locale, exclude }: { locale: Locale; exclude: string }) {
+export async function RelatedProducts({ locale, seo }: { locale: Locale; seo: SeoProduct }) {
   const [t, products] = await Promise.all([
     getTranslations({ locale, namespace: 'site.product.common.related' }),
     getTranslations({ locale, namespace: 'site.products' }),
@@ -26,7 +27,7 @@ export async function RelatedProducts({ locale, exclude }: { locale: Locale; exc
           {t('title')}
         </h2>
         <Suspense fallback={<ProductsSkeleton label={products('loading')} tiles={RELATED_LIMIT} />}>
-          <ProductsGrid locale={locale} exclude={exclude} limit={RELATED_LIMIT} />
+          <ProductsGrid locale={locale} select={(tiles) => relatedTiles(tiles, seo)} />
         </Suspense>
       </div>
     </section>

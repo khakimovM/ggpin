@@ -12,7 +12,10 @@ export type FactInput =
   | { kind: 'min'; quantity: number }
   | { kind: 'plans'; count: number }
   | { kind: 'delivery' }
-  | { kind: 'recipient' };
+  | { kind: 'recipient' }
+  | { kind: 'currency' }
+  | { kind: 'packs'; count: number }
+  | { kind: 'gameId' };
 
 export interface FactText {
   kind: FactKind;
@@ -58,6 +61,17 @@ export async function factTexts(
         return { kind: input.kind, label: t('delivery.label'), value: t('delivery.value') };
       case 'recipient':
         return { kind: input.kind, label: t('recipient.label'), value: t('recipient.value') };
+      // The game's own words: "UC", "User ID va Zone ID".
+      case 'currency':
+        return { kind: input.kind, label: t('currency.label'), value: copy('currency') };
+      case 'packs':
+        return {
+          kind: input.kind,
+          label: t('packs.label'),
+          value: t('packs.value', { count: input.count }),
+        };
+      case 'gameId':
+        return { kind: input.kind, label: t('gameId.label'), value: copy('idName') };
     }
   };
 }

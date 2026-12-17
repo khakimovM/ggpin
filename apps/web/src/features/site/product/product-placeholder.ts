@@ -32,9 +32,12 @@ function standIn(kind: SeoProduct['facts'][number], seo: SeoProduct): FactInput 
     case 'min':
       return { kind, quantity: STAND_IN.quantity };
     case 'plans':
+    case 'packs':
       return { kind, count: seo.packages };
     case 'delivery':
     case 'recipient':
+    case 'currency':
+    case 'gameId':
       return { kind };
   }
 }

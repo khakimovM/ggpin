@@ -4,6 +4,8 @@
 // No `Product` / `Offer`: the catalog price is an estimate that follows the exchange rate, and a
 // structured price would read as an offer (phase 8 plan, P8-Q17).
 
+import { BRAND } from '@repo/shared';
+
 export type JsonLdValue =
   string | number | boolean | null | JsonLdValue[] | { [key: string]: JsonLdValue | undefined };
 
@@ -30,10 +32,21 @@ export function serializeJsonLd(document: JsonLdDocument): string {
   return JSON.stringify(document).replace(UNSAFE, escapeChar);
 }
 
+/** How the name is also written: in two words, and as the domain. Both follow the brand module. */
+export const brandAlternateNames = (): string[] => [
+  `${BRAND.name.slice(0, 2)} ${BRAND.name.slice(2)}`,
+  BRAND.domain,
+];
+
+const alternate = (names: readonly string[] = []) =>
+  names.length === 0 ? {} : { alternateName: [...names] };
+
 export function organizationLd(input: {
   name: string;
+  /** Other spellings people search for ("gg pin", the domain). */
+  alternateName?: readonly string[];
   url: string;
-  /** Absolute URL of the logo; left out until the brand assets exist. */
+  /** Absolute URL of the logo. */
   logo?: string;
   /** Profiles of the brand elsewhere: the bot, the channel. */
   sameAs: readonly string[];
@@ -42,6 +55,7 @@ export function organizationLd(input: {
     '@context': CONTEXT,
     '@type': 'Organization',
     name: input.name,
+    ...alternate(input.alternateName),
     url: input.url,
     ...(input.logo === undefined ? {} : { logo: input.logo }),
     ...(input.sameAs.length === 0 ? {} : { sameAs: [...input.sameAs] }),
@@ -50,6 +64,7 @@ export function organizationLd(input: {
 
 export function websiteLd(input: {
   name: string;
+  alternateName?: readonly string[];
   url: string;
   /** IETF tag of the page's language (`uz`, `ru`). */
   inLanguage: string;
@@ -58,6 +73,7 @@ export function websiteLd(input: {
     '@context': CONTEXT,
     '@type': 'WebSite',
     name: input.name,
+    ...alternate(input.alternateName),
     url: input.url,
     inLanguage: input.inLanguage,
   };

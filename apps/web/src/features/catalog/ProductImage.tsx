@@ -28,11 +28,15 @@ interface ProductImageProps {
   alt: string;
   sizes: string;
   className?: string;
-  /**
-   * The picture adds nothing to the text next to it (the name is printed there): empty alt, and
-   * when there is no picture (or it fails) NOTHING is drawn, so whatever is behind it shows.
-   */
+  /** The picture adds nothing to the text next to it (the name is printed there): empty alt. */
   decorative?: boolean;
+  /**
+   * When there is no picture, or it fails: the design's empty slot, or nothing at all, so whatever
+   * is behind the picture shows. A decorative picture never draws the slot.
+   */
+  fallback?: 'slot' | 'none';
+  /** The largest picture of the first screen: preloaded, with a high fetch priority. */
+  priority?: boolean;
 }
 
 /**
@@ -57,11 +61,13 @@ export function ProductImage({
   sizes,
   className,
   decorative = false,
+  fallback = decorative ? 'none' : 'slot',
+  priority = false,
 }: ProductImageProps) {
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
   const usable = isLocalImagePath(src) && failedSrc !== src;
   if (!usable) {
-    if (decorative) return null;
+    if (fallback === 'none') return null;
     return (
       <span
         role="img"
@@ -78,6 +84,8 @@ export function ProductImage({
       alt={decorative ? '' : alt}
       fill
       sizes={sizes}
+      priority={priority}
+      fetchPriority={priority ? 'high' : undefined}
       unoptimized={isUnoptimizedImagePath(src)}
       onError={() => setFailedSrc(src)}
       className={className ?? 'object-cover'}

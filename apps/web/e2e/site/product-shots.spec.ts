@@ -1,7 +1,7 @@
 import { test } from '@playwright/test';
 import { E2E_DEGRADED_SITE_URL, E2E_SPARSE_SITE_URL } from '../support/app-env';
 import { saveShot } from '../store/shot-file';
-import { openProduct, PRODUCTS, type ProductLang } from './product-support';
+import { openGame, openProduct, PRODUCTS, type ProductLang } from './product-support';
 
 // Screenshots of the product pages (phase 8 S3, QA material to set beside Site.dc.html `page:
 // product`): one file per page, state, width, theme and language, written into $SHOTS_DIR. Without
@@ -18,6 +18,17 @@ if (DIR !== undefined && DIR !== '') {
         test.beforeEach(async ({ page }) => {
           await page.emulateMedia({ colorScheme: scheme });
         });
+
+        // A game on sale (the fixture sells PUBG) and one that is not (Standoff 2).
+        for (const [state, slug] of [
+          ['live', 'pubg-mobile'],
+          ['soon', 'standoff-2'],
+        ] as const) {
+          test(`a game, ${state}`, async ({ page }) => {
+            await openGame(page, slug, lang);
+            await saveShot(page, DIR, `product-game-${state}-${lang}-${scheme}`);
+          });
+        }
 
         for (const { slug, key } of PRODUCTS) {
           test(`${key}: the whole page`, async ({ page }) => {
