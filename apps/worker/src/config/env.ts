@@ -1,4 +1,4 @@
-import { databaseUrlSessionProblem } from '@repo/db';
+import { databaseUrlSessionProblem, type VoucherSealKeys } from '@repo/db';
 import {
   testModeOutsideJestProblem,
   workerRoleSecretProblems,
@@ -15,7 +15,7 @@ import {
   workerFragmentShape,
 } from './fragment-session-env';
 import { bankFeedKeySource, forgetBankFeedKey, type SecretFileReader } from './secret-file';
-import { apiSecretProblems, isBlank, productionSecretProblems } from './env-security';
+import { apiSecretProblems, productionSecretProblems, withoutBlanks } from './env-security';
 import { workerOrderReconcileShape } from './order-reconcile-env';
 import { workerSupplierShape } from './supplier-env';
 import { livePricingProblems, workerPricingShape } from './pricing-env';
@@ -30,7 +30,8 @@ import {
   type TonWitnessConfig,
 } from './ton-witness-env';
 import { workerTopupProblems, workerTopupShape } from './topup-env';
-import { WalletSecretHandle } from './wallet-secret';
+import { forgetVoucherKeyFiles, voucherKeysSource } from './voucher-keys-env';
+import { walletSecretOf, type WalletSecretHandle } from './wallet-secret';
 import { parseWorkerRole, roleFlagProblems, roleRuns } from './worker-role';
 
 // Strict booleans: "yes", "1", "TRUE" are errors, not silently false.
@@ -125,6 +126,8 @@ export type Env = Readonly<
     readonly TON_WITNESS?: TonWitnessConfig | undefined;
     /** D-108: the game supplier (buypin-env.ts); undefined = it makes no request. */
     readonly BUYPIN?: BuypinConfig | undefined;
+    /** D-115: the gift-card keys (voucher-keys-env.ts); undefined = cards are off. */
+    readonly VOUCHER_KEYS?: VoucherSealKeys | undefined;
     /** D-76: which side this process runs; the other side's secrets were never read. */
     readonly WORKER_ROLE: WorkerRole;
   }
@@ -132,12 +135,6 @@ export type Env = Readonly<
 
 /** What a side that does not run gets instead of reading its key: nothing. */
 const NOT_READ = { key: undefined, problems: [] } as const;
-
-function walletSecretOf(blob: string | undefined, key: string | undefined) {
-  return blob === undefined || key === undefined
-    ? undefined
-    : new WalletSecretHandle({ mnemonicBlob: blob, keyText: key });
-}
 
 // Carries every problem at once so an operator fixes the env in one pass. Messages name the
 // variable and the reason, never the value (values may be secrets).
@@ -150,12 +147,6 @@ export class EnvValidationError extends Error {
     );
     this.name = 'EnvValidationError';
   }
-}
-
-// An empty `FOO=` line in a .env file means "unset"; otherwise optional vars would fail
-// URL/enum checks and `.default()` would never apply.
-function withoutBlanks(source: NodeJS.ProcessEnv): Record<string, string | undefined> {
-  return Object.fromEntries(Object.entries(source).filter(([, v]) => !isBlank(v)));
 }
 
 export function loadEnv(
@@ -239,6 +230,9 @@ export function loadEnv(
     read: readSecret,
   });
   problems.push(...buypin.problems);
+  const others = { wallet: walletKey.key, fragment: fragmentKey.key };
+  const voucher = voucherKeysSource(fulfillment ? clean : {}, production, others);
+  problems.push(...voucher.problems);
   const data = parsed.success
     ? {
         ...parsed.data,
@@ -276,6 +270,7 @@ export function loadEnv(
     WORKER_ROLE: role,
     TON_WITNESS: witness.witness,
     BUYPIN: buypin.buypin,
+    VOUCHER_KEYS: voucher.keys,
     TON_WALLET_SECRET: walletSecretOf(blob, walletKeyText),
     TON_API_KEY: apiKey === undefined ? undefined : new TonApiKey(apiKey),
   });
@@ -299,5 +294,6 @@ export function loadProcessEnv(source: NodeJS.ProcessEnv = process.env): Env {
     forgetWalletSecrets(source);
     forgetFragmentSessionKey(source);
     forgetBuypinKey(source);
+    forgetVoucherKeyFiles(source);
   }
 }

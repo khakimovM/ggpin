@@ -281,18 +281,29 @@ enum VoucherStatus {
 // The Voucher <-> Order link lives ONLY here (orderId). 03 had it on both sides (Voucher.orderId
 // and Order.voucherId), which can disagree. The voucher row is the one that is reserved and sold,
 // so the inventory side owns the pointer; the order reads it back via `Order.voucher`.
+//
+// A card bought from a supplier is born SOLD for its order (migration voucher_base): the code is
+// sealed with the order id and the key version as AAD (@repo/db vouchers/voucher-crypto), so a row
+// never moves to another order. SQL guards (docs/03): the code, its hash, its key version and the
+// links are written once, revealedAt once, no row is deleted, and a VOUCHER order is DELIVERED only
+// with its SOLD voucher.
 model Voucher {
-  id            String        @id @default(cuid(2))
+  id            String              @id @default(cuid(2))
   skuId         String
-  sku           Sku           @relation(fields: [skuId], references: [id], onDelete: Restrict)
+  sku           Sku                 @relation(fields: [skuId], references: [id], onDelete: Restrict)
   codeEnc       String // shifrlangan
-  codeHash      String        @unique
-  status        VoucherStatus @default(AVAILABLE)
-  orderId       String?       @unique
-  order         Order?        @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  codeHash      String              @unique // keyed HMAC-SHA256: finds a code sold twice
+  codeLast4     String? // NULL when the code is too short to show a part of it
+  keyVersion    Int? // which VOUCHER_ENC_KEY sealed codeEnc
+  status        VoucherStatus       @default(AVAILABLE)
+  orderId       String?             @unique
+  order         Order?              @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  attemptId     String?             @unique // the purchase that brought the code
+  attempt       FulfillmentAttempt? @relation(fields: [attemptId], references: [id], onDelete: Restrict)
   costMicroUsdt BigInt
-  createdAt     DateTime      @default(now())
-  updatedAt     DateTime      @updatedAt
+  revealedAt    DateTime? // the first time the customer opened the code
+  createdAt     DateTime            @default(now())
+  updatedAt     DateTime            @updatedAt
 
   @@index([skuId, status])
 }
@@ -480,6 +491,7 @@ model FulfillmentAttempt {
   createdAt       DateTime      @default(now())
   updatedAt       DateTime      @updatedAt
   tonTransfer     TonTransfer? // the TON message that paid for this attempt (FRAGMENT adapter)
+  voucher         Voucher? // the card code this attempt bought
 
   @@unique([orderId, attemptNo])
   // One external payout (TON message hash / supplier order id) belongs to exactly one attempt;

@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import {
   BANK_FEED_ROLE_SECRETS,
   FULFILLMENT_ROLE_SECRETS,
+  VOUCHER_SHARED_SECRETS,
   workerRoleSecretProblems,
   type WorkerRole,
 } from '@repo/shared';
@@ -114,7 +115,10 @@ describe('role rules against the worker template (SA F-4)', () => {
   });
 
   it('bankfeed refuses exactly the fulfillment secrets of the template', () => {
-    expect(refusedIn('bankfeed', templateNames())).toEqual([...FULFILLMENT_ROLE_SECRETS].sort());
+    expect(refusedIn('bankfeed', templateNames())).toEqual(
+      // The gift-card key the worker shares with the api (D-115) is a fulfillment key here too.
+      [...FULFILLMENT_ROLE_SECRETS, ...VOUCHER_SHARED_SECRETS].sort(),
+    );
   });
 
   it.each(['BANKFEED_API_HASH', 'TG_API_HASH', 'MTPROTO_SESSION', 'BANKFEED_SESSION_ENC'])(

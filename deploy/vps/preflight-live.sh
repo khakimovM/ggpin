@@ -151,6 +151,14 @@ A api HSET bull:notify-fulfillment:meta opts.maxLenEvents 1
 A api HSET bull:notify-bankfeed:meta opts.maxLenEvents 1
 A api LPUSH bull:fulfill-order:wait x
 A api LPUSH bull:tg-outbox:wait x
+A api INCR adm:login-fail:x
+A api GETDEL adm:login-fail:x
+A api SET adm:login-cleanup 1 EX 600 NX
+A api SET adm:session-ip:s:x 1 EX 60 NX
+A api INCR adm:alert:login-flood:1
+D api GET adm:unlisted
+D worker DEL adm:login-fail:x
+D bankfeed DEL adm:login-fail:x
 A worker HSET bull:notify-fulfillment:meta opts.maxLenEvents 1
 D worker HSET bull:notify-bankfeed:meta opts.maxLenEvents 1
 D worker HSET bull:notify:meta opts.maxLenEvents 1

@@ -164,18 +164,119 @@ sudo grep '^MIGRATE_IMAGE=' /etc/ggpin/compose.env \
      | $C exec -T redis redis-cli
    ```
 
-3. Kam yuklangan vaqtda: yangi ACL fayli (A-3) → `$C restart redis` → `$C up -d --force-recreate --no-deps api worker bankfeed`. (`/etc/<project>/restore-quarantine` bo‘lsa — to‘xtang)
+3. Kam yuklangan vaqtda: yangi ACL fayli (parollar o‘zgarmasa — B-1, yangi parollar bilan — A-3) → `$C restart redis` → `$C up -d --force-recreate --no-deps api worker bankfeed`. (`/etc/<project>/restore-quarantine` bo‘lsa — to‘xtang)
 4. `preflight.sh --expect-running` → `fail=0`. `ACL LOG` da yozuv bo‘lsa — kerakli kalit naqshi yetishmayapti (COMPOSE.md), `ACL LOG RESET`
    bilan yashirilmaydi.
 5. Bank bot ID o‘zgarsa (bank botni almashtirsa yoki sherik chiqqanda qayta tekshiruv): yangi ID Telegram’da ikkala sherik bilan
    tasdiqlanadi → `$E /etc/ggpin/bankfeed.env BANK_FEED_HUMO_BOT_ID --tty` (yoki UZCARD) → A-4 dagi pin bloki qayta → `preflight.sh`.
+
+### B-1. Faqat kalit naqshi qo‘shilganda (parollar o‘zgarmaydi)
+
+A-3 bu yerda ishlatilmaydi: u yangi parollar yasaydi. Yangi fayl = repo shabloni + o‘rnatilgan fayldagi **mavjud xeshlar**. Naqsh olib
+tashlanayotgan bo‘lsa — B tartibi. Ekranga parol ham, xesh ham chiqmaydi. Tartib:
+
+1. Relizning `deploy/` fayllari `/opt/ggpin` ga tushadi (deploy’ning odatdagi fayl qadami). Yangi shablon ham, yangi qatorlarni biladigan
+   `vps/preflight-live.sh` ham shu bilan keladi — alohida ko‘chirish kerak emas.
+2. **1–3-bloklar**: ACL fayli almashadi, lekin Redis **restart qilinmaydi** — u xotiradagi eski huquqlar bilan ishlayveradi. Bu deploy’dan
+   oldin bo‘lishi shart: shablon yangi, o‘rnatilgan fayl eski qolsa `preflight.sh` FAIL beradi va deploy migratsiyagacha to‘xtaydi.
+3. **Deploy** (migratsiya + `grants.sql`, keyin servislar). Redis hali eski huquqlarda, shuning uchun deploy oxiridagi `--expect-running` da
+   **kutilgan** FAIL’lar: yangi naqshlarning `ACL DRYRUN` qatorlari (2026-12-17 relizida 5 ta) va bitta `ACL LOG has … entries`. `ACL LOG` da faqat
+   `username=api` va shu relizda qo‘shilayotgan kalitlar bo‘lsin (2026-12-17: `adm:login-cleanup`, `adm:login-fail:…`, `adm:session-ip:…`,
+   `adm:alert:…`). Boshqa foydalanuvchi, boshqa kalit yoki boshqa FAIL bo‘lsa — to‘xtang.
+   2- va 3-qadam orasida Redis o‘zi qayta ishga tushsa, do‘kon ishlayveradi; faqat Postgres logida bitta `permission denied` qolishi mumkin.
+4. **4–5-bloklar**: restart va tekshirish. Yangi kalitlar faqat shu yerda ochiladi, ya’ni ular yoqadigan kod kerakli `GRANT` larni topadi.
+
+1–3-bloklar bitta shell’da; 4–5-bloklar yangi shell’da ham ishlaydi (faqat `C` kerak, yuqoridagidek).
+
+**1. Tayyorlash** (hech narsa o‘zgarmaydi). `diff` faqat kutilgan `> api ~...` qatorlarini ko‘rsatishi kerak, `<` qatori bo‘lmasin:
+
+```bash
+T=/opt/ggpin/env/redis-users.acl.example; F=/etc/ggpin/secrets/redis_users.acl; TS=$(date -u +%FT%H%MZ)
+view() { sudo cat "$1" | sed -E 's/#(<[^>]*>|[0-9a-f]{64})/#H/g' | awk '{for (i = 3; i <= NF; i++) print $2, $i}' | sort; }
+hashes() { sudo awk '{for (i = 3; i <= NF; i++) if ($i ~ /^#/) print $2, $i}' "$1" | sort | sha256sum; }
+sudo awk 'NR == FNR {for (i = 3; i <= NF; i++) if ($i ~ /^#/) h[$2] = $i; next}
+  {for (i = 3; i <= NF; i++) if ($i ~ /^#</) $i = h[$2]; print}' "$F" "$T" \
+  | sudo install -m 0400 -o 999 -g 999 /dev/stdin "$F.new"
+diff <(view "$F") <(view "$F.new")
+if [ "$(hashes "$F")" = "$(hashes "$F.new")" ] && diff -q <(view "$T") <(view "$F.new") >/dev/null
+then echo "OK: xeshlar saqlandi, huquqlar shablonniki"; else echo "STOP"; sudo rm -f "$F.new"; fi
+```
+
+**2. Sinov yuklash** (alohida, tarmoqsiz konteyner; prod Redis’ga tegmaydi). Xato ACL bilan Redis ko‘tarilmaydi, shuning uchun avval bu yerda —
+`PONG` chiqsin, aks holda to‘xtang:
+
+```bash
+sudo docker run --rm --pull never --network none --user 999:999 -v "$F.new:/a.acl:ro" --entrypoint sh \
+  "$(sudo docker inspect -f '{{.Config.Image}}' "$($C ps -q redis)")" -c 'redis-server --port 0 --unixsocket /tmp/s --save "" \
+  --aclfile /a.acl --daemonize yes >/dev/null; sleep 1; redis-cli -s /tmp/s --no-auth-warning --user healthcheck --pass x ping'
+```
+
+**3. Faylni almashtirish** (Redis restart qilinmaydi). Joyida yoziladi, `mv`/`install` emas: konteynerga bitta fayl ulangan, yangi inode’da
+restart yiqilishi mumkin (Docker Desktop sinovida yiqildi). `ALMASHDI` chiqsin. Ikkinchi marta bajarilsa `STOP` beradi va hech narsaga tegmaydi:
+
+```bash
+put() { sudo sh -c 'test -s "$1" && cat "$1" > "$2" && cmp -s "$1" "$2"' _ "$1" "$2"; }   # egasi, 0400 va inode saqlanadi
+B=/etc/ggpin/rollback/redis_users.acl.$TS
+if ! sudo test -s "$F.new"; then echo "STOP: $F.new yo‘q yoki bo‘sh, hech narsa o‘zgarmadi: 1-blokdan boshlang"
+elif sudo test -e "$B"; then echo "STOP: $B allaqachon bor, hech narsa o‘zgarmadi: bir daqiqadan keyin 1-blokdan boshlang"
+elif ! { sudo install -d -m 0700 -o root -g root /etc/ggpin/rollback && sudo install -m 0400 -o root -g root "$F" "$B" && sudo cmp -s "$F" "$B"; }
+then echo "STOP: zaxira yozilmadi (disk?), ACL fayli o‘zgarmadi"; sudo rm -f "$B"
+elif put "$F.new" "$F"; then sudo rm -f "$F.new"; echo "ALMASHDI. Zaxira: $B"
+else echo "STOP: $F TO‘LIQ YOZILMADI. Redis’ni restart QILMANG, pastdagi «Qaytarish» ni bajaring. Zaxira: $B"; fi
+```
+
+→ shu yerda **deploy**.
+
+**4. Restart** (deploy’dan keyin, sokin vaqtda; uzilish bir necha soniya). (`/etc/<project>/restore-quarantine` bo‘lsa — to‘xtang)
+Oldin: `aof_enabled:1`, `aof_last_write_status:ok` va `bull:fulfill-order:active` (birinchi son) `0` bo‘lsin — buyurtma yuborilayotgan payt
+restart qilinmaydi:
+
+```bash
+asapi() { { printf 'AUTH api '; sudo grep '^REDIS_URL=' /etc/ggpin/api.env </dev/null | tail -n 1 | cut -d@ -f1 | cut -d: -f3 | tr -d "'\"\r\n"
+  echo; cat; } | $C exec -T redis redis-cli | tr -d '\r'; }
+state() { printf '%s\n' 'INFO persistence' 'LLEN bull:fulfill-order:active' 'LLEN bull:fulfill-order:wait' 'ZCARD bull:fulfill-order:completed' \
+  'ZCARD bull:notify:completed' | asapi | grep -E '^(aof_enabled|aof_last_write_status):|^[0-9]+$'; }
+state
+```
+
+Servislar qayta yaratilmaydi: parol o‘sha, ular o‘zi qayta ulanadi. Bankfeed tinglovchisi ~30 soniyagacha kech qaytishi mumkin (eski yetakchilik
+qulfi tugashini kutadi); o‘sha paytdagi bank xabarlari yo‘qolmaydi, u qaytgach o‘qib oladi.
+
+```bash
+norm() { sudo sed -E 's/#(<[^>]*>|[0-9a-f]{64})/#H/g' "$1"; }
+if cmp <(norm /opt/ggpin/env/redis-users.acl.example) <(norm /etc/ggpin/secrets/redis_users.acl)
+then $C restart redis; sleep 15; $C ps redis; state      # (healthy); completed sonlari oldingidan kam emas
+else echo "STOP: ACL fayli shablonga teng emas, restart qilinmadi: 3-blok yoki «Qaytarish»"; fi
+```
+
+**5. Tekshirish** (restart’dan ~1 daqiqa keyin): `sudo bash /opt/ggpin/vps/preflight.sh --expect-running` → `fail=0` (ACL DRYRUN matritsasi yangi
+kalitlarni ham sinaydi, `ACL LOG` bo‘sh, Postgres logida `permission denied` yo‘q).
+
+**Qaytarish** (Redis ko‘tarilmasa, servis `NOPERM` olsa yoki 3-blok yozishni tugatmagan bo‘lsa). O‘zgaruvchilarga tayanmaydi; `SANA` o‘rniga 3-blok
+ko‘rsatgan (yoki `sudo ls /etc/ggpin/rollback` dagi) sana-vaqt. `YOZILDI` chiqsagina ikkinchi buyruq:
+
+```bash
+sudo sh -c 'O=/etc/ggpin/rollback/redis_users.acl.SANA; N=/etc/ggpin/secrets/redis_users.acl; test -s $O && cat $O > $N && cmp $O $N && echo YOZILDI'
+sudo docker compose -p ggpin --env-file /etc/ggpin/compose.env restart redis
+```
+
+Keyin `/opt/ggpin/env/` ga oldingi reliz shabloni qaytadi, aks holda `preflight.sh` farqni FAIL deb ko‘rsatadi. 3-blokdan keyin, restart’dan
+oldin qaytarilsa ikkinchi buyruq kerak emas.
+
+Restart navbatlarni yo‘qotmaydi: `redis.conf` da `appendonly yes` + RDB (`save ...`), ma’lumot `redisdata` volume’ida; `docker restart` SIGTERM
+yuboradi va Redis chiqishdan oldin AOF’ni diskka yozadi (compose 30 s kutadi). Faqat `kill -9`/elektr uzilishida oxirgi ~1 soniya yo‘qolishi
+mumkin (`appendfsync everysec`). Uzilish paytida navbatga tushmagan buyurtmani reconciler Postgres’dan qayta qo‘yadi.
 
 ## C. Qaytarish (rollback)
 
 Kod va ACL bir-biriga bog‘langan: yangi ACL + eski kod = eski fulfillment `bull:notify` ga `NOPERM` oladi va egaga alert **jim** yo‘qoladi.
 Shuning uchun tartib teskari: **avval eski ACL, keyin eski kod**.
 
-1. `sudo install -m 0400 -o 999 -g 999 /etc/ggpin/rollback/redis_users.acl.<sana-vaqt> /etc/ggpin/secrets/redis_users.acl` → `$C restart redis`.
+**Istisno:** relizda naqsh va huquq faqat **qo‘shilgan** bo‘lsa (B-1), ACL ham, grants ham qaytarilmaydi: `rollback.sh` ning o‘zi yetarli, eski kod
+yangi ACL bilan ishlaydi. Eski ACL qo‘yilsa, shablondan farqi uchun `rollback.sh` preflight’da rad etadi.
+
+1. Eski ACL: B-1 dagi «Qaytarish» buyruqlari (faylni joyida yozadi, `cmp` bilan tekshiradi, keyin `restart redis`). `install`/`mv` emas: yangi
+   inode’da restart yiqilishi mumkin.
 2. `compose.env` da oldingi digest’lar → `$C up -d`. (`/etc/<project>/restore-quarantine` bo‘lsa — to‘xtang)
 3. Grants — **faqat qaytarilayotgan relizda yangi migratsiya bo‘lmasa** (sxema ikkala relizda bir xil): oldingi `MIGRATE_IMAGE` (o‘z
    `grants.sql` i bilan) → `$C --profile migrate run --rm migrate`. Relizda migratsiya **bo‘lgan** bo‘lsa, sxema orqaga qaytmaydi va eski

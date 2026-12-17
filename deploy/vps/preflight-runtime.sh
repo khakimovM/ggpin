@@ -76,7 +76,8 @@ secret_owner_uid() {
   case "${1##*/}" in
     postgres_password) echo 70 ;;
     redis_users.acl) echo 999 ;;
-    wallet_enc_key|fragment_session_enc_key|ton_witness_api_key|buypin_api_key) echo 10003 ;;
+    wallet_enc_key|fragment_session_enc_key|ton_witness_api_key|buypin_api_key|voucher_enc_key|voucher_hash_key) echo 10003 ;;
+    voucher_enc_key_api) echo 10001 ;;
     bank_feed_*) echo 10004 ;;
     # P11-S8/S9 (deploy/monitor/compose.monitor.yml, deploy/backup/compose.backup.yml).
     ops_bot_token|deadman_host_url) echo 10006 ;;
@@ -87,7 +88,8 @@ secret_owner_hint() {
   case "${1##*/}" in
     postgres_password) echo "uid 70 (postgres image)" ;;
     redis_users.acl) echo "uid 999 (redis image)" ;;
-    wallet_enc_key|fragment_session_enc_key|ton_witness_api_key|buypin_api_key) echo "uid 10003 (worker)" ;;
+    wallet_enc_key|fragment_session_enc_key|ton_witness_api_key|buypin_api_key|voucher_enc_key|voucher_hash_key) echo "uid 10003 (worker)" ;;
+    voucher_enc_key_api) echo "uid 10001 (api)" ;;
     bank_feed_*) echo "uid 10004 (bankfeed)" ;;
     ops_bot_token|deadman_host_url) echo "uid 10006 (monitor)" ;;
     backup_pgpass|restic_password|backup_s3_credentials|deadman_backup_url) echo "uid 70 (backup)" ;;
@@ -141,6 +143,18 @@ EOF
   # Optional while BuyPin is off (buypin_off in preflight-select.sh).
   [ -f "$SECRETS_DIR/buypin_api_key" ] || buypin_off || [ ! -r "$ENV_DIR/worker.env" ] \
     || fail "$SECRETS_DIR/buypin_api_key missing but BUYPIN_MODE is not off: the worker would not start (SECRETS-BUYPIN.md)"
+  # Gift cards (D-115): all three keys or none, and the api's copy is the worker's key (compared, never
+  # printed): with another key a customer could not open the code they paid for.
+  if [ -r "$ENV_DIR/compose.env" ] && ! vouchers_off; then
+    nbad=0
+    for n in $VOUCHER_SECRETS; do
+      [ -n "$(env_value "$(printf '%s' "$n" | tr '[:lower:]' '[:upper:]')_SOURCE")" ] && [ -f "$SECRETS_DIR/$n" ] \
+        || { nbad=1; fail "$n: its file or its _SOURCE line in compose.env is missing; gift cards need all of: $VOUCHER_SECRETS"; }
+    done
+    [ "$nbad" = 1 ] || cmp -s "$SECRETS_DIR/voucher_enc_key" "$SECRETS_DIR/voucher_enc_key_api" \
+      || fail "voucher_enc_key and voucher_enc_key_api differ: the api could not open what the worker sealed"
+  fi
+  voucher_files_unused && warn "gift-card key files are in $SECRETS_DIR but compose.env has no VOUCHER_*_SOURCE: cards are off (SECRETS-VOUCHER.md 2)"
 else
   warn "$SECRETS_DIR does not exist yet (S5 creates it)"
 fi

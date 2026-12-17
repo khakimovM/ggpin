@@ -51,16 +51,16 @@ check_env_lines() {
 check_env_dirs() {
   local file=$1 project=$2 key want got
   for key in GGPIN_ENV_DIR GGPIN_SECRETS_DIR; do
-    want=/etc/$project
-    [ "$key" = GGPIN_SECRETS_DIR ] && want=/etc/$project/secrets
+    want=/etc/$project; [ "$key" = GGPIN_SECRETS_DIR ] && want=$want/secrets
     [ "$(kv_count "$file" "$key")" = 1 ] || { fail "$file must hold exactly one $key= line ($want)"; return 1; }
     got=$(kv_get "$file" "$key")
     [ "$got" = "$want" ] || { fail "$file: $key=$got, must be $want for project $project"; return 1; }
   done
-  # Optional (D-108): staging must not mount production's BuyPin key either.
-  got=$(kv_get "$file" BUYPIN_API_KEY_SOURCE)
-  want=/etc/$project/secrets/buypin_api_key
-  [ -z "$got" ] || [ "$got" = "$want" ] || { fail "$file: BUYPIN_API_KEY_SOURCE must be $want or unset"; return 1; }
+  # Optional (D-108, D-115): staging must not mount production's keys either.
+  for key in buypin_api_key voucher_enc_key voucher_hash_key voucher_enc_key_api; do
+    got=$(kv_get "$file" "${key^^}_SOURCE"); want=/etc/$project/secrets/$key
+    [ -z "$got" ] || [ "$got" = "$want" ] || { fail "$file: ${key^^}_SOURCE must be $want or unset"; return 1; }
+  done
 }
 
 # trusted_env: outside the rehearsal PATH, HOME and DOCKER_CONFIG are fixed for this script and

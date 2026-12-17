@@ -97,7 +97,8 @@ Interfeys tili — o‘zbekcha.
 - Mahsulot rasmi (D-105, faqat OWNER): faylni yuklash — PNG, JPEG yoki WEBP (turi baytlaridan aniqlanadi, SVG yo‘q), ≤ 1 MiB,
   har tomoni ≤ 4096 px; kuniga (UTC) jami ≤ 200 ta yangi rasm va ≤ 200 MiB (`MEDIA_DAILY_LIMIT`). Yuklangan rasm forma qoralamasiga
   tushadi va do‘konda faqat «Saqlash» dan keyin ko‘rinadi; qo‘lda yo‘l yozish maydoni endi yo‘q.
-- Voucher ombori: import (CSV, shifrlanadi), qoldiq, holatlar.
+- ~~Voucher ombori: import (CSV, shifrlanadi), qoldiq, holatlar.~~ Bu sxemada **qo‘llanmaydi** (D-115): kod buyurtma ID’siga bog‘lab shifrlanadi
+  (AAD), buyurtmasiz qatorni baza qabul qilmaydi. Karta buyurtma uchun ta’minotchidan olinadi (`docs/06`). Ombor kerak bo‘lsa — alohida qaror va sxema.
 
 ### 5. Narx va sozlamalar
 

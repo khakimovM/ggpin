@@ -30,6 +30,7 @@ const ROLES = {
     `${A}hot-wallet-env.ts`,
     `${A}checkout-limit-env.ts`,
     `${A}broadcast-env.ts`,
+    `${A}voucher-key-env.ts`,
   ],
   worker: [
     `${W}env.ts`,
@@ -44,6 +45,7 @@ const ROLES = {
     `${W}ton-env.ts`,
     `${W}ton-env-live.ts`,
     `${W}ton-witness-env.ts`,
+    `${W}voucher-keys-env.ts`,
     `${W}worker-role.ts`,
   ],
   bankfeed: [
@@ -86,7 +88,7 @@ const NOT_ENV = new Set(
   (
     'MAX_SAFE_INTEGER BAD_KEY NEVER WORKER_CONFIG APP_CONFIG CAPACITY_HOLD_SEC DAILY_MAX_TIYIN INTENT_TTL_SEC ' +
     'LATE_GRACE_SEC NEW_ACCOUNT_AGE_SEC NEW_ACCOUNT_DAILY_MAX_TIYIN MAX_TIYIN MIN_TIYIN STEP_TIYIN ' +
-    'HEARTBEAT_MAX_AGE_SEC SUFFIX_MAX_SOM TON_WITNESS BUYPIN ' +
+    'HEARTBEAT_MAX_AGE_SEC SUFFIX_MAX_SOM TON_WITNESS BUYPIN VOUCHER_KEYS ' +
     // FX pair names (pricing-env.ts liveFxBounds), not variables.
     'TON_USDT USDT_UZS'
   ).split(' '),
