@@ -1280,6 +1280,29 @@ Faqat qo‘shimcha: bitta yangi jadval, mavjud qator yoki jadval o‘zgarmaydi.
 - Migratsiya jonli jadvalda qisqa `ACCESS EXCLUSIVE` lock oladi (`lock_timeout = 5s`: ololmasa hech narsa o‘zgarmaydi, qayta ishga tushiriladi).
   Deploy tartibi: migratsiya → `grants.sql` → worker.
 
+### `Voucher` — sovg‘a kartasi kodi (migratsiyalar `20261217100000_voucher_base`, `20261217100100_voucher_delivery_guard`, D-115, faqat qo‘shish)
+
+- Yangi ustunlar (hammasi `NULL` bo‘lishi mumkin, mavjud qatorlar o‘zgarmaydi): `attemptId` (`UNIQUE`, FK → `FulfillmentAttempt`, `RESTRICT`) — kodni
+  olib kelgan xarid; `codeLast4` — oxirgi 4 harf/raqam, kod qisqa (12 tadan kam) bo‘lsa `NULL`; `keyVersion` — `codeEnc` qaysi kalit bilan
+  shifrlangan; `revealedAt` — mijoz kodni birinchi ochgan vaqt (baza soati, UTC). Shifrlash qoidasi — `docs/10`.
+- **Trigger `Voucher_guard`** (`ggpin_voucher_guard()`, `BEFORE INSERT OR UPDATE`, `GG001`): yangi qator qaysi holatda bo‘lsa ham `orderId` va `keyVersion` siz
+  yaratilmaydi (ochiq kod va buyurtmasiz ombor qatori — rad; eski qatorlar tekshirilmaydi); kod, xesh, `codeLast4`, `keyVersion`, paket va narx hech
+  qachon o‘zgarmaydi; `orderId` va `attemptId` bir marta yoziladi va mos bo‘lishi shart (buyurtma shu paketniki, urinish shu
+  buyurtmaniki); `SOLD` (yaratilganda ham, keyin o‘tganda ham) — faqat buyurtma, `attemptId` va shifrlangan kod bilan; `SOLD` dan faqat
+  `INVALID` ga o‘tiladi, `INVALID` — oxirgi holat; `revealedAt` bir marta, faqat `SOLD` qatorda va buyurtma `DELIVERED` bo‘lganda,
+  qiymatini trigger o‘zi qo‘yadi (yuborilgan vaqt hisobga olinmaydi). `Voucher_no_delete` — qator o‘chirilmaydi.
+- **CHECK’lar:** `Voucher_code_last4_check`; `Voucher_sealed_check` — `keyVersion` bor qatorda `codeHash` 64 ta hex, `codeEnc` base64 (ochiq kod adashib
+  ham yozilmaydi); `Voucher_links_check` — `attemptId` yoki `revealedAt` bo‘lsa `orderId` ham bor.
+- **`Order_voucher_delivered_check`** (`COMMIT` paytida): `deliveryType = VOUCHER` mahsulot buyurtmasi `SOLD` voucher’siz `DELIVERED` bo‘lmaydi. Boshqa
+  mahsulotlarda funksiya `Voucher` jadvaliga umuman murojaat qilmaydi: Stars, Premium va o‘yin ID buyurtmalari yangi huquqqa ham muhtoj emas.
+  Oldin `DELIVERED` bo‘lgan qatorlar tekshirilmaydi.
+- **Huquqlar:** `ggpin_fulfillment` — `SELECT, INSERT`; `ggpin_api` — `SELECT` va `status`, `revealedAt`, `updatedAt` ga `UPDATE`; `ggpin_bankfeed` — yo‘q.
+- Deploy tartibi: migratsiya → `grants.sql` → `verify-roles.sql`. Ikki migratsiya ataylab alohida: hech biri `Order` va `FulfillmentAttempt` ni
+  birga qulflamaydi; lock qisqa, `lock_timeout = 5s`. Lock ololmay to‘xtasa (`55P03`) hech narsa o‘zgarmaydi, lekin Prisma migratsiyani «failed» deb belgilaydi:
+  `migrate` konteynerida `prisma migrate resolve --rolled-back <migratsiya nomi>`, keyin deploy qayta (`deploy/RELEASE.md` §5).
+- `verify-roles/06-vouchers.sql` ikki funksiya matnini (md5), `Voucher_sealed_check` ni va `codeHash` unikalligini tekshiradi; keyingi migratsiya ularni o‘zgartirsa shu fayl ham yangilanadi.
+- Isbot: `packages/db/test/voucher-guards.e2e.test.ts`, `voucher-delivery.e2e.test.ts`, `packages/db/src/vouchers/voucher-migrations.test.ts`.
+
 ### `Banner` — do‘kon bannerlari (migratsiya `20261214100000_banner`, faqat qo‘shish)
 
 - Web do‘kon katalogi ustidagi e’lonlar lentasi; OWNER admin panelda qo‘shadi, tahrirlaydi, o‘chiradi (`docs/04`

@@ -103,16 +103,29 @@
 Bitta worker image’i ikki konteynerda ishlaydi; rolni compose `environment:` dagi `WORKER_ROLE` belgilaydi (env fayli uni o‘zgartira olmaydi;
 production’da rol majburiy, `all` rad etiladi).
 
-| Konteyner  | Rol           | uid   | Sirlari (`/run/secrets`)                                                                                                                                               | Rad etadi (boot)                                                                         |
-| ---------- | ------------- | ----- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
-| `worker`   | `fulfillment` | 10003 | `wallet_enc_key`, `fragment_session_enc_key`, `ton_witness_api_key`, `buypin_api_key` (ixtiyoriy, D-108) (+ env: `TON_MNEMONIC_ENC`, Fragment, `TON_WITNESS_ENDPOINT`) | `BANK_FEED_*` sirlari, MTProto shaklidagi qiymatlar, `BANK_FEED_MODE` ≠ `off`            |
-| `bankfeed` | `bankfeed`    | 10004 | `bank_feed_enc_key` (+ env: `BANK_FEED_SESSION_ENC`, `BANK_FEED_API_*`)                                                                                                | hamyon, TON, Fragment, ta’minotchi sirlari; `FULFILLMENT_DRY_RUN` faqat `true` yoki yo‘q |
+| Konteyner  | Rol           | uid   | Sirlari (`/run/secrets`)                                                                                                                                                                                                         | Rad etadi (boot)                                                                         |
+| ---------- | ------------- | ----- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| `worker`   | `fulfillment` | 10003 | `wallet_enc_key`, `fragment_session_enc_key`, `ton_witness_api_key`, `buypin_api_key` (ixtiyoriy, D-108), `voucher_enc_key`, `voucher_hash_key` (ixtiyoriy, D-115) (+ env: `TON_MNEMONIC_ENC`, Fragment, `TON_WITNESS_ENDPOINT`) | `BANK_FEED_*` sirlari, MTProto shaklidagi qiymatlar, `BANK_FEED_MODE` ≠ `off`            |
+| `bankfeed` | `bankfeed`    | 10004 | `bank_feed_enc_key` (+ env: `BANK_FEED_SESSION_ENC`, `BANK_FEED_API_*`)                                                                                                                                                          | hamyon, TON, Fragment, ta’minotchi sirlari; `FULFILLMENT_DRY_RUN` faqat `true` yoki yo‘q |
 
 - Ikki devor: env yuklovchi boshqa rolning kalit faylini hech qachon o‘qimaydi va uning nomlari bo‘lsa boot’ni to‘xtatadi; Nest grafida
   boshqa rolning modullari umuman yo‘q (fulfillment jarayoni `@mtcute/*` va better-sqlite3 ni yuklamaydi, bankfeed TON hamyonini qurmaydi).
 - **`buypin_api_key` (D-108) — do‘kon balansini sarflay oladigan kalit.** Faqat `worker` ko‘radi; `api` va `bankfeed` har qanday `BUYPIN_*` nomini
-  boot’da rad etadi. Yagona ixtiyoriy sir: `compose.env` da `BUYPIN_API_KEY_SOURCE` bo‘lmasa o‘rniga bo‘sh `/dev/null` ulanadi va do‘kon kalitsiz
+  boot’da rad etadi. Ixtiyoriy sir: `compose.env` da `BUYPIN_API_KEY_SOURCE` bo‘lmasa o‘rniga bo‘sh `/dev/null` ulanadi va do‘kon kalitsiz
   ishlaydi. `preflight.sh` buni faqat `BUYPIN_MODE=off` da qabul qiladi. Yozish, almashtirish: `deploy/vps/SECRETS-BUYPIN.md`.
+- **Sovg‘a kartasi kodlari (D-115).** Kod bazada faqat shifrlangan: AES-256-GCM, har safar yangi 12 baytli nonce, AAD — buyurtma ID’si va kalit
+  versiyasi (boshqa buyurtmaga ko‘chirilgan yoki buzilgan yozuv ochilmaydi). Takrorni topish uchun alohida kalitli `HMAC-SHA256` (`codeHash`, `UNIQUE`).
+  - **Xesh matni:** NFKC → katta harf → bo‘shliq, tire turlari va ko‘rinmas belgilarsiz (nol kenglik, RTL, yumshoq defis...). Shu farqlar bilan yozilgan bitta
+    kod — takror. Shifrga esa ta’minotchi yuborgan matnning o‘zi tushadi (faqat chetidagi bo‘shliqlarsiz): ichida ko‘rinmas belgi bo‘lgan kod **qabul qilinadi** va
+    mijozga o‘sha holida ko‘rsatiladi (puli to‘langan, rad etilsa yo‘qoladi). Tozalangandan keyin hech narsa qolmasa yoki boshqaruv belgisi bo‘lsa — `BAD_CODE`.
+  - **Qoida birinchi sotuvdan boshlab qotirilgan:** xesh kaliti almashtirilmaydi, eski kodlar qayta xeshlanmaydi. Qoida o‘zgarsa eski kod yangidek o‘tib ketadi.
+    O‘zgartirish faqat birinchi karta sotilguncha mumkin (`packages/db/src/vouchers/voucher-crypto.ts`, test namunalarni ushlab turadi).
+  - `VOUCHER_ENC_KEY_FILE` — `worker` va `api` (bitta kalit, ikki fayl: `voucher_enc_key`, `voucher_enc_key_api`, chunki secret fayl egasi bitta);
+    `VOUCHER_HASH_KEY_FILE` — faqat `worker`, `api` uni boot’da rad etadi. `bankfeed` ikkalasini ham rad etadi. Kalitning o‘zi env’da bo‘lsa (`VOUCHER_ENC_KEY…`, `VOUCHER_HASH_KEY…` — `_FILE` bilan tugamagan har qanday nom, harf kattaligidan qat’i nazar) hamma rol boot’da to‘xtaydi. Hamyon va Fragment kalitlari bilan bir xil bo‘lsa — boot to‘xtaydi.
+  - Kalit berilmagan bo‘lsa kartalar o‘chiq, qolgani ishlaydi; ishlatmoqchi bo‘lgan kod `NOT_CONFIGURED` xatosini oladi. Fayl bor-u yaroqsiz bo‘lsa — boot to‘xtaydi.
+  - **Qoldiq xavf:** `api` buzilsa, u ocha oladigan kodlar ham o‘qiladi (mijozga ko‘rsatish uchun kalit unda bo‘lishi shart). Kalit yo‘qolsa kodlar tiklanmaydi: oflayn zaxira majburiy (`deploy/vps/SECRETS-VOUCHER.md`).
+  - Log va audit filtri kodni kalit nomi bo‘yicha yashiradi (`codes`, `pin_code`, `voucherCode`, `codeEnc`, `voucher`, `gift_card`, `claim_code`, `serial`, `redeem_url`, ...). Yolg‘iz `code` yashirilmaydi: xato kodlari ham shu nomda.
+    Shuning uchun ochiq kodni `code` nomi bilan yoki oddiy matn ichida logga berish taqiqlanadi.
 - Ajratish faqat **sirlar** bo‘yicha: bank-feed sessiyasini o‘g‘irlagan buzg‘unchi shu konteyner ichidan hamyon **kalitini**, hamyon
   kalitini olgan esa bank-feed **sessiyasini** o‘qiy olmaydi (uid’lar har xil — 10003/10004, secret fayl egasi faqat o‘qiydigan uid).
   Bu ikkinchi konteyner orqali pul harakatini to‘xtatmaydi — quyidagi F-6 ga qarang.

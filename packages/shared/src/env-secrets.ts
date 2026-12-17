@@ -40,7 +40,28 @@ export const WORKER_ONLY_SECRETS = [
   'BUYPIN_API_KEY_FILE',
   'BUYPIN_COST_SURCHARGE_BPS',
   'BUYPIN_MIN_BALANCE_MICRO_USDT',
+  // D-115: the key file of Voucher.codeHash. Who holds it can test guesses of a code against the
+  // database, so the api (which only opens codes) never sees it.
+  'VOUCHER_HASH_KEY_FILE',
 ] as const;
+
+/**
+ * D-115: the one secret the fulfillment worker and the api share: the worker seals a gift-card code,
+ * the api opens it for the owner of the order. Neither refuses it; the bankfeed container does
+ * (worker-roles.ts).
+ */
+export const VOUCHER_SHARED_SECRETS = ['VOUCHER_ENC_KEY_FILE'] as const;
+
+/**
+ * D-115: a gift-card key comes from its Docker-secret file only. The key itself in an environment
+ * variable would show in `docker inspect` and in child processes, so every process refuses these
+ * names, in every role and environment (workerSecretProblems and apiSecretProblems below), and every
+ * other spelling of them (`VOUCHER_ENC_KEY_V2`, `voucher_hash_key`): only `..._FILE` is let through.
+ * Compose's own `..._SOURCE` names live in compose.env and never reach a process.
+ * The same rule is in env_name_bad of deploy/vps/preflight-select.sh.
+ */
+export const VOUCHER_INLINE_KEYS = ['VOUCHER_ENC_KEY', 'VOUCHER_HASH_KEY'] as const;
+const VOUCHER_INLINE_KEY = /^(VOUCHER_(?:ENC|HASH)_KEY)(?!.*_FILE$)/i;
 
 // Secrets that only apps/api may hold. The worker refuses to boot with one: a worker that
 // can see payment-provider keys or session-signing secrets widens what a compromise of the
@@ -105,6 +126,8 @@ export const WORKER_PRODUCTION_ISSUED_CREDENTIALS = [
 export const ALL_SECRET_ENV_NAMES: readonly string[] = [
   ...WORKER_ONLY_SECRETS,
   ...API_ONLY_SECRETS,
+  ...VOUCHER_SHARED_SECRETS,
+  ...VOUCHER_INLINE_KEYS,
 ];
 
 // ---- Worker-secret detection for the API ---------------------------------------------------
@@ -196,22 +219,38 @@ export function placeholderReason(value: string, minLength: number | null): stri
   return null;
 }
 
-/** API boot: one problem per set variable that only the worker may hold. Names, not values. */
-export function workerSecretProblems(source: Source): string[] {
-  return Object.keys(source)
-    .filter((name) => !isBlank(source[name]) && isWorkerOnlySecretName(name))
-    .map(
-      (name) =>
-        `${name}: worker-only secret must not be set in the API environment (remove it; only apps/worker may hold it)`,
-    );
+function inlineVoucherKeyProblems(source: Source): string[] {
+  return Object.keys(source).flatMap((name) => {
+    const key = VOUCHER_INLINE_KEY.exec(name)?.[1];
+    if (key === undefined || isBlank(source[name])) return [];
+    return [
+      `${name}: a gift-card key must not be set in the environment (remove it; use ${key.toUpperCase()}_FILE, a Docker secret)`,
+    ];
+  });
 }
 
-/** Worker boot: one problem per set variable that only the API may hold. Names, not values. */
+/** API boot: one problem per set variable the API must never hold. Names, not values. */
+export function workerSecretProblems(source: Source): string[] {
+  return [
+    ...Object.keys(source)
+      .filter((name) => !isBlank(source[name]) && isWorkerOnlySecretName(name))
+      .map(
+        (name) =>
+          `${name}: worker-only secret must not be set in the API environment (remove it; only apps/worker may hold it)`,
+      ),
+    ...inlineVoucherKeyProblems(source),
+  ];
+}
+
+/** Worker boot (any role): one problem per set variable no worker may hold. Names, not values. */
 export function apiSecretProblems(source: Source): string[] {
-  return API_ONLY_SECRETS.filter((name) => !isBlank(source[name])).map(
-    (name) =>
-      `${name}: API-only secret must not be set in the worker environment (remove it; only apps/api may hold it)`,
-  );
+  return [
+    ...API_ONLY_SECRETS.filter((name) => !isBlank(source[name])).map(
+      (name) =>
+        `${name}: API-only secret must not be set in the worker environment (remove it; only apps/api may hold it)`,
+    ),
+    ...inlineVoucherKeyProblems(source),
+  ];
 }
 
 /** Production placeholder / length problems for the given groups. Names, not values. */

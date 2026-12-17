@@ -9,6 +9,7 @@ import { buildE2eEnv } from '../../../config/__tests__/e2e-env';
 import { PrismaService } from '../../../infra/prisma/prisma.service';
 
 import type { ApiResponse, Envelope } from './catalog-e2e.types';
+import { oldStockVouchers, soldVoucher } from './catalog-voucher.fixtures';
 
 export type {
   ApiResponse,
@@ -158,6 +159,8 @@ export function useCatalogE2e(): CatalogE2e {
     ids.snapshots.push(row.id);
   };
 
+  let kept = { sku: '', product: '', category: '' };
+
   beforeAll(async () => {
     const moduleRef = await Test.createTestingModule({ imports: [AppModule.register(env)] })
       .overrideProvider(CLOCK)
@@ -255,24 +258,20 @@ export function useCatalogE2e(): CatalogE2e {
       delivery: 'VOUCHER',
     });
     const code = await sku(voucher.id, 1, '1 dona', '1 штука');
-    await db.voucher.createMany({
-      data: [1, 2, 3].map((n) => ({
-        skuId: code.id,
-        codeEnc: `enc-${sfx}-${String(n)}`,
-        codeHash: `hash-${sfx}-${String(n)}`,
-        costMicroUsdt: 1_000_000n,
-        status: n === 3 ? ('SOLD' as const) : ('AVAILABLE' as const),
-      })),
-    });
+    kept = { sku: code.id, product: voucher.id, category: games.id };
+    // Two for sale; a RESERVED and a SOLD one are not counted.
+    await oldStockVouchers(db, code.id, ['AVAILABLE', 'AVAILABLE', 'RESERVED']);
+    await soldVoucher(db, { productId: voucher.id, skuId: code.id });
   });
 
   afterAll(async () => {
-    await db.voucher.deleteMany({ where: { skuId: { in: ids.skus } } });
+    // A voucher row is never deleted (D-115), so its pack, product and category stay, hidden.
+    await db.product.updateMany({ where: { id: kept.product }, data: { isActive: false } });
     await db.costSnapshot.deleteMany({ where: { id: { in: ids.snapshots } } });
     await db.fxRate.deleteMany({ where: { id: { in: ids.fxRates } } });
-    await db.sku.deleteMany({ where: { id: { in: ids.skus } } });
-    await db.product.deleteMany({ where: { id: { in: ids.products } } });
-    await db.category.deleteMany({ where: { id: { in: ids.categories } } });
+    await db.sku.deleteMany({ where: { id: { in: ids.skus, not: kept.sku } } });
+    await db.product.deleteMany({ where: { id: { in: ids.products, not: kept.product } } });
+    await db.category.deleteMany({ where: { id: { in: ids.categories, not: kept.category } } });
     await app.close();
   });
 

@@ -83,6 +83,18 @@ describe('workerRoleSecretProblems', () => {
   });
 });
 
+describe('the gift-card keys (D-115)', () => {
+  it('fulfillment holds both key files; bankfeed is refused both by name', () => {
+    const source = sourceOf(['VOUCHER_ENC_KEY_FILE', 'VOUCHER_HASH_KEY_FILE']);
+    expect(workerRoleSecretProblems('fulfillment', source)).toEqual([]);
+    const problems = workerRoleSecretProblems('bankfeed', source);
+    expect(problems).toHaveLength(2);
+    expect(problems.join()).toContain('VOUCHER_ENC_KEY_FILE');
+    expect(problems.join()).toContain('VOUCHER_HASH_KEY_FILE');
+    expect(problems.join()).not.toContain(VALUE);
+  });
+});
+
 describe('workerRoleHeartbeatKeys', () => {
   it('gives each role its own process key; all writes both', () => {
     expect(workerRoleHeartbeatKeys('fulfillment')).toEqual([WORKER_HEARTBEAT_KEY]);

@@ -33,14 +33,15 @@ env_value() {
 }
 # The Docker secrets (names under /run/secrets) and the host file each one comes from.
 # + the P11-S8/S9 secrets of deploy/monitor/compose.monitor.yml and deploy/backup/compose.backup.yml.
-SECRET_NAMES="postgres_password redis_users_acl wallet_enc_key fragment_session_enc_key ton_witness_api_key buypin_api_key bank_feed_enc_key ops_bot_token deadman_host_url backup_pgpass restic_password backup_s3_credentials deadman_backup_url"
+SECRET_NAMES="postgres_password redis_users_acl wallet_enc_key fragment_session_enc_key ton_witness_api_key buypin_api_key voucher_enc_key voucher_hash_key voucher_enc_key_api bank_feed_enc_key ops_bot_token deadman_host_url backup_pgpass restic_password backup_s3_credentials deadman_backup_url"
 secret_host_file() { case "$1" in redis_users_acl) echo redis_users.acl ;; *) echo "$1" ;; esac; }
 is_secret_host_file() {
   case "$1" in postgres_password|redis_users.acl|wallet_enc_key|fragment_session_enc_key|ton_witness_api_key|buypin_api_key|bank_feed_enc_key) return 0 ;; esac
+  case "$1" in voucher_enc_key|voucher_hash_key|voucher_enc_key_api) return 0 ;; esac
   case "$1" in ops_bot_token|deadman_host_url|backup_pgpass|restic_password|backup_s3_credentials|deadman_backup_url) return 0 ;; esac
   return 1
 }
-# BuyPin (D-108) is the one optional secret: compose mounts /dev/null for it until compose.env sets
+# BuyPin (D-108) is an optional secret: compose mounts /dev/null for it until compose.env sets
 # BUYPIN_API_KEY_SOURCE. That is right only while the supplier is off: no uncommented worker.env line
 # names BUYPIN_MODE (the default is off) or every such line is exactly BUYPIN_MODE=off.
 buypin_off() {
@@ -48,10 +49,34 @@ buypin_off() {
   ! grep -v -E '^[[:space:]]*#' "$ENV_DIR/worker.env" | grep -F BUYPIN_MODE \
     | grep -q -v -x -E "BUYPIN_MODE=(off|\"off\"|'off')?[[:space:]]*"
 }
+# The gift-card keys (D-115) are optional too, all three together: /dev/null until compose.env sets their
+# sources. Off = no uncommented compose.env line gives any of them a value.
+VOUCHER_SECRETS="voucher_enc_key voucher_hash_key voucher_enc_key_api"
+vouchers_off() {
+  [ -r "$ENV_DIR/compose.env" ] || return 1
+  ! grep -v -E '^[[:space:]]*#' "$ENV_DIR/compose.env" | grep -q -E 'VOUCHER_(ENC_KEY|HASH_KEY|ENC_KEY_API)_SOURCE=.*[^[:space:]"'"'"']'
+}
+# A key file is in place while compose.env still names none: the api and the worker run on /dev/null.
+voucher_files_unused() {
+  local n
+  vouchers_off || return 1
+  for n in $VOUCHER_SECRETS; do [ ! -e "$SECRETS_DIR/$n" ] || return 0; done
+  return 1
+}
 # $1 = the secret's name, $2 = the host path it comes from.
-secret_unset_ok() { [ "$1" = buypin_api_key ] && [ "$2" = /dev/null ] && buypin_off; }
-# The secret names $1 of a worker started before buypin_api_key was in compose: fine while it is off.
-secret_names_old_ok() { [ "$2" = worker ] && [ "buypin_api_key $1" = "$(expected_secrets worker)" ] && buypin_off; }
+secret_unset_ok() {
+  [ "$2" = /dev/null ] || return 1
+  case " buypin_api_key $VOUCHER_SECRETS " in *" $1 "*) ;; *) return 1 ;; esac
+  if [ "$1" = buypin_api_key ]; then buypin_off; else vouchers_off; fi
+}
+# The secret names $1 of a service $2 started before an optional secret was in compose: fine while that
+# secret is off. Nothing else may be missing, nothing may be extra.
+secret_names_old_ok() {
+  local n want
+  want=$(expected_secrets "$2")
+  for n in $1; do case " $want " in *" $n "*) ;; *) return 1 ;; esac; done
+  for n in $want; do case " $1 " in *" $n "*) ;; *) secret_unset_ok "$n" /dev/null || return 1 ;; esac; done
+}
 # Shared by preflight-compose, runtime, access, roles and live (one definition each).
 words() { tr ' ' '\n' | sed '/^$/d' | sort | tr '\n' ' ' | sed 's/ $//'; }
 # The uid:gid each compose service must run as (H-1). proxy, worker, bankfeed, migrate, postgres and
@@ -77,10 +102,12 @@ COMPOSE_USER_REQUIRED="proxy worker bankfeed migrate postgres redis monitor back
 
 # The Docker secrets (= file names under /run/secrets) each compose service may see, sorted; empty =
 # none. Each key lives in exactly one container: the wallet keys only with fulfillment, the bank-feed
-# session key only with bankfeed (D-76, docs/10).
+# session key only with bankfeed (D-76, docs/10). The gift-card key is the exception (D-115): the worker
+# seals with it and the api opens with it, each from its own file.
 expected_secrets() {
   case "$1" in
-    worker) echo "buypin_api_key fragment_session_enc_key ton_witness_api_key wallet_enc_key" ;;
+    api) echo "voucher_enc_key_api" ;;
+    worker) echo "buypin_api_key fragment_session_enc_key ton_witness_api_key voucher_enc_key voucher_hash_key wallet_enc_key" ;;
     bankfeed) echo "bank_feed_enc_key" ;;
     postgres) echo "postgres_password" ;;
     redis) echo "redis_users_acl" ;;
@@ -100,7 +127,7 @@ bankfeed ggpin_bankfeed bankfeed
 migrate ggpin_owner -"
 # Names (packages/shared/src/env-secrets.ts) a service must never hold. api: WORKER_ONLY_SECRETS;
 # worker and bankfeed: API_ONLY_SECRETS. The apps refuse them at boot too; this is the host-side wall.
-WORKER_ONLY_NAMES="TON_MNEMONIC_ENC WALLET_ENC_KEY FRAGMENT_SESSION_ENC_KEY TON_API_KEY RESELLER_STARS_API_KEY BANK_FEED_API_HASH BANK_FEED_SESSION_ENC BANK_FEED_ENC_KEY BANK_FEED_ENC_KEY_FILE WALLET_ENC_KEY_FILE FRAGMENT_SESSION_ENC_KEY_FILE TON_WITNESS_API_KEY_FILE TON_WITNESS_ENDPOINT BUYPIN_MODE BUYPIN_API_KEY BUYPIN_API_KEY_FILE BUYPIN_COST_SURCHARGE_BPS BUYPIN_MIN_BALANCE_MICRO_USDT"
+WORKER_ONLY_NAMES="TON_MNEMONIC_ENC WALLET_ENC_KEY FRAGMENT_SESSION_ENC_KEY TON_API_KEY RESELLER_STARS_API_KEY BANK_FEED_API_HASH BANK_FEED_SESSION_ENC BANK_FEED_ENC_KEY BANK_FEED_ENC_KEY_FILE WALLET_ENC_KEY_FILE FRAGMENT_SESSION_ENC_KEY_FILE TON_WITNESS_API_KEY_FILE TON_WITNESS_ENDPOINT BUYPIN_MODE BUYPIN_API_KEY BUYPIN_API_KEY_FILE BUYPIN_COST_SURCHARGE_BPS BUYPIN_MIN_BALANCE_MICRO_USDT VOUCHER_HASH_KEY_FILE"
 API_ONLY_NAMES="JWT_ACCESS_SECRET JWT_REFRESH_SECRET TG_SESSION_SECRET TELEGRAM_WEBHOOK_SECRET OTP_PEPPER TELEGRAM_BOT_TOKEN CLICK_SECRET_KEY PAYME_KEY UZUM_SECRET RAHMAT_SECRET PAY_TOKEN_PEPPER"
 # Fulfillment-side prefixes (WORKER_ENV_PREFIXES without BANK_FEED_): never in bankfeed.env.
 FULFILLMENT_PREFIXES='^(TON_|TONCENTER_|TONAPI_|WALLET_|HOT_WALLET_|FRAGMENT_|STEL_|RESELLER_|SUPPLIER_|FAZERCARDS_|WDGZONE_|MOOGOLD_|BUYPIN_|UNIPIN_|SMILEONE_|STEAM_|PUBG_|MLBB_|ROBLOX_)'
@@ -125,6 +152,9 @@ env_name_bad() {
   # libpq/pg read PGUSER, PGPASSWORD, PGHOST, ...; redis-cli reads REDISCLI_AUTH: either would pick a
   # role or password outside DATABASE_URL / REDIS_URL (SA S5E-5, CR #3).
   case "$1:$2" in api:PG*|worker:PG*|bankfeed:PG*|migrate:PG*|*:REDISCLI_AUTH) return 0 ;; esac
+  # VOUCHER_INLINE_KEY (env-secrets.ts, D-115): a gift-card key is a secret file, never a variable, under
+  # any spelling. compose.env's ..._SOURCE names are not a service's environment, so they never come here.
+  case "${2^^}" in *_FILE) ;; VOUCHER_ENC_KEY*|VOUCHER_HASH_KEY*) return 0 ;; esac
   case "$1" in
     api) case " $WORKER_ONLY_NAMES " in *" $2 "*) return 0 ;; esac ;;
     worker) case " $API_ONLY_NAMES " in *" $2 "*) return 0 ;; esac

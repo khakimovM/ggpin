@@ -40,3 +40,13 @@ export class WalletSecretHandle {
     return 'WalletSecretHandle([redacted])';
   }
 }
+
+/** The handle, or undefined when either half is missing (a dry run). */
+export function walletSecretOf(
+  blob: string | undefined,
+  key: string | undefined,
+): WalletSecretHandle | undefined {
+  return blob === undefined || key === undefined
+    ? undefined
+    : new WalletSecretHandle({ mnemonicBlob: blob, keyText: key });
+}

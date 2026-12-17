@@ -143,8 +143,15 @@ sinalgandan keyingina yoqiladi.
 
 ### Voucher ombori
 
-Kodlar shifrlangan; `FOR UPDATE SKIP LOCKED` bilan band qilinadi; kod faqat DELIVERED'dan keyin ko‘rsatiladi;
-katalogda qoldiq soni ("69 ta" / "Tugagan"); kam qolganda egaga xabar.
+**Ombor oqimi qo‘llanmaydi (D-115).** Oldingi reja — kodlarni oldindan import qilib, `FOR UPDATE SKIP LOCKED` bilan band qilish — bu
+sxemada ishlamaydi: kod buyurtma ID’siga bog‘lab shifrlanadi (AAD), shuning uchun buyurtmasi hali yo‘q kodni saqlab bo‘lmaydi va baza bunday
+qatorni qabul qilmaydi (`Voucher_guard`). Katalogdagi qoldiq (`AVAILABLE` soni) faqat eski qatorlarni sanaydi; buyurtma uchun olinadigan
+kartaning "bor / yo‘q" belgisi sotuv PR’ida hal qilinadi. Kod faqat DELIVERED’dan keyin ko‘rsatiladi.
+
+**Buyurtma uchun sotib olinadigan karta (D-115, hozircha faqat asos; sotuv o‘chiq).** Kod ombordan emas, ta’minotchidan shu buyurtma uchun
+olinadi va darhol `SOLD` qator bo‘lib yoziladi. Worker uchun shart: `VOUCHER_KEYS` borligi **xariddan oldin** tekshiriladi; kod kelgach
+`sealVoucherCode` (`packages/db`) natijasi va `DELIVERED` bitta tranzaksiyada yoziladi. Voucher’siz `DELIVERED` ni baza rad etadi. Kod logga,
+`FulfillmentAttempt.response` ga, navbat job’iga va `statusReason` ga yozilmaydi. Takror kelgan kod (`codeHash` band) — buyurtma `NEEDS_REVIEW` ga.
 
 ## Narx sinxronlash
 

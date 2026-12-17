@@ -34,8 +34,15 @@ export function productionPrivileges(roles: Record<Runtime, string>, suffix: str
   return [...grants, ...rls, ...policies];
 }
 
-/** `work` as the production `role`; the error it ended with (commit-time checks included), or undefined. */
-export async function asRole(role: Runtime, work: (tx: Tx) => Promise<unknown>): Promise<unknown> {
+/**
+ * `work` as the production `role`; the error it ended with (commit-time checks included), or
+ * undefined. `keep` drops statements of grants.sql: the state between a migration and grants.sql.
+ */
+export async function asRole(
+  role: Runtime,
+  work: (tx: Tx) => Promise<unknown>,
+  keep: (statement: string) => boolean = () => true,
+): Promise<unknown> {
   const tag = `${String(process.pid)}_${String(++seq)}`;
   const roles = {
     api: `ggpin_e2e_api_${tag}`,
@@ -47,7 +54,7 @@ export async function asRole(role: Runtime, work: (tx: Tx) => Promise<unknown>):
       async (tx) => {
         for (const name of Object.values(roles))
           await tx.$executeRawUnsafe(`CREATE ROLE ${name} NOLOGIN`);
-        for (const statement of productionPrivileges(roles, tag))
+        for (const statement of productionPrivileges(roles, tag).filter(keep))
           await tx.$executeRawUnsafe(statement);
         await tx.$executeRawUnsafe(`SET LOCAL ROLE ${roles[role]}`);
         const error: unknown = await work(tx)

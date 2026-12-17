@@ -48,6 +48,33 @@ const SENSITIVE_EXACT: ReadonlySet<string> = new Set([
   'steldt',
   'fragmenthash',
   'pagehash',
+  // Gift-card codes (D-115): whoever reads one can spend it. The supplier answers with
+  // `codes` and `pin_code`; our row holds `codeEnc`; the order answer holds `voucher: { code }`,
+  // whose inner `code` looks like any error code, so the whole object is hidden. `voucherId` and
+  // `codeLast4` stay readable.
+  'codes',
+  'codeenc',
+  'pin',
+  'pincode',
+  'voucher',
+  'vouchers',
+  'vouchercode',
+  'giftcode',
+  'giftcardcode',
+  'cardcode',
+  'redeemcode',
+  'activationcode',
+  'promocode',
+  // Other names suppliers give a card, its pin or its one-time link (security review of D-115).
+  'giftcard',
+  'cardpin',
+  'voucherpin',
+  'redemptioncode',
+  'claimcode',
+  'steamcode',
+  'cdkey',
+  'serial',
+  'redeemurl',
 ]);
 
 // High-value stems: a key CONTAINING one of these is a secret wherever the stem sits
@@ -99,6 +126,7 @@ function classify(key: string): boolean {
   const singular = normalised.endsWith('s') ? normalised.slice(0, -1) : normalised;
   return (
     SENSITIVE_EXACT.has(normalised) ||
+    SENSITIVE_EXACT.has(singular) ||
     SECRET_ENV_NAMES.has(normalised) ||
     SENSITIVE_STEMS.test(normalised) ||
     SENSITIVE_SUFFIX.test(normalised) ||

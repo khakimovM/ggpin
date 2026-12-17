@@ -74,6 +74,9 @@ services:
       API_PORT: '5000'
       # Only the proxy's edge address may speak for a client (apps/api/src/config/trust-proxy.ts).
       TRUST_PROXY: ${PROXY_EDGE_IP:-172.30.10.2}
+      # D-115: opens a gift-card code for its owner; /dev/null (cards off) until the source is set.
+      VOUCHER_ENC_KEY_FILE: /run/secrets/voucher_enc_key_api
+    secrets: [voucher_enc_key_api]
     networks: [edge, data-api, egress]
     depends_on:
       postgres: { condition: service_healthy }
@@ -136,7 +139,16 @@ services:
       TON_WITNESS_API_KEY_FILE: /run/secrets/ton_witness_api_key
       # D-108 game supplier; opened only when BUYPIN_MODE (worker.env) is not off.
       BUYPIN_API_KEY_FILE: /run/secrets/buypin_api_key
-    secrets: [wallet_enc_key, fragment_session_enc_key, ton_witness_api_key, buypin_api_key]
+      # D-115 gift-card codes: the sealing key and the duplicate-check key; /dev/null = cards are off.
+      VOUCHER_ENC_KEY_FILE: /run/secrets/voucher_enc_key
+      VOUCHER_HASH_KEY_FILE: /run/secrets/voucher_hash_key
+    secrets:
+      - wallet_enc_key
+      - fragment_session_enc_key
+      - ton_witness_api_key
+      - buypin_api_key
+      - voucher_enc_key
+      - voucher_hash_key
     networks: [data-workers, egress]
     depends_on:
       postgres: { condition: service_healthy }
@@ -311,5 +323,13 @@ secrets:
   # mounted, so a host without the key still starts the store (vps/SECRETS-BUYPIN.md).
   buypin_api_key:
     file: ${BUYPIN_API_KEY_SOURCE:-/dev/null}
+  # Optional, all three together (D-115, vps/SECRETS-VOUCHER.md). voucher_enc_key_api is a copy of
+  # voucher_enc_key: a secret file is 0400 and belongs to its one reader, and the api is another uid.
+  voucher_enc_key:
+    file: ${VOUCHER_ENC_KEY_SOURCE:-/dev/null}
+  voucher_hash_key:
+    file: ${VOUCHER_HASH_KEY_SOURCE:-/dev/null}
+  voucher_enc_key_api:
+    file: ${VOUCHER_ENC_KEY_API_SOURCE:-/dev/null}
   bank_feed_enc_key:
     file: ${GGPIN_SECRETS_DIR:?set GGPIN_SECRETS_DIR=/etc/<project>/secrets in compose.env}/bank_feed_enc_key
