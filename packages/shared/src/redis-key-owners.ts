@@ -2,7 +2,8 @@
 // the production ACL template (deploy/env/redis-users.acl.example) must match token for token. The
 // unit test redis-key-owners.test.ts compares every role line of the template with the tokens built
 // here; the role suites (`npm run test:roles -w worker`) run the deny matrix from it on a real Redis.
-// A new key prefix in code is added here first, then to the ACL file (deploy/COMPOSE.md "Redis users").
+// A new key prefix in code is added here first, then to the ACL file (deploy/COMPOSE.md "Redis users");
+// redis-key-scan.test.ts reads the sources and fails when the code builds a key this map misses.
 import { queuesOfProcess, type QueueProcess } from './queues';
 
 /**
@@ -82,6 +83,33 @@ export const REDIS_KEY_OWNERS: readonly RedisKeyOwner[] = [
     sample: 'adm:login-origin:aclsample',
     access: { api: 'rw' },
     code: 'api admin/auth/admin-login-origin.store.ts (p9)',
+  },
+  {
+    // Missing here and in the ACL from 2026-12-10 to 12-17: every call got NOPERM and the readers
+    // fail open, so the admin login lock was off in production (the next three entries likewise).
+    pattern: 'adm:login-fail:*',
+    sample: 'adm:login-fail:aclsample',
+    access: { api: 'rw' },
+    code: 'api admin/auth/admin-login-guard.ts adminLoginFailureKey (K15: 10 wrong codes / 30 min)',
+  },
+  {
+    pattern: 'adm:login-cleanup',
+    sample: 'adm:login-cleanup',
+    access: { api: 'rw' },
+    code: 'api admin/auth/admin-login-guard.ts ADMIN_LOGIN_CLEANUP_KEY (K15)',
+  },
+  {
+    pattern: 'adm:session-ip:*',
+    sample: 'adm:session-ip:aclsample:0123456789abcdef',
+    access: { api: 'rw' },
+    code: 'api admin/auth/admin-session-watch.ts newIpKey (K15)',
+  },
+  {
+    // Redis keys (AdminThrottle.firstInWindow), not only the outbox job ids of the same alerts.
+    pattern: 'adm:alert:*',
+    sample: 'adm:alert:login-flood:aclsample',
+    access: { api: 'rw' },
+    code: 'api admin/auth/admin-login-limits.service.ts adminCodeQuotaAlertKey, admin-login-start.gate.ts adminLoginFloodAlertKey (K15)',
   },
   {
     pattern: 'adm:log:*',

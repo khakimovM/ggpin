@@ -191,7 +191,7 @@ gets their SHA-256; the api/worker/bankfeed passwords live in `/run/ggpin-pw` (R
 password is 256 random bits; checking that every REDIS_URL password is at least 64 hex characters is the
 preflight's job (P11-S6-F). No user holds `ACL LOAD` (admin), so a changed file needs
 `docker compose restart redis` (a short outage: api producers fail fast, `enableOfflineQueue=false`; AOF
-keeps the queues; pick a quiet window).
+keeps the queues; pick a quiet window). Adding only key patterns, passwords kept: `vps/README-3.md` B-1.
 
 Rollout order: the ACL goes in LAST, after the new code runs everywhere: deploy api → fulfillment and
 bankfeed → only then `restart redis` with the ACL file. Loaded before the old workers are replaced, the
@@ -209,11 +209,13 @@ its notifier swallows the error: the owner's alert is lost silently. Runbook: P1
 
 api's own keys: `worker:watchdog:*`, `wallet:*`, `coins:*` (phase 10 cashback coin balance), `rl:*`, `rcpt:*`, `owner-otp:*`, `tg:login-contact:*`,
 `tg-outbox:chat:*`, `payments:methods`, and the admin panel's `admin-otp:*`, `admin-otp-daily:*`,
-`adm:login-origin:*`, `adm:log:*`, `adm:dash:*` (p9). A queue is `~bull:<name>:*` (BullMQ default prefix `bull`, every
+`adm:login-origin:*`, `adm:log:*`, `adm:dash:*` (p9), and the admin login and session guards'
+`adm:login-fail:*`, `adm:login-cleanup`, `adm:session-ip:*`, `adm:alert:*` (K15). A queue is `~bull:<name>:*` (BullMQ default prefix `bull`, every
 key of a queue sits under it). Queue names: `packages/shared/src/queues.ts`. Key owners (who reads,
 writes or only deletes each prefix): `packages/shared/src/redis-key-owners.ts`; its unit test fails when a
 role line's `~`/`%R~`/selector/`&` tokens differ from the map by even one token or carry a wildcard
-(`~*`, `allkeys`, `~bull:*`, `&*`), and `npm run test:roles -w worker` runs the deny matrix from it.
+(`~*`, `allkeys`, `~bull:*`, `&*`), `redis-key-scan.test.ts` fails when the api, worker or shared sources
+build a key the map does not have, and `npm run test:roles -w worker` runs the deny matrix from it.
 
 Rules shared by api, worker and bankfeed, and why:
 

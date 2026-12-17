@@ -166,7 +166,7 @@ ham ishlayveradi, yangilari yangi parolni talab qiladi: oraliq bir necha soniya.
 
 **4.5 Redis paroli / ACL.** Yangi parol fayli → ACL faylidagi shu foydalanuvchi xeshi → `--redis-url` → `$C restart redis` va darhol
 `$C up -d --force-recreate --no-deps api worker bankfeed` (Redis’da `ACL LOAD` huquqi hech kimda yo‘q: qisqa uzilish, AOF navbatlarni saqlaydi). (`/etc/<project>/restore-quarantine` bo‘lsa — to‘xtang)
-Tartib va qaytarish: README-3 B va C.
+Tartib va qaytarish: README-3 B va C. Parol o‘zgarmay faqat kalit naqshi qo‘shilsa — README-3 B-1.
 
 **4.6 api sirlari** (2-jadval): `$E ... --random-b64url` → `$C up -d --force-recreate --no-deps api`. Bir vaqtda hammasini emas, bittalab.
 
