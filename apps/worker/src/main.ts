@@ -5,6 +5,7 @@ import { Logger as PinoLogger } from 'nestjs-pino';
 import { scrubSecretsInText, type QueueName } from '@repo/shared';
 import { devDatabaseProblem, devRedisProblem } from './config/dev-database-guard';
 import { EnvValidationError, loadProcessEnv, type Env } from './config/env';
+import { supplierLimitWarnings } from './config/supplier-env';
 import { WorkerModule } from './worker.module';
 import { workerStartedLine } from './worker-role-modules';
 import { REGISTERED_QUEUES } from './infra/queue/registered-queues';
@@ -44,7 +45,9 @@ async function bootstrap(): Promise<void> {
   // SIGINT/SIGTERM.
   // The count is what QueueModule.forRole really registered for this role.
   const registered = app.get<readonly QueueName[]>(REGISTERED_QUEUES);
-  new Logger('Worker').log(workerStartedLine(env, registered.length));
+  const logger = new Logger('Worker');
+  logger.log(workerStartedLine(env, registered.length));
+  for (const warning of supplierLimitWarnings(env)) logger.warn(warning);
 }
 
 // Node prints an unhandled rejection with util.inspect, nested properties included (a client

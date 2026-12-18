@@ -66,20 +66,21 @@ Salomlashish xabari (rasm/banner + matn):
 
 ## Bildirishnomalar (outbox orqali)
 
-| Hodisa                          | Xabar (uz)                                                                                                                         |
-| ------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| Balans to‘ldirildi              | "✅ Hisobingiz to‘ldirildi: {amount}↵Balans: {balance}" (+ "➕ Hisobni to‘ldirish" tugmasi, Mini App `/topup`)                     |
-| Kech tushgan to‘lov             | "✅ Kechikkan to‘lovingiz hisobga tushdi: {amount}↵Balans: {balance}" (+ o‘sha tugma)                                              |
-| Buyurtma qabul qilindi          | "🧾 #{number} buyurtma qabul qilindi: {product} → {recipient}" (+ "Buyurtmani ko‘rish" tugmasi)                                    |
-| Yetkazildi                      | "🎉 #{number} yetkazildi! {product} → {recipient}" (+ "Buyurtmani ko‘rish" tugmasi)                                                |
-| Voucher                         | "🎟 #{number}: kodingiz Mini App'da" (kod chatga yuborilmaydi — faqat ilovada)                                                      |
-| Muvaffaqiyatsiz                 | "⚠️ #{number} bajarilmadi. {amount} balansingizga qaytarildi." (+ o‘sha tugma)                                                     |
-| Bekor qilindi (admin)           | "↩️ #{number} buyurtma bekor qilindi. {amount} balansingizga qaytarildi." (+ o‘sha tugma; faqat CANCELLED→REFUNDED, D-78 (3))      |
-| Yetkazilgandan keyin qaytarildi | "↩️ #{number} buyurtma uchun {amount} balansingizga qaytarildi." (+ o‘sha tugma; to‘liq admin refundi, D-78 (3))                   |
-| Qisman qaytarildi               | "↩️ #{number} buyurtma uchun {amount} qisman qaytarildi." (+ o‘sha tugma; summa shu refundning `ADMIN_ACTION` yozuvidan, D-78 (3)) |
-| Tekshirilmoqda                  | "⏳ #{number} tekshirilmoqda. Odatda 15 daqiqagacha. Pul xavfsiz." (+ o‘sha tugma)                                                 |
-| Referal bonus                   | "🎁 Do‘stingiz xarid qildi — sizga {amount} bonus!"                                                                                |
-| Bonus kod                       | "🎁 Bonus kod faollashtirildi: +{amount}"                                                                                          |
+| Hodisa                                                       | Xabar (uz)                                                                                                                                  |
+| ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| Balans to‘ldirildi                                           | "✅ Hisobingiz to‘ldirildi: {amount}↵Balans: {balance}" (+ "➕ Hisobni to‘ldirish" tugmasi, Mini App `/topup`)                              |
+| Kech tushgan to‘lov                                          | "✅ Kechikkan to‘lovingiz hisobga tushdi: {amount}↵Balans: {balance}" (+ o‘sha tugma)                                                       |
+| Buyurtma qabul qilindi                                       | "🧾 #{number} buyurtma qabul qilindi: {product} → {recipient}" (+ "Buyurtmani ko‘rish" tugmasi)                                             |
+| Yetkazildi                                                   | "🎉 #{number} yetkazildi! {product} → {recipient}" (+ "Buyurtmani ko‘rish" tugmasi)                                                         |
+| Voucher                                                      | "🎟 #{number}: kodingiz Mini App'da" (kod chatga yuborilmaydi — faqat ilovada)                                                               |
+| Muvaffaqiyatsiz                                              | "⚠️ #{number} bajarilmadi. {amount} balansingizga qaytarildi." (+ o‘sha tugma)                                                              |
+| Bekor qilindi (admin)                                        | "↩️ #{number} buyurtma bekor qilindi. {amount} balansingizga qaytarildi." (+ o‘sha tugma; faqat CANCELLED→REFUNDED, D-78 (3))               |
+| Yetkazilgandan keyin qaytarildi                              | "↩️ #{number} buyurtma uchun {amount} balansingizga qaytarildi." (+ o‘sha tugma; to‘liq admin refundi, D-78 (3))                            |
+| Qisman qaytarildi                                            | "↩️ #{number} buyurtma uchun {amount} qisman qaytarildi." (+ o‘sha tugma; summa shu refundning `ADMIN_ACTION` yozuvidan, D-78 (3))          |
+| Tekshirilmoqda                                               | "⏳ #{number} tekshirilmoqda. Odatda 15 daqiqagacha. Pul xavfsiz." (+ o‘sha tugma)                                                          |
+| Tekshirilmoqda (o‘yin va boshqa Telegram bo‘lmagan buyurtma) | "⏳ #{number} tekshirilmoqda. Tez orada xabar beramiz. Pul xavfsiz." (+ o‘sha tugma; vaqt va’da qilinmaydi: ta’minotchi yoki odam kutiladi) |
+| Referal bonus                                                | "🎁 Do‘stingiz xarid qildi — sizga {amount} bonus!"                                                                                         |
+| Bonus kod                                                    | "🎁 Bonus kod faollashtirildi: +{amount}"                                                                                                   |
 
 Ruscha matnlar `ru.json`da. Xabarlar HTML parse mode, foydalanuvchi matnlari escape qilinadi.
 
