@@ -108,6 +108,15 @@ describe('step-up fields', () => {
     expect(
       ok(a.AdminConfirmationBodySchema, { action: 'fx.set', pair: 'USDT_UZS', rate: '12650.5' }),
     ).toBe(true);
+    const limit = (maxJumpBps: unknown) => [
+      ok(a.AdminConfirmationBodySchema, { action: 'fx.jumpLimit', maxJumpBps }),
+      ok(a.AdminFxJumpLimitBodySchema, { maxJumpBps, reason: 'Bozor tez o‘zgaryapti' }),
+    ];
+    for (const good of [500, 2000, 3000]) expect(limit(good)).toEqual([true, true]);
+    for (const bad of [499, 3001, 2000.5, '2000', undefined]) {
+      expect(limit(bad)).toEqual([false, false]);
+    }
+    expect(ok(a.AdminFxJumpLimitBodySchema, { maxJumpBps: 2500 })).toBe(false); // no reason
   });
 });
 

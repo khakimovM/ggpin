@@ -112,6 +112,12 @@ Interfeys tili — o‘zbekcha.
   Boshlang‘ich to‘rttasi: 0,2% / 15, 0,5% / 35, 1% / 70, 1,5% / 90 tanga; chegara 2 000 / 5 000 / 10 000 / 15 000 so‘m; 30 kun (D-72 (5)).
   Tier o‘zgarishi allaqachon sotilgan kodlarga ta’sir qilmaydi (kod `bps` va chegarani nusxa qilib oladi). OPERATOR va SUPPORT faqat ko‘radi.
 - Kurslar tarixi (USDT/UZS, TON/USDT) va qo‘lda kurs (favqulodda holat).
+- «Amaldagi kurslar»: har juftlikning kursi va yoshi; USDT/UZS va TON/USDT kartasida himoya ko‘rsatkichlari
+  (`GET /admin/fx/guard`): 24 soatdagi eng past va eng yuqori kurs, amaldagi sakrash chegarasi, hozir qabul
+  qilinadigan oraliq. OWNER tugmalari: «Kursni tasdiqlash» (`POST /admin/fx`) va TON kartasida «Chegarani
+  o‘zgartirish» (`POST /admin/fx/jump-limit`, 5–30%; oshirish kod bilan; pasaytirish hozirgi kursni rad
+  ettirsa, oldindan ogohlantiradi). OPERATOR faqat ko‘radi. `FX_MAX_JUMP_BPS` (10%) — qo‘lda kurs va dollar
+  uchun, jonli TON chegarasi emas.
 
 ### 6. To‘lovlar
 

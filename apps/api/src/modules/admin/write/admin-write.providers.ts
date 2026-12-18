@@ -33,6 +33,7 @@ import { AdminPaymentActionsService } from '../payments/admin-payment-actions.se
 import { AdminUserActionsController } from '../users/admin-user-actions.controller';
 import { AdminUserActionsRepository } from '../users/admin-user-actions.repository';
 import { AdminUserActionsService } from '../users/admin-user-actions.service';
+import { ADMIN_FX_CONTROLLERS, ADMIN_FX_PROVIDERS } from '../settings/admin-fx.providers';
 import { AdminWriteVoidController } from './admin-write-void.controller';
 import { AdminWriteVoidService } from './admin-write-void.service';
 import { AdminWriteReplays } from './admin-write.replays';
@@ -60,6 +61,8 @@ export const ADMIN_WRITE_CONTROLLERS: Type[] = [
   ...ADMIN_BROADCAST_CONTROLLERS,
   // Store banners (docs/04 «Bannerlar»): their reads and the owner's writes.
   ...ADMIN_BANNER_CONTROLLERS,
+  // «Sozlamalar va kurs»: the owner's manual rate and the live TON jump limit.
+  ...ADMIN_FX_CONTROLLERS,
 ];
 
 export const ADMIN_WRITE_PROVIDERS: Provider[] = [
@@ -90,4 +93,5 @@ export const ADMIN_WRITE_PROVIDERS: Provider[] = [
   WalletUnfreezeService,
   ...ADMIN_BROADCAST_PROVIDERS,
   ...ADMIN_BANNER_PROVIDERS,
+  ...ADMIN_FX_PROVIDERS,
 ];

@@ -6,6 +6,7 @@ import {
   AdminCategoryListResponseSchema,
   AdminCreditPreviewResponseSchema,
   AdminDashboardResponseSchema,
+  AdminFxGuardResponseSchema,
   AdminFxHistoryResponseSchema,
   AdminInfraQueuesResponseSchema,
   AdminIntentListResponseSchema,
@@ -64,6 +65,7 @@ const PATHS: readonly (readonly [string, ZodType])[] = [
   [`products/${ID}/price-preview`, AdminPricePreviewResponseSchema],
   ['settings', AdminSettingsResponseSchema],
   ['fx/history', AdminFxHistoryResponseSchema],
+  ['fx/guard', AdminFxGuardResponseSchema],
   ['infra/queues', AdminInfraQueuesResponseSchema],
 ];
 const ROUTES = PATHS.map(

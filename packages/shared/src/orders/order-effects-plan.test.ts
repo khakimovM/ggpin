@@ -194,6 +194,7 @@ describe('orderEffectsPlan: other actions', () => {
 
   it.each([
     [ORDER_EFFECTS_ACTIONS.fxSet, 'FxRate'],
+    [ORDER_EFFECTS_ACTIONS.fxJumpLimit, 'FxJumpLimit'],
     [TON_TX_HINT_ACTION, 'TonTransfer'],
   ])('%s (%s): adminAction only', (action, targetType) => {
     const plan = orderEffectsPlan(row({ action, targetType, targetId: 'cmtarget1abc' }), null);
@@ -217,6 +218,7 @@ describe('orderEffectsPlan: the target type must be the one of the action (m3)',
     [ORDER_EFFECTS_ACTIONS.retry, 'User'],
     [ORDER_EFFECTS_ACTIONS.retry, ''],
     [ORDER_EFFECTS_ACTIONS.fxSet, 'Order'],
+    [ORDER_EFFECTS_ACTIONS.fxJumpLimit, 'FxRate'],
     [TON_TX_HINT_ACTION, 'Order'],
   ])('%s on a %j target plans nothing', (action, targetType) => {
     const after = refundAfter({ kind: 'TON_NOT_SENT' });

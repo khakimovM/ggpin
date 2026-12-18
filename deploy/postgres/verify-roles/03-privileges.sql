@@ -31,6 +31,8 @@ DECLARE
     'DiscountTier|-|-|-',
     'FragmentSession|-|SIU|-',
     'FulfillmentAttempt|SIU|SIU|-',
+    -- The owner's jump limit of the live TON rate: the api appends, the price sync reads.
+    'FxJumpLimit|SI|S|-',
     'FxRate|SI|SI|-',
     'LedgerEntry|SI|SI|SI',
     -- K15: the api deletes dead admin login rows a day after they expired (grants.sql).

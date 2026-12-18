@@ -104,6 +104,25 @@ describe('I-4: the CLI channel never exists in the HTTP application', () => {
     expect(using(/(?<![A-Za-z])type:\s*'CLI'/)).toEqual([CHANNEL]);
   });
 
+  it('I-1: only the owner CLI service and the panel service plan or write a manual rate', () => {
+    // fx-set.write.ts checks no identity itself: each caller does (the CLI channel and the owner's
+    // code, or the admin's role re-read in the transaction and his code). FxRate is written by it
+    // alone.
+    const CORE = 'api/src/modules/fx-admin/fx-set.write.ts';
+    const callers = [
+      'api/src/modules/admin/settings/admin-fx-write.service.ts',
+      'api/src/modules/fx-admin/fx-admin.service.ts',
+      CORE,
+    ];
+    expect(using(/\bwriteFx\b/)).toEqual(callers);
+    expect(using(/\bpreviewFx\b/)).toEqual(callers);
+    expect(using(/\bfx-set\.write\b/)).toEqual(callers.filter((file) => file !== CORE));
+    const writers = using(/\bfxRate\s*\.\s*(?:create|upsert|update|delete)(?:Many\w*)?\s*\(/);
+    expect(writers.filter((file) => file.startsWith('api/'))).toEqual([
+      'api/src/modules/fx-admin/fx-admin.repository.ts',
+    ]);
+  });
+
   it('re-review N5: only the owner repository and the order reconciler call resolveNeedsReview', () => {
     // A resolver built elsewhere (say `const type = 'CLI' as const`) still has to reach this call.
     // The second scan also catches an aliased import (`resolveNeedsReview as resolve`).

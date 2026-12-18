@@ -288,6 +288,9 @@ describe('adminOtpRequired', () => {
     ).toBe(true);
     expect(adminOtpRequired('fx.set', { thresholdTiyin, ruleRequiresCode: false })).toBe(false);
     expect(adminOtpRequired('fx.set', { thresholdTiyin })).toBe(true);
+    const limit = (ruleRequiresCode?: boolean) =>
+      adminOtpRequired('fx.jumpLimit', { thresholdTiyin, ruleRequiresCode });
+    expect([limit(false), limit(true), limit()]).toEqual([false, true, true]);
   });
 
   it('always asks for admin management and never for a note', () => {

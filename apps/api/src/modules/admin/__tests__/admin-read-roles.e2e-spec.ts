@@ -44,6 +44,7 @@ function routes(w: ReadWorld, ownerId: string): [string, readonly AdminRole[]][]
     [`${A}/products/${w.productId}`, STAFF],
     [`${A}/settings`, STAFF],
     [`${A}/fx/history`, STAFF],
+    [`${A}/fx/guard`, STAFF],
     [`${A}/infra/queues`, STAFF],
   ];
 }

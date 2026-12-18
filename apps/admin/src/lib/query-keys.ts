@@ -47,6 +47,7 @@ export const qk = {
     all: () => ['settings'] as const,
     values: () => ['settings', 'values'] as const,
     fxHistory: (params: Params) => ['settings', 'fx-history', params] as const,
+    fxGuard: () => ['settings', 'fx-guard'] as const,
   },
   infra: {
     all: () => ['infra'] as const,
@@ -88,7 +89,8 @@ export function invalidationsFor(kind: string): readonly (readonly unknown[])[] 
     cards: [qk.payments.all()],
     orders: [qk.orders.all(), qk.users.all(), qk.dashboard.all()],
     catalog: [qk.catalog.all()],
-    fx: [qk.settings.all()],
+    // The price previews of the catalog are computed from the rates.
+    fx: [qk.settings.all(), qk.catalog.all()],
     admins: [qk.admins.all()],
     sessions: [qk.admins.all()],
     queues: [qk.infra.all()],

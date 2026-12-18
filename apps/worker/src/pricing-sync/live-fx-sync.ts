@@ -3,8 +3,13 @@ import {
   LIVE_FX_SOURCES,
   MAX_CLOCK_SKEW_MS,
   derivedFxSource,
+  judgeLiveRate,
+  liveFxMaxJumpBps,
+  liveFxReferences,
+  liveFxWindow,
   multiplyRates,
   type FxPair,
+  type LiveFxVerdict,
   type PriceAlertScope,
 } from '@repo/shared';
 import { WORKER_CONFIG, type WorkerConfig } from '../config/config.module';
@@ -17,18 +22,15 @@ import {
   type SourcedFxPair,
 } from './fx-sources/fx-source';
 import type { FxSyncResult } from './fx-sync.service';
-import { judgeLiveRate, type LiveFxVerdict } from './live-fx-guard';
-import { LivePriceRepository, type FxReferences, type LiveFxReads } from './live-price.repository';
+import { LivePriceRepository, type LiveFxReads } from './live-price.repository';
 import { PRICE_ALERTS, type PriceAlerts } from './price-alert.queue';
 import {
   PricingSyncRepository,
-  latestAnchorCreatedAt,
   type FxRateStore,
   type StoredFxRate,
 } from './pricing-sync.repository';
+import { TonJumpLimit, type TonJumpLimitReader } from './ton-jump-limit';
 
-/** The reference window of the cumulative rule (D-35 (b)). */
-export const LIVE_FX_WINDOW_MS = 24 * 3_600_000;
 /** The worker's clock may differ from the database's by at most this (D-35 (g)). */
 export const LIVE_CLOCK_MAX_DRIFT_MS = MAX_CLOCK_SKEW_MS / 2;
 
@@ -46,8 +48,9 @@ const NOTHING: FxSyncResult = { written: [], skipped: [...SOURCED_FX_PAIRS] };
  *    of it, else nothing is written (SKEW); the rows themselves are stamped by the database
  *    (migration k1_live_price_db_clock);
  * 2. (h) each quote must carry its pair's LIVE_FX_SOURCES label;
- * 3. (a)-(e) each rate is judged by judgeLiveRate against its configured bounds and its same-class
- *    references of the last 24 h (or the owner's newer `fx:set` rate);
+ * 3. (a)-(e) each rate is judged by judgeLiveRate (@repo/shared) against its configured bounds and
+ *    its same-class references of the last 24 h (or the owner's newer rate); TON's jump limit is
+ *    the owner's setting, read once per run (TonJumpLimit);
  * 4. (d) TON_UZS is derived only from two parents written in this run and judged against the
  *    previous live-derived rows the same way (or the owner's newer derived rate).
  * Every refusal is logged and raises `priceSourceRefused` (one per scope, cause and hour).
@@ -61,6 +64,7 @@ export class LiveFxSync {
     @Inject(LivePriceRepository) private readonly reads: LiveFxReads,
     @Inject(PricingSyncRepository) private readonly store: Pick<FxRateStore, 'writeFxRates'>,
     @Inject(PRICE_ALERTS) private readonly alerts: PriceAlerts,
+    @Inject(TonJumpLimit) private readonly tonLimit: TonJumpLimitReader,
   ) {}
 
   async run(source: FxSource, workerNow: Date): Promise<FxSyncResult> {
@@ -74,11 +78,13 @@ export class LiveFxSync {
     }
     // Minor 7: the source's calendar day (CBU) and its alert hours follow the database clock.
     const quotes = validFxQuotes(await source.fetchRates(now), source.name, this.logger);
+    const tonBps = await this.tonLimit.current();
     const accepted = new Map<SourcedFxPair, FxQuote>();
     const skipped: SourcedFxPair[] = [];
     for (const pair of SOURCED_FX_PAIRS) {
       const quote = quotes.get(pair);
-      const verdict = quote === undefined ? null : await this.judgeSourced(pair, quote, now);
+      const verdict =
+        quote === undefined ? null : await this.judgeSourced(pair, quote, now, tonBps);
       if (quote === undefined || verdict === null || !verdict.ok) {
         skipped.push(pair);
         if (verdict !== null && !verdict.ok)
@@ -94,7 +100,7 @@ export class LiveFxSync {
     const derivedRate =
       tonUsdt === undefined || usdtUzs === undefined
         ? null
-        : await this.judgedDerived(multiplyRates(tonUsdt.rate, usdtUzs.rate, 'up'), now);
+        : await this.judgedDerived(multiplyRates(tonUsdt.rate, usdtUzs.rate, 'up'), now, tonBps);
 
     const written = await this.store.writeFxRates(async (insert) => {
       const rows = new Map<SourcedFxPair, StoredFxRate>();
@@ -123,6 +129,7 @@ export class LiveFxSync {
     pair: SourcedFxPair,
     quote: FxQuote,
     now: Date,
+    tonBps: number,
   ): Promise<LiveFxVerdict | null> {
     if (quote.source !== LIVE_FX_SOURCES[pair]) {
       this.logger.error(`fx sync: ${pair} quote without its live label; not written`);
@@ -134,29 +141,20 @@ export class LiveFxSync {
       // must not write unbounded rates either.
       return { ok: false, cause: 'BOUNDS' };
     }
-    const references = await this.references(pair, LIVE_FX_SOURCES[pair], now);
     return judgeLiveRate({
       pair,
       rate: quote.rate,
       bounds,
-      references,
+      references: await liveFxReferences(this.reads, pair, now),
+      maxJumpBps: liveFxMaxJumpBps(pair, tonBps),
       firstAllowed: false,
       downsideBps: pair === 'USDT_UZS' ? this.config.FX_DOWNSIDE_MAX_BPS : null,
     });
   }
 
-  private async references(pair: SourcedFxPair, label: string, now: Date): Promise<FxReferences> {
-    const until = latestAnchorCreatedAt(now);
-    const since = new Date(now.getTime() - LIVE_FX_WINDOW_MS);
-    const manual = await this.reads.latestManual(pair, since, until);
-    const from = manual !== null && manual.createdAt > since ? manual.createdAt : since;
-    return { extremes: await this.reads.extremes(pair, label, from, until), manual };
-  }
-
   /** The derived rate, or null when its guard refuses it (the parents are still written). */
-  private async judgedDerived(rate: string, now: Date): Promise<string | null> {
-    const until = latestAnchorCreatedAt(now);
-    const since = new Date(now.getTime() - LIVE_FX_WINDOW_MS);
+  private async judgedDerived(rate: string, now: Date, tonBps: number): Promise<string | null> {
+    const { since, until } = liveFxWindow(now);
     const [manual = null] = await this.reads.derived('owner', since, until, true);
     const from = manual !== null && manual.createdAt > since ? manual.createdAt : since;
     const extremes = await this.reads.derived('live', from, until);
@@ -165,6 +163,7 @@ export class LiveFxSync {
       rate,
       bounds: null,
       references: { extremes, manual },
+      maxJumpBps: liveFxMaxJumpBps('TON_UZS', tonBps),
       firstAllowed: true,
       // Decision 1a: TON's moves are guarded by two sources and the divergence; the derived rate
       // keeps its own JUMP rule and its parents' bounds, no DOWNSIDE.

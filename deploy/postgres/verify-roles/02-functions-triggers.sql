@@ -34,6 +34,8 @@ DECLARE
     'FulfillmentAttempt|FulfillmentAttempt_no_delete|ggpin_forbid_delete_guard',
     'FulfillmentAttempt|FulfillmentAttempt_restore_evidence_check|ggpin_attempt_restore_evidence_check',
     'FulfillmentAttempt|FulfillmentAttempt_supplier_guard|ggpin_attempt_supplier_guard',
+    'FxJumpLimit|FxJumpLimit_no_update|ggpin_forbid_mutation',
+    'FxJumpLimit|FxJumpLimit_stamp|ggpin_fx_jump_limit_stamp',
     'FxRate|FxRate_live_db_clock|ggpin_live_price_db_clock',
     'FxRate|FxRate_no_update|ggpin_forbid_mutation',
     'LedgerEntry|LedgerEntry_append_only|ggpin_forbid_mutation',
@@ -84,6 +86,8 @@ DECLARE
   -- validated, and the guard trigger's tgtype (ROW 1 + BEFORE 2 + INSERT 4 + UPDATE 16 = 23).
   admin_session_check_def CONSTANT text := 'CHECK ((("expiresAt" <= ("createdAt" + ''08:00:00''::interval)) AND ("lastUsedAt" >= "createdAt") AND ("lastUsedAt" <= "expiresAt")))';
   admin_session_guard_tgtype CONSTANT int := 23;
+  -- Migration fx_jump_limit: the hard rails of the owner's TON jump limit, 5-30%.
+  fx_jump_limit_check_def CONSTANT text := 'CHECK ((("maxJumpBps" >= 500) AND ("maxJumpBps" <= 3000)))';
   con_def text;
   con_valid boolean;
   tg_type int;
@@ -156,6 +160,15 @@ BEGIN
   WHERE c.conname = 'AdminSession_lifetime_check' AND c.conrelid = 'public."AdminSession"'::regclass;
   IF con_def IS DISTINCT FROM admin_session_check_def OR con_valid IS DISTINCT FROM true THEN
     RAISE NOTICE 'verify-roles: FAIL AdminSession_lifetime_check is % (validated %)',
+      coalesce(con_def, '<missing>'), coalesce(con_valid::text, '<missing>');
+    fails := fails + 1;
+  END IF;
+  checks := checks + 1;
+  SELECT pg_catalog.pg_get_constraintdef(c.oid), c.convalidated INTO con_def, con_valid
+  FROM pg_catalog.pg_constraint c
+  WHERE c.conname = 'FxJumpLimit_maxJumpBps_check' AND c.conrelid = 'public."FxJumpLimit"'::regclass;
+  IF con_def IS DISTINCT FROM fx_jump_limit_check_def OR con_valid IS DISTINCT FROM true THEN
+    RAISE NOTICE 'verify-roles: FAIL FxJumpLimit_maxJumpBps_check is % (validated %)',
       coalesce(con_def, '<missing>'), coalesce(con_valid::text, '<missing>');
     fails := fails + 1;
   END IF;

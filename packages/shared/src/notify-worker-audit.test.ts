@@ -56,6 +56,7 @@ describe('worker-queued adminAction', () => {
       [ORDER_EFFECTS_ACTIONS.reviewResolve, 'Order'],
       [ORDER_EFFECTS_ACTIONS.retry, 'Order'],
       [ORDER_EFFECTS_ACTIONS.fxSet, 'FxRate'],
+      [ORDER_EFFECTS_ACTIONS.fxJumpLimit, 'FxJumpLimit'],
       [ORDER_EFFECTS_ACTIONS.tonTxHint, 'TonTransfer'],
     ] as const;
     for (const [action, targetType] of pairs) {

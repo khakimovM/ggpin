@@ -29,8 +29,8 @@ export type PriceAlertScope = (typeof PRICE_ALERT_SCOPES)[number];
  * - DIVERGENCE: tonapi and Binance differ by more than FX_SOURCE_MAX_DIVERGENCE_BPS;
  * - BOUNDS: outside the configured absolute bounds (FX_*_MIN/MAX, the per-product cost bounds);
  * - DOWNSIDE: USDT_UZS more than FX_DOWNSIDE_MAX_BPS below the highest anchor (SA M2);
- * - JUMP: more than LIVE_FX_MAX_JUMP_BPS away from a same-class row of the last 24 h (or the owner's
- *   newer `fx:set` rate), or from the previous cost snapshot;
+ * - JUMP: more than the pair's jump limit (`liveFxMaxJumpBps`) away from a same-class row of the
+ *   last 24 h (or the owner's newer rate), or from the previous cost snapshot;
  * - NOREF: no same-class row and no owner rate in the last 24 h: the owner anchors with `fx:set`;
  * - SKEW: the worker's clock and the database's differ by more than half MAX_CLOCK_SKEW_MS;
  * - NOFX: no fresh live TON_USDT to price the Fragment cost from;
@@ -49,14 +49,37 @@ export const PRICE_ALERT_CAUSES = [
 ] as const;
 export type PriceAlertCause = (typeof PRICE_ALERT_CAUSES)[number];
 
-/** The catalog key of each price alert (packages/i18n, both locales). */
-export const PRICE_ALERT_KEYS: Readonly<Record<PriceAlertKind, string>> = Object.freeze({
-  priceSourceRefused: 'alerts.price.sourceRefused',
+/**
+ * The catalog keys of `priceSourceRefused` (`alerts.price.*`, both locales): a plain sentence for
+ * every scope group and cause the worker raises. The refId stays `<scope>_<cause>_<hour>`, so a job
+ * queued by an older worker reads the new texts and the other way round.
+ */
+export const PRICE_ALERT_TEXT_CAUSES = Object.freeze({
+  fx: ['SOURCE', 'DIVERGENCE', 'BOUNDS', 'DOWNSIDE', 'JUMP', 'NOREF'],
+  clock: ['SKEW'],
+  cost: ['NOFX', 'BOUNDS', 'JUMP'],
+  buypin: ['BOUNDS', 'JUMP', 'EMPTY'],
+} as const satisfies Record<string, readonly PriceAlertCause[]>);
+export type PriceAlertTextGroup = keyof typeof PRICE_ALERT_TEXT_CAUSES;
+
+const TEXT_GROUP: Readonly<Record<PriceAlertScope, PriceAlertTextGroup>> = Object.freeze({
+  TONUSDT: 'fx',
+  USDTUZS: 'fx',
+  TONUZS: 'fx',
+  CLOCK: 'clock',
+  COST: 'cost',
+  BUYPIN: 'buypin',
 });
 
-/** The placeholders of each price alert text; the renderer passes exactly these. */
-export const PRICE_ALERT_PARAMS: Readonly<Record<PriceAlertKind, readonly string[]>> =
-  Object.freeze({ priceSourceRefused: ['scope', 'cause'] });
+/** The text of a refId that is not one, or of a scope and cause that never go together. */
+export const PRICE_ALERT_FALLBACK_KEY = 'alerts.price.sourceRefused';
+
+/** The catalog key of one refusal: `alerts.price.<group>.<CAUSE>`, or the general text. */
+export function priceAlertKey(scope: PriceAlertScope, cause: PriceAlertCause): string {
+  const group = TEXT_GROUP[scope];
+  const causes: readonly PriceAlertCause[] = PRICE_ALERT_TEXT_CAUSES[group];
+  return causes.includes(cause) ? `alerts.price.${group}.${cause}` : PRICE_ALERT_FALLBACK_KEY;
+}
 
 const HOUR_MS = 3_600_000;
 

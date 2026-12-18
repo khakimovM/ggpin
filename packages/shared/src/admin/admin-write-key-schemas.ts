@@ -49,6 +49,7 @@ export const ADMIN_KEYED_WRITE_PERMISSIONS = Object.freeze([
   'banners.update',
   'banners.delete',
   'fx.set',
+  'fx.jumpLimit',
   'admins.create',
   'admins.update',
   'admins.sessionsRevoke',

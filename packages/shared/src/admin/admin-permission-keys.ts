@@ -111,6 +111,7 @@ export const ADMIN_PERMISSION_KEYS = Object.freeze([
   'banners.update',
   'banners.delete',
   'fx.set',
+  'fx.jumpLimit',
   'admins.create',
   'admins.update',
   'admins.sessionsRevoke',

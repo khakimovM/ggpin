@@ -60,6 +60,8 @@ export * from './payments/pay-link';
 export * from './payments/topup-limits';
 export * from './payments/topup-schemas';
 export * from './payments/topup-tuning';
+export * from './pricing/fx-jump-limit';
+export * from './pricing/live-fx-guard';
 export * from './pricing/live-sources';
 export * from './pricing/manual-fx';
 export * from './pricing/price-alerts';

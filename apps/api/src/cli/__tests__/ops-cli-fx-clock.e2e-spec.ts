@@ -1,6 +1,6 @@
 import { MANUAL_FX_SOURCE } from '@repo/shared';
 import { CLOCK, type Clock } from '../../common/clock/clock';
-import { FX_SET_MAX_CLOCK_DRIFT_MS } from '../../modules/fx-admin/fx-admin.service';
+import { FX_SET_MAX_CLOCK_DRIFT_MS } from '../../modules/fx-admin/fx-set.write';
 import { useOpsE2e } from './ops-e2e.harness';
 
 // Delta CR 1 (K1, D-35 (g)) on the real database: fx:set stamps its rows with the DATABASE clock

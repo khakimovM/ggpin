@@ -3,13 +3,14 @@ import {
   convertPairForCost,
   higherRate,
   rateMovedMoreThan,
+  type FxPair,
   type PriceAlertCause,
   type PriceAlertScope,
 } from '@repo/shared';
 import type { CostProduct } from '../../../pricing-sync/cost-sources/cost-source';
 import type { LiveCostReads, StoredCost } from '../../../pricing-sync/live-price.repository';
 import type { StoredFxRate } from '../../../pricing-sync/pricing-sync.repository';
-import { FragmentCostSource } from '../fragment-cost.source';
+import { FRAGMENT_COST_CONFIRM_MARGIN_MS, FragmentCostSource } from '../fragment-cost.source';
 
 // K2 variant B: the configured USD price, raised by the divergence margin (CR2), over the freshest
 // live or owner TON_USDT (CR3), guarded per D-35 (f). Synthetic ids.
@@ -24,6 +25,12 @@ class Reads implements LiveCostReads {
   fx: StoredFxRate | null = { id: 'fx1', pair: 'TON_USDT', rate: '3.2', createdAt: NOW };
   previous = new Map<string, StoredCost>();
   readonly fxQueries: { since: Date; until: Date }[] = [];
+  /** The owner's newest TON_USDT row. */
+  manual: StoredFxRate | null = null;
+  latestManual(_pair: FxPair, since: Date): Promise<StoredFxRate | null> {
+    const { manual } = this;
+    return Promise.resolve(manual !== null && manual.createdAt >= since ? manual : null);
+  }
 
   dbNow(): Promise<Date> {
     return Promise.resolve(NOW);
@@ -36,8 +43,10 @@ class Reads implements LiveCostReads {
     productId: string,
     skuId: string | null,
     source: string,
+    since: Date,
   ): Promise<StoredCost | null> {
-    return Promise.resolve(this.previous.get(`${productId}/${skuId ?? '-'}/${source}`) ?? null);
+    const row = this.previous.get(`${productId}/${skuId ?? '-'}/${source}`) ?? null;
+    return Promise.resolve(row !== null && row.createdAt >= since ? row : null);
   }
 }
 
@@ -77,12 +86,15 @@ describe('FragmentCostSource (K2, D-35 (f), D-68 (9))', () => {
   let reads: Reads;
   let alerts: Alerts;
   let source: FragmentCostSource;
+  let tonBps: number;
 
   beforeEach(() => {
     jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
     reads = new Reads();
     alerts = new Alerts();
-    source = new FragmentCostSource(PRICES, reads, alerts, DIVERGENCE_BPS);
+    tonBps = 2000;
+    const limit = { current: () => Promise.resolve(tonBps) };
+    source = new FragmentCostSource(PRICES, reads, alerts, DIVERGENCE_BPS, limit);
   });
   afterEach(() => jest.restoreAllMocks());
 
@@ -172,7 +184,7 @@ describe('FragmentCostSource (K2, D-35 (f), D-68 (9))', () => {
     expect(alerts.raised).toEqual(['COST_BOUNDS', 'COST_BOUNDS']);
   });
 
-  it('more than COST_MAX_JUMP_BPS from the previous snapshot of the same label is refused (JUMP)', async () => {
+  it('more than 25.01% (TON at 20%) from the previous snapshot of the same label is refused (JUMP)', async () => {
     const label = 'live:fragment-usd:15000';
     reads.previous.set(`pstars/-/${label}`, { id: 'c1', costMinor: 3_800_000n, createdAt: NOW });
     expect(await source.costs(stars)).toEqual([]); // 4 781 250 is +25.8%
@@ -188,6 +200,67 @@ describe('FragmentCostSource (K2, D-35 (f), D-68 (9))', () => {
     reads.fx = ton('2.56'); // −20%: 5 976 563, +25%
     expect((await source.costs(stars))[0]?.costMinor).toBe(5_976_563n);
     reads.fx = ton('2.55'); // −20.3%: +25.5%
+    expect(await source.costs(stars)).toEqual([]);
+    expect(alerts.raised).toEqual(['COST_JUMP']);
+  });
+
+  it('the limit follows the owner’s TON limit: at 30% a TON drop of 30% passes, at 5% a drop of 8% does not', async () => {
+    const previous = { id: 'c1', costMinor: 4_781_250n, createdAt: NOW };
+    reads.previous.set('pstars/-/live:fragment-usd:15000', previous);
+    reads.fx = ton('2.24'); // −30%: +42.9%
+    expect(await source.costs(stars)).toEqual([]);
+    tonBps = 3000;
+    expect(await source.costs(stars)).toHaveLength(1);
+    reads.fx = ton('2.944'); // −8%: +8.7%
+    expect(await source.costs(stars)).toHaveLength(1);
+    tonBps = 500;
+    expect(await source.costs(stars)).toEqual([]);
+    expect(alerts.raised).toEqual(['COST_JUMP', 'COST_JUMP']);
+  });
+
+  it.each(['0.56', '1.01'])(
+    'M-1: TON 0.75 -> %s is refused until the owner confirms the rate, then the cost is written',
+    async (rate) => {
+      const hour = 3_600_000;
+      const before = new Date(NOW.getTime() - 2 * hour);
+      reads.fx = ton('0.75');
+      const [old] = await source.costs(stars);
+      const label = 'pstars/-/live:fragment-usd:15000';
+      reads.previous.set(label, { id: 'c1', costMinor: old?.costMinor ?? 0n, createdAt: before });
+      reads.fx = ton(rate);
+      expect(await source.costs(stars)).toEqual([]);
+      expect(alerts.raised).toEqual(['COST_JUMP']);
+
+      // An older confirmation than the snapshot explains nothing.
+      reads.manual = { ...ton('0.75'), createdAt: new Date(NOW.getTime() - 3 * hour) };
+      expect(await source.costs(stars)).toEqual([]);
+      reads.manual = { ...ton(rate), createdAt: new Date(NOW.getTime() - hour) };
+      const [fresh] = await source.costs(stars);
+      expect(fresh).toBeDefined();
+      // The first snapshot after it is the next reference, and the bounds never went away.
+      reads.previous.set(label, { id: 'c2', costMinor: fresh?.costMinor ?? 0n, createdAt: NOW });
+      reads.fx = ton('0.75');
+      expect(await source.costs(stars)).toEqual([]);
+      reads.manual = { ...ton('0.15'), createdAt: NOW };
+      reads.previous.clear();
+      reads.fx = ton('0.15');
+      expect(await source.costs(stars)).toEqual([]);
+      expect(alerts.raised.at(-1)).toBe('COST_BOUNDS');
+    },
+  );
+
+  it('L-2: a snapshot of the run that overlapped the confirmation is no reference; the next one is', async () => {
+    const label = 'pstars/-/live:fragment-usd:15000';
+    const margin = FRAGMENT_COST_CONFIRM_MARGIN_MS;
+    const confirmed = NOW.getTime() - 2 * margin;
+    reads.manual = { ...ton('0.56'), createdAt: new Date(confirmed) };
+    reads.fx = ton('0.56');
+    // Computed at 0.75, written by the database just after the owner's row.
+    const stale = { id: 'c1', costMinor: 20_400_000n };
+    reads.previous.set(label, { ...stale, createdAt: new Date(confirmed + margin - 1) });
+    expect(await source.costs(stars)).toHaveLength(1);
+    expect(alerts.raised).toEqual([]);
+    reads.previous.set(label, { ...stale, createdAt: new Date(confirmed + margin) });
     expect(await source.costs(stars)).toEqual([]);
     expect(alerts.raised).toEqual(['COST_JUMP']);
   });

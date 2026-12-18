@@ -12,6 +12,7 @@ import { PageHeader } from '../common/PageHeader';
 import { Panel } from '../common/Panel';
 import { SectionGate } from '../common/SectionGate';
 import { Tag } from '../common/Tag';
+import { CurrentRates } from './CurrentRates';
 import { FxHistory } from './FxHistory';
 import { SETTING_GROUPS } from './pricing-model';
 import { camelKey } from '../../lib/camel-key';
@@ -45,6 +46,7 @@ function Settings() {
   return (
     <>
       <PageHeader title={t('admin.nav.pricing')} sub={t('admin.pricing.sub')} />
+      {items && items.length > 0 ? <CurrentRates settings={items} /> : null}
       {items && items.length > 0 ? (
         <div className="grid grid-cols-1 gap-3 xl:grid-cols-3">
           {SETTING_GROUPS.map((group) => (

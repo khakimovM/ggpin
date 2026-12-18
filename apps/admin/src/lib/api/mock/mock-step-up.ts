@@ -4,6 +4,7 @@
 // review credit, card retire, a card limit that lowers one, lifting a SECURITY pause.
 import type { AdminConfirmationBody } from '@repo/shared';
 import { mid } from './data-common';
+import { fxCodeNeeded, fxJumpLimitBps } from './fx-view';
 import { cardsView, paymentsView } from './mock-views';
 
 /** `me.limits.confirmThresholdTiyin` of the mock (fixtures.ts). */
@@ -35,6 +36,10 @@ export function codeNeeded(body: AdminConfirmationBody): boolean {
       return body.targetId === SECURITY_PAUSED_CARD && body.confirmSecurityPause;
     case 'cards.limit':
       return lowers(body.targetId, body.receiveLimitTiyin, body.monthlyLimitTiyin);
+    case 'fx.set':
+      return fxCodeNeeded(body.pair, body.rate);
+    case 'fx.jumpLimit':
+      return body.maxJumpBps > fxJumpLimitBps();
     default:
       return true;
   }

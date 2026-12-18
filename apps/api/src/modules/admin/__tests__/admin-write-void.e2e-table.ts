@@ -22,7 +22,10 @@ export interface VoidTargets {
   readonly bannerId: string;
 }
 
-type Target = keyof VoidTargets | 'products' | 'media' | 'broadcasts' | 'banners';
+/** Writes that name no row: their request hash and void use a fixed label. */
+const FIXED = ['products', 'media', 'broadcasts', 'banners', 'TON_USDT'] as const;
+type FixedTarget = (typeof FIXED)[number];
+type Target = keyof VoidTargets | FixedTarget;
 
 export interface VoidCase {
   readonly method: 'POST' | 'PATCH';
@@ -140,19 +143,26 @@ export const VOID_ROUTE_CASES: Readonly<Partial<Record<AdminKeyedWritePermission
     titleUz: `${BANNER_BODY.titleUz} tahriri`,
   })),
   'banners.delete': post('banners/:id/delete', 'bannerId', () => ({})),
+  'fx.set': post('fx', 'TON_USDT', () => ({
+    pair: 'TON_USDT',
+    rate: '3.1',
+    confirmRate: '3.1',
+    reason: REASON,
+    otp: OTP,
+  })),
+  'fx.jumpLimit': post('fx/jump-limit', 'TON_USDT', () => ({ maxJumpBps: 1500, reason: REASON })),
 };
+
+function isFixed(target: Target): target is FixedTarget {
+  return FIXED.some((label) => label === target);
+}
 
 /**
  * The id a row's request names (the reorder's `products`, the upload's `media`, a new
- * broadcast's `broadcasts`: fixed labels).
+ * broadcast's `broadcasts`, the FX writes' pair: fixed labels).
  */
 export function targetOf(row: VoidCase, t: VoidTargets): string {
-  return row.target === 'products' ||
-    row.target === 'media' ||
-    row.target === 'broadcasts' ||
-    row.target === 'banners'
-    ? row.target
-    : t[row.target];
+  return isFixed(row.target) ? row.target : t[row.target];
 }
 
 export function pathOf(row: VoidCase, t: VoidTargets): string {

@@ -997,7 +997,7 @@
       }
     },
     "pricing": {
-      "sub": "Faqat ko‘rish: qiymatlar server sozlamalaridan olinadi",
+      "sub": "Qiymatlar server sozlamalaridan olinadi. Kursni va TON sakrash chegarasini faqat ega o‘zgartiradi.",
       "empty": "Sozlamalar topilmadi",
       "minutes": "{count} daq",
       "seconds": "{count} s",
@@ -1019,7 +1019,7 @@
         "priceToleranceBps": "Narx toleransi",
         "quoteTtlMs": "Narx amal qilish vaqti",
         "fxMaxAgeMs": "Kursning eng ko‘p yoshi",
-        "fxMaxJumpBps": "Kursning eng katta sakrashi",
+        "fxMaxJumpBps": "Sakrash chegarasi: qo‘lda kurs va dollar uchun",
         "adminConfirmThresholdTiyin": "Tasdiq kodi chegarasi",
         "adminOperatorRefundMaxTiyin": "Operator qaytarishi chegarasi",
         "adminManualCreditDailyCapTiyin": "Qo‘lda hisoblash kunlik chegarasi",
@@ -1033,6 +1033,85 @@
         "rate": "Kurs",
         "source": "Manba",
         "empty": "Kurs yozuvi yo‘q"
+      },
+      "rates": {
+        "title": "Amaldagi kurslar",
+        "confirm": "Kursni tasdiqlash",
+        "confirmFor": "Kursni tasdiqlash: {pair}",
+        "none": "Kurs yo‘q",
+        "age": {
+          "minutes": "{count} daqiqa oldin",
+          "hours": "{count} soat oldin",
+          "days": "{count} kun oldin",
+          "now": "hozirgina"
+        },
+        "source": {
+          "manual": "Ega tasdiqlagan",
+          "live": "Jonli manba",
+          "derived": "Hisoblangan",
+          "other": "Boshqa manba"
+        },
+        "state": {
+          "fresh": "Yangi",
+          "soon": "Eskiryapti",
+          "stale": "Eskirgan"
+        },
+        "alert": {
+          "staleTitle": "Narxlar hozir o‘chiq, sotuv to‘xtagan: {affected}",
+          "soonTitle": "Kurs yangilanmayapti. {left} daqiqadan keyin o‘chadi: {affected}",
+          "affected": {
+            "ton": "Telegram Stars va Premium",
+            "all": "hamma mahsulotlar"
+          },
+          "stale": "{pairs} kursi {max} daqiqadan eski.",
+          "soon": "{pairs} kursi oxirgi {since} daqiqada yangilanmagan.",
+          "owner": "Bozorni tekshirib, kursni tasdiqlang.",
+          "other": "Egaga xabar bering: kursni faqat u tasdiqlay oladi."
+        }
+      },
+      "guard": {
+        "window": "24 soatda",
+        "since": "Ega tasdiqlaganidan beri",
+        "limit": "Sakrash chegarasi",
+        "jump": "{percent}%",
+        "jumpDown": "{percent}%, pasayish {down}%",
+        "accepts": "Qabul qilinadi",
+        "noAnchor": "24 soat ichida solishtiradigan kurs yo‘q. Ega kursni tasdiqlamaguncha jonli kurs yozilmaydi.",
+        "noneFits": "24 soatdagi kurslar orasi chegaradan katta. Ega kursni tasdiqlamaguncha jonli kurs yozilmaydi.",
+        "failed": "Chegara maʼlumoti o‘qilmadi"
+      },
+      "limit": {
+        "open": "Chegarani o‘zgartirish",
+        "title": "TON kursining sakrash chegarasi",
+        "body": "Jonli TON kursi 24 soatda shu foizdan ko‘p o‘zgarsa, qabul qilinmaydi va sizga xabar keladi. TON/UZS va Stars tannarxi chegarasi ham shunga moslanadi.",
+        "cta": "Saqlash",
+        "field": "Yangi chegara",
+        "hint": "{min}% dan {max}% gacha. Hozir {current}%, odatdagisi {normal}%.",
+        "invalid": "Foiz {min} va {max} orasida bo‘lsin",
+        "same": "Bu chegara hozir ham amalda",
+        "refuses": "Bu chegarada hozirgi kurs ({rate}) o‘tmaydi: 24 soatdagi kurslar {low} – {high}. Kursni tasdiqlamasangiz, Stars va Premium narxlari o‘chadi.",
+        "raise": "Chegara kattalashsa, xato kurs ham o‘tib ketishi mumkin. Shuning uchun Telegramʼdagi kod kerak.",
+        "result": "Chegara: {from}% → {to}%"
+      },
+      "confirm": {
+        "title": "Kursni tasdiqlash: {pair}",
+        "body": "Kiritilgan kurs {minutes} daqiqa kuchda bo‘ladi, narxlar bir necha daqiqada yangilanadi. Jonli kurs unga yaqin bo‘lsa, keyin o‘zi davom etadi.",
+        "cta": "Tasdiqlash",
+        "last": "Oxirgi kurs",
+        "source": "Manbasi",
+        "age": "Yoshi",
+        "diff": "Farq",
+        "field": "Yangi kurs ({pair})",
+        "hint": "1 {base} necha {quote} ekanini yozing, masalan {example}",
+        "invalid": "Kursni raqam bilan yozing",
+        "bounds": "Kurs {min} va {max} orasida bo‘lsin",
+        "retype": "Kursni qayta kiriting",
+        "retypeHint": "Xato bo‘lmasligi uchun kursni yana bir bor yozing.",
+        "mismatch": "Kurs birinchisiga mos emas",
+        "jump": "Jonli kursdan {percent}% dan ko‘p farq qiladi. Bozorni yana bir bor tekshiring. Saqlashda Telegramʼdagi kod so‘raladi.",
+        "codeLater": "Server kerak deb topsa, Telegramʼga tasdiqlash kodi so‘raladi.",
+        "result": "{pair}: {rate}",
+        "noDerived": "{pair}: {rate}. TON/UZS hisoblanmadi: {other} kursini ham tasdiqlang."
       }
     },
     "queues": {
@@ -1232,7 +1311,11 @@
       "captionTooLong": "Rasm bilan matn 1024 belgidan oshmasligi kerak",
       "bannerLimit": "Bannerlar soni chegarada (20 ta): yangisini qo‘shish uchun keraksizini o‘chiring",
       "invalid": "Maʼlumot noto‘g‘ri. Maydonlarni tekshiring.",
-      "unknown": "Maʼlumot qabul qilinmadi. Maydonlarni tekshiring."
+      "unknown": "Maʼlumot qabul qilinmadi. Maydonlarni tekshiring.",
+      "outOfBounds": "Kurs ruxsat etilgan chegaradan tashqarida",
+      "derivedOutOfBounds": "Bu kurs bilan TON/UZS ruxsat etilgan chegaradan chiqadi",
+      "tooSoon": "Bu juftlik kursi hozirgina o‘rnatilgan. Bir daqiqadan keyin qayta urinib ko‘ring.",
+      "clockSkew": "Server soati noto‘g‘ri, kurs yozilmadi. Server vaqtini tekshirish kerak."
     },
     "enums": {
       "unknown": "Nomaʼlum qiymat",
@@ -1338,6 +1421,7 @@
         "routeUpdate": "Yo‘nalish o‘zgardi",
         "mediaUpload": "Rasm yuklandi",
         "fxSet": "Kurs qo‘lda o‘rnatildi",
+        "fxJumpLimit": "TON kursining sakrash chegarasi o‘zgardi",
         "adminCreate": "Admin qo‘shildi",
         "adminUpdate": "Admin o‘zgartirildi",
         "adminSessionsRevoke": "Admin sessiyalari tugatildi",

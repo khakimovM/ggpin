@@ -5,7 +5,8 @@ import type { Db } from '../../../infra/prisma/db';
 import type { OrderAdminEffects } from '../../orders/admin/order-admin-effects';
 import { cliChannelForCliModule } from '../../orders/admin/operator-channel';
 import type { FxAdminRepository, FxRow } from '../fx-admin.repository';
-import { FX_SET_MAX_CLOCK_DRIFT_MS, FxAdminService } from '../fx-admin.service';
+import { FxAdminService } from '../fx-admin.service';
+import { FX_SET_MAX_CLOCK_DRIFT_MS } from '../fx-set.write';
 
 // Delta CR 1 (K1, D-35 (g)): fx:set runs on the DATABASE clock. One clock_timestamp() read inside
 // the transaction is the plan's `now` and every written row's createdAt (the manual row and its
@@ -39,8 +40,12 @@ function service(hostNow: Date) {
     manualDerivedExtremes: jest
       .fn()
       .mockResolvedValue([{ ...usdt, id: 'fx-d', pair: 'TON_UZS', rate: '38400' }]),
-    latestTrusted: jest.fn().mockResolvedValue(usdt),
+    latestTrusted: jest.fn((_db: Db, pair: string) =>
+      Promise.resolve(pair === 'USDT_UZS' ? usdt : null),
+    ),
     latest: jest.fn().mockResolvedValue(null),
+    latestLive: jest.fn().mockResolvedValue(null),
+    latestDerived: jest.fn().mockResolvedValue(null),
     insert: jest.fn((_db: Db, data: { pair: string; source: string; createdAt: Date }) => {
       inserted.push(data);
       return Promise.resolve({ id: `row-${String(inserted.length)}`, rate: '3', ...data });

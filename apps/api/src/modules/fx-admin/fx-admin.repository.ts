@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import type { Prisma } from '@repo/db';
+import { fxAnchorReads, type Prisma } from '@repo/db';
 import {
   DERIVED_FX_SOURCE_PATTERN,
   LIVE_FX_SOURCES,
@@ -20,6 +20,11 @@ export interface FxRow {
   readonly createdAt: Date;
 }
 
+/** Who the audit row names: the CLI, or an admin whose Idempotency-Key fixes the row's id. */
+export type FxAuditActor =
+  | { readonly actorType: 'CLI'; readonly actorId: null }
+  | { readonly actorType: 'ADMIN'; readonly actorId: string; readonly id: string };
+
 const ROW = { id: true, pair: true, rate: true, source: true, createdAt: true } as const;
 
 /** The lowest and the highest rate of a set, each once (one row when they are the same row). */
@@ -28,8 +33,9 @@ function distinct(rows: readonly FxRow[]): FxRow[] {
 }
 
 /**
- * All Prisma access of `fx:set` (owner CLI). FxRate is append-only; the API writes it only here,
- * in the owner's transaction (the price book still only reads it).
+ * All Prisma access of the owner's manual rate (the CLI's `fx:set` and the panel's `POST
+ * /admin/fx`). FxRate is append-only; the API writes it only here, in the owner's transaction
+ * (the price book still only reads it).
  *
  * The 24 h jump rule needs only the window's lowest and highest rate: a move measured against the
  * reference, |new - r| / r, is largest at the smallest r below the new rate or the largest r above
@@ -46,6 +52,11 @@ export class FxAdminRepository {
 
   get client(): Db {
     return this.prisma.client;
+  }
+
+  /** The live sync's anchor reads (@repo/db fx-anchors.ts), for `GET /admin/fx/guard`. */
+  anchorReads(): ReturnType<typeof fxAnchorReads> {
+    return fxAnchorReads(this.prisma.client);
   }
 
   /** Serialises `fx:set` runs until `tx` ends, so two runs never judge against the same history. */
@@ -104,6 +115,31 @@ export class FxAdminRepository {
     return distinct(rows);
   }
 
+  /**
+   * The newest TON_UZS derived from trusted rows stamped no later than `notAfter`, however old.
+   * `liveOnly`: both parents are their pair's live row (the market reference of M-1, which the
+   * owner cannot move); otherwise each parent is the owner's or its pair's live row.
+   */
+  async latestDerived(db: Db, notAfter: Date, liveOnly: boolean): Promise<FxRow | null> {
+    const ton = liveOnly
+      ? [LIVE_FX_SOURCES.TON_USDT]
+      : [MANUAL_FX_SOURCE, LIVE_FX_SOURCES.TON_USDT];
+    const usdt = liveOnly
+      ? [LIVE_FX_SOURCES.USDT_UZS]
+      : [MANUAL_FX_SOURCE, LIVE_FX_SOURCES.USDT_UZS];
+    const [row] = await db.$queryRaw<FxRow[]>`
+      SELECT c."id", c."pair", c."rate", c."source", c."createdAt"
+        FROM "FxRate" c
+        CROSS JOIN LATERAL regexp_match(c."source", ${DERIVED_FX_SOURCE_PATTERN}) AS p("ids")
+        JOIN "FxRate" a ON a."id" = p."ids"[1] AND a."pair" = 'TON_USDT'
+          AND a."source" = ANY(${ton}::text[])
+        JOIN "FxRate" b ON b."id" = p."ids"[2] AND b."pair" = 'USDT_UZS'
+          AND b."source" = ANY(${usdt}::text[])
+        WHERE c."pair" = 'TON_UZS' AND c."createdAt" <= ${notAfter}
+        ORDER BY c."createdAt" DESC, c."id" DESC LIMIT 1`;
+    return row ?? null;
+  }
+
   /** True when an owner's row of `pair` was created after `after` (the database clock). */
   async manualSetAfter(db: Db, pair: FxPair, after: Date): Promise<boolean> {
     const row = await db.fxRate.findFirst({
@@ -115,7 +151,8 @@ export class FxAdminRepository {
 
   /**
    * The newest TRUSTED row of `pair` (the owner's or the pair's live row) stamped no later than
-   * `notAfter`: what `fx:set` derives TON_UZS with (decision 1c).
+   * `notAfter`, however old: what `fx:set` derives TON_UZS with (decision 1c), and the M-1
+   * reference when the pair has no live row at all.
    */
   latestTrusted(db: Db, pair: ManualFxPair, notAfter: Date): Promise<FxRow | null> {
     return db.fxRate.findFirst({
@@ -129,6 +166,19 @@ export class FxAdminRepository {
     });
   }
 
+  /**
+   * The newest LIVE row of `pair` stamped no later than `notAfter`, however old: the market rate a
+   * new owner rate is compared with (M-1). The owner's own rows never count here, so a chain of
+   * small steps cannot move the reference.
+   */
+  latestLive(db: Db, pair: ManualFxPair, notAfter: Date): Promise<FxRow | null> {
+    return db.fxRate.findFirst({
+      where: { pair, source: LIVE_FX_SOURCES[pair], createdAt: { lte: notAfter } },
+      select: ROW,
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+    });
+  }
+
   /** The newest row of `pair` (any source) stamped no later than `notAfter`. */
   latest(db: Db, pair: FxPair, notAfter: Date): Promise<FxRow | null> {
     return db.fxRate.findFirst({
@@ -136,6 +186,10 @@ export class FxAdminRepository {
       select: ROW,
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
     });
+  }
+
+  byId(id: string): Promise<FxRow | null> {
+    return this.prisma.client.fxRate.findUnique({ where: { id }, select: ROW });
   }
 
   /**
@@ -165,7 +219,7 @@ export class FxAdminRepository {
 
   createAudit(
     tx: Db,
-    data: {
+    data: FxAuditActor & {
       targetId: string;
       before: Prisma.InputJsonObject;
       after: Prisma.InputJsonObject;
@@ -175,8 +229,6 @@ export class FxAdminRepository {
   ): Promise<{ id: string }> {
     return tx.auditLog.create({
       data: {
-        actorType: 'CLI',
-        actorId: null,
         action: FX_SET_ACTION,
         targetType: 'FxRate',
         ...data,

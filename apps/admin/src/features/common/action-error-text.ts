@@ -42,6 +42,11 @@ export const ACTION_FIELD_CODES = [
   'OTP_UNAVAILABLE',
   'OTP_NOT_REQUIRED',
   'RATE_MISMATCH',
+  // The owner's rate (fx-admin.plan.ts): the bounds, one rate a minute, the server clock.
+  'OUT_OF_BOUNDS',
+  'DERIVED_OUT_OF_BOUNDS',
+  'TOO_SOON',
+  'CLOCK_SKEW',
   // Catalog writes and the catalog price preview (S8a, docs/04 «Katalog»; CR m2).
   'DUPLICATE_PACKAGE',
   'PREMIUM_MONTHS',

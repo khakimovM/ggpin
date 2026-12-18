@@ -63,6 +63,8 @@ export const ADMIN_AUDIT_ACTIONS = [
   'BANNER_DELETE',
   // settings
   'FX_SET',
+  // the 24 h jump limit of the live TON rate (docs/04 «Sozlamalar va kurs»)
+  'FX_JUMP_LIMIT',
   // admins
   'ADMIN_CREATE',
   'ADMIN_UPDATE',

@@ -1,9 +1,14 @@
-import { ADMIN_CODELESS_BUDGET_FLAG, type AdminConfirmationBody } from '@repo/shared';
+import {
+  ADMIN_CODELESS_BUDGET_FLAG,
+  FX_MAX_JUMP_BPS,
+  type AdminConfirmationBody,
+} from '@repo/shared';
 import { adminRoleText } from '../../../common/i18n/admin-role-text';
 import { escapeHtml } from '../../../common/i18n/html';
 import { bpsPercent } from '../../../common/i18n/bps-percent';
 import { translate } from '../../../common/i18n/translate';
 import { moneyText } from '../../notifications/owner-alert.renderer';
+import { parseFxFlag } from '../settings/admin-fx-flags';
 
 // The admin reads every flag the code is bound to in their own language (owner decision
 // 2026-11-18). Only the WORDS change: the binding keeps the raw flags, and a flag this file does
@@ -26,6 +31,8 @@ const USER_WARNING: Readonly<Record<string, string>> = {
   overLimit: 'userOverLimit',
 };
 
+const FX_LABEL = { JUMP: 'fxJump', FIRST: 'fxFirst', FAR: 'fxFar' } as const;
+
 function serverFlagLabel(locale: Locale, flag: string): string {
   if (flag === 'bank-verified') return translate(locale, `${FLAG}.bankVerified`);
   if (flag === ADMIN_CODELESS_BUDGET_FLAG) return translate(locale, `${FLAG}.dailyLimit`);
@@ -47,6 +54,16 @@ function serverFlagLabel(locale: Locale, flag: string): string {
       .split(', ')
       .map((w) => translate(locale, `${FLAG}.${USER_WARNING[w] ?? w}`));
     return translate(locale, `${FLAG}.overrideUser`, { what: what.join(', ') });
+  }
+  const fx = parseFxFlag(flag);
+  if (fx !== null && fx.kind === 'LIMIT') {
+    return translate(locale, `${FLAG}.fxLimitNow`, { percent: bpsPercent(fx.fromBps) });
+  }
+  if (fx !== null) {
+    return translate(locale, `${FLAG}.${FX_LABEL[fx.kind]}`, {
+      pair: fx.pair.replace('_', '/'),
+      percent: bpsPercent(FX_MAX_JUMP_BPS),
+    });
   }
   return escapeHtml(flag);
 }
@@ -118,6 +135,9 @@ export function adminConfirmFlagLabels(
     ...adminLabels(locale, body),
     ...skuPriceLabels(locale, body),
     ...markupLabels(locale, body),
+    ...(body.action === 'fx.jumpLimit'
+      ? [translate(locale, `${FLAG}.fxLimitNew`, { percent: bpsPercent(body.maxJumpBps) })]
+      : []),
   ];
   // A review credit's and an adjustment's override are in the server's flags already.
   if (body.action === 'cards.resume') {

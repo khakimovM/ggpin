@@ -52,11 +52,26 @@ export function jumpFlag(pair: FxPair, rate: string, history: readonly FxRow[]):
 }
 
 /**
+ * The flag of a rate more than FX_MAX_JUMP_BPS away from the market (`live`: the pair's newest
+ * LIVE row, however old; the newest trusted row only when the pair has never had a live one). The
+ * live rate may have moved up to its own limit (30%) away from the owner's last rate, so being near
+ * that one says nothing about the market (security review M-1, 2026-12-17); and the owner's rows
+ * never stand in for it, or a chain of steps of 9% each would walk away from the market without a
+ * code (delta review, 2026-12-18). No row id and no size in it: the live row changes every 5
+ * minutes, and a code the owner has just received must still fit.
+ */
+export function farFlag(pair: FxPair, rate: string, live: FxRow): string | null {
+  return fxRateMovesMoreThan(pair, live.rate, rate, FX_MAX_JUMP_BPS)
+    ? `${pair}: far from the current rate`
+    : null;
+}
+
+/**
  * Plans one `fx:set` (read in the caller's transaction when it writes): bounds first (refused
- * whatever is confirmed, D-35 (a)), then the per-pair interval (audit L-1), then the jump flags
- * of the pair and of the derived TON_UZS.
- * TON_UZS is derived from the other pair's newest TRUSTED row (the owner's or the live one, K1
- * decision 1c) while it is fresh (FX_MAX_AGE_MS): a manual rate is never combined with a stale,
+ * whatever is confirmed, D-35 (a)), then the per-pair interval (audit L-1), then the flags of the
+ * pair and of the derived TON_UZS: a jump from the owner's rates of 24 h, and far from the live
+ * rate. TON_UZS is derived from the other pair's newest TRUSTED row (the owner's or the live one,
+ * K1 decision 1c) while it is fresh (FX_MAX_AGE_MS): a manual rate is never combined with a stale,
  * simulated or unknown one. So `fx:set` of one pair also confirms the derived rate.
  */
 export async function planFx(
@@ -76,6 +91,10 @@ export async function planFx(
   const flags: string[] = [];
   const own = jumpFlag(pair, rate, await repo.manualExtremes(db, pair, since, notAfter));
   if (own !== null) flags.push(own);
+  const market =
+    (await repo.latestLive(db, pair, notAfter)) ?? (await repo.latestTrusted(db, pair, notAfter));
+  const far = market === null ? null : farFlag(pair, rate, market);
+  if (far !== null) flags.push(far);
 
   const other = await repo.latestTrusted(db, OTHER[pair], notAfter);
   let derived: FxPlan['derived'] = null;
@@ -95,6 +114,11 @@ export async function planFx(
     const history = await repo.manualDerivedExtremes(db, since, notAfter);
     const flag = jumpFlag('TON_UZS', tonUzs, history);
     if (flag !== null) flags.push(flag);
+    const derivedMarket =
+      (await repo.latestDerived(db, notAfter, true)) ??
+      (await repo.latestDerived(db, notAfter, false));
+    const derivedFar = derivedMarket === null ? null : farFlag('TON_UZS', tonUzs, derivedMarket);
+    if (derivedFar !== null) flags.push(derivedFar);
     derived = { rate: tonUzs, other };
   }
   return {

@@ -23,7 +23,9 @@ const reads = {} as unknown as LivePriceRepository;
 const client = {} as unknown as BuypinClient;
 
 const adapters = (config: WorkerConfig, buypin: BuypinClient | null = client) =>
-  costSources(config, reads, { refused: () => Promise.resolve() }, buypin).map((s) => s.adapter);
+  costSources(config, reads, { refused: () => Promise.resolve() }, buypin, {
+    current: () => Promise.resolve(2000),
+  }).map((s) => s.adapter);
 
 it('BUYPIN prices only with BUYPIN_MODE=live', () => {
   expect(adapters({ ...LIVE, BUYPIN: { mode: 'live', ...BUYPIN } })).toEqual([

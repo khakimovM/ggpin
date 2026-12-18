@@ -25,6 +25,9 @@ import { markupConfirmSubject } from '../catalog/admin-catalog-markup.step-up';
 import { AdminSkuStepUpView } from '../catalog/admin-catalog-sku-step-up';
 import { AdminCatalogWriteRepository } from '../catalog/admin-catalog-write.repository';
 import { AdminPaymentsReadService } from '../payments/admin-payments-read.service';
+import { jumpLimitBindingFlag } from '../settings/admin-fx-flags';
+import { AdminFxLimitService } from '../settings/admin-fx-limit.service';
+import { AdminFxWriteService } from '../settings/admin-fx-write.service';
 import { AdminUserActionsRepository } from '../users/admin-user-actions.repository';
 import { adminWriteError } from '../write/admin-write-error';
 import { AdminConfirmAdminsView, isAdminsConfirmation } from './admin-confirm-admins.view';
@@ -47,8 +50,8 @@ interface ServerView {
  * `POST /admin/confirmations` (docs/04 «Tasdiq kodi — POST /admin/confirmations», SA-M1): a code
  * only for an action this admin may perform now and that needs one now, decided from the
  * server's own reads (never the client's amounts). The flags are computed with the very functions
- * the action uses, so the two bindings agree. Actions whose routes are not served yet (orders,
- * fx: later slices) are `404` like their routes. The admin-management actions (S9a) are read by
+ * the action uses, so the two bindings agree. Actions whose routes are not served yet (orders) are
+ * `404` like their routes. The admin-management actions (S9a) are read by
  * AdminConfirmAdminsView. Writes no AuditLog row (N8).
  */
 @Injectable()
@@ -67,6 +70,8 @@ export class AdminConfirmService {
     private readonly userActions: AdminUserActionsRepository,
     private readonly catalog: AdminCatalogWriteRepository,
     private readonly broadcasts: AdminBroadcastRepository,
+    private readonly fxRates: AdminFxWriteService,
+    private readonly fxLimits: AdminFxLimitService,
   ) {
     this.skus = new AdminSkuStepUpView(catalog);
   }
@@ -230,6 +235,25 @@ export class AdminConfirmService {
         // daily code limit is not spent on it. The send checks again under its locks.
         await this.sendable(body.targetId);
         return { otp: { thresholdTiyin }, flags: [], subject: {} };
+      }
+      case 'fx.set': {
+        // Only when the jump rule flags the rate; a rate the write refuses outright (bounds, too
+        // soon) is refused here too, so no code is sent for it.
+        const flags = await this.fxRates.bindingFlags(body);
+        return {
+          otp: { thresholdTiyin, ruleRequiresCode: flags.length > 0 },
+          flags,
+          subject: { fx: { pair: body.pair, rate: body.rate } },
+        };
+      }
+      case 'fx.jumpLimit': {
+        // Only to raise the limit; the code is bound to the limit it raises from.
+        const { maxJumpBps } = await this.fxLimits.inForce();
+        return {
+          otp: { thresholdTiyin, ruleRequiresCode: body.maxJumpBps > maxJumpBps },
+          flags: [jumpLimitBindingFlag(maxJumpBps)],
+          subject: { fx: { pair: 'TON_USDT', rate: null } },
+        };
       }
       default:
         // Not served in this slice: the same 404 as the action's own (absent) route.
