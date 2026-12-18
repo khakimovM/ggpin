@@ -2,6 +2,7 @@ import { Badge, cn, Icon } from '@repo/ui';
 import { Clock, Flame, ImageIcon } from 'lucide-react';
 import { SiteLink } from '../shell/SiteLink';
 import type { ReactNode } from 'react';
+import { HIDE_BACKDROP_WHEN_LOADED } from '../../catalog/picture-backdrop';
 import { ProductImage } from '../../catalog/ProductImage';
 import { glyphOf } from '../product/product-glyphs';
 import { LINK_FOCUS } from '../shell/nav-config';
@@ -47,21 +48,22 @@ function Art({ tile, name }: { tile: LandingTile; name: string }) {
   }
   return (
     <>
-      {/* Under the picture: the product's glyph on its tint or the design's empty
-          slot. It shows while there is no picture, or when the picture fails to load. */}
+      {/* Under the picture: the product's glyph on its tint or the design's empty slot. The glyph
+          shows while there is no picture, or when it fails to load; once it has loaded only the
+          tint stays (HIDE_BACKDROP_WHEN_LOADED on the box). */}
       {glyph === undefined ? (
         <span
           aria-hidden="true"
           className="absolute inset-0 grid place-items-center text-foreground-muted"
         >
-          <Icon icon={ImageIcon} size={24} />
+          <Icon icon={ImageIcon} size={24} data-picture-backdrop="" />
         </span>
       ) : (
         <span
           aria-hidden="true"
           className={cn('absolute inset-0 grid place-items-center', glyph.box, glyph.glyph)}
         >
-          <Icon icon={glyph.icon} size={44} />
+          <Icon icon={glyph.icon} size={44} data-picture-backdrop="" />
         </span>
       )}
       <ProductImage
@@ -82,7 +84,12 @@ function Art({ tile, name }: { tile: LandingTile; name: string }) {
 export function SiteProductCard({ tile, name, href, price, labels }: SiteProductCardProps) {
   const body = (
     <>
-      <span className="relative block aspect-square overflow-hidden rounded-[14px] bg-muted">
+      <span
+        className={cn(
+          'relative block aspect-square overflow-hidden rounded-[14px] bg-muted',
+          HIDE_BACKDROP_WHEN_LOADED,
+        )}
+      >
         <Art tile={tile} name={name} />
         {tile.featured || tile.regionBadge !== null ? (
           // One flex row for both badges: on a narrow tile (a long Russian label, two columns on a

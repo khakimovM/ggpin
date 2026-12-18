@@ -1393,6 +1393,11 @@ Seed o‘yinlarni qo‘shmaydi. Ular alohida buyruq bilan, **nofaol** holda qo�
   `inputSchema` sini `games-catalog.ts` dagiga tenglaydi, boshqa ustunga tegmaydi. Standart holda faqat ko‘rsatadi, `--apply` bilan yozadi
   (`PRODUCT_UPDATE` audit, `before`/`after`). Yoqilgan mahsulot va maydon kalitlari boshqa bo‘lgan forma o‘tkazib yuboriladi. Harfli ID uchun avval
   `InputFieldSchema` ga yangi maydon turi kerak (docs/04 kontrakti).
+- **«ID’ni qayerdan topaman» matni.** Qo‘shilgandan keyin `games-catalog.ts` ga yozilgan yordam matni (`helpUz`/`helpRu`) mavjud mahsulotga
+  `--sync-help` bilan tushadi: faqat **ikkala tili ham bo‘sh** bo‘lgan mahsulotga, boshqa ustunga tegmaydi; mahsulot yoqilgan bo‘lsa ham (matn
+  pul va formaga ta’sir qilmaydi). Panelda yozilgan matn hech qachon almashtirilmaydi (`KEPT`). Mahsulotlar qulflanadi, yozish
+  `UPDATE … WHERE helpUz IS NULL AND helpRu IS NULL`, har biriga `PRODUCT_UPDATE` audit (`before`/`after`). Standart holda faqat ko‘rsatadi.
+  Manbasi tekshirilmagan o‘yinda matn yo‘q (`NONE`), uni ega panelda yozadi.
 - **Production.** `ggpin_api` mahsulot qo‘sha olmaydi (`grants.sql`, ataylab), shuning uchun `ops-cli` buyrug‘i emas: API image’i bir martalik
   `migrate` konteynerida, jadval egasi (`migrate.env`) bilan ishlaydi. Tartib:
   1. Deploy yoki rollback ketayotgan paytda ishlatilmaydi; u tugagach boshlanadi, buyruq tugaguncha yangi deploy boshlanmaydi.
@@ -1405,12 +1410,13 @@ IMG=$(sudo sed -n 's/^API_IMAGE=//p' /etc/ggpin/compose.env)
 sudo --preserve-env=SSH_CONNECTION env MIGRATE_IMAGE="$IMG" docker compose -p ggpin --env-file /etc/ggpin/compose.env \
   --profile migrate run --rm --no-deps -T -e SSH_CONNECTION migrate node dist/cli/catalog-games.js
 # keyin oxiriga: --apply --markup-bps <ustama> --reason "<sabab>" --operator <ism>
+# yordam matni: oxiriga --sync-help (ko‘rish), keyin --sync-help --apply --reason "<sabab>" --operator <ism>
 ```
 
 - **Noto‘g‘ri kiritilsa.** Buyruq bitta tranzaksiya: xato bilan to‘xtasa, hech narsa yozilmagan. Yozilgani noto‘g‘ri bo‘lsa, mahsulot nofaol
   qoladi: do‘konda ko‘rinmaydi va sotilmaydi. Bazadan qo‘lda o‘chirilmaydi, backup ham tiklanmaydi (backupdan keyingi to‘lov va buyurtmalar
   yo‘qoladi). Matn, paket, narx va kod admin panelda tuzatiladi, ID formasi `--sync-form` bilan; kerak bo‘lmagan mahsulot o‘chiq turaveradi.
-- Isbot: `games-form.e2e-spec.ts`, `games-catalog.spec.ts` (kodlar va miqdorlar BuyPin’ning yozib olingan javobi bilan solishtiriladi), `games-import.e2e-spec.ts`,
+- Isbot: `games-form.e2e-spec.ts`, `games-help.e2e-spec.ts`, `games-catalog.spec.ts` (kodlar va miqdorlar BuyPin’ning yozib olingan javobi bilan solishtiriladi), `games-import.e2e-spec.ts`,
   `catalog-games.spec.ts`, `e2e/flow/src/games-catalog-sim.e2e-spec.ts`.
 
 ## Nima qayerda hisoblanadi

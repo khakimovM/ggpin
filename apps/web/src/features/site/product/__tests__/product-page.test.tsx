@@ -1,7 +1,8 @@
 import type { CatalogProductListItem } from '@repo/shared';
-import { render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { MESSAGES } from '../../../../i18n/messages';
+import { HIDE_BACKDROP_WHEN_LOADED } from '../../../catalog/picture-backdrop';
 import type { SiteProductLookup } from '../../catalog-server';
 import { settleServerTree } from '../../landing/__tests__/render-server';
 import type { SiteLinks } from '../../shell/site-links';
@@ -98,6 +99,19 @@ describe.each(['uz', 'ru'] as const)('the Stars page (%s)', (locale) => {
     const bot = screen.getByRole('link', { name: common.telegram });
     expect(bot).toHaveAttribute('href', 'https://t.me/test_bot');
     expect(bot).toHaveAttribute('rel', 'noopener noreferrer');
+  });
+
+  it('the picture over the glyph: the glyph is hidden once the picture has loaded', async () => {
+    const { container } = await draw('telegram-stars', locale);
+    const img = screen.getByRole('img', { name: 'Telegram Stars' });
+    const box = img.parentElement;
+    const glyph = box?.querySelector('svg[data-picture-backdrop]');
+    expect(glyph).not.toBeNull();
+    expect(box?.className).toContain(HIDE_BACKDROP_WHEN_LOADED);
+    expect(img).not.toHaveAttribute('data-loaded');
+    fireEvent.load(img);
+    // next/image reports the load after the picture has decoded, so a moment later.
+    await waitFor(() => expect(container.querySelector('img[data-loaded]')).toBe(img));
   });
 
   it('the cards under the picture: the price per star, the minimum and the delivery', async () => {

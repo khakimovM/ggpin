@@ -107,8 +107,10 @@ yuboriladi, qolgan hammasi faqat o‘qish. Yadro qoidalari: `docs/06` «Idempote
 
 **BuyPin panelida qo‘lda xarid qilinmaydi** (sinov uchun ham): u ro‘yxatda bizning javobi yo‘qolgan buyurtmamizdek ko‘rinadi.
 
-**`live` ni yoqishdan oldin (ega):** `buypin:record` bilan haqiqiy shakllarni yozib olish (§7; ro‘yxat qatori uchun panelda
-kamida bitta buyurtma bo‘lishi kerak), keyin eng arzon paket bilan bitta haqiqiy buyurtma.
+**Yoqish tartibi (ega, [SECRETS-BUYPIN.md](../../deploy/vps/SECRETS-BUYPIN.md) 4–5):** `readonly` → har o‘yin uchun
+`buypin:record --game … --player … [--zone …]` bilan nik tekshiruvi (§7) → `live` → **do‘kon orqali** eng arzon paket bilan bitta
+haqiqiy buyurtma → u `DELIVERED` bo‘lgach `buypin:record` qayta, `ORDER LIST` qatori shu buyurtma bilan tekshiriladi. Ro‘yxat
+qatori uchun kerakli birinchi buyurtma ham do‘kondan: panelda qo‘lda emas (yuqoridagi qoida).
 
 ## 4. Nik tekshirish natijalari
 
@@ -156,15 +158,24 @@ Pauza 30 daqiqa, takrorlansa ikkilanib 6 soatgacha. Pauzada yangi sotuv ham to�
 Egaga: `supplierAdapterDown`, `supplierLowBalance` (bir sabab 6 soatda ko‘pi bilan bir marta, orada tuzalib yana buzilsa ham),
 `supplierTariffExpiring` (tugashiga 3 kun qolganda, kuniga bir marta). Balans miqdori alert va log’da yo‘q.
 
+**Admin panel uchun holat.** Fulfillment worker holatni Redis `adapter:health:BUYPIN` ga har 60 s yozadi (TTL 180 s;
+`adapters/health-publish/`): `holat|sabab|rejim|vaqt`, masalan `DEGRADED|READONLY|readonly|1766050000000`. Kalit, balans yoki summa
+yozilmaydi. `off` (va dry-run) → `DOWN OFF`; `readonly` → `DEGRADED READONLY` (hisob DOWN bo‘lsa `DOWN` va uning sababi); `live` →
+yuqoridagi DOWN qoidalari (`RESELLER`, `VALIDATION`, `AUTH`, `SHAPE`, `UNREACHABLE`, `LOW_BALANCE`, `PAUSED`, bootdan keyin javob hali
+yo‘q — `NO_ANSWER`), registrda adapter yo‘q bo‘lsa (`TON_NETWORK=testnet`) `DOWN NOT_ROUTED`, aks holda `OK`. API faqat o‘qiydi
+(`%R~adapter:health:*`) va yo‘nalishning `health` / `healthCheckedAt` maydoniga beradi; kalit yo‘q (worker to‘xtagan, TTL tugagan) yoki
+o‘qib bo‘lmasa — `UNKNOWN`. `healthCheckedAt` — worker holatni oxirgi marta e’lon qilgan (yozgan) vaqt, BuyPin’dan oxirgi javob vaqti emas: u har 60 s yangilanadi, hisob esa har 5 daqiqada so‘raladi. Router bu qiymatni o‘qimaydi: u adapterning o‘zidan so‘raydi. Panel BUYPIN yo‘nalishi yoki shu yo‘nalishli
+mahsulot yoqilayotganda holat `OK` bo‘lmasa ogohlantiradi (bloklamaydi).
+
 ## 6. Sozlamalar (faqat fulfillment worker)
 
-| Env                             | Maʼnosi                                                                |
-| ------------------------------- | ---------------------------------------------------------------------- |
-| `BUYPIN_MODE`                   | `off` (standart) / `readonly` / `live`                                 |
-| `BUYPIN_API_KEY_FILE`           | kalit fayli (Docker secret); production’da yagona yo‘l                 |
-| `BUYPIN_API_KEY`                | faqat dev/test; production rad etadi                                   |
-| `BUYPIN_COST_SURCHARGE_BPS`     | narxga qo‘shiladi, yuqoriga yaxlitlanadi; `live` da majburiy (0..5000) |
-| `BUYPIN_MIN_BALANCE_MICRO_USDT` | eng kam balans (1 USD = 1000000); `live` da majburiy                   |
+| Env                             | Maʼnosi                                                                                                                                  |
+| ------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `BUYPIN_MODE`                   | `off` (standart) / `readonly` / `live`                                                                                                   |
+| `BUYPIN_API_KEY_FILE`           | kalit fayli (Docker secret); production’da yagona yo‘l                                                                                   |
+| `BUYPIN_API_KEY`                | faqat dev/test; production rad etadi                                                                                                     |
+| `BUYPIN_COST_SURCHARGE_BPS`     | BuyPin balansini to‘ldirish xarajati (ustama emas): tannarxga qo‘shiladi, yuqoriga yaxlitlanadi; `live` da majburiy (0..5000), boshida 0 |
+| `BUYPIN_MIN_BALANCE_MICRO_USDT` | eng kam balans (1 USD = 1000000); `live` da majburiy                                                                                     |
 
 - `off`: kalit o‘qilmaydi, so‘rov yo‘q. Dry run’da har qanday rejim `off` kabi ishlaydi, `live` esa
   boot’da rad etiladi. `live` faqat production’da.
@@ -192,7 +203,9 @@ BUYPIN_API_KEY_FILE=<kalit fayli> node dist/cli/buypin-record.js \
 Faqat o‘qiydi: `/me`, narxlar, bitta nik, oxirgi 5 buyurtma. Faylga qiymatlar emas, shakl yoziladi
 (kalit, balans, narx, ism, email, ID, zona, nik, buyurtma raqami yashirilgan; xato matni ochiq). Narx so‘rovida `prices` (valyuta qayerdan
 olingani, notanish maydonlar, nechta narx), `/orders` da `assumptions` (§3a taxminlariga nechta qator mos) ham yoziladi; ekranda
-`PRICES WITHOUT A CURRENCY` chiqsa yoki `ORDER LIST` dagi sonlar `rows` dan kam bo‘lsa `live` ni yoqmang. Fayl nomi
+`PRICES WITHOUT A CURRENCY` chiqsa `live` ni yoqmang. `ORDER LIST` faqat birinchi do‘kon buyurtmasidan keyin maʼno beradi (undan
+oldin `rows: 0`): o‘shanda sonlar `rows` dan kam bo‘lsa o‘yinlar o‘chiriladi (§3a yoqish tartibi). Production serverda shu vosita
+bir martalik `keytool` konteynerida yurgiziladi (SECRETS-BUYPIN.md 4a). Fayl nomi
 `buypin-record…json` bo‘lishi shart: u `.gitignore` da. Qisqa ID, zona yoki nik matnda tasodifan uchrasa vosita
 yozishni rad etadi — boshqa o‘yinchi bilan urining. Commit’dan oldin baribir ko‘zdan kechiring.
 

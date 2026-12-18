@@ -13,6 +13,7 @@ import { AppError } from '../../../common/exceptions/app-error';
 import { PriceBookService } from '../../pricing/price-book.service';
 import type { PricingSku } from '../../pricing/price-book.types';
 import { customQtyRange, pickPricingSku } from '../../pricing/pricing-sku';
+import { AdapterHealthReader } from './adapter-health.reader';
 import { toAdminCategory, toAdminProductDetail, toAdminProductRow } from './admin-catalog.mapper';
 import {
   AdminCatalogReadRepository,
@@ -51,6 +52,7 @@ export class AdminCatalogReadService {
     private readonly repo: AdminCatalogReadRepository,
     private readonly priceBook: PriceBookService,
     @Inject(CLOCK) private readonly clock: Clock,
+    private readonly adapterHealth: AdapterHealthReader,
   ) {}
 
   async categories(): Promise<AdminCategoryListResponse> {
@@ -62,7 +64,9 @@ export class AdminCatalogReadService {
   }
 
   async product(id: string): Promise<AdminProductDetailResponse> {
-    return toAdminProductDetail(await this.mustFind(id));
+    // The routes' health as the worker last published it; UNKNOWN when it cannot be read.
+    const [product, health] = await Promise.all([this.mustFind(id), this.adapterHealth.snapshot()]);
+    return toAdminProductDetail(product, health);
   }
 
   /**

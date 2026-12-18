@@ -377,7 +377,7 @@
         "heading": "PUBG Mobile UC",
         "meta": {
           "title": "PUBG Mobile UC sotib olish, donat so‘mda",
-          "description": "PUBG Mobile UC donat O‘zbekistonda: narxlar va paketlar. To‘lov so‘mda bo‘ladi, Humo yoki Uzcard kartasidan. Player ID qayerdan topilishi shu sahifada."
+          "description": "PUBG Mobile UC donat O‘zbekistonda: paketlar. To‘lov so‘mda bo‘ladi, Humo yoki Uzcard kartasidan. Player ID qayerdan topilishi shu sahifada."
         },
         "lead": "UC — PUBG Mobile o‘yinining ichki valyutasi. Unga qurol va kiyim skinlari, Royale Pass olinadi. UC akkauntga Player ID orqali tushadi, o‘yin paroli so‘ralmaydi.",
         "currency": "UC",
@@ -414,7 +414,7 @@
         "heading": "Mobile Legends olmoslari",
         "meta": {
           "title": "Mobile Legends olmos sotib olish, donat",
-          "description": "Mobile Legends (MLBB) olmos donati: narxlar va paketlar. To‘lov so‘mda bo‘ladi, Humo yoki Uzcard kartasidan. User ID va Zone ID qayerda turishi shu yerda."
+          "description": "Mobile Legends (MLBB) olmos donati: paketlar. To‘lov so‘mda bo‘ladi, Humo yoki Uzcard kartasidan. User ID va Zone ID qayerda turishi shu yerda."
         },
         "lead": "Olmos — Mobile Legends: Bang Bang (MLBB) valyutasi: qahramonlar va skinlar unga olinadi. To‘ldirish uchun ikkita raqam kerak: User ID va Zone ID.",
         "currency": "Olmos",
@@ -451,7 +451,7 @@
         "heading": "Free Fire olmoslari",
         "meta": {
           "title": "Free Fire olmos sotib olish, donat so‘mda",
-          "description": "Free Fire olmos donati: narxlar va paketlar, SNG regioni. To‘lov so‘mda bo‘ladi, Humo yoki Uzcard kartasidan. Player ID qayerdan topilishi haqida."
+          "description": "Free Fire olmos donati: paketlar, SNG regioni. To‘lov so‘mda bo‘ladi, Humo yoki Uzcard kartasidan. Player ID qayerdan topilishi haqida."
         },
         "lead": "Olmosga Free Fire personajlari, skinlari va Booyah Pass olinadi. Bu sahifadagi paketlar SNG (CIS) regioni akkauntlari uchun, to‘ldirish Player ID orqali.",
         "currency": "Olmos",
@@ -488,7 +488,7 @@
         "heading": "Standoff 2 Gold",
         "meta": {
           "title": "Standoff 2 gold sotib olish, donat so‘mda",
-          "description": "Standoff 2 gold donati: narxlar va paketlar. To‘lov so‘mda bo‘ladi, Humo yoki Uzcard kartasidan. Gold nimaga kerak va Player ID qayerda — shu sahifada."
+          "description": "Standoff 2 gold donati: paketlar. To‘lov so‘mda bo‘ladi, Humo yoki Uzcard kartasidan. Gold nimaga kerak va Player ID qayerda — shu sahifada."
         },
         "lead": "Gold — Standoff 2 valyutasi: unga o‘yin bozoridan qurol skinlari, pichoq va stikerlar olinadi. Gold akkauntga Player ID orqali tushadi.",
         "currency": "Gold",
@@ -525,7 +525,7 @@
         "heading": "Magic Chess: Go Go olmoslari",
         "meta": {
           "title": "Magic Chess: Go Go olmos sotib olish",
-          "description": "Magic Chess: Go Go olmos donati: narxlar va paketlar. To‘lov so‘mda bo‘ladi, Humo yoki Uzcard kartasidan. Player ID va Zone ID bo‘yicha savol-javob."
+          "description": "Magic Chess: Go Go olmos donati: paketlar. To‘lov so‘mda bo‘ladi, Humo yoki Uzcard kartasidan. Player ID va Zone ID bo‘yicha savol-javob."
         },
         "lead": "Magic Chess: Go Go — Mobile Legends olamidagi strategik avtoshaxmat. Olmosga komandirlar va bezaklar olinadi; to‘ldirish uchun Player ID va Zone ID kerak.",
         "currency": "Olmos",
@@ -562,7 +562,7 @@
         "heading": "Honor of Kings Tokens",
         "meta": {
           "title": "Honor of Kings token sotib olish, donat",
-          "description": "Honor of Kings (HoK) token donati: narxlar va paketlar. To‘lov so‘mda bo‘ladi, Humo yoki Uzcard kartasidan. O‘yindagi Player ID haqida."
+          "description": "Honor of Kings (HoK) token donati: paketlar. To‘lov so‘mda bo‘ladi, Humo yoki Uzcard kartasidan. O‘yindagi Player ID haqida."
         },
         "lead": "Tokens — Honor of Kings (HoK) o‘yinining pullik valyutasi. Unga qahramon skinlari va o‘yin do‘konidagi boshqa takliflar olinadi. Akkaunt Player ID bo‘yicha aniqlanadi.",
         "currency": "Tokens",
@@ -599,7 +599,7 @@
         "heading": "Blood Strike Gold",
         "meta": {
           "title": "Blood Strike gold sotib olish, donat so‘mda",
-          "description": "Blood Strike gold donati: narxlar va paketlar. To‘lov so‘mda bo‘ladi, Humo yoki Uzcard kartasidan. Gold nimaga ketishi va Player ID haqida."
+          "description": "Blood Strike gold donati: paketlar. To‘lov so‘mda bo‘ladi, Humo yoki Uzcard kartasidan. Gold nimaga ketishi va Player ID haqida."
         },
         "lead": "Blood Strike — tezkor jangovar otishma o‘yini. Gold bilan qurol va personaj skinlari hamda Strike Pass olinadi. To‘ldirish faqat Player ID orqali.",
         "currency": "Gold",
@@ -636,7 +636,7 @@
         "heading": "Arena Breakout Bonds",
         "meta": {
           "title": "Arena Breakout Bonds sotib olish, donat",
-          "description": "Arena Breakout Bonds donati: narxlar va paketlar. To‘lov so‘mda bo‘ladi, Humo yoki Uzcard kartasidan. Bonds nimaga kerakligi va Player ID haqida."
+          "description": "Arena Breakout Bonds donati: paketlar. To‘lov so‘mda bo‘ladi, Humo yoki Uzcard kartasidan. Bonds nimaga kerakligi va Player ID haqida."
         },
         "lead": "Arena Breakout — realistik taktik otishma, unda yig‘ilgan o‘ljani omon olib chiqish kerak. Bonds — do‘kondagi pullik takliflar uchun valyuta; u Player ID orqali to‘ldiriladi.",
         "currency": "Bonds",
@@ -673,7 +673,7 @@
         "heading": "Delta Force Delta Coins",
         "meta": {
           "title": "Delta Force Delta Coins sotib olish, donat",
-          "description": "Delta Force uchun Delta Coins donati: narxlar va paketlar. To‘lov so‘mda bo‘ladi, Humo yoki Uzcard kartasidan. Player ID bo‘yicha yo‘riqnoma."
+          "description": "Delta Force uchun Delta Coins donati: paketlar. To‘lov so‘mda bo‘ladi, Humo yoki Uzcard kartasidan. Player ID bo‘yicha yo‘riqnoma."
         },
         "lead": "Delta Coins — Delta Force otishma o‘yinining pullik valyutasi: operator va qurol ko‘rinishlari, jangovar propusk uchun. Tangalar Player ID orqali tushadi.",
         "currency": "Delta Coins",
@@ -1072,7 +1072,8 @@
         },
         "review": {
           "title": "Tekshirilmoqda",
-          "body": "Buyurtmangiz qo‘lda tekshirilmoqda. Odatda 15 daqiqagacha. Pulingiz xavfsiz."
+          "body": "Buyurtmangiz qo‘lda tekshirilmoqda. Odatda 15 daqiqagacha. Pulingiz xavfsiz.",
+          "gameBody": "Buyurtmangiz tekshirilmoqda. Tez orada xabar beramiz. Pulingiz xavfsiz."
         },
         "delivered": {
           "title": "Yetkazildi! 🎉",
@@ -1648,6 +1649,7 @@
       "accepted": "🧾 #{number} buyurtma qabul qilindi: {product} → {recipient}",
       "delivered": "🎉 #{number} yetkazildi! {product} → {recipient}",
       "reviewing": "⏳ #{number} tekshirilmoqda. Odatda 15 daqiqagacha. Pul xavfsiz.",
+      "reviewingGame": "⏳ #{number} tekshirilmoqda. Tez orada xabar beramiz. Pul xavfsiz.",
       "failedRefunded": "⚠️ #{number} bajarilmadi. {amount} balansingizga qaytarildi.",
       "cancelledRefunded": "↩️ #{number} buyurtma bekor qilindi. {amount} balansingizga qaytarildi.",
       "refundedAfterDelivery": "↩️ #{number} buyurtma uchun {amount} balansingizga qaytarildi.",

@@ -4,6 +4,7 @@ import type {
   AdminProductListResponse,
 } from '@repo/shared';
 import { iso } from '../read/admin-read-view';
+import { NO_ROUTE_HEALTH, type RouteHealthLookup } from './adapter-health.reader';
 import type {
   AdminCategorySource,
   AdminProductDetailSource,
@@ -61,20 +62,30 @@ export const toAdminSku = (sku: AdminProductDetailSource['skus'][number]): Sku =
 });
 
 /**
- * Route health comes from the adapter health key the phase 5 worker writes; until the panel
- * reads it (9-B, S11) every route is UNKNOWN with no check time.
+ * Route health is what the fulfillment worker publishes under `adapter:health:<code>`
+ * (AdapterHealthReader): OK, DEGRADED (BuyPin `readonly`: looks, never sells) or DOWN (off, a
+ * plan, the key, the balance...). An adapter that publishes nothing, a worker that stopped (the
+ * value's TTL ran out) or an answer read without the lookup (the write responses: the panel
+ * refetches the GET after every write) is UNKNOWN with no check time.
  */
-export const toAdminRoute = (route: AdminProductDetailSource['routes'][number]): Route => ({
-  id: route.id,
-  adapter: route.adapter,
-  priority: route.priority,
-  isEnabled: route.isEnabled,
-  health: 'UNKNOWN',
-  healthCheckedAt: null,
-});
+export const toAdminRoute = (
+  route: AdminProductDetailSource['routes'][number],
+  healthOf: RouteHealthLookup = NO_ROUTE_HEALTH,
+): Route => {
+  const published = healthOf.get(route.adapter);
+  return {
+    id: route.id,
+    adapter: route.adapter,
+    priority: route.priority,
+    isEnabled: route.isEnabled,
+    health: published?.health ?? 'UNKNOWN',
+    healthCheckedAt: published === undefined ? null : iso(published.checkedAt),
+  };
+};
 
 export function toAdminProductDetail(
   product: AdminProductDetailSource,
+  healthOf: RouteHealthLookup = NO_ROUTE_HEALTH,
 ): AdminProductDetailResponse {
   return {
     ...toAdminProductRow(product),
@@ -88,7 +99,7 @@ export function toAdminProductDetail(
     minQty: product.minQty,
     maxQty: product.maxQty,
     skus: product.skus.map(toAdminSku),
-    routes: product.routes.map(toAdminRoute),
+    routes: product.routes.map((route) => toAdminRoute(route, healthOf)),
     updatedAt: iso(product.updatedAt),
   };
 }

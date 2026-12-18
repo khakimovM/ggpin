@@ -203,7 +203,7 @@ its notifier swallows the error: the owner's alert is lost silently. Runbook: P1
 | `default`     | nothing (`off`, no password, `-@all`)                                                                                                                                                                                                                                                                                  | an unauthenticated connection gets `NOAUTH`                                                |
 | `healthcheck` | `PING`, no password, no keys                                                                                                                                                                                                                                                                                           | the compose healthcheck (`--pass x` is ignored for a `nopass` user)                        |
 | `ops`         | `ACL DRYRUN`, `ACL LOG` only (Q4 = A)                                                                                                                                                                                                                                                                                  | preflight checks a role's rights and reads denials; cannot read keys or change users       |
-| `api`         | its queues `fulfill-order`, `validate-recipient`, `tg-outbox`, `notify`, `notify-fulfillment`, `notify-bankfeed`; its caches (below); read-only `bankfeed:*`, `worker:heartbeat`, `fragment:health`                                                                                                                    | producer of fulfill-order/validate-recipient, consumer of tg-outbox and every notify queue |
+| `api`         | its queues `fulfill-order`, `validate-recipient`, `tg-outbox`, `notify`, `notify-fulfillment`, `notify-bankfeed`; its caches (below); read-only `bankfeed:*`, `worker:heartbeat`, `fragment:health`, `adapter:health:*`                                                                                                | producer of fulfill-order/validate-recipient, consumer of tg-outbox and every notify queue |
 | `worker`      | queues `fulfill-order`, `validate-recipient`, `price-sync`, `fragment-keepalive`, `reconcile`, `notify-fulfillment`; `worker:heartbeat`, `lock:order:*`, `lock:ton-wallet`, `fulfill:abandoned:*`, `fragment:health`, `adapter:health:*`, `fixed-price:below:*` (D-87); `SCAN`; only `DEL` on `wallet:*` and `coins:*` | fulfillment role (D-76)                                                                    |
 | `bankfeed`    | queues `bank-message`, `card-limit`, `topup-expire`, `payment-reconcile`, `notify-bankfeed`; `bankfeed:*`, `lock:bank-feed`; only `DEL` on `wallet:*`                                                                                                                                                                  | P2P role (D-76)                                                                            |
 
@@ -259,7 +259,8 @@ Rules shared by api, worker and bankfeed, and why:
 - `(+del %W~coins:*)` (a selector) for the worker only (phase 10, D-79): it drops the buyer's cashback coin
   cache after the EARN of a delivery it commits (`rewards/coins-cache-invalidator.ts`), nothing else. The
   bankfeed never writes coins, so it has no `coins:*` token; the api owns the key (`~coins:*`, `coins-cache.ts`).
-- `%R~` for api on `bankfeed:*`, `worker:heartbeat`, `fragment:health`: api reads health, never fakes it.
+- `%R~` for api on `bankfeed:*`, `worker:heartbeat`, `fragment:health`, `adapter:health:*` (the supplier health the admin
+  catalog shows): api reads health, never fakes it.
 
 Operating it:
 

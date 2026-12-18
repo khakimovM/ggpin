@@ -65,6 +65,8 @@ export function ProductImage({
   priority = false,
 }: ProductImageProps) {
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
+  // Per source, like `failedSrc`: a new picture is not "loaded" until it has loaded itself.
+  const [loadedSrc, setLoadedSrc] = useState<string | null>(null);
   const usable = isLocalImagePath(src) && failedSrc !== src;
   if (!usable) {
     if (fallback === 'none') return null;
@@ -87,7 +89,10 @@ export function ProductImage({
       priority={priority}
       fetchPriority={priority ? 'high' : undefined}
       unoptimized={isUnoptimizedImagePath(src)}
+      // Read by HIDE_BACKDROP_WHEN_LOADED (picture-backdrop.ts) on the box behind the picture.
+      onLoad={() => setLoadedSrc(src)}
       onError={() => setFailedSrc(src)}
+      data-loaded={loadedSrc === src ? '' : undefined}
       className={className ?? 'object-cover'}
     />
   );

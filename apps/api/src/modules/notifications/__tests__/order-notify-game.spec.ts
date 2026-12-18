@@ -17,6 +17,7 @@ const MLBB = {
 const KINDS = {
   ORDER_ACCEPTED: { status: 'PAID' },
   ORDER_DELIVERED: { status: 'DELIVERED', deliveredAt: new Date('2030-01-01T09:00:00Z') },
+  ORDER_REVIEW: { status: 'HELD', statusReason: 'LOW_BALANCE' },
 } as const;
 
 async function textOf(
@@ -74,4 +75,15 @@ describe('game order messages (D-107)', () => {
     expect(text).not.toMatch(/<(a|b|i)[ >]/);
     expect(text.split('</code>')).toHaveLength(4);
   });
+
+  it.each([
+    ['uz', '⏳ #1042 tekshirilmoqda. Tez orada xabar beramiz. Pul xavfsiz.'],
+    ['ru', '⏳ Заказ #1042 на проверке. Скоро сообщим результат. Деньги в безопасности.'],
+  ] as const)(
+    'under review (%s): no "within 15 minutes", the supplier sets the time',
+    async (locale, text) => {
+      expect(await textOf('ORDER_REVIEW', locale, PUBG)).toBe(text);
+      expect(await textOf('ORDER_REVIEW', locale, MLBB)).toBe(text);
+    },
+  );
 });
