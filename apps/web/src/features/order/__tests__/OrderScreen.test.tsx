@@ -125,6 +125,22 @@ describe('what each status says', () => {
     await shown(screen.findByRole('heading', { level: 1, name: 'Tekshirilmoqda' }));
     expect(screen.getByText(/Pulingiz xavfsiz/)).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Bosh sahifaga' })).toBeInTheDocument();
+    expect(screen.getByText(/Odatda 15 daqiqagacha/)).toBeInTheDocument();
+  });
+
+  it('a game under review promises no time: it waits on the supplier', async () => {
+    getOrder.mockResolvedValue(
+      base('HELD', {
+        productSlug: 'pubg-mobile',
+        productName: 'PUBG Mobile',
+        quantity: 1,
+        recipient: { displayName: 'SardorPRO', fields: { playerId: '5123456789' } },
+      }),
+    );
+    open('ru');
+    await shown(screen.findByRole('heading', { level: 1, name: 'Проверяется' }));
+    expect(screen.getByText(/Скоро сообщим результат/)).toBeInTheDocument();
+    expect(screen.queryByText(/15 минут/)).toBeNull();
   });
 
   it('failed: the money is back, shown as the server wrote it, with a try-again to the product', async () => {
