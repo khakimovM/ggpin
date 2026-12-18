@@ -1,4 +1,13 @@
 import { BUYPIN_ADAPTER, type InputField } from '@repo/shared';
+import {
+  ARENA_BREAKOUT_HELP,
+  BLOOD_STRIKE_HELP,
+  DELTA_FORCE_HELP,
+  FREE_FIRE_HELP,
+  HONOR_OF_KINGS_HELP,
+  MAGIC_CHESS_HELP,
+  type GameHelp,
+} from './games-help';
 import { diamondLabels, unitLabels, type PackLabels } from './games-labels';
 
 // The games topped up by a player id that the owner's CLI adds to the catalog (`catalog-games`,
@@ -72,12 +81,16 @@ const pack = (id: string, quantity: number): GamePack => ({ id, quantity });
 const packs = (suffix: string, quantities: readonly number[]): GamePack[] =>
   quantities.map((quantity) => pack(`${String(quantity)}${suffix}`, quantity));
 
+/** No checked text says where the id is: the page hides "how do I find it" (games-help.ts). */
+const NO_HELP = { helpUz: null, helpRu: null } as const;
+
 /** A game with a player id alone, whose packs are counted in `unit` (the game's own word). */
 function simpleGame(
   slug: string,
   name: string,
   unit: string,
   list: Omit<GameList, 'tab'>,
+  help: GameHelp | typeof NO_HELP,
 ): GameProduct {
   return {
     slug,
@@ -85,8 +98,7 @@ function simpleGame(
     nameRu: name,
     descriptionUz: `${unit} Player ID orqali tushadi`,
     descriptionRu: `Пополнение ${unit} по Player ID`,
-    helpUz: null,
-    helpRu: null,
+    ...help,
     regionBadge: null,
     inputSchema: [PLAYER_ID],
     idLengthKnown: false,
@@ -162,8 +174,7 @@ export const GAME_PRODUCTS: readonly GameProduct[] = [
     nameRu: 'Free Fire',
     descriptionUz: 'Olmoslar Player ID orqali tushadi',
     descriptionRu: 'Алмазы зачисляются по Player ID',
-    helpUz: null,
-    helpRu: null,
+    ...FREE_FIRE_HELP,
     // BuyPin's "(CIS)" in the spelling of docs/03 (GLOBAL, SNG, UZ).
     regionBadge: 'SNG',
     inputSchema: [PLAYER_ID],
@@ -184,18 +195,23 @@ export const GAME_PRODUCTS: readonly GameProduct[] = [
       },
     ],
   },
-  simpleGame('standoff-2', 'Standoff 2', 'Gold', {
-    key: 'standoff2-buydon',
-    packs: packs('G', [100, 200, 300, 500]),
-  }),
+  simpleGame(
+    'standoff-2',
+    'Standoff 2',
+    'Gold',
+    {
+      key: 'standoff2-buydon',
+      packs: packs('G', [100, 200, 300, 500]),
+    },
+    NO_HELP,
+  ),
   {
     slug: 'magic-chess-go-go',
     nameUz: 'Magic Chess: Go Go',
     nameRu: 'Magic Chess: Go Go',
     descriptionUz: 'Olmoslar Player ID va Zone ID orqali tushadi',
     descriptionRu: 'Алмазы зачисляются по Player ID и Zone ID',
-    helpUz: null,
-    helpRu: null,
+    ...MAGIC_CHESS_HELP,
     regionBadge: null,
     inputSchema: [PLAYER_ID, ZONE],
     idLengthKnown: false,
@@ -221,23 +237,47 @@ export const GAME_PRODUCTS: readonly GameProduct[] = [
       },
     ],
   },
-  simpleGame('honor-of-kings', 'Honor of Kings', 'Tokens', {
-    key: 'honor-of-kings',
-    packs: packs('_tokens', [16, 80, 240, 400, 560, 830, 1245, 2508, 4180, 8360]),
-  }),
-  simpleGame('blood-strike', 'Blood Strike', 'Gold', {
-    key: 'blood-strike',
-    packs: packs('_bc', [51, 105, 320, 540, 1100, 2260, 5800]),
-  }),
-  simpleGame('arena-breakout', 'Arena Breakout', 'Bonds', {
-    key: 'arena-breakout',
-    packs: packs('_bonds', [66, 335, 675, 1690, 3400, 6820]),
-  }),
-  simpleGame('delta-force', 'Delta Force', 'Delta Coins', {
-    key: 'delta-force',
-    // 24300 is above GAME_PACK_MAX_USD.
-    packs: packs('_delta_coins', [18, 30, 60, 320, 460, 750, 1480, 1980, 3950, 8100, 16200]),
-  }),
+  simpleGame(
+    'honor-of-kings',
+    'Honor of Kings',
+    'Tokens',
+    {
+      key: 'honor-of-kings',
+      packs: packs('_tokens', [16, 80, 240, 400, 560, 830, 1245, 2508, 4180, 8360]),
+    },
+    HONOR_OF_KINGS_HELP,
+  ),
+  simpleGame(
+    'blood-strike',
+    'Blood Strike',
+    'Gold',
+    {
+      key: 'blood-strike',
+      packs: packs('_bc', [51, 105, 320, 540, 1100, 2260, 5800]),
+    },
+    BLOOD_STRIKE_HELP,
+  ),
+  simpleGame(
+    'arena-breakout',
+    'Arena Breakout',
+    'Bonds',
+    {
+      key: 'arena-breakout',
+      packs: packs('_bonds', [66, 335, 675, 1690, 3400, 6820]),
+    },
+    ARENA_BREAKOUT_HELP,
+  ),
+  simpleGame(
+    'delta-force',
+    'Delta Force',
+    'Delta Coins',
+    {
+      key: 'delta-force',
+      // 24300 is above GAME_PACK_MAX_USD.
+      packs: packs('_delta_coins', [18, 30, 60, 320, 460, 750, 1480, 1980, 3950, 8100, 16200]),
+    },
+    DELTA_FORCE_HELP,
+  ),
 ];
 
 /** Lists of D-108 that get no packs, and why: the CLI says so instead of leaving a silent gap. */

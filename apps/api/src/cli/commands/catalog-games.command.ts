@@ -1,6 +1,7 @@
 import { MarkupBpsSchema } from '@repo/shared';
 import { GAMES_LEFT_OUT, type GameProduct } from '../../modules/catalog/games/games-catalog';
 import type { FormOutcome, GamesFormService } from '../../modules/catalog/games/games-form.service';
+import type { GamesHelpService, HelpOutcome } from '../../modules/catalog/games/games-help.service';
 import type {
   GameOutcome,
   GamePlan,
@@ -24,13 +25,16 @@ export const CATALOG_GAMES_USAGE =
   `       catalog-games --apply --markup-bps <0-10000> ${ACTOR_USAGE}   (reason: 10-500 characters)\n` +
   '       --sim-route: also a SIM_GAMES route, only on a development database\n' +
   '       catalog-games --sync-form [--dry-run]   shows which switched-off games have another id form\n' +
-  `       catalog-games --sync-form --apply ${ACTOR_USAGE}   (changes the id form only)`;
+  `       catalog-games --sync-form --apply ${ACTOR_USAGE}   (changes the id form only)\n` +
+  '       catalog-games --sync-help [--dry-run]   shows which games have no "how to find your id" text\n' +
+  `       catalog-games --sync-help --apply ${ACTOR_USAGE}   (fills empty help texts only)`;
 
 export interface CatalogGamesContext {
   readonly io: CliIo;
   readonly session: CliSession;
   readonly service: Pick<GamesImportService, 'plan' | 'apply'>;
   readonly forms: Pick<GamesFormService, 'plan' | 'apply'>;
+  readonly helps: Pick<GamesHelpService, 'plan' | 'apply'>;
   /** NODE_ENV=production; the entry has then checked that the database is a production one. */
   readonly production: boolean;
   /** Why this is not a development database (devToolDatabaseRefusal); null: it is one. */
@@ -49,6 +53,13 @@ const FORM_TEXT: Readonly<Record<FormOutcome, string>> = {
   ACTIVE: 'skip (switched on: switch the product off first)',
   OTHER_FIELDS: 'skip (its form has other fields, not ours)',
 };
+const HELP_TEXT: Readonly<Record<HelpOutcome, string>> = {
+  FILL: 'add the help text',
+  SAME: 'nothing to change',
+  KEPT: 'skip (it has a text of its own, not touched)',
+  NONE: 'skip (no checked text yet: write one in the panel)',
+  MISSING: 'skip (not in the catalog)',
+};
 
 const packCount = (game: GameProduct): number =>
   game.lists.reduce((sum, list) => sum + list.packs.length, 0);
@@ -64,12 +75,16 @@ export async function catalogGames(ctx: CatalogGamesContext, argv: readonly stri
       'markup-bps': { type: 'string' },
       'sim-route': { type: 'boolean' },
       'sync-form': { type: 'boolean' },
+      'sync-help': { type: 'boolean' },
     },
     0,
   );
   const apply = flag(p, 'apply');
   if (apply && flag(p, 'dry-run')) throw new UsageError('--apply and --dry-run exclude each other');
-  const work = flag(p, 'sync-form') ? syncForms : addGames;
+  const syncForm = flag(p, 'sync-form');
+  const syncHelp = flag(p, 'sync-help');
+  if (syncForm && syncHelp) throw new UsageError('--sync-form and --sync-help exclude each other');
+  const work = syncForm ? syncForms : syncHelp ? syncHelps : addGames;
   await work(ctx, p, apply);
 }
 
@@ -106,6 +121,23 @@ async function syncForms(ctx: CatalogGamesContext, p: Parsed, apply: boolean): P
     apply
       ? `changed: the id form of ${count} product(s)`
       : `dry run: the id form of ${count} product(s) would change; nothing was written`,
+  );
+}
+
+async function syncHelps(ctx: CatalogGamesContext, p: Parsed, apply: boolean): Promise<void> {
+  if (text(p, 'markup-bps') !== undefined || flag(p, 'sim-route')) {
+    throw new UsageError(
+      '--sync-help fills empty help texts only: no --markup-bps, no --sim-route',
+    );
+  }
+  if (apply) await assertMayWrite(ctx);
+  const plan = apply ? await ctx.helps.apply(actorOf(ctx, p)) : await ctx.helps.plan();
+  for (const { game, outcome } of plan) ctx.io.out(`${game.slug}: ${HELP_TEXT[outcome]}`);
+  const count = String(plan.filter(({ outcome }) => outcome === 'FILL').length);
+  ctx.io.out(
+    apply
+      ? `changed: the help text of ${count} product(s)`
+      : `dry run: the help text of ${count} product(s) would be added; nothing was written`,
   );
 }
 

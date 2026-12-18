@@ -79,39 +79,111 @@ sudo test -f "$L" && sudo test -s "$L" && setv compose.env BUYPIN_API_KEY_SOURCE
 
 ## 4. `readonly` rejimi (hech narsa sotilmaydi)
 
+Tartib: **readonly → har o‘yin uchun nik tekshiruvi (4a) → live (5) → do‘kon orqali birinchi buyurtma (5a) → ORDER LIST uchun
+recorder qayta (5b) → qolgan o‘yinlar.** Qadamning «kutiladi:» natijasi chiqmasa keyingisiga o‘tilmaydi.
+
 ```bash
 setv worker.env BUYPIN_MODE readonly && $C up -d --force-recreate --no-deps worker
-sleep 60; $C ps worker        # (healthy) bo‘lishi shart
-$C logs --tail 30 worker      # «Invalid environment» yo‘q
+sleep 60; $C ps worker        # kutiladi: (healthy)
+$C logs --tail 30 worker      # kutiladi: «Invalid environment» yo‘q
 ```
 
 **Healthy bo‘lmasa darhol orqaga** (Stars/Premium to‘xtab turibdi): `setv worker.env BUYPIN_MODE off && $C up -d --force-recreate --no-deps worker`.
 
-Kamida bir kun kuzating: Telegram’da `supplierAdapterDown` yo‘q, balans va tarif alertlari to‘g‘ri.
+Kamida bir kun kuzating. Kutiladi: Telegram’da `supplierAdapterDown` yo‘q, balans va tarif alertlari to‘g‘ri;
 `sudo bash /opt/ggpin/vps/preflight.sh --expect-running` — BuyPin qatorlarida FAIL yo‘q.
+
+### 4a. Har o‘yin uchun nik tekshiruvi
+
+Har o‘yin uchun **haqiqiy** o‘yinchi ID’si kerak (o‘zingizniki yoki tanishingizniki). Faqat o‘qish so‘rovlari ketadi, hech narsa
+sotib olinmaydi. ID buyruq qatoriga yozilmaydi: shell tarixiga tushmasligi uchun so‘rab olinadi. Bitta yurish ~20 soniya.
+
+| O‘yin (katalog)    | `--game` kaliti         | Zone ID |
+| ------------------ | ----------------------- | ------- |
+| PUBG Mobile        | `pubg-mobile-buykos-v2` | yo‘q    |
+| Mobile Legends     | `mobile-legends-global` | **bor** |
+| Free Fire          | `free-fire-cis-new`     | yo‘q    |
+| Standoff 2         | `standoff2-buydon`      | yo‘q    |
+| Magic Chess: Go Go | `magic-chess`           | **bor** |
+| Honor of Kings     | `honor-of-kings`        | yo‘q    |
+| Blood Strike       | `blood-strike`          | yo‘q    |
+| Arena Breakout     | `arena-breakout`        | yo‘q    |
+| Delta Force        | `delta-force`           | yo‘q    |
+
+```bash
+if ! sudo test -f "$L" || ! sudo test -s "$L"; then echo "STOP: kalit joyida emas — 3-bo‘lim" >&2
+else
+  read -rp "o‘yin kaliti: " G; read -rp "Player ID: " P; read -rp "Zone ID (bo‘lmasa Enter): " Z
+  $K run --rm --no-deps -T --name ggpin-keytool -v "$L:/run/ggpin-buypin/key:ro" \
+    -e BUYPIN_API_KEY_FILE=/run/ggpin-buypin/key worker node dist/cli/buypin-record.js \
+    --out /tmp/buypin-record-check.json --game "$G" --player "$P" ${Z:+--zone "$Z"} 2>&1 | grep '^buypin-record:'
+  unset P Z
+fi
+```
+
+Kutiladi: `ME HTTP 200`, har ro‘yxatda `PRODUCTS <kalit> HTTP 200`, **`VALIDATE_PLAYER <kalit> HTTP 200`**, `ORDERS HTTP 200`,
+oxirida `written (masked)`; `PRICES WITHOUT A CURRENCY` yo‘q. Nik ekranga chiqmaydi (yashiriladi): 200 — BuyPin o‘yinchini topdi.
+
+- `VALIDATE_PLAYER … HTTP 422` — ID noto‘g‘ri yoki bu o‘yinda BuyPin tekshiruvi yo‘q. ID’ni o‘yinda qayta ko‘rib, yana bir marta
+  urining; yana 422 bo‘lsa **shu o‘yin yoqilmaydi** (D-108 (5): niksiz sotilmaydi).
+- `usage: buypin:record …` — kalit nomi xato yoki Zone ID kerak/ortiqcha (jadvalga qarang).
+- `refused: the masked text still holds …` — qisqa ID yoki nik matnda tasodifan uchradi: boshqa o‘yinchi bilan urining.
 
 ## 5. `live` rejimi
 
-Buyurtma yuborish kodi (B4) production’da bo‘lmaguncha `live` ga o‘tmang. Qiymatlarni ega tasdiqlaydi:
+Buyurtma yuborish kodi production’da bor. `live` ga faqat 4 va 4a dan keyin o‘tiladi. Qiymatlarni ega tasdiqlaydi:
 
-| Sozlama (`worker.env`)          | Maʼnosi                                                            | Tavsiya                           |
-| ------------------------------- | ------------------------------------------------------------------ | --------------------------------- |
-| `BUYPIN_COST_SURCHARGE_BPS`     | narxga qo‘shimcha (100 = 1%)                                       | ega tanlaydi                      |
-| `BUYPIN_MIN_BALANCE_MICRO_USDT` | shundan kam balansda o‘yin sotilmaydi                              | eng qimmat paket narxidan yuqori  |
-| `SUPPLIER_MAX_DAILY_MICRO_USDT` | 24 soatda ko‘pi bilan qancha sarflanadi (kodda standart: 500 USDT) | boshida **100 USDT**: `100000000` |
-| `SUPPLIER_CONFIRM_TIMEOUT_MS`   | ta’minotchi javobini qancha kutish                                 | standart qolsin                   |
+| Sozlama (`worker.env`)              | Maʼnosi                                                                                                                                         | Boshida                       |
+| ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------- |
+| `BUYPIN_COST_SURCHARGE_BPS`         | BuyPin balansini to‘ldirish xarajati (USDT o‘tkazma komissiyasi), 100 = 1%, tannarxga qo‘shiladi. **Ustama emas**: marja — paket markup’i       | **0**                         |
+| `BUYPIN_MIN_BALANCE_MICRO_USDT`     | BuyPin balansi shundan kam bo‘lsa o‘yinlar sotilmaydi (DOWN + alert); 1 USDT = `1000000`                                                        | **5 USDT**: `5000000`         |
+| `SUPPLIER_MAX_PER_ORDER_MICRO_USDT` | bitta buyurtma tannarxi chegarasi (kodda standart: 200 USDT). Faqat USDT bilan to‘lanadigan ta’minotchi; Stars/Premium (TON) ga ta’sir qilmaydi | **50 USDT**: `50000000`       |
+| `SUPPLIER_MAX_DAILY_MICRO_USDT`     | 24 soatda bitta ta’minotchiga ko‘pi bilan qancha (kodda standart: 500 USDT)                                                                     | **100 USDT**: `100000000`     |
+| `SUPPLIER_CONFIRM_TIMEOUT_MS`       | ta’minotchi javobini qancha kutish                                                                                                              | yozilmaydi (45 daqiqa qoladi) |
 
-Oxirgi ikki nom to‘lov yadrosi reliz bilan keladi: undan oldin yozilsa `preflight.sh` FAIL beradi.
+**Nima uchun bitta buyurtma limiti kunlikdan kichik.** Aksincha bo‘lsa, ular orasidagi narxli paket bitta buyurtma tekshiruvidan
+o‘tadi-yu, har urinishda kunlik limitda `HELD` bo‘ladi. Worker boot’da buni log’da ogohlantiradi
+(`SUPPLIER_MAX_PER_ORDER_MICRO_USDT is above SUPPLIER_MAX_DAILY_MICRO_USDT`). 100 USDT kunlik limitga 50 USDT lik paketdan ko‘pi
+bilan ikkitasi sig‘adi.
+
+**Qimmat paketlar boshida o‘chiq qoladi.** Tannarxi 50 USDT dan oshgan paket to‘lovdan keyin `HELD` (`LIMIT_PER_ORDER`) bo‘ladi va
+6 soatdan keyin pul qaytadi — mijoz uchun yomon. `catalog-games` hamma paketni o‘chiq qo‘shgan; panelda quyidagilarni **yoqmang**
+(BuyPin ochiq narxi, 2026-12-15, USD): Arena Breakout 6820 (81), Delta Force 8100 (79) va 16200 (160), Honor of Kings 8360 (86),
+Magic Chess 3688 (51), 5532 (76) va 9288 (127), Mobile Legends 5532 (74) va 9288 (124). 40–50 USD dagilarni (Mobile Legends 3688 — 49, Honor of Kings 4180 — 43, Arena Breakout 3400 — 41) ham reseller narxi ko‘rinmaguncha yoqmagan ma’qul. Limitni oshirish — keyin, alohida qaror bilan.
 
 ```bash
-setv worker.env BUYPIN_COST_SURCHARGE_BPS <bps> \
-  && setv worker.env BUYPIN_MIN_BALANCE_MICRO_USDT <mikro-USDT> \
+setv worker.env BUYPIN_COST_SURCHARGE_BPS 0 \
+  && setv worker.env BUYPIN_MIN_BALANCE_MICRO_USDT 5000000 \
+  && setv worker.env SUPPLIER_MAX_PER_ORDER_MICRO_USDT 50000000 \
   && setv worker.env SUPPLIER_MAX_DAILY_MICRO_USDT 100000000 \
   && setv worker.env BUYPIN_MODE live \
   && $C up -d --force-recreate --no-deps worker; sleep 60; $C ps worker
+$C logs --tail 30 worker
 ```
 
-Healthy bo‘lmasa — 4-bo‘limdagi orqaga qaytish buyrug‘i.
+Kutiladi: `(healthy)`; log’da «Invalid environment» va «SUPPLIER_MAX_PER_ORDER_MICRO_USDT is above» yo‘q; keyingi daqiqalarda
+`priceSourceRefused` alerti yo‘q. Healthy bo‘lmasa — 4-bo‘limdagi orqaga qaytish buyrug‘i.
+
+### 5a. Birinchi buyurtma — faqat do‘kon orqali
+
+**BuyPin panelida qo‘lda xarid qilinmaydi** (sinov uchun ham): u bizning javobi yo‘qolgan buyurtmamizdek ko‘rinadi.
+
+1. Panelda **bitta** o‘yin (4a da 200 bergan): BUYPIN marshrutini yoqing, eng arzon paketni yoqing, mahsulotni yoqing.
+   Kutiladi: o‘yin do‘konda chiqadi, ID kiritilganda nik ko‘rinadi.
+2. O‘z hisobingizdan o‘z o‘yin hisobingizga eng arzon paketni do‘kon orqali sotib oling.
+   Kutiladi: 30 daqiqa ichida `DELIVERED`, valyuta o‘yinga tushgan, botda «yetkazildi» xabari, `supplierAdapterDown` yo‘q.
+3. `DELIVERED` bo‘lmasa yoki `NEEDS_REVIEW` ga tushsa — boshqa o‘yinni yoqmang, mahsulotni o‘chiring, dasturchiga yozing.
+
+### 5b. ORDER LIST uchun recorder qayta
+
+Birinchi buyurtma `DELIVERED` bo‘lgach, 4a dagi buyruqni **o‘sha o‘yin kaliti va o‘sha Player ID (Zone ID)** bilan qayta yurgizing.
+
+Kutiladi: `ORDER LIST {"rows":N,"productIdIsAPackOfThePriceLists":N,"gameUserIdIsThePlayer":1 yoki ko‘p,"createdAtHasAZone":N}` —
+N ≥ 1, ikkinchi va to‘rtinchi son `rows` ga teng. Kam bo‘lsa, `GET /orders` haqidagi taxmin (docs/suppliers/buypin.md §3a)
+noto‘g‘ri: javobi yo‘qolgan buyurtmani worker topa olmaydi, u qo‘lda ko‘riladi. Pul yo‘qolmaydi, lekin o‘yinlarni o‘chiring va
+dasturchiga yozing.
+
+Shundan keyin qolgan o‘yinlarni birma-bir yoqing: har birida marshrut, 50 USDT gacha paketlar, mahsulot.
 
 ## 6. Almashtirish va o‘chirish
 

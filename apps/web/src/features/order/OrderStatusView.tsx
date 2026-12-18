@@ -49,6 +49,10 @@ export function OrderStatusView({ order, homeHref, productHref, web }: OrderStat
   const body = () => {
     if (kind === 'failed' || kind === 'cancelled') return t(`hero.${kind}.body`, { total });
     if (kind === 'voucher') return t('hero.voucher.body', { item: item.row });
+    // "Usually within 15 minutes" is a Telegram order's promise; a game's review names no time.
+    if (kind === 'review') {
+      return t(to.kind === 'telegram' ? 'hero.review.body' : 'hero.review.gameBody');
+    }
     if (kind !== 'processing' && kind !== 'delivered') return t(`hero.${kind}.body`);
     return to.kind === 'telegram'
       ? t(`hero.${kind}.body`, { username: to.username, item: item.short })
