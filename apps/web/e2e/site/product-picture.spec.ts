@@ -42,6 +42,23 @@ test('the page shows the picture over the whole frame, asked for first', async (
   expect((frame?.width ?? 0) / (frame?.height ?? 1)).toBeCloseTo(4 / 3, 1);
 });
 
+// A picture with a transparent background must not show the glyph through it.
+test('once the picture has loaded the glyph behind it is hidden, on the page and on a tile', async ({
+  page,
+}) => {
+  await answer(page);
+  await openGame(page, 'pubg-mobile', 'uz');
+  await expect(heroOf(page).getByRole('img', { name: 'PUBG Mobile' })).toHaveAttribute(
+    'data-loaded',
+    '',
+  );
+  await expect(heroOf(page).locator('svg[data-picture-backdrop]')).toBeHidden();
+  await openLanding(page, 'uz');
+  const tile = page.locator('a[href="/pubg-mobile-uc"]');
+  await expect(tile.locator(`img[src*="${FIXTURE_PICTURE}"]`)).toHaveAttribute('data-loaded', '');
+  await expect(tile.locator('svg[data-picture-backdrop]')).toBeHidden();
+});
+
 test('a picture that does not load leaves the glyph, in a frame of the same size', async ({
   page,
 }) => {
