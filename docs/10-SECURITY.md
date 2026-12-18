@@ -6,7 +6,7 @@
 | -------------------------------------------------- | ------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | TON hot wallet (mnemonic)                          | to‘g‘ridan-to‘g‘ri pul                                                                                 | worker’da shifrlangan; 24 so‘zli ibora egasi va sherigining telefonidagi Tonkeeper’da ham (D-71)                                                                                       |
 | Fragment sessiyasi                                 | Stars/Premium sotib olish huquqi                                                                       | DB'da shifrlangan, faqat worker o‘qiydi                                                                                                                                                |
-| Ta'minotchi API kalitlari                          | ta'minotchidagi balansimiz                                                                             | faqat worker env                                                                                                                                                                       |
+| Ta'minotchi API kalitlari                          | ta'minotchidagi balansimiz                                                                             | worker: fayl (`BUYPIN_API_KEY_FILE`) yoki panel qatori — DB’da faqat worker’ning seal kalitiga muhrlangan (ECDH P-256 + AES-256-GCM), ochadigan yopiq kalit faqat worker’da (D-120)    |
 | Bank-feed sessiyasi (MTProto)                      | bank botlari xabarlarini o‘qish; u orqali "to‘lov tushdi" aniqlanadi                                   | faqat worker, AES-256-GCM bilan shifrlangan, xotirada ochiladi                                                                                                                         |
 | Havola tokeni (`PAY_TOKEN_PEPPER`, token xeshlari) | to‘lov sahifasida karta va summani ko‘rish                                                             | faqat api (HMAC xesh, ochiq token saqlanmaydi; havolada token URL fragmentida)                                                                                                         |
 | Karta puli (qabul qiluvchi kartalar, limitlar)     | pul shaxsiy kartalarga tushadi; karta almashtirilsa mijoz pulini boshqa kartaga o‘tkazadi              | DB (`TopupCard`), faqat ega CLI’si o‘zgartiradi, AuditLog bilan                                                                                                                        |
@@ -113,6 +113,23 @@ production’da rol majburiy, `all` rad etiladi).
 - **`buypin_api_key` (D-108) — do‘kon balansini sarflay oladigan kalit.** Faqat `worker` ko‘radi; `api` va `bankfeed` har qanday `BUYPIN_*` nomini
   boot’da rad etadi. Ixtiyoriy sir: `compose.env` da `BUYPIN_API_KEY_SOURCE` bo‘lmasa o‘rniga bo‘sh `/dev/null` ulanadi va do‘kon kalitsiz
   ishlaydi. `preflight.sh` buni faqat `BUYPIN_MODE=off` da qabul qiladi. Yozish, almashtirish: `deploy/vps/SECRETS-BUYPIN.md`.
+- **Ta’minotchi kalitlari paneldan (D-120).** OWNER kalitni brauzerda worker’ning seal ochiq kalitiga muhrlaydi (ECDH P-256 bir martalik
+  kalit + HKDF-SHA-256 + AES-256-GCM, AAD — ta’minotchi, `kid`, `sealId`); ochiq kalit kodga biriktirilgan
+  (`packages/shared/src/suppliers/seal-public-key.ts`, admin SPA bundle’i), API’dan olinmaydi. Yopiq kalit — `supplier_seal_key` Docker
+  secret’i, faqat `worker` (fulfillment) ko‘radi; `SUPPLIER_SEAL_KEY_FILE` ni `api` va `bankfeed` boot’da rad etadi. Ochish funksiyasi
+  faqat `apps/worker` da (shared’da faqat muhrlash). DB’da konvert, `sealDigest` va `kid`; audit’da faqat digest. Oxirgi 4 belgini
+  worker yozadi. Panel qatori paydo bo‘lgach panel boshqaradi: `REVOKE` — kalit yo‘q, fayl kalitiga qaytilmaydi (fail closed). Yopiq
+  kalitning oflayn nusxasi saqlanmaydi (ega qarori Q3): yo‘qolsa yangi juftlik yaratiladi, kalitlar BuyPin kabinetidan qayta kiritiladi.
+  Runbook: `deploy/vps/SECRETS-SUPPLIER-SEAL.md`.
+  - **Seal kaliti worker’ni to‘xtatmaydi.** Fayl yo‘q, o‘qilmaydi, P-256 emas yoki kodga yozilgan `fingerprint` ga mos emas — worker
+    ishlayveradi, faqat panel kalitlari ishlatilmaydi (`DECRYPT_FAILED`, BuyPin `KEY_INVALID` + alert); Stars, Premium va TON to‘lovlari
+    bunga bog‘liq emas. Boot’da to‘xtash faqat oldingi qoida (server fayli, `BUYPIN_MODE` ≠ `off`) uchun qoladi.
+  - **Konvert logga tushmaydi.** CHECK xatosining `DETAIL` qatori butun qatorni (konvertni) o‘z ichiga oladi: API (S3) va worker (S4)
+    `SupplierCredential` xatolarini xom holda loglamaydi — faqat constraint nomi, `SQLSTATE` va qator id’si.
+  - **Qoldiq xavf:** buzilgan API yoki DB yozuvi ochiq kalit bilan o‘z kalitini muhrlab qo‘yishi yoki `REVOKE` yozishi mumkin (o‘yin sotuvini
+    to‘xtatish yoki buyurtmani begona BuyPin akkauntidan bajartirish); bizning kalitimizni o‘qiy olmaydi. Alertlar ham API orqali ketadi.
+    Admin SPA build zanjiri yoki server root buzilsa ochiq kalitni almashtirish mumkin; brauzer kengaytmasi va clipboard kalitni ko‘rishi
+    mumkin (toza brauzer tavsiya etiladi).
 - **Sovg‘a kartasi kodlari (D-115).** Kod bazada faqat shifrlangan: AES-256-GCM, har safar yangi 12 baytli nonce, AAD — buyurtma ID’si va kalit
   versiyasi (boshqa buyurtmaga ko‘chirilgan yoki buzilgan yozuv ochilmaydi). Takrorni topish uchun alohida kalitli `HMAC-SHA256` (`codeHash`, `UNIQUE`).
   - **Xesh matni:** NFKC → katta harf → bo‘shliq, tire turlari va ko‘rinmas belgilarsiz (nol kenglik, RTL, yumshoq defis...). Shu farqlar bilan yozilgan bitta

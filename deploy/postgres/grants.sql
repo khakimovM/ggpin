@@ -51,6 +51,7 @@ DECLARE
     'FxJumpLimit', 'FxRate', 'LedgerEntry', 'LoginRequest', 'MediaAsset', 'Order', 'OrderEvent',
     'OrderReward', 'Payment',
     'PaymentIntent', 'PaymentReview', 'Product', 'ProductRoute', 'Quote', 'Setting', 'Sku',
+    'SupplierCredential', 'SupplierCredentialCheck',
     'TonTransfer', 'TopupCard', 'User', 'Voucher', 'Wallet', 'WalletSnapshot', 'WebSession'];
   known_sequences CONSTANT text[] := ARRAY['Order_number_seq'];
   problem text;
@@ -121,6 +122,10 @@ GRANT SELECT, INSERT ON "FxRate", "OrderEvent", "LedgerEntry", "AuditLog" TO ggp
 -- its CHECK, one row per audit row by its foreign key. It is not in "Setting", which the api only
 -- reads.
 GRANT SELECT, INSERT ON "FxJumpLimit" TO ggpin_api;
+-- Supplier API keys (D-120): the panel appends a chain row (a sealed key it cannot open, or a
+-- revoke) and reads the worker's checks. Never UPDATE / DELETE (triggers refuse them too).
+GRANT SELECT, INSERT ON "SupplierCredential" TO ggpin_api;
+GRANT SELECT ON "SupplierCredentialCheck" TO ggpin_api;
 GRANT SELECT, UPDATE ON "FulfillmentAttempt", "PaymentReview" TO ggpin_api;
 -- The restore delivery of the ops CLI (order:deliver-after-restore, owner 2026-12-04, review B1)
 -- re-creates ONE confirmed attempt of adapter RESTORE_EVIDENCE: the row-level policy below lets the
@@ -218,6 +223,10 @@ GRANT SELECT, INSERT ON "OrderReward", "CoinEntry" TO ggpin_fulfillment;
 GRANT SELECT ON "Setting" TO ggpin_fulfillment;
 -- The live FX sync and the Fragment cost read the owner's jump limit; only the api writes it.
 GRANT SELECT ON "FxJumpLimit" TO ggpin_fulfillment;
+-- Supplier API keys (D-120): the worker reads the head of the chain (and opens its envelope with
+-- its own seal key) and records what it found. It never writes a key.
+GRANT SELECT ON "SupplierCredential" TO ggpin_fulfillment;
+GRANT SELECT, INSERT ON "SupplierCredentialCheck" TO ggpin_fulfillment;
 GRANT SELECT ("id", "referredById", "isBlocked", "purchaseFrozen") ON "User" TO ggpin_fulfillment;
 
 -- ---- ggpin_bankfeed -----------------------------------------------------------------------------

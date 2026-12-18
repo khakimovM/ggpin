@@ -126,7 +126,7 @@ qadam idempotent. `grants.sql` qarori yo‘q jadvalni ko‘rsa rad etadi — bu 
 **8. Hammasi:** `$C up -d`.
 
 **9. Preflight (`up` dan keyin):** `sudo bash /opt/ggpin/vps/preflight.sh --expect-running` → `fail=0`. Qo‘shimcha:
-`verify-roles` (`verify-roles/*.sql`, hozir 6 fayl, bitta psql sessiyasida, `ON_ERROR_STOP=1`, superuser socket orqali, read-only tranzaksiya, faqat katalog so‘rovlari);
+`verify-roles` (`verify-roles/*.sql`, hozir 7 fayl, bitta psql sessiyasida, `ON_ERROR_STOP=1`, superuser socket orqali, read-only tranzaksiya, faqat katalog so‘rovlari);
 `ops` orqali `ACL DRYRUN` matritsasi (R1–R11 shakli; hech narsa bajarilmaydi va `ACL LOG` ga yozilmaydi); `ACL LOG` bo‘sh; Postgres logida
 start’dan beri `permission denied`, RLS, parol xatosi yo‘q (healthcheck’ning `127.0.0.1` reject qatori bundan mustasno).
 

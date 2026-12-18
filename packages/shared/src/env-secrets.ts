@@ -122,9 +122,18 @@ export const WORKER_PRODUCTION_ISSUED_CREDENTIALS = [
   'BUYPIN_API_KEY',
 ] as const;
 
+/**
+ * D-120: the file of the worker's supplier-key seal PRIVATE key (opens the keys the panel stores).
+ * Worker only: the api and the bankfeed role refuse it (isWorkerOnlySecretName). It joins
+ * WORKER_ONLY_SECRETS / FULFILLMENT_ROLE_SECRETS in the worker slice, together with the worker's
+ * .env.example and preflight-select.sh, which mirror those two lists name for name.
+ */
+export const SUPPLIER_SEAL_SECRETS = ['SUPPLIER_SEAL_KEY_FILE'] as const;
+
 /** Every secret env name the system knows; log redaction derives its key names from this. */
 export const ALL_SECRET_ENV_NAMES: readonly string[] = [
   ...WORKER_ONLY_SECRETS,
+  ...SUPPLIER_SEAL_SECRETS,
   ...API_ONLY_SECRETS,
   ...VOUCHER_SHARED_SECRETS,
   ...VOUCHER_INLINE_KEYS,
@@ -185,7 +194,10 @@ const SECRET_SHAPED =
 // PRIVATE_KEY): PYTHONHASHSEED, COOKIE_SECRET and JWT_PRIVATE_KEY are not wallet material.
 const WALLET_MATERIAL = /MNEMONIC|SEED_?PHRASE|^STEL_|^FRAGMENT_.*COOKIE/;
 
-const WORKER_ONLY_SET: ReadonlySet<string> = new Set(WORKER_ONLY_SECRETS);
+const WORKER_ONLY_SET: ReadonlySet<string> = new Set([
+  ...WORKER_ONLY_SECRETS,
+  ...SUPPLIER_SEAL_SECRETS,
+]);
 
 /** True for wallet material (mnemonic / seed phrase, Fragment cookies) under any name. */
 export function isWalletMaterialName(name: string): boolean {

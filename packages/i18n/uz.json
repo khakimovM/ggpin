@@ -1924,7 +1924,9 @@
       "AUTH": "API kalit rad etildi",
       "SHAPE": "javob shakli notanish",
       "UNREACHABLE": "uzoq vaqtdan beri javob bermayapti",
-      "PURCHASE": "hisob joyida, lekin xaridlar ketma-ket rad etilyapti yoki aniq javobsiz qolyapti"
+      "PURCHASE": "hisob joyida, lekin xaridlar ketma-ket rad etilyapti yoki aniq javobsiz qolyapti",
+      "NO_KEY": "API kaliti yo‘q yoki admin panelda o‘chirilgan",
+      "KEY_INVALID": "paneldagi API kalitini ochib bo‘lmadi yoki u yaroqsiz"
     },
     "supplierTariff": {
       "RESELLER": "Reseller tarifi",

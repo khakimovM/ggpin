@@ -90,6 +90,8 @@ export const AUDIT_SECRET_KEYS = Object.freeze([
   'secretKey',
   'apiKey',
   'apiHash',
+  // a sealed supplier key (D-120): never written to an audit row, hidden should one ever be
+  'envelope',
   'password',
   'passphrase',
   // sessions

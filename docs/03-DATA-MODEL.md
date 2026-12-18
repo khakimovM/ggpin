@@ -27,7 +27,7 @@
   bir xil (DB testi tekshiradi).
 - id — `cuid(2)`; jadval nomlari model nomlari bilan bir xil (`"Wallet"`, `"LedgerEntry"`).
 
-## Modellar (39 ta model, 22 ta enum)
+## Modellar (45 ta model, 22 ta enum)
 
 | Guruh         | Modellar                                                                                                                                           |
 | ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -40,6 +40,7 @@
 | P2P karta     | `TopupCard`, `BankMessage`, `BankMessageText`, `BankMessageOutcome`, `PaymentReview`, `BankFeedCursor`, `BankFeedAccount`, `BankFeedAuthorization` |
 | Promo         | `BonusCode`, `BonusRedemption`, `DiscountTier`, `DiscountCode`                                                                                     |
 | Fragment      | `FragmentSession`, `WalletSnapshot`, `TonTransfer`                                                                                                 |
+| Ta’minotchi   | `SupplierCredential`, `SupplierCredentialCheck` (D-120)                                                                                            |
 | Auth / admin  | `WebSession`, `LoginRequest`, `AdminUser`, `AdminSession`, `AuditLog`, `Broadcast`, `Setting`                                                      |
 
 ## Idempotentlik unique'lari
@@ -930,13 +931,15 @@ Sxema, migratsiya, enum va indeks **o‘zgarmaydi** (D-64 (1)): S9 faqat mavjud 
 
 Yuqoridagi CLI jadvalini to‘ldiradi (`actorType` — matn, DDL yo‘q). Hammasi `after` da operator (OS login — `after.osUser`) va majburiy `reason` bilan. S9 `audit-effects` qadami shu jadvaldagi action'larni o‘qiydi (har birini **o‘z** `targetType` i bilan; boshqa juftlik hech narsa rejalashtirmaydi — `AUDIT_EFFECTS_TARGETS`):
 
-| `action`               | `targetType`  | Kim                                                                  | Izoh                                                                                                                                                                                                                                                                                                                                                                                                |
-| ---------------------- | ------------- | -------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `ORDER_REVIEW_RESOLVE` | `Order`       | CLI, `ADMIN` yoki `SYSTEM` (reconciler)                              | NEEDS_REVIEW dan yagona chiqish (migratsiya 10 `Order_review_audit_check`); reconciler yozganida `actorType = 'SYSTEM'`, `adminAction` alerti yo‘q                                                                                                                                                                                                                                                  |
-| `ORDER_RETRY`          | `Order`       | CLI                                                                  | buyurtmani qo‘lda qayta ishga tushirish (`order:retry`); urinishlar chegarasi shu qatordan keyingi urinishlarni sanaydi                                                                                                                                                                                                                                                                             |
-| `FX_SET`               | `FxRate`      | CLI yoki `ADMIN` (`POST /admin/fx`)                                  | Kursni qo‘lda belgilash                                                                                                                                                                                                                                                                                                                                                                             |
-| `FX_JUMP_LIMIT`        | `FxJumpLimit` | `ADMIN` (OWNER, `POST /admin/fx/jump-limit`)                         | Jonli TON kursining 24 soatlik sakrash chegarasi. `targetId` = shu audit qatorining id’si (sozlama qatorining id’si ham shu), `before = {maxJumpBps}`, `after = {maxJumpBps, previousBps, adminRole, sessionId, otpVerified}`. DB trigger’i (`FxJumpLimit_stamp`) shu audit qatorisiz (id, action, `after.maxJumpBps` teng) sozlama qatorini qabul qilmaydi. `audit-effects` alertni qayta yuboradi |
-| `TON_TX_HINT`          | `TonTransfer` | CLI (faqat ega kanali: `after.actor = {type: 'CLI', role: 'OWNER'}`) | Z6: `CONSUMED_UNMATCHED` transferning tranzaksiyasi haqida eganing ko‘rsatmasi. `targetId` = transfer id, `after = {txHash (64 kichik hex), lt (o‘nlik matn), operator, …}`, `before = {status, seqno}`. Hint hech narsani isbotlamaydi: worker uni zanjirda tekshiradi (docs/06 «5-faza S9», Z6). Worker faqat eganing CLI qatorini hisobga oladi                                                  |
+| `action`               | `targetType`         | Kim                                                                  | Izoh                                                                                                                                                                                                                                                                                                                                                                                                |
+| ---------------------- | -------------------- | -------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ORDER_REVIEW_RESOLVE` | `Order`              | CLI, `ADMIN` yoki `SYSTEM` (reconciler)                              | NEEDS_REVIEW dan yagona chiqish (migratsiya 10 `Order_review_audit_check`); reconciler yozganida `actorType = 'SYSTEM'`, `adminAction` alerti yo‘q                                                                                                                                                                                                                                                  |
+| `ORDER_RETRY`          | `Order`              | CLI                                                                  | buyurtmani qo‘lda qayta ishga tushirish (`order:retry`); urinishlar chegarasi shu qatordan keyingi urinishlarni sanaydi                                                                                                                                                                                                                                                                             |
+| `FX_SET`               | `FxRate`             | CLI yoki `ADMIN` (`POST /admin/fx`)                                  | Kursni qo‘lda belgilash                                                                                                                                                                                                                                                                                                                                                                             |
+| `FX_JUMP_LIMIT`        | `FxJumpLimit`        | `ADMIN` (OWNER, `POST /admin/fx/jump-limit`)                         | Jonli TON kursining 24 soatlik sakrash chegarasi. `targetId` = shu audit qatorining id’si (sozlama qatorining id’si ham shu), `before = {maxJumpBps}`, `after = {maxJumpBps, previousBps, adminRole, sessionId, otpVerified}`. DB trigger’i (`FxJumpLimit_stamp`) shu audit qatorisiz (id, action, `after.maxJumpBps` teng) sozlama qatorini qabul qilmaydi. `audit-effects` alertni qayta yuboradi |
+| `SUPPLIER_KEY_SET`     | `SupplierCredential` | `ADMIN` (OWNER, `POST /admin/suppliers/:supplier/keys`)              | Ta’minotchi API kaliti qo‘shildi yoki almashtirildi (D-120). `targetId` = audit id = zanjir qatori id’si; `after = {supplier, sealDigest, kid, sealId, replacesId, adminRole, sessionId, otpVerified}` — konvert hech qachon. DB trigger’i (`SupplierCredential_guard`) shu audit qatorisiz qatorni qabul qilmaydi                                                                                  |
+| `SUPPLIER_KEY_REVOKE`  | `SupplierCredential` | `ADMIN` (OWNER, `POST /admin/suppliers/:supplier/keys/:id/revoke`)   | Ta’minotchi API kaliti o‘chirildi (D-120). `after = {supplier, revokedId, adminRole, sessionId, otpVerified}`; `revokedId` = qatorning `prevId`                                                                                                                                                                                                                                                     |
+| `TON_TX_HINT`          | `TonTransfer`        | CLI (faqat ega kanali: `after.actor = {type: 'CLI', role: 'OWNER'}`) | Z6: `CONSUMED_UNMATCHED` transferning tranzaksiyasi haqida eganing ko‘rsatmasi. `targetId` = transfer id, `after = {txHash (64 kichik hex), lt (o‘nlik matn), operator, …}`, `before = {status, seqno}`. Hint hech narsani isbotlamaydi: worker uni zanjirda tekshiradi (docs/06 «5-faza S9», Z6). Worker faqat eganing CLI qatorini hisobga oladi                                                  |
 
 Hint'ning natijasi AuditLog'ga qaytib **yozilmaydi** (jadval append-only): u transferning urinishida, `response.ton.hint` da turadi (pastda).
 
@@ -1304,6 +1307,39 @@ Faqat qo‘shimcha: bitta yangi jadval, mavjud qator yoki jadval o‘zgarmaydi.
   `migrate` konteynerida `prisma migrate resolve --rolled-back <migratsiya nomi>`, keyin deploy qayta (`deploy/RELEASE.md` §5).
 - `verify-roles/06-vouchers.sql` ikki funksiya matnini (md5), `Voucher_sealed_check` ni va `codeHash` unikalligini tekshiradi; keyingi migratsiya ularni o‘zgartirsa shu fayl ham yangilanadi.
 - Isbot: `packages/db/test/voucher-guards.e2e.test.ts`, `voucher-delivery.e2e.test.ts`, `packages/db/src/vouchers/voucher-migrations.test.ts`.
+
+### `SupplierCredential`, `SupplierCredentialCheck` — ta’minotchi API kalitlari (migratsiya `20261218120000_supplier_credential`, D-120, faqat qo‘shish)
+
+- **`SupplierCredential`** — har ta’minotchi uchun faqat qo‘shiladigan zanjir (hozir `supplier` = `BUYPIN`). Ustunlar: `id` (= shu
+  tranzaksiyadagi `AuditLog` qatori id’si, FK `RESTRICT`), `supplier`, `kind` (`SET` — kalit kuchga kiradi, `REVOKE` — kalit
+  olinadi), `prevId` (`UNIQUE`, FK o‘ziga, `RESTRICT` — oldingi qator), `SET` uchun `kid` (16 hex), `sealId` (UUID v4, `UNIQUE`),
+  `envelope` (muhrlangan kalit, envelope v1 matni, har doim 961 belgi), `sealDigest` (matnning sha256 hex, `UNIQUE`); `createdAt`
+  (baza soati, shu ta’minotchining eng yangi qatoridan keyin). Indekslar: `(supplier, createdAt)`; qisman unikal
+  `SupplierCredential_chain_start_key` — `(supplier) WHERE prevId IS NULL` (har ta’minotchida zanjirni bitta qator boshlaydi).
+  Zanjir boshi — vorisi yo‘q qator. Konvertni faqat worker ocha oladi (`docs/10`).
+- **Trigger `SupplierCredential_guard`** (`ggpin_supplier_credential_guard()`, `BEFORE INSERT`, `GG001`): (1) o‘z audit qatori shart —
+  o‘sha id, `actorType = 'ADMIN'`, `action` = `SUPPLIER_KEY_SET`/`SUPPLIER_KEY_REVOKE` (kind bo‘yicha), `targetType = 'SupplierCredential'`, `targetId` = id,
+  `after.supplier` teng, `SET` da `after.sealDigest` va `after.replacesId` (kalit bo‘lishi shart; `null` — birinchi qator) = `prevId`, `REVOKE` da `after.revokedId` = `prevId`; (2) `prevId` — shu ta’minotchi
+  zanjirining hozirgi boshi (`NULL` — faqat zanjir hali yo‘q bo‘lsa); `REVOKE` faqat `SET` boshdan keyin; (3) `SET` konverti — JSON
+  obyekt, aynan 7 kalit, `v = 1`, `alg`, `kid` va `sealId` ustunlarga teng, `epk`/`iv`/`ct` kanonik base64url shaklida (65 va 536 bayt: oxirgi belgi alifboda 4 ga karrali — `[AEIMQUYcgkosw048]`; `epk` 0x04 bilan boshlanadi), sha256 i
+  `sealDigest` ga teng (baza o‘zi hisoblaydi); (4) `createdAt` ni baza qo‘yadi. Ikki parallel yozuvchi: `prevId` va zanjir boshi
+  unikalligi ikkinchisini to‘xtatadi (API’da `409 SUPPLIER_KEY_CHANGED`).
+- **`SupplierCredentialCheck`** — worker qo‘llagan kalit haqida xulosa: `supplier`, `source` (`PANEL` — `credentialId` bor, `FILE` —
+  `credentialId` yo‘q), `credentialId` (FK, `RESTRICT`; trigger: shu ta’minotchining `SET` qatori), `status` (`OK`, `REJECTED`,
+  `DECRYPT_FAILED`, `INVALID`, `UNREACHABLE`, `DRY_RUN`), `last4` (worker ochgandan keyin hisoblaydi; `DECRYPT_FAILED`/`INVALID` da
+  `NULL`, boshqasida aynan 4 ta ko‘rinadigan ASCII belgi), `createdAt` — tekshiruv vaqti (baza soati; trigger `SupplierCredentialCheck_guard`; API’da `worker.checkedAt`). Indekslar:
+  `(supplier, createdAt)`, `credentialId`.
+- **CHECK’lar:** `SupplierCredential_supplier_check` (`BUYPIN`); `SupplierCredential_kind_check` — `SET` da to‘rtala muhr ustuni
+  shaklida (konvert 961 belgi), `REVOKE` da hammasi `NULL` va `prevId` bor, boshqa `kind` yo‘q (`NULL` ustun CHECK’dan o‘tmaydi —
+  `COALESCE(…, false)`); `SupplierCredentialCheck_values_check` — yuqoridagi ro‘yxatlar va juftliklar.
+- **O‘zgarmas:** ikkala jadvalda `UPDATE` va `DELETE` hamma uchun rad (`*_append_only`, `ggpin_forbid_mutation`). O‘chirish — yangi
+  `REVOKE` qatori.
+- **Huquqlar:** `ggpin_api` — `SupplierCredential` ga `SELECT, INSERT`, `SupplierCredentialCheck` ga `SELECT`; `ggpin_fulfillment` —
+  `SupplierCredential` ga `SELECT`, `SupplierCredentialCheck` ga `SELECT, INSERT`; `ggpin_bankfeed` — yo‘q. API konvertni yozadi, lekin
+  ocha olmaydi (yopiq kalit faqat worker’da); o‘qishlarda u konvert ustunini tanlamaydi.
+- `verify-roles/07-supplier-keys.sql` ikki funksiya matnini (md5), uchta CHECK ni (md5), to‘rtta trigger turini va unikal indekslarni
+  tekshiradi; keyingi migratsiya ularni o‘zgartirsa shu fayl ham yangilanadi.
+- Isbot: `packages/db/test/supplier-credential.e2e.test.ts`, `supplier-credential-roles.e2e.test.ts`.
 
 ### `Banner` — do‘kon bannerlari (migratsiya `20261214100000_banner`, faqat qo‘shish)
 

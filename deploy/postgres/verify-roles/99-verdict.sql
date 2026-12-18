@@ -1,4 +1,4 @@
--- verify-roles verdict: sums the six parts of this session (01-06). A part that did not run (or
+-- verify-roles verdict: sums the seven parts of this session (01-07). A part that did not run (or
 -- ran twice) is itself a failure, so a partial run can never print OK.
 DO $verify$
 DECLARE
@@ -6,8 +6,8 @@ DECLARE
   checks int := COALESCE(NULLIF(pg_catalog.current_setting('ggpin.verify_roles_checks', true), ''), '0')::int;
   ran text := COALESCE(pg_catalog.current_setting('ggpin.verify_roles_parts', true), '');
 BEGIN
-  IF ran <> '123456' THEN
-    RAISE EXCEPTION 'verify-roles: incomplete run (parts %, expected 123456)', ran;
+  IF ran <> '1234567' THEN
+    RAISE EXCEPTION 'verify-roles: incomplete run (parts %, expected 1234567)', ran;
   END IF;
   IF fails > 0 THEN
     RAISE EXCEPTION 'verify-roles: % problem(s) found (% checks)', fails, checks;

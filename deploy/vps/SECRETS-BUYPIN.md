@@ -11,7 +11,9 @@
   `BUYPIN_MODE=off` da u ochilmaydi ham.
 - **Tartib buzilsa do‘kon to‘xtaydi** (Stars va Premium ham shu worker’da). Ikki holat:
   - `BUYPIN_API_KEY_SOURCE` bor, fayl yo‘q — konteyner yaratilmaydi;
-  - `BUYPIN_MODE` `off` emas, kalit yo‘q yoki yaroqsiz — worker boot’da to‘xtaydi.
+  - `BUYPIN_MODE` `off` emas, kalit yo‘q yoki yaroqsiz — worker boot’da to‘xtaydi. **Istisno (D-120, S4 relizidan):** panel kalitlari
+    ishlatilayotgan bo‘lsa (7-bo‘lim) panel kaliti yo‘q, o‘chirilgan yoki ochilmagani worker’ni to‘xtatmaydi — faqat o‘yinlar `NO_KEY` /
+    `KEY_INVALID` sababi bilan to‘xtaydi va alert keladi; Stars/Premium ishlayveradi. Bu qoida faqat server fayli uchun.
 
   Shuning uchun yoqishda: avval fayl, keyin yo‘l, oxirida rejim. O‘chirishda teskarisi.
 
@@ -21,8 +23,10 @@ Hamma blok **bitta** shell sessiyasida. Avval:
 C="sudo docker compose -p ggpin --env-file /etc/ggpin/compose.env"
 E="sudo bash /opt/ggpin/vps/env-set.sh"
 K="$C -f /opt/ggpin/compose.prod.yml -f /opt/ggpin/vps/compose.keytool.yml"
-N=/etc/ggpin/secrets/.buypin_api_key.next
-L=/etc/ggpin/secrets/buypin_api_key
+# Nomlar noyob: seal runbook’i (SECRETS-SUPPLIER-SEAL.md) SEAL_NEXT/SEAL_LIVE ishlatadi, shuning uchun bitta sessiyada
+# ikkalasi bajarilsa ham bu yo‘llar boshqa faylni ko‘rsatmaydi. Har mv/shred oldidan yo‘l yana literal tekshiriladi.
+BP_NEXT=/etc/ggpin/secrets/.buypin_api_key.next
+BP_LIVE=/etc/ggpin/secrets/buypin_api_key
 # Sir bo‘lmagan bitta sozlamani yozadi: setv <fayl> <NOM> <qiymat>. Yozilmasa xato qaytaradi va && zanjiri to‘xtaydi.
 setv() {
   local rc=0
@@ -59,22 +63,24 @@ Taxminan yarim daqiqa. `ME HTTP 200` chiqmasa kalit joyiga qo‘yilmaydi. Fayl y
 papka yaratib qo‘yardi.
 
 ```bash
-if ! sudo test -f "$N" || ! sudo test -s "$N"; then echo "STOP: vaqtinchalik fayl yo‘q — 2-bo‘limdan boshlang" >&2
-elif sudo test -d "$L"; then echo "STOP: $L papka — qo‘lda tekshiring" >&2
+if ! { [ "$BP_NEXT" = /etc/ggpin/secrets/.buypin_api_key.next ] || { echo "STOP: BP_NEXT noto‘g‘ri — 1-bo‘limni qayta bajaring" >&2; false; } && [ "$BP_LIVE" = /etc/ggpin/secrets/buypin_api_key ] || { echo "STOP: BP_LIVE noto‘g‘ri — 1-bo‘limni qayta bajaring" >&2; false; }; }; then :
+elif ! sudo test -f "$BP_NEXT" || ! sudo test -s "$BP_NEXT"; then echo "STOP: vaqtinchalik fayl yo‘q — 2-bo‘limdan boshlang" >&2
+elif sudo test -d "$BP_LIVE"; then echo "STOP: $BP_LIVE papka — qo‘lda tekshiring" >&2
 else
-  out=$($K run --rm --no-deps -T --name ggpin-keytool -v "$N:/run/ggpin-buypin/key:ro" \
+  out=$($K run --rm --no-deps -T --name ggpin-keytool -v "$BP_NEXT:/run/ggpin-buypin/key:ro" \
     -e BUYPIN_API_KEY_FILE=/run/ggpin-buypin/key worker node dist/cli/buypin-record.js --out /tmp/buypin-record-check.json 2>&1)
   printf '%s\n' "$out" | grep '^buypin-record:'
-  if printf '%s\n' "$out" | grep -qE '^buypin-record: ME +HTTP 200$'; then sudo mv -fT "$N" "$L" && echo "kalit joyida"
-  else sudo rm -f "$N"; echo "STOP: kalit qabul qilinmadi, hech narsa o‘zgarmadi" >&2; fi
+  if printf '%s\n' "$out" | grep -qE '^buypin-record: ME +HTTP 200$'; then sudo mv -fT "$BP_NEXT" "$BP_LIVE" && echo "kalit joyida"
+  else sudo rm -f "$BP_NEXT"; echo "STOP: kalit qabul qilinmadi, hech narsa o‘zgarmadi" >&2; fi
 fi
-sudo stat -c '%n %a %u:%g' "$L"      # 400 10003:10003
+sudo stat -c '%n %a %u:%g' "$BP_LIVE"      # 400 10003:10003
 ```
 
 Birinchi marta yozilganda yo‘l ham qo‘shiladi (bu kalit emas, faqat fayl manzili). Fayl **bor** bo‘lgandagina:
 
 ```bash
-sudo test -f "$L" && sudo test -s "$L" && setv compose.env BUYPIN_API_KEY_SOURCE "$L"
+[ "$BP_LIVE" = /etc/ggpin/secrets/buypin_api_key ] || { echo "STOP: BP_LIVE noto‘g‘ri — 1-bo‘limni qayta bajaring" >&2; false; } && sudo test -f "$BP_LIVE" && sudo test -s "$BP_LIVE" \
+  && setv compose.env BUYPIN_API_KEY_SOURCE "$BP_LIVE"
 ```
 
 ## 4. `readonly` rejimi (hech narsa sotilmaydi)
@@ -131,5 +137,36 @@ setv worker.env BUYPIN_MODE off && $E /etc/ggpin/compose.env BUYPIN_API_KEY_SOUR
 Faqat `(healthy)` chiqqandan keyin (aks holda faylni o‘chirmang), so‘ng kalit kabinetda bekor qilinadi:
 
 ```bash
-sudo shred -u "$L"
+[ "$BP_LIVE" = /etc/ggpin/secrets/buypin_api_key ] || { echo "STOP: BP_LIVE noto‘g‘ri — 1-bo‘limni qayta bajaring" >&2; false; } && sudo shred -u "$BP_LIVE"
 ```
+
+## 7. Panel orqali (D-120)
+
+Seal kaliti yoqilgandan keyin ([SECRETS-SUPPLIER-SEAL.md](SECRETS-SUPPLIER-SEAL.md) 3-bo‘lim) BuyPin kaliti server faylisiz, admin
+panelda boshqariladi. `BUYPIN_MODE` (off/readonly/live) va 5-bo‘limdagi sozlamalar avvalgidek `worker.env` da qoladi.
+
+- **Qo‘shish yoki almashtirish:** panel → «Ta’minotchilar» → BuyPin → «Kalit qo‘shish» («Almashtirish»). Kalitni BuyPin kabinetidan
+  to‘g‘ridan-to‘g‘ri maydonga joylang (toza brauzer, kengaytmalarsiz), sabab yozing, Telegram’ga kelgan kodni kiriting. Botdagi 8 belgi
+  paneldagi belgilar bilan bir xil bo‘lishi shart, aks holda kodni kiritmang. Yangi kalit **darhol** kuchga kiradi, worker uni restartsiz
+  ≤ 60 s ichida ishlata boshlaydi. Kuting: worker tekshiruvi `OK`, oxirgi 4 belgi kabinetdagi kalitniki. `REJECTED` chiqsa o‘yin sotuvi
+  to‘xtagan — to‘g‘ri kalitni qayta kiriting. Almashtirishdan keyin eski kalitni kabinetda bekor qiling.
+- **O‘chirish:** «O‘chirish» → sabab → kod. O‘yin sotuvi darhol to‘xtaydi (buyurtmalar HELD), Stars va Premium ishlaydi. Panel qatori
+  bir marta paydo bo‘lgach, o‘chirilgan kalit o‘rniga server faylidagi kalit **ishlatilmaydi**; sotuvni qaytarish — panelda yangi kalit.
+- **Fayl kaliti (ega qarori Q4):** panelning birinchi kaliti `OK` bo‘lgach server fayli kerak emas — nusxa qancha kam bo‘lsa, shuncha
+  xavfsiz. Tartib (fayl oxirida o‘chiriladi):
+
+  ```bash
+  $E /etc/ggpin/compose.env BUYPIN_API_KEY_SOURCE --unset && $C up -d --force-recreate --no-deps worker && sleep 60 && $C ps worker
+  ```
+
+  Faqat `(healthy)` chiqqandan va panelda tekshiruv yana `OK` (manba — panel) bo‘lgandan keyin:
+
+  ```bash
+  [ "$BP_LIVE" = /etc/ggpin/secrets/buypin_api_key ] || { echo "STOP: BP_LIVE noto‘g‘ri — 1-bo‘limni qayta bajaring" >&2; false; } && sudo shred -u "$BP_LIVE"
+  ```
+
+  **`live` rejimida (S6 eslatmasi):** hozirgi `preflight.sh` `BUYPIN_MODE` `off` emas, fayl kaliti yo‘q bo‘lsa FAIL beradi. Fayl kaliti
+  o‘chirilishidan oldin S6 relizi preflight’ni «panel kaliti `OK` — fayl shart emas» holatiga o‘rgatishi kerak; ungacha bu qadamni
+  `live` da bajarmang.
+
+- **Kalit sizgan bo‘lsa:** birinchi ish — BuyPin kabinetida bekor qilish, keyin panelda yangi kalit.

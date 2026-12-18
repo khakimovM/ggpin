@@ -1566,10 +1566,13 @@ tanasida:
 | 400    | `VALIDATION_ERROR`, `fields[{ path: "imageSha256", code: "MEDIA_NOT_FOUND" }]`         | rassilka rasmi (`imageSha256`) yuklangan rasm emas (D-106)                                                                                       |
 | 400    | `VALIDATION_ERROR`, `fields[{ path: "imageSha256", code: "MEDIA_NOT_FOUND" }]`         | banner rasmi (`imageSha256`) yuklangan rasm emas («Bannerlar»)                                                                                   |
 | 400    | `VALIDATION_ERROR`, `fields[{ path: "banner", code: "BANNER_LIMIT" }]`                 | allaqachon 20 ta banner bor (faol va nofaol), yangisi qo‘shilmaydi («Bannerlar»)                                                                 |
+| 400    | `VALIDATION_ERROR`, `fields[{ path: "envelope.kid", code: "SEAL_KEY_MISMATCH" }]`      | ta’minotchi kaliti konverti biriktirilgan seal kalitiga muhrlanmagan yoki funksiya o‘chiq (D-120)                                                |
+| 400    | `VALIDATION_ERROR`, `fields[{ path: "envelope.sealId", code: "SEAL_REPLAYED" }]`       | shu `sealId` yoki shu konvert avval yozilgan — eski konvertni qayta qo‘yish (D-120)                                                              |
 | 404    | `NOT_FOUND`                                                                            | ruxsatsiz (yuqoridagi barcha holatlar) yoki resurs yo‘q                                                                                          |
 | 409    | `IDEMPOTENCY_CONFLICT`                                                                 | o‘sha `Idempotency-Key`, boshqa body; yoki kalit `POST /admin/write-keys/void` bilan bekor qilingan                                              |
 | 409    | `ORDER_STATE_CONFLICT`                                                                 | buyurtma amal kutgan holatda emas (masalan cancel paytida `PROCESSING` ga o‘tib bo‘lgan); hech narsa yozilmaydi                                  |
 | 409    | `CATALOG_CHANGED`                                                                      | `packages` hozirgi formula paketlariga aynan mos emas (boshqa admin o‘zgartirgan); hech narsa yozilmaydi, kod ketmaydi                           |
+| 409    | `SUPPLIER_KEY_CHANGED`                                                                 | ta’minotchi kalitlari zanjirining boshi admin ko‘rgani emas (boshqa yozuv yutdi); hech narsa yozilmaydi, yangi kod kerak (D-120)                 |
 | 422    | `CODE_INVALID` + `details.attemptsLeft`                                                | kod noto‘g‘ri yoki boshqa binding uchun chiqarilgan (ikkalasi bir xil javob — oracle yo‘q)                                                       |
 | 422    | `CODE_EXPIRED`                                                                         | challenge noma’lum, muddati o‘tgan yoki ishlatilgan; login’da — fayldagi «Auth» qoidasi                                                          |
 | 429    | `RATE_LIMITED` + `Retry-After`                                                         | throttler; kunlik kod limiti                                                                                                                     |
@@ -1662,6 +1665,8 @@ bilan; har maydon binding’ga kiradi:
 | `cards.limit`                                               | `targetId` (karta), `receiveLimitTiyin`, `monthlyLimitTiyin?`                                                                                                                                                                                 |
 | `fx.set`                                                    | `pair` (`USDT_UZS` \| `TON_USDT`) va `rate` — ikkalasi bog‘lanadi                                                                                                                                                                             |
 | `fx.jumpLimit`                                              | `maxJumpBps`; server bayrog‘i — amaldagi chegara; oshirmasa `OTP_NOT_REQUIRED`                                                                                                                                                                |
+| `suppliers.keySet`                                          | `supplier`, `sealDigest`, `replacesId` (`null` — hali qator yo‘q); server bayrog‘i — bosh qator (D-120)                                                                                                                                       |
+| `suppliers.keyRevoke`                                       | `supplier`, `credentialId` (amaldagi bosh `SET` qatori); server bayrog‘i — bosh qator (D-120)                                                                                                                                                 |
 | `admins.create`                                             | `telegramId`, `name`, `role` (`OPERATOR` \| `SUPPORT`)                                                                                                                                                                                        |
 | `admins.update`                                             | `targetId` va o‘zgaradigan har maydon (`name?`, `role?`, `isActive?`; kamida bittasi)                                                                                                                                                         |
 | `admins.sessionsRevoke`, `sessions.revoke`                  | `targetId`                                                                                                                                                                                                                                    |
@@ -2073,6 +2078,82 @@ sizeBytes, url`). `mime` — `"image/png" | "image/jpeg" | "image/webp"`; `url` 
   `400`. Amaldagidan OSHIRISH doim kod talab qiladi (`fx.jumpLimit`; kod yangi va amaldagi chegaraga bog‘lanadi, orada chegara
   o‘zgarsa — `422 CODE_INVALID`); pasaytirishga sabab yetadi. Amaldagi qiymatning o‘zi — hech narsa yozilmaydi
   (`applied: false`, `auditId: null`). Worker uni keyingi sync’da o‘qiydi. `USDT_UZS` (10%) o‘zgartirilmaydi. `FX_JUMP_LIMIT`.
+
+### Ta’minotchi kalitlari (OWNER, D-120)
+
+Ega ta’minotchining API kalitini (hozir faqat BuyPin, `supplier` = `BUYPIN`) paneldan qo‘shadi, almashtiradi va o‘chiradi.
+Kalit **faqat brauzerda** muhrlanadi (envelope v1: ECDH P-256 + HKDF-SHA-256 + AES-256-GCM, worker’ning kodga
+biriktirilgan ochiq kalitiga — `packages/shared/src/suppliers/seal-public-key.ts`); API va DB uni hech qachon ocha olmaydi,
+ochiq matn API’ga, DB’ga, logga va `AuditLog` ga tushmaydi. Konvert hech qaysi javobda qaytmaydi.
+
+| Metod | Yo‘l                                         | Rol   | So‘rov → javob                                                                                                                                                                                                                                              |
+| ----- | -------------------------------------------- | ----- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| GET   | `/admin/suppliers/keys`                      | OWNER | → `{ seal: { kid, fingerprint } \| null, items: [{ supplier, name, state: "ACTIVE" \| "REVOKED" \| "NONE", head: { id, kind, createdAt, createdBy: { id, name }, reason } \| null, worker: { source, credentialId, status, last4, checkedAt } \| null }] }` |
+| GET   | `/admin/suppliers/:supplier/keys/history`    | OWNER | `?page&limit` (`limit` ≤ 100) → `[{ id, kind, prevId, kid, sealDigest, createdAt, createdBy: { id, name }, reason }]` (yangisi birinchi)                                                                                                                    |
+| POST  | `/admin/suppliers/:supplier/keys`            | OWNER | `{ envelope, replacesId, reason, otp }` → `{ key: { id, supplier, createdAt }, auditId, applied }`                                                                                                                                                          |
+| POST  | `/admin/suppliers/:supplier/keys/:id/revoke` | OWNER | `{ reason, otp }` → `{ supplier, revokedId, auditId, applied }`                                                                                                                                                                                             |
+
+- **Faqat OWNER** (ega qarori Q5): OPERATOR va SUPPORT uchun to‘rttala yo‘l `404`. Noma’lum `:supplier` ham `404`. Sog‘liq holatini
+  OPERATOR `GET /admin/infra/adapters` da ko‘radi.
+- **`seal`** — biriktirilgan ochiq kalit: `kid` = SPKI DER sha256 ining birinchi 16 hex belgisi, `fingerprint` — to‘liq sha256
+  (`openssl pkey -pubout -outform DER | sha256sum` chiqaradigan qiymat). `null` — kalit juftligi hali yaratilmagan, funksiya o‘chiq:
+  SPA muhrlamaydi, POST har konvertni `SEAL_KEY_MISMATCH` bilan rad etadi, worker fayl kalitida ishlaydi. SPA ochiq kalitni API’dan
+  olmaydi (u bundle’da); `seal.kid` faqat solishtirish uchun — mos kelmasa SPA ogohlantiradi va muhrlamaydi.
+- **`state`**: `ACTIVE` — zanjir boshi `SET`; `REVOKED` — boshi `REVOKE`; `NONE` — panel qatori hech qachon bo‘lmagan (worker
+  `BUYPIN_API_KEY_FILE` dagi kalitni ishlatadi). Panel qatori bir marta paydo bo‘lgach, panel boshqaradi: `REVOKE` dan keyin fayl
+  kalitiga **qaytilmaydi**.
+- **`worker`** — worker’ning eng yangi tekshiruvi (`SupplierCredentialCheck`): `source` (`PANEL` \| `FILE`), `credentialId` (worker
+  qo‘llagan panel qatori; fayl uchun `null`; `head.id` ga teng bo‘lsa — yangi kalit qo‘llangan), `status` (`OK` — ta’minotchi qabul
+  qildi, `REJECTED` — 401/403, `DECRYPT_FAILED` — konvert ochilmadi, `INVALID` — ochildi, lekin kalit emas yoki boshqa sirga teng,
+  `UNREACHABLE` — javob yo‘q, `DRY_RUN` — qo‘llandi, so‘rov yuborilmadi), `last4` — kalitning oxirgi 4 belgisi, **worker** ochgandan
+  keyin yozadi (brauzer emas; `DECRYPT_FAILED`/`INVALID` da `null`). Worker bosh qatorni ≤ 60 s ichida o‘qiydi.
+- **`envelope`** (`SupplierKeyEnvelopeSchema`, qat’iy): `{ v: 1, alg: "ECDH-P256+HKDF-SHA256+A256GCM", kid, sealId, epk, iv, ct }`.
+  `kid` — 16 hex; `sealId` — brauzer har muhrlashda yaratadigan UUID v4; `epk` — 65 baytli siqilmagan P-256 nuqta (`0x04…`), `iv` —
+  12 bayt, `ct` — 536 bayt (520 baytli to‘ldirilgan ochiq matn + 16 baytli teg; kalit uzunligi ko‘rinmaydi), uchalasi kanonik base64url
+  (to‘ldirishsiz). AAD va HKDF `info` = `"ggpin/supplier-key/v1|" + supplier + "|" + kid + "|" + sealId`: konvertni boshqa ta’minotchiga
+  yoki boshqa `sealId` ga ko‘chirib bo‘lmaydi. Server konvertni o‘zgarmas tartibdagi JSON matn sifatida saqlaydi (`supplierEnvelopeText`,
+  har doim 961 belgi); `sealDigest` = shu matnning sha256 (hex) — konvertning ochiq nomi (audit, OTP xabari).
+- **POST keys** (qo‘shish yoki almashtirish): `replacesId` — admin ko‘rgan bosh qator (`null` — hali qator yo‘q). Har doim kod
+  (`suppliers.keySet`, `ALWAYS`), `Idempotency-Key` majburiy. Bitta tranzaksiyada: ta’minotchi bo‘yicha advisory lock, bosh qator
+  tekshiruvi, `AuditLog` (`SUPPLIER_KEY_SET`) + `SupplierCredential(SET)` qatori (id = audit id). Yangi kalit **darhol** kuchga
+  kiradi (ega qarori Q1): eski kalit boshqa ishlatilmaydi, ta’minotchi yangisini rad etsa o‘yin sotuvi to‘xtaydi va alert keladi.
+  Commit’dan keyin `adminAction` alerti.
+- **Tekshiruv tartibi (POST keys va revoke):** (1) body va konvert sxemasi, `envelope.kid` → `400`; (2) ta’minotchi lock’i ostida bosh
+  qator: `replacesId` (revoke’da `:id`) hozirgi bosh emas → `409 SUPPLIER_KEY_CHANGED` — OTP hali tekshirilmagan, kod urinishi
+  **sarflanmaydi**, kod ham yonmaydi; (3) OTP: kod shu boshda boshqa `sealDigest` (revoke’da boshqa `credentialId`) uchun
+  chiqarilgan → `422 CODE_INVALID` (urinish sanaladi); (4) audit + zanjir qatori. Shu tartib tufayli parallel ikki admin orasida
+  yutqazgani kodini behuda yo‘qotmaydi.
+- **POST revoke**: `:id` — amaldagi bosh `SET` qatori. Har doim kod (`suppliers.keyRevoke`, `ALWAYS`). `AuditLog`
+  (`SUPPLIER_KEY_REVOKE`) + `SupplierCredential(REVOKE)`. Worker keyingi o‘qishda kalitni tashlaydi, o‘yin buyurtmalari HELD
+  (`NO_ADAPTER`) bo‘ladi, Stars/Premium ishlashda davom etadi. `:id` allaqachon `REVOKE` bilan yopilgan bo‘lsa (u bosh qatorning
+  oldingisi) — hech narsa yozilmaydi: `applied: false`, `auditId: null`. Bu no-op holatni o‘zgartirmaydi, shuning uchun **OTP talab
+  qilinmaydi va tekshirilmaydi** (`otp` berilgan bo‘lsa ham urinish sarflanmaydi).
+- **Parallel bir xil konvert** (bitta konvert ikki marta yuborilgan, ikkalasi bir boshni ko‘rgan): yutganidan boshqasi `409
+SUPPLIER_KEY_CHANGED` yoki `400 SEAL_REPLAYED` oladi — qaysi unikallik avval ishlashiga bog‘liq, ikkalasi ham to‘g‘ri; hech narsa
+  ikki marta yozilmaydi. Bir xil `Idempotency-Key` bilan qayta yuborish esa birinchi javobning replay’i.
+- **Seal kaliti muammosi worker’ni hech qachon to‘xtatmaydi.** Seal fayli yo‘q, o‘qilmaydi, P-256 emas yoki kodga yozilgan
+  `fingerprint` ga mos emas — worker ishlayveradi: panel qatori ochilmaydi (`worker.status = DECRYPT_FAILED`), BuyPin
+  `supplierAdapterDown` sababi `KEY_INVALID` (panel qatori `REVOKE` yoki zanjir boshida kalit yo‘q — `NO_KEY`), egaga alert. Stars,
+  Premium va TON to‘lovlari ishlayveradi. Panel qatori yo‘q (`state = NONE`) bo‘lsa worker fayl kalitida qoladi.
+- **Xato matnida konvert yo‘q.** `SupplierCredential` ga yozishdagi Postgres xatolari (CHECK’ning `DETAIL: Failing row contains (…)`
+  qatori butun qatorni, ya’ni konvertni o‘z ichiga oladi) API logiga ham, javobga ham xom holda chiqmaydi: S3 ularni yuqoridagi
+  kodlarga xaritalaydi va logga faqat constraint nomi, `SQLSTATE` va qator id’sini yozadi; worker (S4) ham zanjirni o‘qishdagi
+  xatoni konvertsiz loglaydi.
+- **Kod binding’i** (`POST /admin/confirmations`): `suppliers.keySet` — `supplier`, `sealDigest`, `replacesId`; `suppliers.keyRevoke`
+  — `supplier`, `credentialId`. Server bayrog‘i — kod chiqarilgan paytdagi bosh qator (`supplierKeyHead:<id>` yoki
+  `supplierKeyHead:none`): orada zanjir o‘zgarsa — `409 SUPPLIER_KEY_CHANGED` (kod tekshirilmaydi, yangi kod kerak); bir xil boshda
+  kod boshqa konvert uchun berilgan bo‘lsa — `422 CODE_INVALID`. Bot xabarida ta’minotchi nomi, amal va `sealDigest` ning birinchi 8 hex belgisi; panel ham shu 8 belgini kod maydoni yonida
+  ko‘rsatadi.
+- **Xatolar:** konvert shakli — `400 VALIDATION_ERROR` (`fields[{ path: "envelope.<maydon>", code }]`, Zod kodi); `envelope.kid`
+  biriktirilgan kalitniki emas (yoki `seal` = `null`) — `400`, `fields[{ path: "envelope.kid", code: "SEAL_KEY_MISMATCH" }]`;
+  shu `sealId` yoki shu konvert (`sealDigest`) avval yozilgan — `400`, `fields[{ path: "envelope.sealId", code: "SEAL_REPLAYED" }]`;
+  `replacesId` (yoki revoke’da `:id`) hozirgi bosh qator emas, yoki parallel yozuv yutdi — `409 SUPPLIER_KEY_CHANGED` (hech narsa
+  yozilmaydi; sahifani yangilab, yangi kod bilan qaytadan); `reason` yo‘q — `400`; OTP — standart kodlar (`OTP_REQUIRED`,
+  `CODE_INVALID`, …); ruxsatsiz yoki noma’lum ta’minotchi — `404`.
+- **Audit:** `targetType: "SupplierCredential"`, `targetId` = qator id’si = audit id’si. `SET`: `after = { supplier, sealDigest, kid,
+sealId, replacesId, adminRole, sessionId, otpVerified }`; `REVOKE`: `after = { supplier, revokedId, adminRole, sessionId,
+otpVerified }`. Konvert audit’ga hech qachon yozilmaydi (`envelope` kaliti audit redaksiyasida ham yashirin). DB trigger’i shu audit
+  qatorisiz (id, action, `actorType = ADMIN`, `after.supplier`; `SET` da `after.sealDigest` va `after.replacesId` = qatorning `prevId`, `REVOKE` da `after.revokedId` teng) zanjir qatorini qabul qilmaydi.
 
 ### Infra (OWNER, OPERATOR o‘qiydi; LOYIHA — 5-bosqich ma’lumoti)
 

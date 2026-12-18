@@ -50,6 +50,9 @@ DECLARE
     'Quote|SIU|-|-',
     'Setting|S|S|-',
     'Sku|SI|S|-',
+    -- D-120: the panel appends supplier key rows, the worker reads them and records its checks.
+    'SupplierCredential|SI|S|-',
+    'SupplierCredentialCheck|S|SI|-',
     'TonTransfer|S|SIU|-',
     'TopupCard|SIU|-|S',
     'User|SIU|-|-',

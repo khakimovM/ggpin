@@ -72,6 +72,11 @@ DECLARE
     'Quote|Quote_discount_guard|ggpin_quote_discount_guard',
     'TonTransfer|TonTransfer_guard|ggpin_ton_transfer_guard',
     'TonTransfer|TonTransfer_no_delete|ggpin_forbid_delete_guard',
+    -- Migration supplier_credential (D-120); part 7 checks their bodies and tgtype.
+    'SupplierCredential|SupplierCredential_append_only|ggpin_forbid_mutation',
+    'SupplierCredential|SupplierCredential_guard|ggpin_supplier_credential_guard',
+    'SupplierCredentialCheck|SupplierCredentialCheck_append_only|ggpin_forbid_mutation',
+    'SupplierCredentialCheck|SupplierCredentialCheck_guard|ggpin_supplier_credential_check_guard',
     'TopupCard|TopupCard_identity_immutable|ggpin_topup_card_identity_guard',
     'User|User_referrer_write_once|ggpin_user_referrer_guard',
     'Voucher|Voucher_guard|ggpin_voucher_guard',

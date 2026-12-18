@@ -1117,8 +1117,9 @@ model AuditLog {
   ip         String?
   createdAt  DateTime @default(now())
 
-  paymentReviews PaymentReview[]
-  fxJumpLimit    FxJumpLimit?
+  paymentReviews     PaymentReview[]
+  fxJumpLimit        FxJumpLimit?
+  supplierCredential SupplierCredential?
 
   @@index([targetType, targetId])
   @@index([createdAt])
@@ -1197,4 +1198,45 @@ model Setting {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
   updatedBy String?
+}
+
+// D-120: a supplier API key the owner adds, replaces or revokes in the admin panel (migration
+// 20261218120000_supplier_credential, docs/03). Append-only chain per supplier: each row names the
+// row it follows (prevId, unique: the chain never forks); the row without a successor is in force.
+// SET carries the sealed key (envelope v1, only the worker can open it), REVOKE takes the key out.
+// "id" is the AuditLog row of the same transaction; triggers hold the row to that audit row, to the
+// head of the chain and to its own envelope. No runtime role may UPDATE or DELETE a row.
+model SupplierCredential {
+  id         String                    @id
+  supplier   String // BUYPIN
+  kind       String // SET | REVOKE
+  prevId     String?                   @unique
+  kid        String?
+  sealId     String?                   @unique
+  envelope   String?
+  sealDigest String?                   @unique
+  createdAt  DateTime                  @default(now())
+  audit      AuditLog                  @relation(fields: [id], references: [id], onDelete: Restrict)
+  prev       SupplierCredential?       @relation("SupplierCredentialChain", fields: [prevId], references: [id], onDelete: Restrict)
+  next       SupplierCredential?       @relation("SupplierCredentialChain")
+  checks     SupplierCredentialCheck[]
+
+  @@index([supplier, createdAt])
+}
+
+// D-120: what the worker found when it applied a supplier key (its own key source, the panel row it
+// opened, the supplier's answer and the key's last 4 characters). Append-only; the newest row of a
+// supplier is the panel's "worker" line.
+model SupplierCredentialCheck {
+  id           String              @id @default(cuid(2))
+  supplier     String // BUYPIN
+  source       String // PANEL | FILE
+  credentialId String?
+  credential   SupplierCredential? @relation(fields: [credentialId], references: [id], onDelete: Restrict)
+  status       String // OK | REJECTED | DECRYPT_FAILED | INVALID | UNREACHABLE | DRY_RUN
+  last4        String?
+  createdAt    DateTime            @default(now()) // the check time, stamped by the DB clock
+
+  @@index([supplier, createdAt])
+  @@index([credentialId])
 }

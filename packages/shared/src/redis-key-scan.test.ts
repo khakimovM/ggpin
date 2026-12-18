@@ -113,6 +113,9 @@ const NOT_REDIS: Readonly<Record<string, Readonly<Record<string, readonly string
     'packages/shared/src/pricing/live-sources.ts': ['live:*'],
     'packages/shared/src/pricing/price-sources.ts': ['derived:*'],
   },
+  'server flag of an OTP binding (the chain head the code was issued for, D-120)': {
+    'packages/shared/src/suppliers/supplier-key-confirm.ts': ['supplierKeyHead:?'],
+  },
   'evidence reference in an audit row': {
     'packages/shared/src/orders/restore-evidence.ts': ['fragment:?', 'ton:?'],
   },

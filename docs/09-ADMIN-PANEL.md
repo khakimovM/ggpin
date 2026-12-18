@@ -247,5 +247,10 @@ order:deliver-after-restore <orderId> (--ton-tx <hash> | --fragment-ref <ref>) -
 ## Xavfsizlik eslatmalari
 
 - Admin API alohida guard va rate limit; CORS faqat admin domeni; cookie `SameSite=Strict`.
-- Ta'minotchi kalitlari, mnemonic, cookie'lar admin panelda **hech qachon** ko‘rsatilmaydi va
-  tahrirlanmaydi (faqat holat). Ularni almashtirish — server env orqali (devops).
+- Mnemonic, Fragment cookie'lari va boshqa sirlar admin panelda **hech qachon** ko‘rsatilmaydi va
+  tahrirlanmaydi (faqat holat); ularni almashtirish — server orqali (devops).
+- **Ta'minotchi API kalitlari (D-120, ega talabi 2026-12-18):** OWNER «Ta'minotchilar» sahifasida kalitni qo‘shadi,
+  almashtiradi va o‘chiradi (`docs/04` «Ta’minotchi kalitlari»). Kalit faqat brauzerda worker’ning ochiq kalitiga muhrlanadi;
+  panel uni hech qachon qaytarib ko‘rsatmaydi — faqat holat, manba (panel yoki fayl), worker tekshiruvi va worker hisoblagan
+  oxirgi 4 belgi. Har amal — sabab, Telegram kodi, AuditLog va egaga alert. OPERATOR va SUPPORT bu sahifani ko‘rmaydi (404).
+  `BUYPIN_MODE` (off/readonly/live) env’da qoladi.

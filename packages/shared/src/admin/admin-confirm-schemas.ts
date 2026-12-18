@@ -208,7 +208,12 @@ function canonical(value: unknown): unknown {
  * the action builds the same body from its own request, so any changed field breaks the match.
  */
 export function adminConfirmationCanonical(body: AdminConfirmationBody): string {
-  return JSON.stringify(canonical(body));
+  return adminCanonicalJson(body);
+}
+
+/** The same canonical JSON for a body not yet in the union (the supplier key slice, D-120). */
+export function adminCanonicalJson(value: unknown): string {
+  return JSON.stringify(canonical(value));
 }
 
 /**
