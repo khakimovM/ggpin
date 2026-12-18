@@ -159,6 +159,11 @@ A api INCR adm:alert:login-flood:1
 D api GET adm:unlisted
 D worker DEL adm:login-fail:x
 D bankfeed DEL adm:login-fail:x
+A api GETRANGE adapter:health:BUYPIN 0 63
+D api SET adapter:health:BUYPIN x
+D api DEL adapter:health:BUYPIN
+D bankfeed GET adapter:health:BUYPIN
+A worker SET adapter:health:BUYPIN x
 A worker HSET bull:notify-fulfillment:meta opts.maxLenEvents 1
 D worker HSET bull:notify-bankfeed:meta opts.maxLenEvents 1
 D worker HSET bull:notify:meta opts.maxLenEvents 1

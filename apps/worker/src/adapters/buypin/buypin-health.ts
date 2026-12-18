@@ -11,6 +11,7 @@ import {
   supplierLowBalanceRef,
   supplierTariffRef,
   type AdapterHealth,
+  type AdapterHealthReason,
   type SupplierAlertKind,
 } from '@repo/shared';
 import { WORKER_CONFIG, type WorkerConfig } from '../../config/config.module';
@@ -40,6 +41,12 @@ export type PurchaseEnd =
 
 const NOTHING: BuypinVerdict = { down: [], lowBalance: false, expiring: [] };
 
+/** What the watch says now, and why it is not OK (a code; never the balance). */
+export interface BuypinStatus {
+  readonly health: AdapterHealth;
+  readonly reason: AdapterHealthReason | null;
+}
+
 /**
  * The BuyPin account watch (D-108 (7)): every few minutes one `GET /me` says whether our plans run
  * and the balance is above BUYPIN_MIN_BALANCE_MICRO_USDT, and the owner is told what is wrong.
@@ -54,6 +61,8 @@ export class BuypinHealth implements OnApplicationBootstrap, OnModuleDestroy {
   private inflight: Promise<AdapterHealth> | null = null;
   /** When the newest certain answer came, and whether it was good; `at` starts at boot. */
   private state = { at: Date.now(), good: false };
+  /** Why the newest certain answer was not good; null: it was, or none came yet. */
+  private cause: AdapterHealthReason | null = null;
   /** Cause -> when it was last queued. Kept after a good look, so a flapping cause is not spam. */
   private readonly told = new Map<string, number>();
   private readonly funds = new BuypinFunds();
@@ -86,6 +95,24 @@ export class BuypinHealth implements OnApplicationBootstrap, OnModuleDestroy {
     const fresh = ageMs >= 0 && ageMs <= BUYPIN_LOOK_MAX_AGE_MS;
     const open = this.client !== null && !this.refusals.paused(nowMs);
     return open && this.state.good && fresh ? 'OK' : 'DOWN';
+  }
+
+  /** `health()` with its reason, for the published `adapter:health:BUYPIN` (adapter-health). */
+  status(nowMs: number = Date.now()): BuypinStatus {
+    const health = this.health(nowMs);
+    if (health === 'OK') return { health, reason: null };
+    const ageMs = nowMs - this.state.at;
+    let reason: AdapterHealthReason;
+    if (this.client === null) reason = 'OFF';
+    else if (this.refusals.paused(nowMs)) reason = 'PAUSED';
+    else if (ageMs < 0 || ageMs > BUYPIN_LOOK_MAX_AGE_MS) reason = 'UNREACHABLE';
+    else reason = this.cause ?? 'NO_ANSWER';
+    return { health, reason };
+  }
+
+  /** The look under way (the boot look), or nothing; never rejects. Makes no request itself. */
+  settled(): Promise<unknown> {
+    return this.inflight ?? Promise.resolve();
   }
 
   /**
@@ -162,6 +189,7 @@ export class BuypinHealth implements OnApplicationBootstrap, OnModuleDestroy {
     const good = verdict.down.length === 0 && !verdict.lowBalance;
     if (good !== this.state.good) this.logger.log(`buypin is ${good ? 'OK' : 'DOWN'}`);
     this.state = { at: nowMs, good };
+    this.cause = verdict.down[0] ?? (verdict.lowBalance ? 'LOW_BALANCE' : null);
     await this.tell(verdict, nowMs);
     return this.health(nowMs);
   }

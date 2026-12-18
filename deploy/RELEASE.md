@@ -297,3 +297,29 @@ production’da ishlamagan** (bitta koddagi 5 urinish chegarasi Postgres’da is
 `permission denied` chiqadi va `preflight.sh --expect-running` FAIL beradi. Tartib — [vps/README-3.md](vps/README-3.md) B-1: reliz fayllari →
 1–3-bloklar (ACL fayli, restartsiz) → deploy (`grants.sql`) → 4–5-bloklar (restart, tekshirish). Kutilgan `diff` — aynan to‘rtta
 `> api ~adm:...` qatori; deploy oxiridagi preflight’da shu kalitlarning `ACL DRYRUN` FAIL’lari va bitta `ACL LOG` FAIL’i kutilgan (aniq ro‘yxat B-1 da), restart’dan keyin `fail=0`.
+
+### Redis ACL: BuyPin holati admin panelda (`adapter:health:BUYPIN`)
+
+Fulfillment worker BuyPin holatini (`OK`/`DEGRADED`/`DOWN`, sabab kodi va rejim; kalit yoki balans summasi emas) `adapter:health:BUYPIN`
+ga har 60 s yozadi, TTL 180 s. Worker’da `~adapter:health:*` allaqachon bor; **api** foydalanuvchisiga faqat o‘qish tokeni
+`%R~adapter:health:*` qo‘shildi (shablon `deploy/env/redis-users.acl.example`, `npm run test:roles -w worker`, `vps/preflight-live.sh` matritsasi).
+Parollar o‘zgarmaydi, migratsiya va `grants.sql` o‘zgarishi yo‘q.
+
+Tartib — [vps/README-3.md](vps/README-3.md) B-1 (o‘sha bloklar, o‘zgartirmasdan): reliz fayllari `/opt/ggpin` ga → **1–3-bloklar** (ACL fayli
+joyida yoziladi, Redis restart qilinmaydi) → **deploy** → **4–5-bloklar** (sokin vaqtda restart, `preflight.sh --expect-running` → `fail=0`). Faylni
+`sed`/`mv` bilan almashtirmang: konteynerga bitta fayl ulangan, yangi inode’da Redis restart’i yiqilishi mumkin.
+
+- **1-blokdagi kutilgan `diff`** — aynan bitta qator: `> api %R~adapter:health:*`. Boshqa `>` yoki har qanday `<` qatori bo‘lsa — to‘xtang.
+- **Deploy oxiridagi `--expect-running` da kutilgan FAIL’lar** (Redis hali eski huquqlarda): `ACL DRYRUN api GETRANGE adapter:health:BUYPIN 0 63`
+  (allowed kutilgan) va, agar shu orada admin mahsulot sahifasini ochgan bo‘lsa, bitta `ACL LOG has … entries` — unda faqat `username=api` va
+  `adapter:health:BUYPIN` bo‘lsin. Matritsaning qolgan yangi qatorlari (`D api SET/DEL`, `D bankfeed GET`, `A worker SET`) eski ACL’da ham
+  o‘tadi. Boshqa foydalanuvchi, boshqa kalit yoki boshqa FAIL bo‘lsa — to‘xtang.
+- **Restart’dan keyin** `fail=0`.
+
+**Bloklarni o‘tkazib yuborish xavfsiz emas.** Yangi shablon `/opt/ggpin/env` ga tushib, o‘rnatilgan fayl eski qolsa, `preflight-access.sh` ikkisini
+solishtiradi va deploy 4-qadamda (migratsiyadan oldin) to‘xtaydi. Pul xavfi yo‘q: restart’gacha api `NOPERM` oladi (log’da bitta ogohlantirish,
+keyingi xatolarda jim), panelda BUYPIN holati `UNKNOWN` («Maʼlum emas») bo‘ladi va yoqish dialogi baribir ogohlantiradi; sotuvni router hal
+qiladi, bu kalitni o‘qimaydi.
+
+Staging’da xuddi shunday, `-p ggpin-staging` va `/etc/ggpin-staging/` fayllari bilan. Tekshiruv: admin panel → mahsulot → «Yetkazish
+yo‘nalishlari» da BUYPIN holati: `BUYPIN_MODE=off` → «Ishlamayapti», `readonly` → «Sekinlashgan», `live` va hisob joyida → «Ishlayapti».

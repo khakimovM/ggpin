@@ -5,10 +5,16 @@ import { exceedsCostCeiling, type StoredCostCeiling } from './cost-ceiling';
 import { FULFILL_ORDER_LOCK_DURATION_MS } from './fulfill-order-config';
 import { FULFILLMENT_ALERT_KINDS, FulfillmentAlertKindSchema } from './fulfillment-alerts';
 import {
+  ADAPTER_HEALTH_REASONS,
+  ADAPTER_HEALTH_TTL_MS,
   ADAPTER_HEALTH_VALUES,
+  ADAPTER_MODES,
   FRAGMENT_HEALTH_KEY,
   FRAGMENT_HEALTH_VALUES,
+  HEALTH_PUBLISHING_ADAPTERS,
   adapterHealthKey,
+  decodeAdapterHealth,
+  encodeAdapterHealth,
 } from './health-keys';
 import { ALERT_KINDS } from '../payments/bank-feed';
 import { TON_NOT_SENT_MARGIN_MS } from '../orders/review-proof';
@@ -26,6 +32,68 @@ describe('health keys', () => {
     for (const bad of ['', 'fragment', 'A:B', 'A B', '1ABC', 'A'.repeat(33), 'A*']) {
       expect(() => adapterHealthKey(bad)).toThrow();
     }
+  });
+});
+
+describe('the published adapter health value', () => {
+  const AT = 1_766_050_000_000;
+
+  it('round-trips every health, reason and mode, and fits the 64-byte bounded read', () => {
+    for (const mode of ADAPTER_MODES) {
+      const ok = { health: 'OK', reason: null, mode, checkedAtMs: AT } as const;
+      expect(decodeAdapterHealth(encodeAdapterHealth(ok))).toEqual(ok);
+      for (const health of ['DEGRADED', 'DOWN'] as const) {
+        for (const reason of ADAPTER_HEALTH_REASONS) {
+          const record = { health, reason, mode, checkedAtMs: AT };
+          const text = encodeAdapterHealth(record);
+          expect(text.length).toBeLessThan(64);
+          expect(decodeAdapterHealth(text)).toEqual(record);
+        }
+      }
+    }
+    expect(
+      encodeAdapterHealth({
+        health: 'DEGRADED',
+        reason: 'READONLY',
+        mode: 'readonly',
+        checkedAtMs: AT,
+      }),
+    ).toBe(`DEGRADED|READONLY|readonly|${String(AT)}`);
+  });
+
+  it('refuses to write OK with a reason or anything else without one', () => {
+    expect(() =>
+      encodeAdapterHealth({ health: 'OK', reason: 'OFF', mode: 'live', checkedAtMs: AT }),
+    ).toThrow();
+    expect(() =>
+      encodeAdapterHealth({ health: 'DOWN', reason: null, mode: 'live', checkedAtMs: AT }),
+    ).toThrow();
+    expect(() =>
+      encodeAdapterHealth({ health: 'OK', reason: null, mode: 'live', checkedAtMs: 1.5 }),
+    ).toThrow();
+  });
+
+  it.each([
+    '',
+    'OK',
+    'ok|-|live|1766050000000',
+    'OK|OFF|live|1766050000000',
+    'DOWN|-|live|1766050000000',
+    'DOWN|WHATEVER|live|1766050000000',
+    'DOWN|OFF|sandbox|1766050000000',
+    'DOWN|OFF|off|',
+    'DOWN|OFF|off|-1',
+    'DOWN|OFF|off|01766050000000',
+    'DOWN|OFF|off|1766050000000|extra',
+    'DOWN|OFF|off|1e12',
+  ])('reads %j as nothing (the api answers UNKNOWN)', (text) => {
+    expect(decodeAdapterHealth(text)).toBeNull();
+  });
+
+  it('BUYPIN publishes; a value lives three publish periods', () => {
+    expect([...HEALTH_PUBLISHING_ADAPTERS]).toEqual(['BUYPIN']);
+    expect(adapterHealthKey('BUYPIN')).toBe('adapter:health:BUYPIN');
+    expect(ADAPTER_HEALTH_TTL_MS).toBe(180_000);
   });
 });
 

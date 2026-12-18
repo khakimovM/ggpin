@@ -7,6 +7,7 @@ import {
   type WorkerRole,
 } from '@repo/shared';
 import { FragmentKeepaliveScheduler } from '../adapters/fragment/fragment-keepalive.scheduler';
+import { AdapterHealthPublisher } from '../adapters/health-publish/adapter-health.publisher';
 import { FRAGMENT_SESSION_KEY } from '../adapters/fragment/fragment-session.store';
 import { BANK_FEED_CLIENT } from '../bank-feed/client/bank-feed-client';
 import { BANK_FEED_LISTENER } from '../bank-feed/client/bank-feed-client.provider';
@@ -57,6 +58,8 @@ const FULFILLMENT_ONLY: readonly Token[] = [
   PriceSyncScheduler,
   FragmentKeepaliveScheduler,
   OrderReconcileScheduler,
+  // adapter:health:BUYPIN for the admin panel: the worker key, never in the bankfeed container.
+  AdapterHealthPublisher,
 ];
 const BANKFEED_ONLY: readonly Token[] = [
   CardLimitScheduler,

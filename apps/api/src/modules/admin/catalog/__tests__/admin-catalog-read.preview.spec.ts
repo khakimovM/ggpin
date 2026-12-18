@@ -8,6 +8,7 @@ import {
 } from '../../../pricing/__tests__/price-book.fixtures';
 import type { AdminCatalogReadRepository } from '../admin-catalog-read.repository';
 import { AdminCatalogReadService } from '../admin-catalog-read.service';
+import type { AdapterHealthReader } from '../adapter-health.reader';
 import { FakeCatalogRepo, IDS } from './catalog-write.fake';
 
 // K7: the admin price preview applies CHECKOUT_MAX_TON_NANO like the quote and the catalog do. A
@@ -27,7 +28,8 @@ function service(limit: bigint): AdminCatalogReadService {
     { rates: [fx()], snapshots: [snapshot({ productId: IDS.product })] },
     { CHECKOUT_MAX_TON_NANO: limit },
   );
-  return new AdminCatalogReadService(repo, book, { now: () => NOW });
+  const health = { snapshot: () => Promise.resolve(new Map()) } as unknown as AdapterHealthReader;
+  return new AdminCatalogReadService(repo, book, { now: () => NOW }, health);
 }
 
 const preview = async (limit: bigint, query: { readonly fixedPriceTiyin?: string } = {}) =>

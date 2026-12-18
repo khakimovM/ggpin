@@ -11,7 +11,9 @@ import { ReasonDialog } from '../common/ReasonDialog';
 import { useAdminAction } from '../common/use-admin-action';
 import { FormField } from './FormField';
 import { ProductImageField } from './ProductImageField';
+import { RouteHealthWarning } from './RouteHealthWarning';
 import { productChange, productDraftOf, type ProductTextField } from './product-edit-diff';
+import { unreadyEnabledRoutes } from './route-health';
 
 type Lang = 'uz' | 'ru';
 const LANGS: readonly Lang[] = ['uz', 'ru'];
@@ -57,6 +59,8 @@ export function ProductEditForm({ product }: { product: AdminProductDetailRespon
     document.getElementById(`lang-tab-${next}`)?.focus();
   };
   const keys = LOCALISED[lang];
+  const switchesOn = !product.isActive && draft.isActive;
+  const unready = switchesOn ? unreadyEnabledRoutes(product) : [];
   const flag = (key: 'isActive' | 'isFeatured', label: string) => (
     <CheckField
       label={label}
@@ -180,7 +184,9 @@ export function ProductEditForm({ product }: { product: AdminProductDetailRespon
           );
           act.finished('catalog.productUpdate', result);
         }}
-      />
+      >
+        <RouteHealthWarning routes={unready} />
+      </ReasonDialog>
     </Panel>
   );
 }

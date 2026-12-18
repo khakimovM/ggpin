@@ -4,6 +4,9 @@
 // the source named next to each copy.
 import type { Redis } from 'ioredis';
 import {
+  ADAPTER_HEALTH_TTL_MS,
+  adapterHealthKey,
+  decodeAdapterHealth,
   BANK_FEED_HEARTBEAT_KEY,
   BANK_FEED_LEADER_KEY,
   BANKFEED_PROCESS_HEARTBEAT_KEY,
@@ -11,7 +14,10 @@ import {
   WORKER_HEARTBEAT_KEY,
   walletCacheKey,
 } from '@repo/shared';
+import { BuypinAlerts } from '../../src/adapters/buypin/buypin-alerts';
+import { BuypinHealth } from '../../src/adapters/buypin/buypin-health';
 import { FragmentHealth } from '../../src/adapters/fragment/fragment-health';
+import { AdapterHealthPublisher } from '../../src/adapters/health-publish/adapter-health.publisher';
 import type { FragmentSessionRepository } from '../../src/adapters/fragment/fragment-session.repository';
 import { RedisBankFeedBeat } from '../../src/bank-feed/client/heartbeat';
 import { LeaderLock, RedisLockStore } from '../../src/bank-feed/client/leader-lock';
@@ -22,7 +28,7 @@ import { HeartbeatService } from '../../src/heartbeat/heartbeat.service';
 import type { RedisService } from '../../src/infra/redis/redis.service';
 import { OrderLockKeyWalk } from '../../src/reconcile/orders/order-lock-keys';
 import { TON_WALLET_LOCK_KEY } from '../../src/ton/ton-tokens';
-import { aclLog, client, closeClients, describeLog, resetAclLog } from './acl-client';
+import { aclLog, client, closeClients, describeLog, expectDenied, resetAclLog } from './acl-client';
 
 let ops: Redis;
 let api: Redis;
@@ -240,6 +246,39 @@ describe('api keys', () => {
     expect(await api.getrange(FRAGMENT_HEALTH_KEY, 0, 63)).toBe('ok');
     expect(await api.strlen(BANK_FEED_HEARTBEAT_KEY)).toBe(13);
     expect(await api.getrange(`${BANK_FEED_HEARTBEAT_KEY}-absent`, 0, 63)).toBe('');
+  });
+
+  // adapter:health:BUYPIN: the real publisher writes it as the worker, the api reads it bounded (the
+  // admin catalog's route health, apps/api adapter-health.reader.ts) and can neither write nor delete it.
+  it('the worker publishes adapter:health:BUYPIN; the api reads it with GETRANGE only', async () => {
+    const key = adapterHealthKey('BUYPIN');
+    const off = new BuypinHealth(null, new BuypinAlerts({ add: () => Promise.resolve({}) }), {
+      BUYPIN: undefined,
+    });
+    const publisher = new AdapterHealthPublisher(service(worker), off, new Map(), {
+      BUYPIN: undefined,
+      FULFILLMENT_DRY_RUN: false,
+    });
+    await publisher.publish(1_794_824_400_000);
+    const pttl = await worker.pttl(key);
+    expect(pttl).toBeGreaterThan(0);
+    expect(pttl).toBeLessThanOrEqual(ADAPTER_HEALTH_TTL_MS);
+    const read = await api.getrange(key, 0, 63);
+    expect(read).toBe('DOWN|OFF|off|1794824400000');
+    expect(decodeAdapterHealth(read)).toMatchObject({ health: 'DOWN', reason: 'OFF' });
+    await expectDenied(api.set(key, 'OK|-|live|1794824400000'), 'NOPERM');
+    await expectDenied(api.del(key), 'NOPERM');
+    await expectDenied(bankfeed.get(key), 'NOPERM');
+    expect(await api.getrange(key, 0, 63)).toBe('DOWN|OFF|off|1794824400000');
+    // The denials are the only ACL LOG entries (Redis may group the api's two into one); afterEach
+    // wants the log empty, so they are cleared here.
+    const denied = (await aclLog(ops)).map(
+      (e) => `${String(e.username)} ${String(e.reason)} ${String(e.object)}`,
+    );
+    expect([...new Set(denied)].sort()).toEqual([`api key ${key}`, `bankfeed key ${key}`]);
+    await resetAclLog(ops);
+    await publisher.onModuleDestroy();
+    await worker.del(key);
   });
 
   // P11-S6 rounds 5-6: the api's own notify marks (apps/api notifications/notify-api-keys.repository.ts),

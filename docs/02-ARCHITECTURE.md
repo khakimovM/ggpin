@@ -298,9 +298,9 @@ o‘chirish ham, uni `completed` ga ko‘chirish ham shunga kiradi. Bo‘linmasa
   ular global limiter (25/s) va chat gate’i orqali o‘tadi, lekin bir necha o‘nlab soniya (~40 s) navbat zich bo‘ladi.
 
 - **Boshqa rollar kalitlarini o‘qish chegaralangan (SA L-7, round 4, `infra/redis/bounded-read.ts`).**
-  `bankfeed:heartbeat` va `fragment:health` ni api `GET` bilan emas, `GETRANGE key 0 63` bilan (`worker:heartbeat` faqat `EXISTS`)
+  `bankfeed:heartbeat`, `fragment:health` va `adapter:health:BUYPIN` (admin katalogidagi yo‘nalish holati) ni api `GET` bilan emas, `GETRANGE key 0 63` bilan (`worker:heartbeat` faqat `EXISTS`)
   o‘qiydi: buzilgan rol u yerga megabaytlar yozsa ham api’ga 64 baytdan ortiq kelmaydi. 64 bayt va undan uzun qiymat
-  yaroqsiz (fail-closed: heartbeat yo‘q, fragment `down`). ACL o‘zgarmagan (`GETRANGE` / `STRLEN` o‘qish buyruqlari,
+  yaroqsiz (fail-closed: heartbeat yo‘q, fragment `down`, adapter holati `UNKNOWN`). ACL o‘zgarmagan (`GETRANGE` / `STRLEN` o‘qish buyruqlari,
   `%R~` ruxsat beradi; `redis-acl-keys.roles-spec.ts`). `CLIENT NO-EVICT` ishlatilmaydi.
 - **SA round 3 qoldiq xavflari (P11-S6).**
   1. Qatorsiz alert turlari faqat shakl va davr bo‘yicha tekshiriladi (yuqorida); M-2 (mustaqil kunlik tekshiruv)
