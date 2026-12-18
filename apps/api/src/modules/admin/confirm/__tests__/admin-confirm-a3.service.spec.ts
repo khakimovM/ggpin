@@ -7,6 +7,8 @@ import type { AdminCatalogWriteRepository } from '../../catalog/admin-catalog-wr
 import type { AdminBroadcastRepository } from '../../broadcast/admin-broadcast.repository';
 import type { AdminPrincipal } from '../../common/admin-request';
 import type { AdminPaymentsReadService } from '../../payments/admin-payments-read.service';
+import type { AdminFxLimitService } from '../../settings/admin-fx-limit.service';
+import type { AdminFxWriteService } from '../../settings/admin-fx-write.service';
 import type { AdminUserActionsRepository } from '../../users/admin-user-actions.repository';
 import type { AdminConfirmAdminsView } from '../admin-confirm-admins.view';
 import { AdminConfirmService } from '../admin-confirm.service';
@@ -23,6 +25,7 @@ interface Options {
   role?: AdminUser['role'];
   fixed?: bigint | null;
   product?: boolean;
+  fxFlags?: string[];
 }
 
 function setup(options: Options = {}) {
@@ -60,6 +63,8 @@ function setup(options: Options = {}) {
             },
       ),
   };
+  const fxWrites = { bindingFlags: () => Promise.resolve(options.fxFlags ?? []) };
+  const fxLimits = { inForce: () => Promise.resolve({ maxJumpBps: 2000, setAt: null }) };
   const service = new AdminConfirmService(
     issuer as unknown as AdminOtpIssuer,
     {} as WalletAdminService,
@@ -72,6 +77,8 @@ function setup(options: Options = {}) {
     userActions as unknown as AdminUserActionsRepository,
     catalog as unknown as AdminCatalogWriteRepository,
     {} as AdminBroadcastRepository,
+    fxWrites as unknown as AdminFxWriteService,
+    fxLimits as unknown as AdminFxLimitService,
   );
   const principal = {
     sessionId: 's1',
@@ -217,6 +224,41 @@ describe('AdminConfirmService K15 A-3', () => {
     for (const [one, code] of refused) {
       await expect(one.service.create(one.principal, asked)).rejects.toMatchObject({ code });
       expect(one.issuer.issue).not.toHaveBeenCalled();
+    }
+  });
+
+  it('fx.set: a code only for a flagged rate, bound to the server’s flags; OWNER only', async () => {
+    const asked = body({ action: 'fx.set', pair: 'TON_USDT', rate: '3.1' });
+    const fxFlags = ['TON_USDT: jump from r1'];
+    const flagged = setup({ fxFlags });
+    await flagged.service.create(flagged.principal, asked);
+    expect(flagged.issuer.issue).toHaveBeenCalledWith(
+      expect.objectContaining({
+        serverFlags: fxFlags,
+        subject: { fx: { pair: 'TON_USDT', rate: '3.1' } },
+      }),
+    );
+    const plain = setup();
+    await expect(plain.service.create(plain.principal, asked)).rejects.toBeDefined();
+    expect(plain.issuer.issue).not.toHaveBeenCalled();
+    const operator = setup({ fxFlags, role: 'OPERATOR' });
+    await expect(operator.service.create(operator.principal, asked)).rejects.toMatchObject({
+      code: 'NOT_FOUND',
+    });
+    expect(operator.issuer.issue).not.toHaveBeenCalled();
+  });
+
+  it('fx.jumpLimit: a code only to raise the limit, bound to the limit in force', async () => {
+    const raise = setup();
+    await raise.service.create(raise.principal, body({ action: 'fx.jumpLimit', maxJumpBps: 2500 }));
+    expect(raise.issuer.issue).toHaveBeenCalledWith(
+      expect.objectContaining({ serverFlags: ['jump limit from 2000'] }),
+    );
+    for (const maxJumpBps of [1500, 2000]) {
+      const lower = setup();
+      const asked = body({ action: 'fx.jumpLimit', maxJumpBps });
+      await expect(lower.service.create(lower.principal, asked)).rejects.toBeDefined();
+      expect(lower.issuer.issue).not.toHaveBeenCalled();
     }
   });
 

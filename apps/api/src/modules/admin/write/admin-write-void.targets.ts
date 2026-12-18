@@ -45,6 +45,7 @@ export const VOID_TARGET_TYPES: Readonly<Record<AdminKeyedWritePermission, strin
     'banners.update': 'Banner',
     'banners.delete': 'Banner',
     'fx.set': 'FxRate',
+    'fx.jumpLimit': 'FxJumpLimit',
     'admins.create': 'AdminUser',
     'admins.update': 'AdminUser',
     'admins.sessionsRevoke': 'AdminUser',

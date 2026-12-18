@@ -52,6 +52,22 @@ describe('adminActionText', () => {
     expect(adminActionText(markup(after))).toBe('PRODUCT_MARKUP');
   });
 
+  it('FX_JUMP_LIMIT: from which percent to which; a row that does not fit is the bare code', () => {
+    const limit = (from: unknown, to: unknown) => ({
+      action: 'FX_JUMP_LIMIT',
+      before: { maxJumpBps: from },
+      after: { maxJumpBps: to },
+    });
+    expect(adminActionText(limit(2000, 2550))).toBe(
+      'FX_JUMP_LIMIT TON/USDT: 24 soatlik sakrash chegarasi 20% → 25.5%',
+    );
+    expect(adminActionText(limit(2000, 1500), 'ru')).toBe(
+      'FX_JUMP_LIMIT TON/USDT: предел скачка за 24 часа 20% → 15%',
+    );
+    expect(adminActionText(limit(2000, 9000))).toBe('FX_JUMP_LIMIT');
+    expect(adminActionText(limit(undefined, 1500))).toBe('FX_JUMP_LIMIT');
+  });
+
   it('any other action, or an FX_SET row that does not fit, is the bare code', () => {
     expect(adminActionText({ action: 'ORDER_RETRY', before: {}, after: {} })).toBe('ORDER_RETRY');
     expect(adminActionText(fx({}, { pair: 'TON_UZS', rate: '1' }))).toBe('FX_SET');

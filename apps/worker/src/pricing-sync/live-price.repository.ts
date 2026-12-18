@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { fxRateExtremes, latestFxJumpLimit, latestManualFxRate } from '@repo/db';
 import {
   DERIVED_FX_SOURCE_PATTERN,
   DERIVED_FX_SOURCE_PREFIX,
@@ -10,14 +11,6 @@ import {
 } from '@repo/shared';
 import { PrismaService } from '../infra/prisma/prisma.service';
 import type { StoredFxRate } from './pricing-sync.repository';
-
-/** The reference rows of one live rate (D-35 (b), (c), (e)); see LiveFxGuard. */
-export interface FxReferences {
-  /** The lowest and the highest same-class row of the window (one row when they coincide). */
-  readonly extremes: readonly StoredFxRate[];
-  /** The owner's newest `fx:set` row of the 24 h window (the confirmation anchor), if any. */
-  readonly manual: StoredFxRate | null;
-}
 
 export interface StoredCost {
   readonly id: string;
@@ -31,10 +24,9 @@ function distinct(rows: readonly StoredFxRate[]): StoredFxRate[] {
 
 /**
  * The reads of the live price sync (K1/K2). Every window is `[since, until]` with `until` = the
- * database's now + MAX_CLOCK_SKEW_MS (computed by the caller). The extremes are picked by the
- * database (`rate::numeric`, safe: FxRate_rate_check keeps every rate a plain decimal), like the
- * owner's `fx:set` (fx-admin.repository.ts), so no row cap can hide an old reference. Tagged raw
- * SQL with bound parameters only.
+ * database's now + MAX_CLOCK_SKEW_MS (computed by the caller). The anchors of a sourced rate are
+ * @repo/db's queries (fx-anchors.ts), shared with the admin panel's guard view. Tagged raw SQL with
+ * bound parameters only.
  */
 @Injectable()
 export class LivePriceRepository {
@@ -49,28 +41,19 @@ export class LivePriceRepository {
     return row.now;
   }
 
-  /** The newest owner's rate of `pair` in `[since, until]`. */
-  async latestManual(pair: FxPair, since: Date, until: Date): Promise<StoredFxRate | null> {
-    return this.prisma.client.fxRate.findFirst({
-      where: { pair, source: MANUAL_FX_SOURCE, createdAt: { gte: since, lte: until } },
-      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-      select: { id: true, pair: true, rate: true, createdAt: true },
-    });
+  /** The newest owner's rate of `pair` in `[since, until]` (the admin panel's query too). */
+  latestManual(pair: FxPair, since: Date, until: Date): Promise<StoredFxRate | null> {
+    return latestManualFxRate(this.prisma.client, pair, since, until);
   }
 
   /** The lowest and highest row of `pair` labelled `source` in `[since, until]`. */
-  async extremes(pair: FxPair, source: string, since: Date, until: Date): Promise<StoredFxRate[]> {
-    const rows = await this.prisma.client.$queryRaw<StoredFxRate[]>`
-      (SELECT "id", "pair", "rate", "createdAt" FROM "FxRate"
-        WHERE "pair" = ${pair} AND "source" = ${source}
-          AND "createdAt" >= ${since} AND "createdAt" <= ${until}
-        ORDER BY "rate"::numeric DESC, "id" ASC LIMIT 1)
-      UNION ALL
-      (SELECT "id", "pair", "rate", "createdAt" FROM "FxRate"
-        WHERE "pair" = ${pair} AND "source" = ${source}
-          AND "createdAt" >= ${since} AND "createdAt" <= ${until}
-        ORDER BY "rate"::numeric ASC, "id" ASC LIMIT 1)`;
-    return distinct(rows);
+  extremes(pair: FxPair, source: string, since: Date, until: Date): Promise<StoredFxRate[]> {
+    return fxRateExtremes(this.prisma.client, pair, source, since, until);
+  }
+
+  /** The owner's newest jump limit of the live TON rate, as stored; TonJumpLimit checks it. */
+  jumpLimit(): Promise<{ readonly maxJumpBps: number } | null> {
+    return latestFxJumpLimit(this.prisma.client);
   }
 
   /**
@@ -224,5 +207,5 @@ export type LiveFxReads = Pick<
 >;
 export type LiveCostReads = Pick<
   LivePriceRepository,
-  'dbNow' | 'latestCostTonUsdt' | 'previousCost'
+  'dbNow' | 'latestCostTonUsdt' | 'latestManual' | 'previousCost'
 >;

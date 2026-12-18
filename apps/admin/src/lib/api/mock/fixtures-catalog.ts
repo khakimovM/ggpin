@@ -6,6 +6,8 @@ import {
   AdminProductDetailResponseSchema,
   AdminProductListResponseSchema,
   AdminSettingsResponseSchema,
+  derivedFxSource,
+  multiplyRates,
   type AdminPricePreviewResponse,
   type AdminProductDetailResponse,
 } from '@repo/shared';
@@ -203,7 +205,7 @@ export const SETTINGS = AdminSettingsResponseSchema.parse({
     ['TOPUP_NEW_ACCOUNT_DAILY_MAX_TIYIN', '100000000', 'TIYIN', 'env'],
     ['PRICE_TOLERANCE_BPS', '300', 'BPS', 'env'],
     ['QUOTE_TTL_MS', '120000', 'MS', 'env'],
-    ['FX_MAX_AGE_MS', '900000', 'MS', 'env'],
+    ['FX_MAX_AGE_MS', '1800000', 'MS', 'constant'],
     ['FX_MAX_JUMP_BPS', '1000', 'BPS', 'constant'],
     ['ADMIN_CONFIRM_THRESHOLD_TIYIN', '10000000', 'TIYIN', 'env'],
     ['ADMIN_OPERATOR_REFUND_MAX_TIYIN', '50000000', 'TIYIN', 'env'],
@@ -217,20 +219,27 @@ const TON = ['3.46', '3.41', '3.38', '3.44', '3.49', '3.47', '3.45'];
 
 export const FX_HISTORY = AdminFxHistoryResponseSchema.parse(
   USDT.flatMap((usdt, index) => {
-    const minutes = (USDT.length - 1 - index) * 1440 + 30;
+    const minutes = (USDT.length - 1 - index) * 1440 + 4;
     return [
       {
         id: mid('fxu', index),
         pair: 'USDT_UZS',
         rate: usdt,
-        source: 'binance-p2p',
+        source: 'live:cbu',
         createdAt: ago(minutes),
       },
       {
         id: mid('fxt', index),
         pair: 'TON_USDT',
         rate: TON[index] ?? '3.4',
-        source: 'bybit',
+        source: 'live:tonapi+binance',
+        createdAt: ago(minutes),
+      },
+      {
+        id: mid('fxd', index),
+        pair: 'TON_UZS',
+        rate: multiplyRates(TON[index] ?? '3.4', usdt, 'up'),
+        source: derivedFxSource(mid('fxt', index), mid('fxu', index)),
         createdAt: ago(minutes),
       },
     ];

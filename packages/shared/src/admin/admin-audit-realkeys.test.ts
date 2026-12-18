@@ -177,6 +177,8 @@ const REAL_KEYS = [
   'priority',
   'isEnabled',
   'sorts',
+  'maxJumpBps', // the jump limit of the live TON rate
+  'previousBps',
   'markups', // the bulk markup: each changed package's markup, and how many it left
   'unchangedCount',
   'fixedPriceCount',

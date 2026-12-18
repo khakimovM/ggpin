@@ -1,6 +1,11 @@
 import ru from '@repo/i18n/ru.json';
 import uz from '@repo/i18n/uz.json';
-import { ManualFxPairSchema, ManualFxRateSchema, fxRateMoveBps } from '@repo/shared';
+import {
+  ManualFxPairSchema,
+  ManualFxRateSchema,
+  fxRateMoveBps,
+  isTonJumpLimitBps,
+} from '@repo/shared';
 import { adminRoleText } from '../../common/i18n/admin-role-text';
 import { bpsPercent } from '../../common/i18n/bps-percent';
 
@@ -8,8 +13,8 @@ import { bpsPercent } from '../../common/i18n/bps-percent';
 // (`WALLET_ADJUST`, `ORDER_RETRY`): the owner opens the audit row by its id. An FX_SET also says what
 // changed (audit L-2): the pair, the previous rate, the new one and the move in basis points, read
 // from its own AuditLog row (an exchange rate is not a secret); a PRODUCT_MARKUP names the product,
-// the new markup and how many packages it changed. A row that does not fit falls back to the bare
-// code: the alert is never lost over its detail.
+// the new markup and how many packages it changed; an FX_JUMP_LIMIT the old and the new percent. A
+// row that does not fit falls back to the bare code: the alert is never lost over its detail.
 
 type Json = { readonly [key: string]: unknown };
 
@@ -38,6 +43,7 @@ export interface AuditForAlert {
  */
 export function adminActionText(audit: AuditForAlert, locale: 'uz' | 'ru' = 'uz'): string {
   if (audit.action === 'PRODUCT_MARKUP') return markupText(audit, locale);
+  if (audit.action === 'FX_JUMP_LIMIT') return jumpLimitText(audit, locale);
   if (audit.action !== 'FX_SET') return audit.action;
   const after = objectOf(audit.after);
   const pair = ManualFxPairSchema.safeParse(after?.['pair']);
@@ -68,6 +74,19 @@ function markupText(audit: AuditForAlert, locale: 'uz' | 'ru'): string {
     count: String(changed.length),
   });
 }
+
+/** The 24 h jump limit of the live TON rate: from which percent to which. */
+function jumpLimitText(audit: AuditForAlert, locale: 'uz' | 'ru'): string {
+  const to = objectOf(audit.after)?.['maxJumpBps'];
+  const from = objectOf(audit.before)?.['maxJumpBps'];
+  if (!isTonJumpLimitBps(to) || !isTonJumpLimitBps(from)) return audit.action;
+  return fillPlain(FX_JUMP_LIMIT_DETAIL[locale], { from: bpsPercent(from), to: bpsPercent(to) });
+}
+
+const FX_JUMP_LIMIT_DETAIL: Readonly<Record<'uz' | 'ru', string>> = {
+  uz: uz.alerts.adminActionDetail.FX_JUMP_LIMIT,
+  ru: ru.alerts.adminActionDetail.FX_JUMP_LIMIT,
+};
 
 const PRODUCT_MARKUP_DETAIL: Readonly<Record<'uz' | 'ru', string>> = {
   uz: uz.alerts.adminActionDetail.PRODUCT_MARKUP,

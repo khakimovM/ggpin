@@ -27,6 +27,7 @@ import { PRICE_ALERTS, PriceAlertQueue, type PriceAlerts } from './price-alert.q
 import { PriceSyncProcessor } from './price-sync.processor';
 import { PriceSyncScheduler } from './price-sync.scheduler';
 import { PricingSyncRepository } from './pricing-sync.repository';
+import { TonJumpLimit, type TonJumpLimitReader } from './ton-jump-limit';
 
 /** The configured Fragment USD prices; a live config without them never builds (fail closed). */
 function fragmentUsdPrices(config: WorkerConfig) {
@@ -58,6 +59,7 @@ export function costSources(
   reads: LivePriceRepository,
   alerts: PriceAlerts,
   buypin: BuypinClient | null,
+  tonLimit: TonJumpLimitReader,
 ): readonly CostSource[] {
   if (config.FULFILLMENT_DRY_RUN) {
     const simulated = [new SimulatedFragmentPrices(), new SimulatedResellerPrices()];
@@ -72,6 +74,7 @@ export function costSources(
       reads,
       alerts,
       config.FX_SOURCE_MAX_DIVERGENCE_BPS,
+      tonLimit,
     ),
     new SimulatedResellerPrices(),
     ...buypinCosts(config, reads, alerts, buypin),
@@ -103,6 +106,7 @@ function buypinCosts(
     PriceAlertQueue,
     { provide: PRICE_ALERTS, useExisting: PriceAlertQueue },
     LivePriceRepository,
+    TonJumpLimit,
     LiveFxSync,
     {
       provide: FX_SOURCE,
@@ -111,7 +115,7 @@ function buypinCosts(
     },
     {
       provide: COST_SOURCES,
-      inject: [WORKER_CONFIG, LivePriceRepository, PRICE_ALERTS, BUYPIN_CLIENT],
+      inject: [WORKER_CONFIG, LivePriceRepository, PRICE_ALERTS, BUYPIN_CLIENT, TonJumpLimit],
       useFactory: costSources,
     },
     { provide: ROUTE_HEALTH, useExisting: AdapterRouter },

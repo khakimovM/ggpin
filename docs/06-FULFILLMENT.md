@@ -317,12 +317,19 @@ redirect yo‘q, javob ≤ 256 KiB, har javob Zod bilan tekshiriladi, tanish bo�
    manba NOMI esa rad etiladi (`storedSourceLabel`, SA L2) — jonli yorliq faqat qatorga qo‘yiladi.
 3. (a) Konfigdagi mutlaq chegaralar `FX_USDT_UZS_MIN/MAX`, `FX_TON_USDT_MIN/MAX`; ular koddagi
    `MANUAL_FX_RATE_BOUNDS` ichida bo‘lishi shart. Chegaradan tashqari — BOUNDS. Production’da
-   chegaralar bozor kursidan taxminan ±5% atrofida qo‘yiladi (keng chegara faqat typo’ni ushlaydi).
+   chegaralar sakrash chegarasidan **KENGROQ** bo‘lishi shart: `FX_TON_USDT_MIN/MAX` bozor kursidan
+   kamida 30% narida (paneldagi eng katta sakrash chegarasi), `FX_USDT_UZS_MIN/MAX` — kamida 10%. Torroq
+   chegara panelda ruxsat berilgan harakatni BOUNDS bilan to‘xtatadi va uni faqat server env’i tuzatadi
+   (eski «±5%» qoidasi D-116 bilan bekor). Chegara faqat typo va buzuq manbani ushlaydi.
 4. (b)(c) Tayanchlar: oynadagi **shu yorliqli** qatorlarning eng kichigi va eng kattasi, **hamda**
    oynada ega `fx:set` qatori bo‘lsa — u ham (SA M1: ega kursi doim tayanch, shuning uchun undan
    keyin bir nechta kichik qadam bilan chegaradan nariga ketib bo‘lmaydi). Oyna — oxirgi 24 soat, yangiroq ega qatori
-   bo‘lsa shu qatordan. Yangi kurs biror tayanchdan juftlikning `LIVE_FX_MAX_JUMP_BPS` chegarasidan
-   (`TON_USDT` va hosila `TON_UZS` — **20%**, `USDT_UZS` — 10%; D-116) ko‘p farq qilsa — JUMP.
+   bo‘lsa shu qatordan. Yangi kurs biror tayanchdan juftlikning sakrash chegarasidan
+   ko‘p farq qilsa — JUMP. `USDT_UZS` — 10% (kodda). `TON_USDT` va hosila `TON_UZS` — eganing panel
+   sozlamasi (`FxJumpLimit` jadvalining eng yangi qatori, 5–30%), qator yo‘q bo‘lsa **20%** (D-116).
+   Worker uni har sync’da o‘qiydi (`ton-jump-limit.ts`); qiymat buzuq yoki o‘qib bo‘lmasa — log va
+   oxirgi yaxshi qiymat, lekin 20% dan ko‘p emas. Fragment tannarxi chegarasi ham shundan hosila:
+   `inverseJumpLimitBps(chegara) + 1` (20% → 2501 bps).
    Simulyator, fixture va boshqa jonli yorliq tayanch emas.
 5. SA M2 (asimmetrik, faqat `USDT_UZS`): u tayanchlarning eng kattasidan `FX_DOWNSIDE_MAX_BPS`
    (standart 300 = 3%, 1..1000) dan ko‘p **pastga** tushsa — yozilmaydi (DOWNSIDE). Sabab — uning
@@ -331,8 +338,8 @@ redirect yo‘q, javob ≤ 256 KiB, har javob Zod bilan tekshiriladi, tanish bo�
    chegaralari qoladi. Ko‘tarilish uchun hamma juftlikda JUMP qoidasi.
 6. (e) Ega tasdig‘i = yangiroq `fx:set` (`manual`) kursi: oyna shu qatordan boshlanadi va u tayanch
    bo‘lib qoladi. 24 soatda na jonli, na ega qatori bo‘lsa — NOREF (birinchi jonli kurs ham shu).
-7. (d) Hosila `TON_UZS` oldingi jonli-hosila qatorlari va oynadagi **ega hosilasi** bilan 20% JUMP
-   bo‘yicha tekshiriladi. Ega hosilasi — ota-kurslaridan kamida bittasi `manual`, ikkinchisi `manual`
+7. (d) Hosila `TON_UZS` oldingi jonli-hosila qatorlari va oynadagi **ega hosilasi** bilan TON’ning JUMP
+   chegarasi bo‘yicha tekshiriladi. Ega hosilasi — ota-kurslaridan kamida bittasi `manual`, ikkinchisi `manual`
    yoki jonli bo‘lgan qator (qaror 1b): `fx:set` bitta juftlik uchun ham hosila yozadi (qaror 1c,
    yangi manual × boshqa juftlikning 30 daqiqadan yangi eng so‘nggi ishonchli qatori; boshqa ota eski
    yoki yo‘q bo‘lsa hosila yozilmaydi va CLI `derivedSkipped` da sababini aytadi). Shuning uchun ega
@@ -366,10 +373,16 @@ redirect yo‘q, javob ≤ 256 KiB, har javob Zod bilan tekshiriladi, tanish bo�
 - Tannarx JUMP faqat shu mahsulot/paket/yorliqning **oxirgi** snapshot’i bilan solishtiriladi (CR
   minor): har snapshot o‘zi ham shu qoidadan o‘tgan, tannarx esa `TON_USDT` ga teskari proporsional
   va `TON_USDT` 24 soatlik oyna bilan allaqachon himoyalangan; USD narx o‘zgarsa yangi sinf
-  boshlanadi. Chegara `COST_MAX_JUMP_BPS` = `ceil(10000² / (10000 − LIVE_FX_MAX_JUMP_BPS.TON_USDT)) − 10000 + 1` =
-  **2501 bps** (shared `money-fx.ts`, delta CR 3, D-116): tannarx `TON_USDT` ga teskari proporsional, shuning
+  boshlanadi. Chegara `costMaxJumpBps(TON chegarasi)` = `ceil(10000² / (10000 − chegara)) − 10000 + 1`,
+  standart 20% da **2501 bps** (shared `money-fx.ts`, delta CR 3, D-116); eganing amaldagi chegarasidan har
+  sync’da hisoblanadi: tannarx `TON_USDT` ga teskari proporsional, shuning
   uchun ruxsat etilgan 20% `TON_USDT` tushishi tannarxni +25% ga oshiradi va 20% chegara uni
   noto‘g‘ri JUMP qilib, Stars/Premium’ni 24 soatgacha to‘xtatardi.
+  Oldingi snapshot faqat eganing eng yangi `manual` `TON_USDT` qatoridan 5 daqiqa
+  KEYIN yozilganlardan olinadi (zaxira: tasdiq paytida ketayotgan sync eski kursdan hisoblagan qatorni keyinroq
+  yozishi mumkin; uning kutishlari jami taxminan 2 daqiqa bilan cheklangan): ega
+  tasdiqlagan katta harakatdan so‘ng eski kursdagi tannarx tayanch emas (aks holda Stars/Premium 24 soatgacha
+  to‘xtardi). Mutlaq chegaralar (BOUNDS) o‘z kuchida.
 - `FX_SOURCE_MAX_DIVERGENCE_BPS` **kamaytirilsa**, eski (kengroq farq bilan yozilgan) `TON_USDT`
   qatorlari 30 daqiqa ichida eskirguncha marja kichik bo‘lib qolishi mumkin: kamaytirgandan keyin
   30 daqiqa kuting (yoki shu vaqt Stars/Premium’ni o‘chirib qo‘ying). Oshirish xavfsiz.
@@ -380,7 +393,7 @@ redirect yo‘q, javob ≤ 256 KiB, har javob Zod bilan tekshiriladi, tanish bo�
 - Yorliq `live:fragment-usd:<micro-USD>`: narx yorliqda, shuning uchun ega narxni o‘zgartirsa yangi
   sinf boshlanadi. D-35 (f): mahsulot bo‘yicha mutlaq chegaralar (`FRAGMENT_COST_BOUNDS_NANO`: 1 Star
   0,0001–0,05 TON; 3 oy 0,3–60; 6 oy 0,5–100; 12 oy 1–200 TON) — BOUNDS; shu mahsulot/paket/yorliqning
-  24 soat ichidagi oldingi snapshot’idan `COST_MAX_JUMP_BPS` (2501 bps) dan ko‘p — JUMP; kurs yo‘q —
+  24 soat ichidagi oldingi snapshot’idan shu chegaradan (standart 2501 bps) ko‘p — JUMP; kurs yo‘q —
   NOFX.
 - Yetkazishdagi `maxCost` → HELD himoyasi o‘zgarmagan (haqiqiy Fragment summasi baribir tekshiriladi).
 
@@ -401,32 +414,39 @@ Majburiylardan biri yo‘q yoki noto‘g‘ri bo‘lsa jonli worker ishga tushma
 lekin yozilgan bo‘lsa shakli tekshiriladi.
 
 **Alert.** Har rad etish — `priceSourceRefused` (yangi `PriceAlertKind` oilasi, matn faqat refId’dan,
-`alerts.price.sourceRefused` uz/ru), refId `<scope>_<cause>_<soat>` (scope: `TONUSDT`, `USDTUZS`,
+`alerts.price.<fx|clock|cost|buypin>.<sabab>` uz/ru; notanish refId — `alerts.price.sourceRefused`), refId `<scope>_<cause>_<soat>` (scope: `TONUSDT`, `USDTUZS`,
 `TONUZS`, `CLOCK`, `COST`, `BUYPIN`; cause: `SOURCE`, `DIVERGENCE`, `BOUNDS`, `DOWNSIDE`, `JUMP`, `NOREF`,
 `SKEW`, `NOFX`, `EMPTY`): har scope/cause uchun soatiga ko‘pi bilan bitta (API’da soatlik limit 18 × 2).
 
 **Runbook.**
 
 - _`fx:set` OTP_ (SA I-1): kod faqat bayroq bo‘lganda so‘raladi — 24 soatda shu juftlikning ega
-  qatori yo‘q (birinchi marta ham) yoki yangi kurs undan 10% dan ko‘p farq qiladi; hosila uchun ham
-  xuddi shunday. Bayroqsiz kurs qayta yozish va AuditLog bilan yoziladi.
+  qatori yo‘q (birinchi marta ham), yangi kurs undan yoki jonli qatordan (shu juftlikning eng yangi jonli qatori, yoshi
+  qanday bo‘lsa ham; jonli qator umuman bo‘lmasa — eng yangi qo‘lda qator) 10% dan ko‘p farq qiladi; hosila uchun ham
+  xuddi shunday (ikkala ota-onasi jonli bo‘lgan eng yangi hosila bilan). Bayroqsiz kurs qayta yozish va AuditLog bilan yoziladi.
 - _Birinchi jonli ishga tushish / NOREF_: ega `fx:set` bilan `USDT_UZS` va `TON_USDT` ni kiritadi
   (bozordan tekshirib; ikkinchisi birinchisi bilan hosila ham yozadi). Keyingi 5 daqiqalik sync
   jonli kursni shu qiymatdan JUMP chegarasi ichida bo‘lsa yozadi.
-- _JUMP_ (24 soatda TON > 20% yoki dollar kursi > 10% o‘zgardi): bozorni tekshirib, yangi kursni `fx:set`
+- _JUMP_ (24 soatda TON belgilangan chegaradan (standart 20%) yoki dollar kursi 10% dan ko‘p o‘zgardi): bozorni tekshirib, yangi kursni `fx:set`
   bilan kiriting (10% dan katta bo‘lsa OTP so‘raladi) — bu tasdiq; oyna shu qatordan boshlanadi.
+  Paneldan ham: «Narx va sozlamalar» → «Kursni tasdiqlash» (faqat OWNER, `POST /admin/fx`).
+  Tasdiqdan keyin Stars/Premium tannarxi ham yoziladi: tannarx JUMP’i eganing eng yangi `manual` `TON_USDT`
+  qatoridan oldingi va undan keyingi 5 daqiqadagi snapshot bilan solishtirilmaydi (u eski kursdan hisoblangan), mutlaq chegaralar qoladi.
+- _Chegara torlik qilsa_: «Narx va sozlamalar» → «Amaldagi kurslar» → «Chegarani o‘zgartirish» (faqat OWNER,
+  5–30%; oshirish kod bilan). Karta 24 soatdagi eng past/yuqori kursni va hozir qabul qilinadigan oraliqni
+  ko‘rsatadi; pasaytirish hozirgi kursni rad ettirsa, dialog oldindan aytadi.
 - _DOWNSIDE_ (faqat `USDT_UZS`: 24 soatdagi eng yuqorisidan 3% dan ko‘p tushdi): CBU kursini
   tekshiring va yangi (pastroq) kursni `fx:set USDT_UZS` bilan kiriting — oyna shu qatordan
   boshlanadi, hosila ham undan yoziladi, keyingi sync ochiladi; tasdiqlanmagan tushish hech qachon
-  yozilmaydi. TON tushishi DOWNSIDE bermaydi (20% dan ko‘p bo‘lsa JUMP).
+  yozilmaydi. TON tushishi DOWNSIDE bermaydi (chegaradan ko‘p bo‘lsa JUMP).
 - _DIVERGENCE_: tonapi yoki Binance noto‘g‘ri; kutish (o‘tib ketsa o‘zi tiklanadi) yoki uzoq davom
   etsa `fx:set TON_USDT` bilan qo‘lda: u hosila ham yozadi, narx va Fragment tannarxi 30 daqiqa
   undan hisoblanadi (SA L-a, CR3); kerak bo‘lsa har 30 daqiqada takrorlang (`fx:set` oralig‘i
   kamida 1 daqiqa).
 - _SOURCE_: host yetib bo‘lmaydi yoki javob shakli o‘zgargan — worker log’i, `reachability.sh`;
   vaqtincha DIVERGENCE kabi `fx:set` bilan.
-- _BOUNDS_: bozor chegaradan chiqdi yoki manba xato — chegarani `worker.env` da (±5% qoidasi bilan)
-  o‘zgartirib worker’ni qayta ishga tushiring (faqat bozor rostdan shu bo‘lsa).
+- _BOUNDS_: bozor chegaradan chiqdi yoki manba xato — chegarani `worker.env` da (sakrash chegarasidan
+  keng qilib, 3-band) o‘zgartirib worker’ni qayta ishga tushiring (faqat bozor rostdan shu bo‘lsa).
 - _SKEW_ (`CLOCK_SKEW_<soat>`): VPS soati (NTP) — tuzatilguncha hech narsa yozilmaydi.
 - _COST JUMP/BOUNDS_: Fragment narxi o‘zgargan bo‘lsa yangi USD narxni `worker.env` ga yozing (yangi
   sinf, JUMP to‘smaydi); aks holda kurs xatosini tekshiring. _NOFX_: avval FX muammosini hal qiling

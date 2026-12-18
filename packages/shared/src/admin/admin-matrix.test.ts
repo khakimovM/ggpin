@@ -69,6 +69,7 @@ const EXPECTED: readonly Row[] = [
   ['banners.update', 'O', 'NEVER', false, ''],
   ['banners.delete', 'O', 'NEVER', false, ''],
   ['fx.set', 'O', 'RULE', false, ''],
+  ['fx.jumpLimit', 'O', 'RULE', false, ''],
   ['admins.create', 'O', 'ALWAYS', false, ''],
   ['admins.update', 'O', 'ALWAYS', false, ''],
   ['admins.sessionsRevoke', 'O', 'ALWAYS', false, ''],

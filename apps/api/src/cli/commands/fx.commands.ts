@@ -16,7 +16,8 @@ const USAGE =
   `fx:set --pair <${MANUAL_FX_PAIRS.join('|')}> --rate <decimal> ${ACTOR_USAGE}\n` +
   "   The owner's manual rate (source manual) until a real exchange source exists (D-35, D-56).\n" +
   '   Outside the fixed bounds it is refused. A move of more than 10% from any manual rate of the\n' +
-  "   last 24 h, or no manual rate in 24 h, needs the rate re-typed and the owner's code.\n" +
+  '   last 24 h or from the newest live rate, or no manual rate in 24 h, needs the rate\n' +
+  "   re-typed and the owner's code.\n" +
   "   TON_UZS is derived (TON_USDT x USDT_UZS, rounded up) when the other pair's manual rate is\n" +
   '   fresh (30 min). Quotes stop when the rates are 30 minutes old: set them again.';
 

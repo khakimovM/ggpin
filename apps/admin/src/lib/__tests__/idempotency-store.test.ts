@@ -94,6 +94,7 @@ describe('sessionStorage of the key registry', () => {
     'users.adjustWallet',
     'cards.resume',
     'fx.set',
+    'fx.jumpLimit',
     'admins.create',
     'admins.update',
     'admins.sessionsRevoke',

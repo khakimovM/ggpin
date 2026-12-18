@@ -1533,7 +1533,7 @@ tanasida:
 | 400    | `VALIDATION_ERROR` + `details.fields: [{ path, code }]`                                | Zod xatosi (`code` — Zod kodi) yoki quyidagi domen kodlari (`ADMIN_FIELD_ERROR_CODES`)                                                           |
 | 400    | `VALIDATION_ERROR`, `fields[{ path: "otp", code: "OTP_REQUIRED" }]`                    | kod kerak, lekin `otp` berilmagan yoki tasdiqlanmagan (tranzaksiya ichida ham)                                                                   |
 | 400    | `VALIDATION_ERROR`, `fields[{ path: "confirmAmountTiyin", code: "AMOUNT_MISMATCH" }]`  | faqat pul amallarida: kod kerak, qayta kiritilgan summa yo‘q yoki haqiqiy summaga teng emas (tranzaksiyada ham)                                  |
-| 400    | `VALIDATION_ERROR`, `fields[{ path: "confirmRate", code: "RATE_MISMATCH" }]`           | `POST /admin/fx`: sakrash qoidasi `confirmRate` talab qiladi, u yo‘q yoki `rate` ga teng emas                                                    |
+| 400    | `VALIDATION_ERROR`, `fields[{ path: "confirmRate", code: "RATE_MISMATCH" }]`           | `POST /admin/fx`: sakrash qoidasi `confirmRate` talab qiladi, u yo‘q; yoki u `rate` ga teng emas (sakrash bo‘lmasa ham)                          |
 | 400    | `VALIDATION_ERROR`, `fields[{ path: "action", code: "OTP_NOT_REQUIRED" }]`             | `POST /admin/confirmations`: amal hozir kod talab qilmaydi — kod chiqarilmaydi va yuborilmaydi                                                   |
 | 400    | `VALIDATION_ERROR`, `fields[{ path: "otp", code: "OTP_LOCKED" }]`                      | shu challenge’ga 5 urinish tugagan                                                                                                               |
 | 400    | `VALIDATION_ERROR`, `fields[{ path: "otp", code: "OTP_UNAVAILABLE" }]`                 | kodni yuborib bo‘lmadi (bot adminga yoza olmaydi) — `POST /admin/confirmations`                                                                  |
@@ -1661,6 +1661,7 @@ bilan; har maydon binding’ga kiradi:
 | `cards.retire`                                              | `targetId` (karta), `emergency`                                                                                                                                                                                                               |
 | `cards.limit`                                               | `targetId` (karta), `receiveLimitTiyin`, `monthlyLimitTiyin?`                                                                                                                                                                                 |
 | `fx.set`                                                    | `pair` (`USDT_UZS` \| `TON_USDT`) va `rate` — ikkalasi bog‘lanadi                                                                                                                                                                             |
+| `fx.jumpLimit`                                              | `maxJumpBps`; server bayrog‘i — amaldagi chegara; oshirmasa `OTP_NOT_REQUIRED`                                                                                                                                                                |
 | `admins.create`                                             | `telegramId`, `name`, `role` (`OPERATOR` \| `SUPPORT`)                                                                                                                                                                                        |
 | `admins.update`                                             | `targetId` va o‘zgaradigan har maydon (`name?`, `role?`, `isActive?`; kamida bittasi)                                                                                                                                                         |
 | `admins.sessionsRevoke`, `sessions.revoke`                  | `targetId`                                                                                                                                                                                                                                    |
@@ -2038,18 +2039,40 @@ sizeBytes, url`). `mime` — `"image/png" | "image/jpeg" | "image/webp"`; `url` 
 
 ### Sozlamalar va kurs
 
-| Metod | Yo‘l                | Rol       | So‘rov → javob                                                                                                      |
-| ----- | ------------------- | --------- | ------------------------------------------------------------------------------------------------------------------- |
-| GET   | `/admin/settings`   | OPERATOR+ | → `{ items: [{ key, value, unit: "TIYIN" \| "BPS" \| "MS" \| "COUNT", source: "env" \| "constant" }] }`             |
-| GET   | `/admin/fx/history` | OPERATOR+ | `?pair&page&limit` → `[{ id, pair, rate, source, createdAt }]`                                                      |
-| POST  | `/admin/fx`         | OWNER     | `{ pair, rate, reason, confirmRate?, otp? }` → `{ fxRate, derived, auditId, applied }` (LOYIHA, 5-bosqich `fx:set`) |
+| Metod | Yo‘l                   | Rol       | So‘rov → javob                                                                                                                                                                                         |
+| ----- | ---------------------- | --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| GET   | `/admin/settings`      | OPERATOR+ | → `{ items: [{ key, value, unit: "TIYIN" \| "BPS" \| "MS" \| "COUNT", source: "env" \| "constant" }] }`                                                                                                |
+| GET   | `/admin/fx/history`    | OPERATOR+ | `?pair&page&limit` → `[{ id, pair, rate, source, createdAt }]`                                                                                                                                         |
+| GET   | `/admin/fx/guard`      | OPERATOR+ | → `{ at, jumpLimit: { maxJumpBps, defaultBps, minBps, maxBps, setAt }, pairs: [{ pair, current, anchors: { low, high, ownerAt } \| null, maxJumpBps, downsideBps, accepts: { low, high } \| null }] }` |
+| POST  | `/admin/fx`            | OWNER     | `{ pair, rate, reason, confirmRate?, otp? }` → `{ fxRate, derived, auditId, applied }`                                                                                                                 |
+| POST  | `/admin/fx/jump-limit` | OWNER     | `{ maxJumpBps, reason, otp? }` → `{ maxJumpBps, previousBps, auditId, applied }`                                                                                                                       |
 
-- Ikkala GET OWNER va OPERATOR uchun (D-65 D4). `key` — oq ro‘yxat (`ADMIN_SETTING_KEYS`): to‘ldirish chegaralari, narx toleransi, kotirovka va kurs muddatlari, admin chegaralari
+- Uchala GET OWNER va OPERATOR uchun (D-65 D4). `key` — oq ro‘yxat (`ADMIN_SETTING_KEYS`): to‘ldirish chegaralari, narx toleransi, kotirovka va kurs muddatlari, admin chegaralari
   va limitlari; `value` — o‘nlik string. Sozlamalar faqat o‘qish uchun (D-63 (8)); TON limitlari — `GET /admin/infra/wallet`.
 - `POST /admin/fx`: `pair` faqat `USDT_UZS` yoki `TON_USDT` (`TON_UZS` hosila, `derived`); `rate` — musbat o‘nlik (≤ 18 kasr).
   Sakrash qoidasi (24 soatdagi qo‘lda kurslarga nisbatan > 10 %, D-56 (3)) belgilasa — `confirmRate` (qayta kiritilgan kurs) va
   kod. `confirmRate` yo‘q yoki `rate` ga teng emas — `400`, `fields[{ path: "confirmRate", code: "RATE_MISMATCH" }]`
   (`ADMIN_RATE_MISMATCH_ERROR`; kurs pul emas, shuning uchun `AMOUNT_MISMATCH` emas, m-5). `FX_SET`.
+  Yozuv CLI `fx:set` bilan bitta kod (`fx-set.write.ts`): chegara (`OUT_OF_BOUNDS`, `DERIVED_OUT_OF_BOUNDS`), bir juftlikka
+  daqiqada bitta (`TOO_SOON`, `path: "rate"`), server soati (`CLOCK_SKEW`, `path: "clock"`), hosila `TON_UZS` — hammasi `400`.
+  Yana bir qoida (D-118): kurs shu juftlikning JONLI qatoridan (eng yangi jonli qator, eskirgan bo‘lsa ham) yoki hosila
+  `TON_UZS` ikkala ota-onasi jonli bo‘lgan eng yangi hosiladan 10 % dan ko‘p uzoq bo‘lsa ham `confirmRate` va kod kerak,
+  chunki jonli kurs eganing 24 soatlik kursidan 30 % gacha uzoqlashishi mumkin. Eganing qo‘lda qatori bu taqqoslashda jonli
+  qator o‘rnini bosmaydi (aks holda 9 % lik qadamlar zanjiri koddan qochadi); juftlikda jonli qator umuman bo‘lmasa — eng
+  yangi ishonchli (qo‘lda yoki jonli) qator. CLI ham shu qoidada.
+  `confirmRate` berilgan-u `rate` ga teng bo‘lmasa, sakrash bo‘lmasa ham `RATE_MISMATCH` (kod sarflanmaydi). Kod serverning
+  bayroqlariga (qaysi juftlik qaysi qo‘lda qatordan sakraydi, qaysisi jonli qatordan uzoq) ham bog‘lanadi: kod yuborilgach tarix o‘zgarsa — `422 CODE_INVALID`,
+  yangi kod kerak. Sakrash hajmi (bps) va jonli qator id’si bog‘lanmaydi: ular har 5 daqiqada o‘zgaradi.
+- `GET /admin/fx/guard`: `USDT_UZS` va `TON_USDT` uchun jonli sync keyingi kursni NIMA bilan solishtirishi, DB soati bo‘yicha va
+  worker bilan bitta kodda (`live-fx-guard.ts`, `fx-anchors.ts`). `current` — eng yangi qator (manbasi har qanday); `anchors` —
+  24 soatdagi (yoki eganing yangiroq kursidan beri, `ownerAt`) eng past va eng yuqori tayanch, `null` — tayanch yo‘q (NOREF);
+  `accepts` — qabul qilinadigan eng past va eng yuqori kurs, `null` — hech qaysi jonli kurs o‘tmaydi. `downsideBps` faqat
+  `USDT_UZS` da. API worker env’ini bilmaydi: mutlaq chegara sifatida `MANUAL_FX_RATE_BOUNDS`, pasayish uchun standart 300 bps
+  ko‘rsatiladi; worker’da `FX_*_MIN/MAX` torroq bo‘lsa, amalda qabul oralig‘i ham torroq.
+- `POST /admin/fx/jump-limit`: jonli `TON_USDT` ning 24 soatlik sakrash chegarasi, butun bps, `500..3000` (5–30%); boshqasi —
+  `400`. Amaldagidan OSHIRISH doim kod talab qiladi (`fx.jumpLimit`; kod yangi va amaldagi chegaraga bog‘lanadi, orada chegara
+  o‘zgarsa — `422 CODE_INVALID`); pasaytirishga sabab yetadi. Amaldagi qiymatning o‘zi — hech narsa yozilmaydi
+  (`applied: false`, `auditId: null`). Worker uni keyingi sync’da o‘qiydi. `USDT_UZS` (10%) o‘zgartirilmaydi. `FX_JUMP_LIMIT`.
 
 ### Infra (OWNER, OPERATOR o‘qiydi; LOYIHA — 5-bosqich ma’lumoti)
 

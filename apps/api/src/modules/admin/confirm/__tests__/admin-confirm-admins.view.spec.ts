@@ -11,6 +11,8 @@ import type { AdminPaymentsReadService } from '../../payments/admin-payments-rea
 import { AdminConfirmAdminsView } from '../admin-confirm-admins.view';
 import type { AdminCatalogWriteRepository } from '../../catalog/admin-catalog-write.repository';
 import type { AdminBroadcastRepository } from '../../broadcast/admin-broadcast.repository';
+import type { AdminFxLimitService } from '../../settings/admin-fx-limit.service';
+import type { AdminFxWriteService } from '../../settings/admin-fx-write.service';
 import type { AdminUserActionsRepository } from '../../users/admin-user-actions.repository';
 import { AdminConfirmService } from '../admin-confirm.service';
 import type { AdminOtpIssuer } from '../admin-otp.issuer';
@@ -50,6 +52,8 @@ function setup(found: AdminUser | null = OPERATOR, role: AdminUser['role'] = 'OW
     {} as AdminUserActionsRepository,
     {} as AdminCatalogWriteRepository,
     {} as AdminBroadcastRepository,
+    {} as AdminFxWriteService,
+    {} as AdminFxLimitService,
   );
   const principal = {
     sessionId: 's1',

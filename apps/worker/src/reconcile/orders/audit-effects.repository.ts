@@ -10,16 +10,17 @@ import {
 import { PrismaService } from '../../infra/prisma/prisma.service';
 
 // The reads of the audit-effects step (phase 5 S9h, D-64 (9), I-3). Nothing here writes. The rows
-// are the AuditLog rows of the four audited actions with after-commit effects, each ONLY with the
+// are the AuditLog rows of the audited actions with after-commit effects, each ONLY with the
 // target type its writer gives it (order-admin.repository.ts, needs-review-resolve.ts,
-// fx-admin.repository.ts, the S9f hint command); the shared plan checks the pair again
-// (order-effects-plan.ts), so a row that slips through here still plans nothing.
-// `AuditLog.createdAt` is written by the process that wrote the row (Prisma's `@default(now())`
-// is filled in by the client), not by Postgres: the window is the tick's database clock against
-// that time, the same one-host-with-NTP assumption as order-sweeps.repository.ts (phase 11 deploy
-// check). The window is a day long and its near edge two minutes: a skew of seconds does not
-// matter. A keyset walk over (createdAt, id), oldest first, at most RECONCILE_BATCH_LIMIT rows.
-// `scope()` is a hook for the e2e (narrowed to a run's rows); the list ANDs it in.
+// fx-admin.repository.ts, admin-fx-limit.repository.ts, the S9f hint command); the shared plan
+// checks the pair again (order-effects-plan.ts), so a row that slips through here still plans
+// nothing. `AuditLog.createdAt` is written by the process that wrote the row (Prisma's
+// `@default(now())` is filled in by the client), not by Postgres: the window is the tick's database
+// clock against that time, the same one-host-with-NTP assumption as order-sweeps.repository.ts
+// (phase 11 deploy check). The window is a day long and its near edge two minutes: a skew of
+// seconds does not matter. A keyset walk over (createdAt, id), oldest first, at most
+// RECONCILE_BATCH_LIMIT rows. `scope()` is a hook for the e2e (narrowed to a run's rows); the list
+// ANDs it in.
 
 /** The (action, targetType) pairs the sweep reads: each action on its own target type only. */
 export const AUDIT_EFFECTS_TARGETS: readonly {
@@ -29,6 +30,7 @@ export const AUDIT_EFFECTS_TARGETS: readonly {
   { action: ORDER_EFFECTS_ACTIONS.reviewResolve, targetType: 'Order' },
   { action: ORDER_EFFECTS_ACTIONS.retry, targetType: 'Order' },
   { action: ORDER_EFFECTS_ACTIONS.fxSet, targetType: 'FxRate' },
+  { action: ORDER_EFFECTS_ACTIONS.fxJumpLimit, targetType: 'FxJumpLimit' },
   { action: ORDER_EFFECTS_ACTIONS.tonTxHint, targetType: 'TonTransfer' },
 ];
 
@@ -63,7 +65,7 @@ export class AuditEffectsRepository {
     return {};
   }
 
-  /** Rows of the four actions created in [since, until], after the cursor, oldest first. */
+  /** Rows of those actions created in [since, until], after the cursor, oldest first. */
   page(
     since: Date,
     until: Date,

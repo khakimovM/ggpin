@@ -31,6 +31,8 @@ export interface AdminOtpSubjectRef {
   readonly sku?: AdminConfirmSubject['sku'];
   /** A write on a whole product (the bulk markup): its name as the server read it. */
   readonly product?: AdminConfirmSubject['product'];
+  /** An FX write: the pair, and the rate being set (none for the jump limit). */
+  readonly fx?: AdminConfirmSubject['fx'];
 }
 
 export interface AdminOtpIssue {
@@ -110,6 +112,7 @@ export class AdminOtpIssuer {
       ...(ref.admin === undefined ? {} : { admin: ref.admin }),
       ...(ref.sku === undefined ? {} : { sku: ref.sku }),
       ...(ref.product === undefined ? {} : { product: ref.product }),
+      ...(ref.fx === undefined ? {} : { fx: ref.fx }),
       ...(user === null ? {} : { user: { username: user.username, telegramId: user.telegramId } }),
     };
   }

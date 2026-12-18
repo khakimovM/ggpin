@@ -4,6 +4,7 @@ import {
   BANK_FEED_ALERT_PARAMS,
   FULFILLMENT_ALERT_KINDS,
   FULFILLMENT_ALERT_PARAMS,
+  PRICE_ALERT_TEXT_CAUSES,
   TOPUP_LIMIT_REASONS,
 } from '@repo/shared';
 import { describe, expect, it } from 'vitest';
@@ -164,5 +165,27 @@ describe('dailyLimit alert: {limit} is a readable label, not a raw code', () => 
       expect(text).not.toContain(reason); // the code itself is never what the owner reads
     }
     expect(BANK_FEED_ALERT_PARAMS.dailyLimit).toContain('limit');
+  });
+});
+
+// The live price sources (docs/06 "Alert"): one text per scope group and cause the worker raises.
+describe('price alert texts (alerts.price.*)', () => {
+  const ALLOWED = {
+    fx: ['affected', 'minutes', 'pair', 'rate'],
+    clock: ['minutes'],
+    cost: ['minutes'],
+    buypin: ['minutes'],
+  } as const;
+
+  it.each(CATALOGS)('%s has exactly the declared causes, plain {name} texts only', (_l, c) => {
+    for (const group of ['fx', 'clock', 'cost', 'buypin'] as const) {
+      const texts: Record<string, string> = c.alerts.price[group];
+      expect(Object.keys(texts).sort()).toEqual([...PRICE_ALERT_TEXT_CAUSES[group]].sort());
+      for (const [cause, text] of Object.entries(texts)) {
+        const allowed: readonly string[] = ALLOWED[group];
+        for (const name of placeholders(text)) expect(allowed, cause).toContain(name);
+        expect(text, cause).not.toMatch(ICU_ARGUMENT);
+      }
+    }
   });
 });

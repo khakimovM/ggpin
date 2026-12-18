@@ -23,6 +23,9 @@ export {
   latestCostSnapshot,
   latestCostSnapshotsBetween,
 } from './pricing/cost-snapshots.js';
+export { fxAnchorReads, fxRateExtremes, latestManualFxRate } from './pricing/fx-anchors.js';
+export type { FxAnchorRow } from './pricing/fx-anchors.js';
+export { latestFxJumpLimit } from './pricing/fx-jump-limit.js';
 export {
   hasOpenSecurityPause,
   liveCardsWithoutSecurityPause,

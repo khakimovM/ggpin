@@ -3,6 +3,7 @@
 // audit rows); a Playwright test starts from an empty journal unless it seeds one.
 import {
   AdminAuditRowSchema,
+  AdminFxRateSchema,
   AdminNoteSchema,
   type AdminAuditRow,
   type AdminNote,
@@ -93,6 +94,10 @@ const JournalSchema = z.object({
    * id and time. A write with such a key is 409, a void again is VOIDED with the same row.
    */
   voided: z.record(z.string(), z.object({ auditId: z.string(), at: z.string() })).default({}),
+  /** Rates set by hand in the mock, newest first (with the derived TON_UZS of each). */
+  fxRates: z.array(AdminFxRateSchema).default([]),
+  /** The owner's TON jump limit; null: the default. */
+  fxJumpLimit: z.object({ maxJumpBps: z.number(), setAt: z.string() }).nullable().default(null),
   /** Issued codes: challenge id → the canonical confirmation body and who asked. */
   challenges: z
     .record(z.string(), z.object({ canonical: z.string(), adminId: z.string() }))

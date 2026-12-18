@@ -115,13 +115,14 @@ export function roundUpToSom(tiyin: bigint): bigint {
   return divide(tiyin, TIYIN_PER_SOM, 'up') * TIYIN_PER_SOM;
 }
 
-interface ParsedRate {
+export interface ParsedRate {
   /** rate × 10^scaleDigits, always > 0 */
   readonly numerator: bigint;
   readonly scaleDigits: number;
 }
 
-function parseRate(rate: string): ParsedRate {
+/** An FX rate as an exact integer and its decimals (for the money modules). */
+export function parseRate(rate: string): ParsedRate {
   if (typeof rate !== 'string') throw new MoneyError('rate must be a decimal string');
   const match = RATE_RE.exec(rate);
   if (!match) throw new MoneyError(`invalid FX rate "${rate}"`);

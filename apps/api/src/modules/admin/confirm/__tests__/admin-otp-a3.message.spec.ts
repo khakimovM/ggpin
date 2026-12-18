@@ -75,6 +75,41 @@ describe('adminConfirmText, K15 A-3 actions', () => {
     expect(ru).toContain('PUBG ru');
   });
 
+  it('an FX write names the pair, the rate and why it needs the code, in words', () => {
+    const asked = { action: 'fx.set', pair: 'TON_USDT', rate: '3.1' };
+    const set = {
+      code: '123456',
+      body: AdminConfirmationBodySchema.parse(asked),
+      serverFlags: [
+        'TON_USDT: jump from r1',
+        'TON_USDT: far from the current rate',
+        'TON_UZS: no manual rate in 24 h',
+      ],
+      subject: { fx: { pair: 'TON_USDT', rate: '3.1' } },
+    };
+    const uz = adminConfirmText('uz', set);
+    expect(uz).toContain('Obyekt: TON/USDT · 3.1');
+    expect(uz).toContain(
+      'TON/USDT: 24 soatdagi qo‘lda kiritilgan kursdan 10% dan ko‘p farq qiladi',
+    );
+    expect(uz).toContain('TON/UZS: 24 soatda qo‘lda kiritilgan kurs yo‘q');
+    expect(uz).toContain('TON/USDT: joriy kursdan 10% dan ko‘p farq qiladi');
+    expect(uz).not.toContain('r1');
+    expect(uz).not.toContain('far from');
+    expect(adminConfirmText('ru', set)).toContain(
+      'TON/USDT: отличается от текущего курса более чем на 10%',
+    );
+    expect(adminConfirmText('ru', set)).toContain('TON/UZS: за 24 часа нет курса');
+    const limit = {
+      code: '123456',
+      body: AdminConfirmationBodySchema.parse({ action: 'fx.jumpLimit', maxJumpBps: 3000 }),
+      serverFlags: ['jump limit from 2000'],
+      subject: { fx: { pair: 'TON_USDT', rate: null } },
+    };
+    expect(adminConfirmText('uz', limit)).toContain('Yangi chegara: 30%; Hozirgi chegara: 20%');
+    expect(adminConfirmText('ru', limit)).toContain('Новый предел: 30%; Текущий предел: 20%');
+  });
+
   it.each([
     [0, '0'],
     [1500, '15'],

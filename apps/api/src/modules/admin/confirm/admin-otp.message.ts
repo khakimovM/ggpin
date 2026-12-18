@@ -29,6 +29,8 @@ export interface AdminConfirmSubject {
   };
   /** A write on a whole product (the bulk markup). */
   readonly product?: { readonly nameUz: string; readonly nameRu: string };
+  /** An FX write: its pair and, for a manual rate, the rate itself. */
+  readonly fx?: { readonly pair: string; readonly rate: string | null };
 }
 
 const NONE = '—';
@@ -58,6 +60,10 @@ function targetText(locale: Locale, subject: AdminConfirmSubject): string {
   }
   if (subject.product !== undefined) {
     return locale === 'ru' ? subject.product.nameRu : subject.product.nameUz;
+  }
+  if (subject.fx !== undefined) {
+    const pair = subject.fx.pair.replace('_', '/');
+    return subject.fx.rate === null ? pair : `${pair} · ${subject.fx.rate}`;
   }
   if (subject.card !== undefined) return `${subject.card.bank} ·${subject.card.last4}`;
   if (subject.admin !== undefined) {

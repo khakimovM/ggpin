@@ -1,5 +1,4 @@
 import { EnvValidationError, loadEnv } from '../env';
-import { rateWithin } from '../pricing-env';
 import { TEST_ENV_SOURCE } from './test-env';
 import { LIVE_PRICING_ENV, tonLiveSource } from './ton-live-env';
 
@@ -54,12 +53,5 @@ describe('live pricing settings (K1/K2)', () => {
     expect(
       problemsOf({ ...TEST_ENV_SOURCE, FULFILLMENT_DRY_RUN: 'true', FX_TON_USDT_MIN: 'abc' }),
     ).toEqual([expect.stringContaining('FX_TON_USDT_MIN')]);
-  });
-
-  it('rateWithin compares exactly, bounds included', () => {
-    expect(rateWithin('TON_USDT', '0.5', '0.5', '20')).toBe(true);
-    expect(rateWithin('TON_USDT', '20.000', '0.5', '20')).toBe(true);
-    expect(rateWithin('TON_USDT', '20.0000001', '0.5', '20')).toBe(false);
-    expect(rateWithin('USDT_UZS', '9999.99', '10000', '16000')).toBe(false);
   });
 });

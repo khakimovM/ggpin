@@ -1,4 +1,9 @@
-import { MANUAL_FX_RATE_BOUNDS, PLAIN_RATE_RE, compareRates, type FxPair } from '@repo/shared';
+import {
+  FX_DOWNSIDE_DEFAULT_BPS,
+  MANUAL_FX_RATE_BOUNDS,
+  PLAIN_RATE_RE,
+  compareRates,
+} from '@repo/shared';
 import { z } from 'zod';
 
 // K1/K2 (D-35 (a), (h)): the live price sources' settings. A live fulfillment worker
@@ -34,7 +39,7 @@ export const workerPricingShape = {
   FX_TON_USDT_MAX: rate,
   FX_USDT_UZS_SPREAD_BPS: z.coerce.number().int().min(0).max(1000).optional(),
   FX_SOURCE_MAX_DIVERGENCE_BPS: z.coerce.number().int().min(1).max(1000).default(200),
-  FX_DOWNSIDE_MAX_BPS: z.coerce.number().int().min(1).max(1000).default(300),
+  FX_DOWNSIDE_MAX_BPS: z.coerce.number().int().min(1).max(1000).default(FX_DOWNSIDE_DEFAULT_BPS),
   FRAGMENT_STAR_PRICE_MICRO_USD: microUsd,
   FRAGMENT_PREMIUM_3M_PRICE_MICRO_USD: microUsd,
   FRAGMENT_PREMIUM_6M_PRICE_MICRO_USD: microUsd,
@@ -75,11 +80,6 @@ export function liveFxBounds(
   const min = pair === 'USDT_UZS' ? settings.FX_USDT_UZS_MIN : settings.FX_TON_USDT_MIN;
   const max = pair === 'USDT_UZS' ? settings.FX_USDT_UZS_MAX : settings.FX_TON_USDT_MAX;
   return min === undefined || max === undefined ? null : { min, max };
-}
-
-/** True when `value` lies in [min, max] (rates of `pair`, compared exactly). */
-export function rateWithin(pair: FxPair, value: string, min: string, max: string): boolean {
-  return compareRates(pair, value, min) >= 0 && compareRates(pair, value, max) <= 0;
 }
 
 function pairProblems(settings: WorkerPricingSettings, pair: 'USDT_UZS' | 'TON_USDT'): string[] {

@@ -1,15 +1,17 @@
 // `/api/v1/admin/settings` and `/api/v1/admin/fx*` (docs/04 "Admin" — settings; docs/09 §5;
-// D-63 (8): settings are read-only, the manual FX rate is the one write, OWNER). The manual FX
-// write is phase 5's FxAdminService (`fx:set`, D-56 (3)); its shape is a DRAFT until 9-B.
+// D-63 (8): settings are read-only; the two writes are the manual FX rate and the 24 h jump limit
+// of the live TON rate, OWNER). The manual FX write is the owner CLI's `fx:set` (D-56 (3)).
 import { z } from 'zod';
 import { ResourceIdSchema } from '../common-schemas';
 import type { FxPair } from '../money';
+import { TonJumpLimitBpsSchema } from '../pricing/fx-jump-limit';
 import {
   AdminOtpAnswerSchema,
   AdminReasonSchema,
   IsoDateTimeSchema,
   adminActionResultShape,
   adminPageQueryShape,
+  adminStateResultShape,
 } from './admin-common-schemas';
 
 /**
@@ -106,3 +108,63 @@ export const AdminFxSetResponseSchema = z.strictObject({
   ...adminActionResultShape,
 });
 export type AdminFxSetResponse = z.infer<typeof AdminFxSetResponseSchema>;
+
+const RateStringSchema = z.string().regex(RATE_PATTERN);
+const RateRangeSchema = z.strictObject({ low: RateStringSchema, high: RateStringSchema });
+
+/**
+ * `GET /admin/fx/guard`: what the live sync would compare the next rate with, and which rates it
+ * accepts now. Computed with the sync's own rule (pricing/live-fx-guard.ts) at the database's
+ * clock.
+ */
+export const AdminFxGuardResponseSchema = z.strictObject({
+  /** The database clock the figures were computed at. */
+  at: IsoDateTimeSchema,
+  jumpLimit: z.strictObject({
+    /** The 24 h jump limit of live TON_USDT (and of the derived TON_UZS) in force. */
+    maxJumpBps: TonJumpLimitBpsSchema,
+    defaultBps: TonJumpLimitBpsSchema,
+    minBps: TonJumpLimitBpsSchema,
+    maxBps: TonJumpLimitBpsSchema,
+    /** When the owner set it; null while the default is in force. */
+    setAt: IsoDateTimeSchema.nullable(),
+  }),
+  pairs: z.array(
+    z.strictObject({
+      pair: z.enum(ADMIN_MANUAL_FX_PAIRS),
+      /** The newest stored rate, whatever wrote it; null with none. */
+      current: AdminFxRateSchema.nullable(),
+      /** The lowest and highest rate the next one is compared with; null: none in 24 h (NOREF). */
+      anchors: RateRangeSchema.extend({
+        /** The owner's row the window starts at, when there is one. */
+        ownerAt: IsoDateTimeSchema.nullable(),
+      }).nullable(),
+      maxJumpBps: z.number().int().min(1).max(10_000),
+      /** USDT_UZS only: how far below the highest anchor it may fall; null for TON_USDT. */
+      downsideBps: z.number().int().min(1).max(10_000).nullable(),
+      /** The lowest and highest acceptable rate; null: no live rate is accepted at all. */
+      accepts: RateRangeSchema.nullable(),
+    }),
+  ),
+});
+export type AdminFxGuardResponse = z.infer<typeof AdminFxGuardResponseSchema>;
+export type AdminFxGuardPair = AdminFxGuardResponse['pairs'][number];
+
+/**
+ * `POST /admin/fx/jump-limit` (OWNER): the 24 h jump limit of the live TON rate. RAISING it above
+ * the limit in force needs the code (bound to both figures); lowering it needs the reason only.
+ */
+export const AdminFxJumpLimitBodySchema = z.strictObject({
+  maxJumpBps: TonJumpLimitBpsSchema,
+  reason: AdminReasonSchema,
+  otp: AdminOtpAnswerSchema.optional(),
+});
+export type AdminFxJumpLimitBody = z.infer<typeof AdminFxJumpLimitBodySchema>;
+
+export const AdminFxJumpLimitResponseSchema = z.strictObject({
+  maxJumpBps: TonJumpLimitBpsSchema,
+  /** The limit in force before this write. */
+  previousBps: TonJumpLimitBpsSchema,
+  ...adminStateResultShape,
+});
+export type AdminFxJumpLimitResponse = z.infer<typeof AdminFxJumpLimitResponseSchema>;

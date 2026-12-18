@@ -1,8 +1,16 @@
 // FX rate comparisons (the owner's manual rate, D-35 (a), (b), (e); plan Q4). Part of the money
 // module (.claude/rules/40-domain-money.md): rates are decimal strings and are compared only as
 // BigInts, never as floats.
-import { FX_PAIRS, MoneyError, convertPair, mulDiv, percentOf, type FxPair } from './money';
-import { LIVE_FX_MAX_JUMP_BPS } from './pricing/pricing-constants';
+import {
+  FX_PAIRS,
+  MoneyError,
+  convertPair,
+  mulDiv,
+  parseRate,
+  percentOf,
+  type FxPair,
+  type Rounding,
+} from './money';
 
 // Both rates convert the same reference amount of the pair's base currency into the quote
 // currency. 10^30 minor units keep the result exact for every stored pair and every rate with up
@@ -63,6 +71,29 @@ export function fxRateMoveBps(pair: FxPair, previous: string, next: string): big
 const BPS = 10_000n;
 
 /**
+ * `rate` × `bps` / 10000 as a plain decimal string with at most `decimals` decimals, rounded in the
+ * given direction (a shown limit is rounded inward, so it is itself inside the limit).
+ */
+export function scaleFxRateBps(
+  rate: string,
+  bps: number,
+  decimals: number,
+  rounding: Rounding,
+): string {
+  const { numerator, scaleDigits } = parseRate(rate);
+  const units = mulDiv(
+    numerator * 10n ** BigInt(decimals),
+    BigInt(bps),
+    BPS * 10n ** BigInt(scaleDigits),
+    rounding,
+  );
+  const digits = units.toString().padStart(decimals + 1, '0');
+  const whole = digits.slice(0, digits.length - decimals);
+  const fraction = digits.slice(digits.length - decimals).replace(/0+$/, '');
+  return fraction ? `${whole}.${fraction}` : whole;
+}
+
+/**
  * The move limit (bps) of an amount that is INVERSELY proportional to a rate whose own moves are
  * limited to `rateMaxJumpBps` (the Fragment cost in TON = USD price / TON_USDT). A legal rate drop
  * of m bps raises the amount by 10000² / (10000 − m) − 10000 bps (a 10% drop: +11.11%), more than
@@ -77,11 +108,14 @@ export function inverseJumpLimitBps(rateMaxJumpBps: number): number {
 }
 
 /**
- * The live Fragment cost's JUMP limit (D-35 (f)), derived from the live TON_USDT limit because
- * the cost is the USD price over TON_USDT: a legal 20% drop is +25% here. One bps more
- * (2501): 2000 converts exactly, and the cost itself is rounded up to a whole nanoTON.
+ * The live Fragment cost's JUMP limit (D-35 (f)) for a live TON_USDT limit of `tonMaxJumpBps` (the
+ * owner's setting, pricing/fx-jump-limit.ts): the cost is the USD price over TON_USDT, so a legal
+ * 20% drop is +25% here. One bps more (2501): 2000 converts exactly, and the cost itself is
+ * rounded up to a whole nanoTON.
  */
-export const COST_MAX_JUMP_BPS = inverseJumpLimitBps(LIVE_FX_MAX_JUMP_BPS.TON_USDT) + 1;
+export function costMaxJumpBps(tonMaxJumpBps: number): number {
+  return inverseJumpLimitBps(tonMaxJumpBps) + 1;
+}
 
 /**
  * True when `next` is more than `maxJumpBps` away from `previous` (minor units), in either

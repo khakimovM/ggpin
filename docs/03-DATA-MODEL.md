@@ -27,14 +27,14 @@
   bir xil (DB testi tekshiradi).
 - id — `cuid(2)`; jadval nomlari model nomlari bilan bir xil (`"Wallet"`, `"LedgerEntry"`).
 
-## Modellar (38 ta model, 22 ta enum)
+## Modellar (39 ta model, 22 ta enum)
 
 | Guruh         | Modellar                                                                                                                                           |
 | ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Foydalanuvchi | `User`, `Wallet`                                                                                                                                   |
 | Hamyon        | `LedgerEntry` (so‘m), `CoinEntry` (keshbek tangalari)                                                                                              |
 | Katalog       | `Category`, `Product`, `Sku`, `ProductRoute`, `Voucher`, `MediaAsset`                                                                              |
-| Narx          | `FxRate`, `CostSnapshot`, `Quote`                                                                                                                  |
+| Narx          | `FxRate`, `FxJumpLimit`, `CostSnapshot`, `Quote`                                                                                                   |
 | Buyurtma      | `Order`, `OrderEvent`, `FulfillmentAttempt`                                                                                                        |
 | To‘lov        | `PaymentIntent`, `Payment`                                                                                                                         |
 | P2P karta     | `TopupCard`, `BankMessage`, `BankMessageText`, `BankMessageOutcome`, `PaymentReview`, `BankFeedCursor`, `BankFeedAccount`, `BankFeedAuthorization` |
@@ -74,7 +74,7 @@
    (tarix saqlamaydigan kirish ma'lumotlari). FK bo‘lmagan joylar (polimorf havola):
    `LedgerEntry`/`CoinEntry` `(refType, refId)`, `AuditLog` `actorId`/`targetId`, `Setting.updatedBy`.
 2. **`updatedAt` faqat o‘zgaradigan jadvallarda.** Append-only jadvallarda yo‘q: `LedgerEntry`,
-   `CoinEntry`, `AuditLog`, `OrderEvent`; o‘zgarmas snapshot'lar: `FxRate`, `CostSnapshot`, `WalletSnapshot`,
+   `CoinEntry`, `AuditLog`, `OrderEvent`; o‘zgarmas snapshot'lar: `FxRate`, `FxJumpLimit`, `CostSnapshot`, `WalletSnapshot`,
    `BonusRedemption`, `Wallet`. Qo‘shildi (qatorlari o‘zgaradi): `Category`, `Sku`, `ProductRoute`,
    `Voucher`, `Quote`, `PaymentIntent`, `Payment`, `BonusCode`, `DiscountTier`, `DiscountCode`,
    `WebSession`, `LoginRequest`, `AdminUser`, `AdminSession`, `Broadcast`. 4-fazada (Migratsiya 9) `updatedAt`siz
@@ -135,6 +135,7 @@ Prisma ifodalay olmaydigan qismlar (trigger va `CHECK`) xom SQL sifatida shu mig
    | `BonusCode`                    | `maxUses` > 0, `0 ≤ usedCount ≤ maxUses` (`_usage_check`); aynan bitta mukofot ustuni, `rewardType` ga mos, > 0 (`_reward_check`, 6-migratsiya)                     |
    | `DiscountTier`, `DiscountCode` | `bps` 0..9999 (3-migratsiyada qat'iylashtirilgan); `DiscountTier.priceCoins` > 0                                                                                    |
    | `FxRate`                       | `rate` — musbat o‘nlik qator, ko‘pi bilan 18 xona (`money.ts` bilan bir xil); `pair` ∈ `USDT_UZS`, `TON_USDT`, `TON_UZS` va `source` bo‘sh emas (7-migratsiya)      |
+   | `FxJumpLimit`                  | `maxJumpBps` 500..3000 (`FxJumpLimit_maxJumpBps_check`; 20261217120000_fx_jump_limit)                                                                               |
    | `User`                         | `referredById` ≠ `id` (o‘zini o‘zi taklif qila olmaydi)                                                                                                             |
 
    `Quote`da chegirma ustuni yo‘q, shuning uchun "chegirma ≤ narx" cheklovi faqat `Order`da.
@@ -927,14 +928,15 @@ Sxema, migratsiya, enum va indeks **o‘zgarmaydi** (D-64 (1)): S9 faqat mavjud 
 
 ### `AuditLog`: S9 action'lari
 
-Yuqoridagi CLI jadvalini to‘ldiradi (`actorType` — matn, DDL yo‘q). Hammasi `after` da operator (OS login — `after.osUser`) va majburiy `reason` bilan. S9 `audit-effects` qadami aynan shu to‘rt action'ni o‘qiydi (har birini **o‘z** `targetType` i bilan; boshqa juftlik hech narsa rejalashtirmaydi — `AUDIT_EFFECTS_TARGETS`):
+Yuqoridagi CLI jadvalini to‘ldiradi (`actorType` — matn, DDL yo‘q). Hammasi `after` da operator (OS login — `after.osUser`) va majburiy `reason` bilan. S9 `audit-effects` qadami shu jadvaldagi action'larni o‘qiydi (har birini **o‘z** `targetType` i bilan; boshqa juftlik hech narsa rejalashtirmaydi — `AUDIT_EFFECTS_TARGETS`):
 
-| `action`               | `targetType`  | Kim                                                                  | Izoh                                                                                                                                                                                                                                                                                                                                               |
-| ---------------------- | ------------- | -------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `ORDER_REVIEW_RESOLVE` | `Order`       | CLI, `ADMIN` yoki `SYSTEM` (reconciler)                              | NEEDS_REVIEW dan yagona chiqish (migratsiya 10 `Order_review_audit_check`); reconciler yozganida `actorType = 'SYSTEM'`, `adminAction` alerti yo‘q                                                                                                                                                                                                 |
-| `ORDER_RETRY`          | `Order`       | CLI                                                                  | buyurtmani qo‘lda qayta ishga tushirish (`order:retry`); urinishlar chegarasi shu qatordan keyingi urinishlarni sanaydi                                                                                                                                                                                                                            |
-| `FX_SET`               | `FxRate`      | CLI                                                                  | Kursni qo‘lda belgilash                                                                                                                                                                                                                                                                                                                            |
-| `TON_TX_HINT`          | `TonTransfer` | CLI (faqat ega kanali: `after.actor = {type: 'CLI', role: 'OWNER'}`) | Z6: `CONSUMED_UNMATCHED` transferning tranzaksiyasi haqida eganing ko‘rsatmasi. `targetId` = transfer id, `after = {txHash (64 kichik hex), lt (o‘nlik matn), operator, …}`, `before = {status, seqno}`. Hint hech narsani isbotlamaydi: worker uni zanjirda tekshiradi (docs/06 «5-faza S9», Z6). Worker faqat eganing CLI qatorini hisobga oladi |
+| `action`               | `targetType`  | Kim                                                                  | Izoh                                                                                                                                                                                                                                                                                                                                                                                                |
+| ---------------------- | ------------- | -------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ORDER_REVIEW_RESOLVE` | `Order`       | CLI, `ADMIN` yoki `SYSTEM` (reconciler)                              | NEEDS_REVIEW dan yagona chiqish (migratsiya 10 `Order_review_audit_check`); reconciler yozganida `actorType = 'SYSTEM'`, `adminAction` alerti yo‘q                                                                                                                                                                                                                                                  |
+| `ORDER_RETRY`          | `Order`       | CLI                                                                  | buyurtmani qo‘lda qayta ishga tushirish (`order:retry`); urinishlar chegarasi shu qatordan keyingi urinishlarni sanaydi                                                                                                                                                                                                                                                                             |
+| `FX_SET`               | `FxRate`      | CLI yoki `ADMIN` (`POST /admin/fx`)                                  | Kursni qo‘lda belgilash                                                                                                                                                                                                                                                                                                                                                                             |
+| `FX_JUMP_LIMIT`        | `FxJumpLimit` | `ADMIN` (OWNER, `POST /admin/fx/jump-limit`)                         | Jonli TON kursining 24 soatlik sakrash chegarasi. `targetId` = shu audit qatorining id’si (sozlama qatorining id’si ham shu), `before = {maxJumpBps}`, `after = {maxJumpBps, previousBps, adminRole, sessionId, otpVerified}`. DB trigger’i (`FxJumpLimit_stamp`) shu audit qatorisiz (id, action, `after.maxJumpBps` teng) sozlama qatorini qabul qilmaydi. `audit-effects` alertni qayta yuboradi |
+| `TON_TX_HINT`          | `TonTransfer` | CLI (faqat ega kanali: `after.actor = {type: 'CLI', role: 'OWNER'}`) | Z6: `CONSUMED_UNMATCHED` transferning tranzaksiyasi haqida eganing ko‘rsatmasi. `targetId` = transfer id, `after = {txHash (64 kichik hex), lt (o‘nlik matn), operator, …}`, `before = {status, seqno}`. Hint hech narsani isbotlamaydi: worker uni zanjirda tekshiradi (docs/06 «5-faza S9», Z6). Worker faqat eganing CLI qatorini hisobga oladi                                                  |
 
 Hint'ning natijasi AuditLog'ga qaytib **yozilmaydi** (jadval append-only): u transferning urinishida, `response.ton.hint` da turadi (pastda).
 

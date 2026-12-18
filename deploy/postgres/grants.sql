@@ -48,8 +48,8 @@ DECLARE
     'BankFeedAuthorization', 'BankFeedCursor', 'BankMessage', 'BankMessageOutcome',
     'BankMessageText', 'Banner', 'BonusCode', 'BonusRedemption', 'Broadcast', 'Category', 'CoinEntry',
     'CostSnapshot', 'DiscountCode', 'DiscountTier', 'FragmentSession', 'FulfillmentAttempt',
-    'FxRate', 'LedgerEntry', 'LoginRequest', 'MediaAsset', 'Order', 'OrderEvent', 'OrderReward',
-    'Payment',
+    'FxJumpLimit', 'FxRate', 'LedgerEntry', 'LoginRequest', 'MediaAsset', 'Order', 'OrderEvent',
+    'OrderReward', 'Payment',
     'PaymentIntent', 'PaymentReview', 'Product', 'ProductRoute', 'Quote', 'Setting', 'Sku',
     'TonTransfer', 'TopupCard', 'User', 'Voucher', 'Wallet', 'WalletSnapshot', 'WebSession'];
   known_sequences CONSTANT text[] := ARRAY['Order_number_seq'];
@@ -117,6 +117,10 @@ GRANT SELECT, INSERT, UPDATE ON "User", "Quote", "Order", "PaymentIntent", "Paym
 -- statement keeps USED and DENIED rows; the sessions themselves and AuditLog have no DELETE.
 GRANT DELETE ON "LoginRequest" TO ggpin_api;
 GRANT SELECT, INSERT ON "FxRate", "OrderEvent", "LedgerEntry", "AuditLog" TO ggpin_api;
+-- The owner's 24 h jump limit of the live TON rate (admin panel): append-only, 500..3000 bps by
+-- its CHECK, one row per audit row by its foreign key. It is not in "Setting", which the api only
+-- reads.
+GRANT SELECT, INSERT ON "FxJumpLimit" TO ggpin_api;
 GRANT SELECT, UPDATE ON "FulfillmentAttempt", "PaymentReview" TO ggpin_api;
 -- The restore delivery of the ops CLI (order:deliver-after-restore, owner 2026-12-04, review B1)
 -- re-creates ONE confirmed attempt of adapter RESTORE_EVIDENCE: the row-level policy below lets the
@@ -212,6 +216,8 @@ GRANT UPDATE ("createdAt") ON "Wallet" TO ggpin_fulfillment;
 -- OrderReward after the commit (reward-effects.repository.ts).
 GRANT SELECT, INSERT ON "OrderReward", "CoinEntry" TO ggpin_fulfillment;
 GRANT SELECT ON "Setting" TO ggpin_fulfillment;
+-- The live FX sync and the Fragment cost read the owner's jump limit; only the api writes it.
+GRANT SELECT ON "FxJumpLimit" TO ggpin_fulfillment;
 GRANT SELECT ("id", "referredById", "isBlocked", "purchaseFrozen") ON "User" TO ggpin_fulfillment;
 
 -- ---- ggpin_bankfeed -----------------------------------------------------------------------------

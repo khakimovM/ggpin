@@ -322,6 +322,18 @@ model FxRate {
   @@index([pair, createdAt])
 }
 
+// The 24 h jump limit of the live TON rate (docs/04 «Sozlamalar va kurs»): append-only, the newest
+// row is in force, none = the default 2000 bps. The database stamps "createdAt" and checks
+// 500..3000 (migration fx_jump_limit). `id` is the audit row of the admin action that set it.
+model FxJumpLimit {
+  id         String   @id
+  maxJumpBps Int
+  createdAt  DateTime @default(now())
+  audit      AuditLog @relation(fields: [id], references: [id], onDelete: Restrict)
+
+  @@index([createdAt])
+}
+
 model Quote {
   id             String          @id @default(cuid(2))
   userId         String
@@ -1106,6 +1118,7 @@ model AuditLog {
   createdAt  DateTime @default(now())
 
   paymentReviews PaymentReview[]
+  fxJumpLimit    FxJumpLimit?
 
   @@index([targetType, targetId])
   @@index([createdAt])

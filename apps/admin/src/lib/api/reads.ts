@@ -7,6 +7,7 @@ import {
   AdminCardListResponseSchema,
   AdminCategoryListResponseSchema,
   AdminDashboardResponseSchema,
+  AdminFxGuardResponseSchema,
   AdminFxRateSchema,
   AdminInfraQueuesResponseSchema,
   AdminIntentRowSchema,
@@ -124,6 +125,9 @@ export const getPricePreview = (
 
 export const getSettings = (signal?: AbortSignal) =>
   apiFetch({ path: '/admin/settings', group: 'settings', signal }, AdminSettingsResponseSchema);
+
+export const getFxGuard = (signal?: AbortSignal) =>
+  apiFetch({ path: '/admin/fx/guard', group: 'settings', signal }, AdminFxGuardResponseSchema);
 
 export const listFxHistory = (query: Query, signal?: AbortSignal) =>
   apiFetchList({ path: '/admin/fx/history', query, group: 'settings', signal }, AdminFxRateSchema);

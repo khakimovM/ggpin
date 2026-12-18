@@ -114,6 +114,7 @@ describe('live FX sync (K1, D-35)', () => {
   let store: FakeFxStore;
   let alerts: Alerts;
   let sync: LiveFxSync;
+  let tonBps: number;
 
   beforeEach(() => {
     jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
@@ -122,7 +123,9 @@ describe('live FX sync (K1, D-35)', () => {
     reads = new Reads();
     store = new FakeFxStore();
     alerts = new Alerts();
-    sync = new LiveFxSync(dryRunConfig(false), reads, store, alerts);
+    tonBps = 2000;
+    const limit = { current: () => Promise.resolve(tonBps) };
+    sync = new LiveFxSync(dryRunConfig(false), reads, store, alerts, limit);
   });
   afterEach(() => jest.restoreAllMocks());
 
@@ -166,6 +169,24 @@ describe('live FX sync (K1, D-35)', () => {
     reads.add('USDT_UZS', '12650', MANUAL_FX_SOURCE, HOUR);
     expect((await sync.run(liveSource('3.9', '12700'), NOW)).written).toEqual(['USDT_UZS']);
     expect(alerts.raised).toEqual(['TONUSDT_JUMP']);
+  });
+
+  it('the owner’s limit moves TON and the derived TON_UZS, never the dollar', async () => {
+    const ton = reads.add('TON_USDT', '3.2', TON, HOUR);
+    const usdt = reads.add('USDT_UZS', '12650', CBU, HOUR);
+    reads.add('TON_UZS', '40480', derivedFxSource(ton.id, usdt.id), HOUR);
+    expect((await sync.run(liveSource('4', '12650'), NOW)).written).toEqual(['USDT_UZS']); // +25%
+    tonBps = 3000;
+    expect((await sync.run(liveSource('4', '12650'), NOW)).written).toEqual([
+      'USDT_UZS',
+      'TON_USDT',
+      'TON_UZS',
+    ]);
+    expect((await sync.run(liveSource('4.2', '12650'), NOW)).skipped).toEqual(['TON_USDT']);
+    expect((await sync.run(liveSource('3.2', '14000'), NOW)).skipped).toEqual(['USDT_UZS']); // +10.7%
+    tonBps = 500;
+    expect((await sync.run(liveSource('3.4', '12650'), NOW)).skipped).toEqual(['TON_USDT']); // +6.3%
+    expect(alerts.raised).toEqual(['TONUSDT_JUMP', 'TONUSDT_JUMP', 'USDTUZS_JUMP', 'TONUSDT_JUMP']);
   });
 
   it('(b) ten small steps cannot walk the rate: every same-class row of 24 h is a reference', async () => {

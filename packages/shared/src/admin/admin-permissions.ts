@@ -101,7 +101,7 @@ export const ADMIN_PERMISSIONS: Readonly<Record<AdminPermission, AdminPermission
       get('products/:id'),
       get('products/:id/price-preview'),
     ),
-    'settings.read': read(STAFF, get('settings'), get('fx/history')),
+    'settings.read': read(STAFF, get('settings'), get('fx/history'), get('fx/guard')),
     'audit.read': read(STAFF, get('audit-log')),
     // Field level: the audit row's `ip` is shown in full to OWNER only, masked to others (SA-L7).
     'audit.ipFull': read(OWNER),
@@ -212,6 +212,8 @@ export const ADMIN_PERMISSIONS: Readonly<Record<AdminPermission, AdminPermission
     'banners.update': write(OWNER, patch('banners/:id'), ['BANNER_UPDATE']),
     'banners.delete': write(OWNER, post('banners/:id/delete'), ['BANNER_DELETE']),
     'fx.set': write(OWNER, post('fx'), ['FX_SET'], { otp: 'RULE' }),
+    // Raising the live TON jump limit asks for the code, lowering it does not (RULE).
+    'fx.jumpLimit': write(OWNER, post('fx/jump-limit'), ['FX_JUMP_LIMIT'], { otp: 'RULE' }),
     'admins.create': write(OWNER, post('admins'), ['ADMIN_CREATE'], ALWAYS),
     'admins.update': write(OWNER, patch('admins/:id'), ['ADMIN_UPDATE'], ALWAYS),
     'admins.sessionsRevoke': write(

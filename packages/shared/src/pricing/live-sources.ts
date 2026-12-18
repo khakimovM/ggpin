@@ -2,7 +2,8 @@
 // TON_UZS against its parents (D-35 (h), p5 S12 gate). The worker writes only these labels from a
 // live source; the database stamps such rows with its own clock (migration k1_live_price_db_clock,
 // D-35 (g)). Defined once for the worker (writer), the database trigger's prefix and the readers.
-import { FX_PAIRS, convertPair, multiplyRates, percentOf, type FxPair } from '../money';
+import { multiplyRates, type FxPair } from '../money';
+import { compareFxRates, fxRateMovesMoreThan } from '../money-fx';
 import { isDerivedFxSource, parseDerivedFxSource } from './price-sources';
 import { FX_MAX_AGE_MS, MAX_CLOCK_SKEW_MS } from './pricing-constants';
 import { isPlainPositiveRate } from './rate-shape';
@@ -63,17 +64,8 @@ export interface FxRateCheckRow {
   readonly createdAt: Date;
 }
 
-const REFERENCE_AMOUNT = 10n ** 18n;
-
-function scaled(pair: FxPair, rate: string): bigint {
-  return convertPair({
-    amount: REFERENCE_AMOUNT,
-    pair,
-    from: FX_PAIRS[pair].base,
-    rate,
-    rounding: 'down',
-  });
-}
+// The live sync's names for the money module's rate comparisons (money-fx.ts): one rule, one
+// place, so the live guard and the owner's `fx:set` can never measure a move differently.
 
 /** True when `next` is more than `bps` away from `reference` (exactly `bps` is allowed). */
 export function rateMovedMoreThan(
@@ -82,22 +74,17 @@ export function rateMovedMoreThan(
   next: string,
   bps: number,
 ): boolean {
-  const before = scaled(pair, reference);
-  const after = scaled(pair, next);
-  const move = after > before ? after - before : before - after;
-  return move > percentOf(before, bps, 'down');
+  return fxRateMovesMoreThan(pair, reference, next, bps);
 }
 
 /** -1, 0 or 1 as rate `a` of `pair` is below, equal to or above `b`. */
 export function compareRates(pair: FxPair, a: string, b: string): number {
-  const x = scaled(pair, a);
-  const y = scaled(pair, b);
-  return x === y ? 0 : x > y ? 1 : -1;
+  return compareFxRates(pair, a, b);
 }
 
 /** The larger of two rates of one pair (a tie keeps `a`). */
 export function higherRate(pair: FxPair, a: string, b: string): string {
-  return scaled(pair, b) > scaled(pair, a) ? b : a;
+  return compareFxRates(pair, b, a) > 0 ? b : a;
 }
 
 function fresh(createdAt: Date, now: Date): boolean {

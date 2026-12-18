@@ -7,6 +7,7 @@
 import { z } from 'zod';
 import { IdempotencyKeySchema, ResourceIdSchema } from '../common-schemas';
 import { TiyinStringSchema } from '../money-schemas';
+import { TonJumpLimitBpsSchema } from '../pricing/fx-jump-limit';
 import {
   AdminNameSchema,
   AdminReasonSchema,
@@ -114,6 +115,11 @@ export const AdminConfirmationBodySchema = z.discriminatedUnion('action', [
     /** Bound: the pair and the rate itself (a code for 12 650 does not set 99 999). */
     pair: z.enum(ADMIN_MANUAL_FX_PAIRS),
     rate: AdminManualFxRateSchema,
+  }),
+  // Only raising the limit asks for the code; the server also binds the limit it raises from.
+  z.strictObject({
+    action: z.literal('fx.jumpLimit'),
+    maxJumpBps: TonJumpLimitBpsSchema,
   }),
   z.strictObject({
     action: z.literal('admins.create'),

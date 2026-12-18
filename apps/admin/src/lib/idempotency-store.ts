@@ -49,6 +49,7 @@ export const ADMIN_ACTION_KINDS = [
   'banners.update',
   'banners.delete',
   'fx.set',
+  'fx.jumpLimit',
   'admins.create',
   'admins.update',
   'admins.sessionsRevoke',

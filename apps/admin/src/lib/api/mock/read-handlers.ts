@@ -14,7 +14,8 @@ import {
   productDetailView,
   productRowsView,
 } from './catalog-views';
-import { FX_HISTORY, SETTINGS } from './fixtures-catalog';
+import { SETTINGS } from './fixtures-catalog';
+import { fxGuardView, fxRatesView } from './fx-view';
 import { ORDERS, REVIEW_QUEUE, orderDetailFixture } from './fixtures-orders';
 import { adminSessionsView, adminsView } from './admins-views';
 import { AUDIT, FRAGMENT, QUEUE_ROWS, WALLET } from './fixtures-ops';
@@ -147,9 +148,10 @@ const catalogRoutes: MockRoute[] = [
     pricePreviewView(params.id ?? '', query),
   ),
   get('/admin/settings', 'settings.read', () => ok(empty() ? { items: [] } : SETTINGS)),
+  get('/admin/fx/guard', 'settings.read', ({ now }) => ok(fxGuardView(now))),
   get('/admin/fx/history', 'settings.read', ({ query }) =>
     pageOf(
-      whereParam(FX_HISTORY, query, 'pair', (row) => row.pair),
+      whereParam(fxRatesView(), query, 'pair', (row) => row.pair),
       query,
     ),
   ),
