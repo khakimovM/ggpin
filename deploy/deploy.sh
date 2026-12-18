@@ -6,7 +6,8 @@
 #         bash deploy/deploy.sh --rehearsal --project ggpin-rehearsal --manifest <file>   (local only)
 #
 # The manifest is the one the Release workflow printed (.github/workflows/release.yml): the commit,
-# the environment and six images pinned by digest. Order (docs/05 runbook 13, p11-plan S14):
+# the environment, six images pinned by digest and an optional BACKUP_IMAGE (pulled and checked in
+# step 2, never written to compose.env: deploy/vps/README-5.md). Order (docs/05 runbook 13, p11-plan S14):
 #   1. private copy of the manifest, then its check (format, registry, digests, environment)
 #   2. pull by digest; every image's revision label = the release commit (web/admin: environment)
 #   3. pending.env written (an earlier one kept as pending.prev), then compose.env: the six
@@ -128,6 +129,7 @@ log "step 2: images"
 PULL=1
 [ "$REHEARSAL" = 1 ] && PULL=0
 images_present "$WORK_MANIFEST" "$PULL" || exit 1
+backup_image_check "$WORK_MANIFEST" "$PULL" || exit 1
 
 STAGE=3
 log "step 3: pending.env + compose.env"

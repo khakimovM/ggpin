@@ -17,6 +17,12 @@ SSH drop must not take the shell, its variables and the release lock (fd 9) with
 -t restore`; RESTORE-GATE.md "After an SSH drop"). `G`, `D`, `E` are the compose project, the deploy
 directory and its compose env; the rehearsal runs these blocks with its own.
 
+**The backup image on a new host.** `BACKUP_IMAGE` is a private registry digest
+(deploy/vps/README-5.md): a rebuilt or new VPS needs the registry read token (`read:packages`,
+RELEASE.md §1.4) before `restore-fetch.sh` can run. Keep that token in the owner's offline kit, or
+keep a `docker save "$BACKUP_IMAGE" | gzip` archive (plus its `docker image inspect -f '{{.Id}}'`
+written down at save time) beside the restic password; after `docker load` the id must match.
+
 ## PITR (default; RPO ~0 with the server up, <= ~2 min if it is lost)
 
 Block 1: marker, final WAL, fetch, prepare, start the restored server (it does not archive):

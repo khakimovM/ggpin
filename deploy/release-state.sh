@@ -173,3 +173,35 @@ record_release() {
     "$(manifest_get "$file" GGPIN_RELEASE)" "$(manifest_get "$file" GGPIN_RELEASE_ENV)" \
     "${SUDO_USER:-$(id -un)}" "$WARNINGS" >> "$STATE_DIR/history.log"
 }
+
+# backup_image_check <manifest> <pull 0|1>: the optional BACKUP_IMAGE line (release-lib.sh). Pulled
+# and checked like the six (revision label = the release), never switched: the running backup keeps
+# compose.env's BACKUP_IMAGE until the owner switches it outside the backup window
+# (deploy/vps/README-5.md). A WARN when compose.env names a backup image of other content
+# (uz.ggpin.source-tree differs or is unknown, e.g. the old local build), so the owner sees it.
+backup_image_check() {
+  local file=$1 pull=$2 ref sha rev cur tnew tcur
+  ref=$(manifest_get "$file" BACKUP_IMAGE)
+  if [ -z "$ref" ]; then log "manifest has no BACKUP_IMAGE (older release): backup image not checked"; return 0; fi
+  if [ "$ENV_NAME" = staging ]; then log "staging has no backup service: BACKUP_IMAGE not pulled"; return 0; fi
+  sha=$(manifest_get "$file" GGPIN_RELEASE)
+  if [ "$pull" = 1 ]; then docker pull -q "$ref" >/dev/null || { fail "pull $ref"; return 1; }; fi
+  if ! docker image inspect "$ref" >/dev/null 2>&1; then
+    if [ "$REHEARSAL" = 1 ]; then warn "rehearsal: BACKUP_IMAGE not on this host: $ref"; return 0; fi
+    fail "BACKUP_IMAGE not on this host: $ref"; return 1
+  fi
+  rev=$(docker image inspect -f '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$ref")
+  if [ "$rev" != "$sha" ]; then
+    if [ "$REHEARSAL" = 1 ]; then warn "rehearsal: BACKUP_IMAGE revision label '$rev' != $sha"
+    else fail "BACKUP_IMAGE was built from '$rev', not from release $sha"; return 1; fi
+  fi
+  cur=$(env_value BACKUP_IMAGE)
+  if [ "$cur" = "$ref" ]; then log "backup runs this release's backup image"; return 0; fi
+  tnew=$(docker image inspect -f '{{index .Config.Labels "uz.ggpin.source-tree"}}' "$ref" 2>/dev/null)
+  tcur=$(docker image inspect -f '{{index .Config.Labels "uz.ggpin.source-tree"}}' "$cur" 2>/dev/null)
+  if [ -n "$tnew" ] && [ "$tnew" = "$tcur" ]; then
+    log "backup image: same deploy/backup content (tree ${tnew:0:12}) as compose.env's; not switched (not needed)"
+  else
+    warn "compose.env BACKUP_IMAGE ('${cur:-unset}') is not this release's backup content (tree ${tnew:-?} vs ${tcur:-unknown}); deploy never switches the backup: deploy/vps/README-5.md"
+  fi
+}

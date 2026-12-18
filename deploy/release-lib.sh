@@ -11,9 +11,13 @@
 # Projects: `ggpin` = production, `ggpin-staging` = staging (deploy/COMPOSE.md "Commands");
 # `ggpin-rehearsal*` = the local rehearsal only.
 
-# BACKUP_IMAGE (deploy/backup, P11-S9) is not in the release manifest: compose.env keeps the owner-set
-# digest; install_compose_env replaces only the keys below.
+# BACKUP_IMAGE (deploy/backup, P11-S9) is an OPTIONAL manifest line: releases built before it have
+# none, and rollback.sh must still take them. It is never one of IMAGE_KEYS: install_compose_env,
+# env_holds, running_report and rollback.sh leave the backup alone; compose.env keeps the owner-set
+# digest, switched by hand outside the backup window (deploy/vps/README-5.md). deploy.sh only pulls
+# and checks it (backup_image_check).
 IMAGE_KEYS="API_IMAGE WEB_IMAGE ADMIN_IMAGE WORKER_IMAGE MIGRATE_IMAGE PROXY_IMAGE"
+OPTIONAL_IMAGE_KEYS="BACKUP_IMAGE"
 OVERRIDES="GGPIN_DEPLOY_DIR GGPIN_ENV_DIR GGPIN_STATE_DIR GGPIN_COMPOSE_FILE GGPIN_BACKUP_CMD GGPIN_PREFLIGHT GGPIN_DOCKER_CONFIG STAGING_STATE_DIR"
 WARNINGS=0
 
@@ -192,9 +196,11 @@ check_manifest() {
   [ -r "$file" ] || { fail "manifest not readable: $file"; return 1; }
   while IFS= read -r line || [ -n "$line" ]; do
     case "$line" in ''|'#'*) continue ;; esac
+    case "$line" in *=*) ;; *) fail "manifest: a line without '=' (not shown)"; return 1 ;; esac
     key=${line%%=*}
     value=${line#*=}
-    case " GGPIN_RELEASE GGPIN_RELEASE_ENV $IMAGE_KEYS " in
+    [[ "$key" =~ ^[A-Z][A-Z_]*$ ]] || { fail "manifest: a key that is not [A-Z_] (not shown)"; return 1; }
+    case " GGPIN_RELEASE GGPIN_RELEASE_ENV $IMAGE_KEYS $OPTIONAL_IMAGE_KEYS " in
       *" $key "*) ;;
       *) fail "manifest: unexpected key '${key:0:64}' (value not shown)"; return 1 ;;
     esac
@@ -215,6 +221,9 @@ check_manifest() {
   # Unknown lines are refused first (above); then every key exactly once.
   for key in GGPIN_RELEASE GGPIN_RELEASE_ENV $IMAGE_KEYS; do
     [ "$(kv_count "$file" "$key")" = 1 ] || { fail "manifest: $key must appear exactly once"; return 1; }
+  done
+  for key in $OPTIONAL_IMAGE_KEYS; do
+    [ "$(kv_count "$file" "$key")" -le 1 ] || { fail "manifest: $key may appear at most once"; return 1; }
   done
   value=$(manifest_get "$file" GGPIN_RELEASE_ENV)
   if [ "$ENV_NAME" != any ] && [ "$value" != "$ENV_NAME" ]; then
