@@ -158,6 +158,15 @@ Pauza 30 daqiqa, takrorlansa ikkilanib 6 soatgacha. Pauzada yangi sotuv ham to�
 Egaga: `supplierAdapterDown`, `supplierLowBalance` (bir sabab 6 soatda ko‘pi bilan bir marta, orada tuzalib yana buzilsa ham),
 `supplierTariffExpiring` (tugashiga 3 kun qolganda, kuniga bir marta). Balans miqdori alert va log’da yo‘q.
 
+**Admin panel uchun holat.** Fulfillment worker holatni Redis `adapter:health:BUYPIN` ga har 60 s yozadi (TTL 180 s;
+`adapters/health-publish/`): `holat|sabab|rejim|vaqt`, masalan `DEGRADED|READONLY|readonly|1766050000000`. Kalit, balans yoki summa
+yozilmaydi. `off` (va dry-run) → `DOWN OFF`; `readonly` → `DEGRADED READONLY` (hisob DOWN bo‘lsa `DOWN` va uning sababi); `live` →
+yuqoridagi DOWN qoidalari (`RESELLER`, `VALIDATION`, `AUTH`, `SHAPE`, `UNREACHABLE`, `LOW_BALANCE`, `PAUSED`, bootdan keyin javob hali
+yo‘q — `NO_ANSWER`), registrda adapter yo‘q bo‘lsa (`TON_NETWORK=testnet`) `DOWN NOT_ROUTED`, aks holda `OK`. API faqat o‘qiydi
+(`%R~adapter:health:*`) va yo‘nalishning `health` / `healthCheckedAt` maydoniga beradi; kalit yo‘q (worker to‘xtagan, TTL tugagan) yoki
+o‘qib bo‘lmasa — `UNKNOWN`. `healthCheckedAt` — worker holatni oxirgi marta e’lon qilgan (yozgan) vaqt, BuyPin’dan oxirgi javob vaqti emas: u har 60 s yangilanadi, hisob esa har 5 daqiqada so‘raladi. Router bu qiymatni o‘qimaydi: u adapterning o‘zidan so‘raydi. Panel BUYPIN yo‘nalishi yoki shu yo‘nalishli
+mahsulot yoqilayotganda holat `OK` bo‘lmasa ogohlantiradi (bloklamaydi).
+
 ## 6. Sozlamalar (faqat fulfillment worker)
 
 | Env                             | Maʼnosi                                                                                                                                  |

@@ -116,10 +116,19 @@ describe('REDIS_KEY_OWNERS', () => {
       BANK_FEED_LEADER_KEY,
       FRAGMENT_HEALTH_KEY,
       adapterHealthKey('FRAGMENT'),
+      adapterHealthKey('BUYPIN'),
       walletCacheKey('u1'),
     ]) {
       expect(REDIS_KEY_OWNERS.filter((o) => redisPatternMatches(o.pattern, key))).toHaveLength(1);
     }
+  });
+
+  it('the fulfillment worker writes the adapter health and the api only reads it', () => {
+    const owner = REDIS_KEY_OWNERS.find((o) =>
+      redisPatternMatches(o.pattern, adapterHealthKey('BUYPIN')),
+    );
+    expect(owner?.access).toEqual({ fulfillment: 'rw', api: 'r' });
+    expect(redisAclTokensOf('api').keys).toContain('%R~adapter:health:*');
   });
 
   it('no pattern reaches into the BullMQ prefix', () => {

@@ -1,6 +1,7 @@
 import type { Type } from '@nestjs/common';
 import { consumedByWorkerRole, type QueueName, type WorkerRole } from '@repo/shared';
 import { BuypinModule } from './adapters/buypin/buypin.module';
+import { AdapterHealthModule } from './adapters/health-publish/adapter-health.module';
 import { FragmentSessionModule } from './adapters/fragment/fragment-session.module';
 import { BankFeedModule } from './bank-feed/bank-feed.module';
 import { TopupExpireModule } from './bank-feed/topup-expire.module';
@@ -29,6 +30,8 @@ export const FULFILLMENT_ROLE_MODULES: readonly Type[] = [
   FragmentSessionModule,
   // D-108: the BuyPin account watch (BUYPIN_MODE=off or a dry run: no request at all).
   BuypinModule,
+  // The supplier health the admin panel shows (`adapter:health:BUYPIN`, a TTL'd status code).
+  AdapterHealthModule,
   // Phase 5 S9: the order reconciler (`reconcile:orders`; never signs, never pays).
   OrderReconcileModule,
 ];

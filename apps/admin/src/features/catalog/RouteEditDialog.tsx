@@ -9,6 +9,8 @@ import { CheckField } from '../common/CheckField';
 import { ReasonDialog } from '../common/ReasonDialog';
 import { useAdminAction } from '../common/use-admin-action';
 import { FormField } from './FormField';
+import { RouteHealthWarning } from './RouteHealthWarning';
+import { routeHealthWarns } from './route-health';
 
 type Route = AdminProductDetailResponse['routes'][number];
 
@@ -68,6 +70,8 @@ function RouteEditOpen({ product, route, onOpenChange }: Props) {
     route.isEnabled &&
     !isEnabled &&
     !product.routes.some((other) => other.id !== route.id && other.isEnabled);
+  // Switching on a route whose supplier is not ready (BuyPin off, readonly or down): a warning.
+  const unready = !route.isEnabled && isEnabled && routeHealthWarns(route);
   return (
     <ReasonDialog
       action={action}
@@ -104,6 +108,7 @@ function RouteEditOpen({ product, route, onOpenChange }: Props) {
         checked={isEnabled}
         onChange={setEnabled}
       />
+      <RouteHealthWarning routes={unready ? [route] : []} />
       {stopsSales ? (
         <p
           role="alert"
