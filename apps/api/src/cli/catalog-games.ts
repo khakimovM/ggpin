@@ -8,6 +8,7 @@ import { catalogGamesEnv } from '../config/catalog-games-env';
 import { cliSessionEnv } from '../config/cli-session-env';
 import { API_SESSION_TIMEOUTS } from '../infra/prisma/api-session-timeouts';
 import { GamesFormService } from '../modules/catalog/games/games-form.service';
+import { GamesHelpService } from '../modules/catalog/games/games-help.service';
 import { GamesImportRepository } from '../modules/catalog/games/games-import.repository';
 import { GamesImportService } from '../modules/catalog/games/games-import.service';
 import { processIo } from './cli-io';
@@ -38,6 +39,7 @@ async function main(argv: readonly string[]): Promise<ExitCode> {
           session: sessionOf(cliSessionEnv()),
           service: new GamesImportService(repository),
           forms: new GamesFormService(repository),
+          helps: new GamesHelpService(repository),
           production,
           devDatabaseRefusal: async () =>
             devToolDatabaseRefusal(

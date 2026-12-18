@@ -1,3 +1,4 @@
+import type { WorkerRole } from '@repo/shared';
 import { z } from 'zod';
 
 // The limits of the game and reseller suppliers paid from a USDT balance (D-108 (7)). Each has a
@@ -38,3 +39,24 @@ export const workerSupplierShape = {
     .max(SUPPLIER_CONFIRM_TIMEOUT_MAX_MS)
     .default(SUPPLIER_CONFIRM_TIMEOUT_DEFAULT_MS),
 } as const;
+
+/**
+ * Settings that boot but cannot work as meant, logged as warnings once at boot (the bankfeed role
+ * pays nobody, so it has none). A pack whose cost is above the daily limit but below the per-order
+ * one passes the per-order check and is then HELD (LIMIT_DAILY) on every try: the owner should
+ * lower SUPPLIER_MAX_PER_ORDER_MICRO_USDT or switch such packs off (deploy/vps/SECRETS-BUYPIN.md).
+ * Never a boot refusal: today's production env, with the defaults, must keep booting.
+ */
+export function supplierLimitWarnings(env: {
+  readonly WORKER_ROLE: WorkerRole;
+  readonly SUPPLIER_MAX_PER_ORDER_MICRO_USDT: bigint;
+  readonly SUPPLIER_MAX_DAILY_MICRO_USDT: bigint;
+}): readonly string[] {
+  if (env.WORKER_ROLE === 'bankfeed') return [];
+  if (env.SUPPLIER_MAX_PER_ORDER_MICRO_USDT <= env.SUPPLIER_MAX_DAILY_MICRO_USDT) return [];
+  return [
+    'SUPPLIER_MAX_PER_ORDER_MICRO_USDT is above SUPPLIER_MAX_DAILY_MICRO_USDT: an order costing ' +
+      'between the two is held on every try (LIMIT_DAILY); lower the per-order limit or switch ' +
+      'such packs off',
+  ];
+}

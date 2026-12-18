@@ -862,6 +862,8 @@
         "enabled": "Yo‘nalish yoqilgan",
         "priorityHint": "0–1000: kichik raqamli yo‘nalish birinchi sinaladi",
         "lastEnabled": "Bu oxirgi yoqilgan yo‘nalish. O‘chirilsa, mahsulot do‘konda ko‘rinib turadi, lekin sotilmaydi. Avval mahsulotni o‘chirgan maʼqul.",
+        "notReady": "Yetkazib beruvchi tayyor emas: {routes}. Yoqish mumkin, lekin hozir sotuv bo‘lmasligi mumkin (narx yoki ID tekshiruvi ishlamasligi mumkin). Avval yetkazib beruvchi holatini tekshiring.",
+        "checking": "Yetkazib beruvchi holati tekshirilmoqda…",
         "dialog": {
           "title": "Yo‘nalishni sozlash",
           "body": "{adapter} · {product}",

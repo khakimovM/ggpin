@@ -81,6 +81,9 @@ mtproto-dc4             tcp   149.154.167.91            443
 mtproto-dc5             tcp   149.154.171.5             443
 # Fragment (worker: Stars / Premium purchase)
 fragment                https fragment.com              443 /
+# BuyPin game supplier (worker: player check, prices, orders, D-108). An anonymous HEAD to the site
+# root, like every line here: the shop key is never sent from this script.
+buypin                  https buypin.net                443 /
 # TON HTTP API (worker: wallet, chain confirmation)
 ton-api                 https ${TON_API_HOST}           443 /
 # TON chain witness, the second source (worker: EXPIRED proof, D-60 (2))

@@ -5,6 +5,7 @@ import {
   type Locale,
   type OrderNotifyKind,
   isRestoreQuarantined,
+  storedRecipientView,
   parsePartialRefundRef,
   type OrderStatus,
   type TgInlineKeyboard,
@@ -60,6 +61,16 @@ const TEXT_KEY: Readonly<Record<OrderNotifyKind, string>> = {
   ORDER_PARTIAL_REFUND: 'bot.order.partialRefund',
 };
 
+/**
+ * "Usually within 15 minutes" is a Telegram order's promise (Fragment, our own wallet). A game or any
+ * other order under review waits on a supplier or a person, so it gets a text with no time in it.
+ */
+function textKeyOf(kind: OrderNotifyKind, order: OrderRow): string {
+  if (kind !== 'ORDER_REVIEW') return TEXT_KEY[kind];
+  const telegram = storedRecipientView(order.recipient)?.fields.username !== undefined;
+  return telegram ? TEXT_KEY.ORDER_REVIEW : 'bot.order.reviewingGame';
+}
+
 // An order that already ended: "accepted" or "being checked" would now be false or confusing, and
 // the message of the end itself (delivered / refunded) is on its way.
 const ENDED: readonly OrderStatus[] = ['DELIVERED', 'FAILED', 'CANCELLED', 'REFUNDED'];
@@ -99,7 +110,10 @@ export class OrderNotifyRenderer {
     const locale = order.user.locale;
     const params = await this.params(kind, order, locale, partial?.auditId ?? null);
     if (params === null) return { kind: 'skipped-stale' };
-    const text = withRecipient(translate(locale, TEXT_KEY[kind], params.text), params.recipient);
+    const text = withRecipient(
+      translate(locale, textKeyOf(kind, order), params.text),
+      params.recipient,
+    );
     const replyMarkup = this.viewButton(order.id, locale);
     return {
       kind: 'message',

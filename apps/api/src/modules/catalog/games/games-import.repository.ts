@@ -31,13 +31,18 @@ const FORM_SELECT = {
   inputSchema: true,
 } as const;
 
+/** What the help sync needs of a stored game (`catalog-games --sync-help`). */
+export type GameHelpRow = Prisma.ProductGetPayload<{ select: typeof HELP_SELECT }>;
+
+const HELP_SELECT = { id: true, slug: true, helpUz: true, helpRu: true } as const;
+
 // The lock of `db:seed` (packages/db/prisma/seed/seed-catalog.ts): the two writers of new catalog
 // rows never run at once, so "look, then insert" cannot insert twice.
 const CATALOG_SEED_LOCK_KEY = 7_303_001;
 
 /**
- * Inserts and reads, and one update: the id form of a switched-off product. No delete, and no other
- * column of an existing row can change.
+ * Inserts and reads, and two updates: the id form of a switched-off product and the empty help texts
+ * of a product. No delete, and no other column of an existing row can change.
  */
 export class GamesImportRepository {
   constructor(private readonly client: PrismaClient) {}
@@ -114,6 +119,23 @@ export class GamesImportRepository {
     await tx.product.update({
       where: { id, isActive: false },
       data: { inputSchema },
+      select: { id: true },
+    });
+  }
+
+  helps(tx: Db, slugs: readonly string[]): Promise<GameHelpRow[]> {
+    return tx.product.findMany({ where: { slug: { in: [...slugs] } }, select: HELP_SELECT });
+  }
+
+  /** Throws (and so rolls back) when either help text is no longer empty. */
+  async fillEmptyHelp(
+    tx: Db,
+    id: string,
+    help: { readonly helpUz: string; readonly helpRu: string },
+  ): Promise<void> {
+    await tx.product.update({
+      where: { id, helpUz: null, helpRu: null },
+      data: { ...help },
       select: { id: true },
     });
   }

@@ -14,6 +14,7 @@ import { AdminAuditService } from '../audit/admin-audit.service';
 import { AdminCatalogController } from '../catalog/admin-catalog.controller';
 import { AdminCatalogReadRepository } from '../catalog/admin-catalog-read.repository';
 import { AdminCatalogReadService } from '../catalog/admin-catalog-read.service';
+import { AdapterHealthReader } from '../catalog/adapter-health.reader';
 import { AdminDashboardAlerts } from '../dashboard/admin-dashboard-alerts';
 import { AdminDashboardCache } from '../dashboard/admin-dashboard.cache';
 import { AdminDashboardController } from '../dashboard/admin-dashboard.controller';
@@ -76,6 +77,8 @@ export const ADMIN_READ_PROVIDERS: Provider[] = [
   AdminAccountsReadRepository,
   AdminAccountsReadService,
   AdminCatalogReadRepository,
+  // The routes' published supplier health (adapter:health:<code>, read-only ACL grant).
+  AdapterHealthReader,
   AdminCatalogReadService,
   AdminFxReadRepository,
   AdminSettingsService,

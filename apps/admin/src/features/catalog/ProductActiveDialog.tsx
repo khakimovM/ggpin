@@ -1,9 +1,14 @@
 import type { AdminProductListResponse } from '@repo/shared';
+import { useQuery } from '@tanstack/react-query';
 import { EyeOff, Eye } from 'lucide-react';
 import { useTranslations } from 'use-intl';
+import { getProduct } from '../../lib/api/reads';
 import { updateProduct } from '../../lib/api/writes-catalog';
+import { qk } from '../../lib/query-keys';
 import { ReasonDialog } from '../common/ReasonDialog';
 import { useAdminAction } from '../common/use-admin-action';
+import { RouteHealthWarning } from './RouteHealthWarning';
+import { unreadyEnabledRoutes } from './route-health';
 
 type Product = AdminProductListResponse[number];
 
@@ -30,6 +35,15 @@ export function ProductActiveDialog({ product, open, onOpenChange }: Props) {
   const next = !product.isActive;
   const look = next ? 'on' : 'off';
   const action = act.idOf('catalog.productUpdate', activeTargetOf(product.id));
+  // Switching on: the list row has no routes, so the detail (the routes' supplier health) is read.
+  // Not loaded or not readable: no warning (the API still refuses a product without a route).
+  const detail = useQuery({
+    queryKey: qk.catalog.product(product.id),
+    queryFn: ({ signal }) => getProduct(product.id, signal),
+    enabled: open && next,
+  });
+  const unready = next && detail.data ? unreadyEnabledRoutes(detail.data) : [];
+  const checking = next && open && detail.isPending;
   return (
     <ReasonDialog
       action={action}
@@ -49,6 +63,16 @@ export function ProductActiveDialog({ product, open, onOpenChange }: Props) {
         const result = await updateProduct(product.id, { isActive: next, reason }, idempotencyKey);
         act.finished('catalog.productUpdate', result);
       }}
-    />
+    >
+      {checking ? (
+        <p
+          role="status"
+          className="m-0 text-[11px] leading-[15px] font-semibold text-foreground-muted"
+        >
+          {t('admin.catalog.route.checking')}
+        </p>
+      ) : null}
+      <RouteHealthWarning routes={unready} />
+    </ReasonDialog>
   );
 }

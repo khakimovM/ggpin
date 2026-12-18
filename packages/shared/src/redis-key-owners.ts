@@ -178,10 +178,11 @@ export const REDIS_KEY_OWNERS: readonly RedisKeyOwner[] = [
     code: 'shared fulfillment/health-keys.ts FRAGMENT_HEALTH_KEY',
   },
   {
+    // The api reads the published supplier health for the admin catalog (route `health`, docs/04).
     pattern: 'adapter:health:*',
     sample: 'adapter:health:FRAGMENT',
-    access: { fulfillment: 'rw' },
-    code: 'shared fulfillment/health-keys.ts adapterHealthKey',
+    access: { fulfillment: 'rw', api: 'r' },
+    code: 'shared fulfillment/health-keys.ts adapterHealthKey (worker adapter-health publisher, api adapter-health.reader.ts)',
   },
   {
     pattern: 'lock:order:*',
