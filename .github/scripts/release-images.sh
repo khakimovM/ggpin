@@ -13,11 +13,17 @@
 #   NEXT_PUBLIC_SUPPORT_URL NEXT_PUBLIC_TELEGRAM_CHANNEL_URL NEXT_PUBLIC_ANALYTICS_SITE_ID
 #   VITE_ENV_LABEL (optional; PRODUCTION for production, STAGING by default for staging)
 #
-# Promotion (SA M-1): a staging release builds all six images fresh (tags <sha>-<env>-<run>, never
-# reused). A production release builds NO api/worker/migrate/proxy: it takes exactly the digests of
-# the staging release (PROMOTE_MANIFEST) and checks each one by digest (pulled, revision label = this
-# commit), so production runs the bytes staging ran. Tags are never trusted. web and admin inline
-# their public URLs at build time, so they are built per environment.
+# Promotion (SA M-1): a staging release builds all seven images fresh (tags <sha>-<env>-<run>, never
+# reused). A production release builds NO api/worker/migrate/proxy/backup: it takes exactly the
+# digests of the staging release (PROMOTE_MANIFEST) and checks each one by digest (pulled, revision
+# label = this commit), so production runs the bytes staging ran. Tags are never trusted. web and
+# admin inline their public URLs at build time, so they are built per environment.
+# backup (deploy/backup/Dockerfile, P11-S9) rides along so compose.env's BACKUP_IMAGE is a registry
+# digest like the rest; deploy.sh verifies it but never switches the running backup container
+# (deploy/vps/README-5.md). Staging only builds it (staging runs no backup service). Its
+# uz.ggpin.source-tree label is the sha256 of `git ls-tree -r` of the image's only inputs
+# (deploy/backup/Dockerfile, bin/, sql/; the .md files beside them are not copied), so releases with
+# the same backup content carry the same label.
 # Nothing here is secret: NEXT_PUBLIC_* / VITE_* reach every browser.
 set -u
 die() { printf 'release-images: FAIL %s\n' "$*" >&2; exit 1; }
@@ -73,9 +79,10 @@ promoted() {
 }
 
 if [ "$RELEASE_ENV" = production ]; then
-  ! grep -vqE '^(#.*|(GGPIN_RELEASE|GGPIN_RELEASE_ENV|(API|WEB|ADMIN|WORKER|MIGRATE|PROXY)_IMAGE)=[^[:space:]]*)?$' \
+  ! grep -vqE '^(#.*|(GGPIN_RELEASE|GGPIN_RELEASE_ENV|(API|WEB|ADMIN|WORKER|MIGRATE|PROXY|BACKUP)_IMAGE)=[^[:space:]]*)?$' \
     "$PROMOTE_MANIFEST" || die "staging manifest has unexpected lines"
-  for k in GGPIN_RELEASE GGPIN_RELEASE_ENV API_IMAGE WORKER_IMAGE MIGRATE_IMAGE PROXY_IMAGE; do
+  # The staging run of this same commit ran this same script, so its manifest has BACKUP_IMAGE too.
+  for k in GGPIN_RELEASE GGPIN_RELEASE_ENV API_IMAGE WORKER_IMAGE MIGRATE_IMAGE PROXY_IMAGE BACKUP_IMAGE; do
     [ "$(grep -c "^$k=" "$PROMOTE_MANIFEST")" = 1 ] || die "staging manifest: $k must appear exactly once"
   done
   [ "$(sed -n 's/^GGPIN_RELEASE=//p' "$PROMOTE_MANIFEST")" = "$RELEASE_SHA" ] || die "staging manifest is for another commit"
@@ -84,11 +91,21 @@ if [ "$RELEASE_ENV" = production ]; then
   WORKER=$(promoted worker WORKER_IMAGE) || die "worker"
   MIGRATE=$(promoted migrate MIGRATE_IMAGE) || die "migrate"
   PROXY=$(promoted proxy PROXY_IMAGE) || die "proxy"
+  BACKUP=$(promoted backup BACKUP_IMAGE) || die "backup"
 else
   API=$(build api . apps/api/Dockerfile --label "uz.ggpin.release-env=any") || die "api"
   WORKER=$(build worker . apps/worker/Dockerfile --label "uz.ggpin.release-env=any") || die "worker"
   MIGRATE=$(build migrate . apps/worker/Dockerfile --target migrate --label "uz.ggpin.release-env=any") || die "migrate"
   PROXY=$(build proxy deploy/proxy deploy/proxy/Dockerfile --label "uz.ggpin.release-env=any") || die "proxy"
+  # A failed or empty ls-tree must not become the hash of empty input: Dockerfile + at least one
+  # file each in bin/ and sql/.
+  BACKUP_LS=$(git ls-tree -r HEAD -- deploy/backup/Dockerfile deploy/backup/bin deploy/backup/sql) \
+    || die "git ls-tree of deploy/backup"
+  [ "$(printf '%s\n' "$BACKUP_LS" | grep -c .)" -ge 3 ] || die "deploy/backup inputs missing in git"
+  BACKUP_TREE=$(printf '%s\n' "$BACKUP_LS" | sha256sum | cut -c1-64)
+  printf '%s' "$BACKUP_TREE" | grep -qE '^[0-9a-f]{64}$' || die "source tree of deploy/backup"
+  BACKUP=$(build backup deploy/backup deploy/backup/Dockerfile --label "uz.ggpin.release-env=any" \
+    --label "uz.ggpin.source-tree=$BACKUP_TREE") || die "backup"
 fi
 WEB=$(build web . apps/web/Dockerfile \
   --label "uz.ggpin.release-env=$RELEASE_ENV" \
@@ -112,5 +129,6 @@ ADMIN=$(build admin . apps/admin/Dockerfile \
   echo "WORKER_IMAGE=$WORKER"
   echo "MIGRATE_IMAGE=$MIGRATE"
   echo "PROXY_IMAGE=$PROXY"
+  echo "BACKUP_IMAGE=$BACKUP"
 } > "$MANIFEST_OUT" || die "write manifest"
 cat "$MANIFEST_OUT"

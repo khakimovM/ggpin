@@ -301,4 +301,5 @@ ssh <owner>@<VPS_IPv4>                  # ulanmaydi (timeout)
 S3 (Caddy) dan keyin 80/443 — `open` (tcp; 443/udp yopiq qoladi). Proxy tekshiruvlari: [../proxy/README.md](../proxy/README.md). VPN yoqilganda `ssh <owner>@10.66.0.1` ishlaydi. Shundan keyin root sessiyasini yopsa bo‘ladi.
 
 Davomi: [README-2.md](README-2.md) — Docker, vaqt, swap/core dump, yangilanishlar, preflight, konteyner uid’lari, qurilma yo‘qolsa, E8;
-[README-4.md](README-4.md) — admin panel xavfsizligi (Telegram 2FA, shubhali kirish, qurilma yo‘qolsa).
+[README-4.md](README-4.md) — admin panel xavfsizligi (Telegram 2FA, shubhali kirish, qurilma yo‘qolsa);
+[README-5.md](README-5.md) — backup image’ni registry digest’iga o‘tkazish, `/etc/ggpin` ruxsatlari.

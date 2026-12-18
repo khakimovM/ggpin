@@ -100,6 +100,8 @@ Name the target: --to <release.env> (a manifest from an earlier Release run; dep
 fi
 [ -r "$TARGET" ] || { fail "no target release: $TARGET (deploy.sh records it; or pass --to)"; exit 1; }
 copy_manifest "$TARGET" "$WORK_MANIFEST" || exit 1
+# A target with or without the optional BACKUP_IMAGE line is accepted; a rollback never touches the
+# backup image (compose.env keeps it; deploy/vps/README-5.md has its own way back).
 check_manifest "$WORK_MANIFEST" || exit 1
 RELEASE=$(manifest_get "$WORK_MANIFEST" GGPIN_RELEASE)
 log "rollback of project $PROJECT to $RELEASE"

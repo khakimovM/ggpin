@@ -1,12 +1,18 @@
 # Release, deploy va rollback (P11-S14)
 
 Image’lar faqat CI’da yig‘iladi va yopiq registry’ga digest bilan qo‘yiladi (D-73 (5)). VPS’da manba ham, kompilyator ham
-yo‘q. Bitta release = bitta commit’ning oltita image’i (D-76 (6)).
+yo‘q. Bitta release = bitta commit’ning oltita ilova image’i (D-76 (6)) va yettinchisi — `backup` (`deploy/backup/Dockerfile`).
+`backup` manifestda `BACKUP_IMAGE=` qatori bilan keladi; deploy uni pull qilib tekshiradi, lekin **almashtirmaydi** — backup konteyneri
+qo‘lda, backup oynasidan tashqarida o‘tkaziladi: [vps/README-5.md](vps/README-5.md). Bu qatorsiz eski manifestlar ham qabul qilinadi
+(rollback ularga ham ishlaydi). Staging `backup` image’ni faqat yig‘adi va production’ga uzatadi: staging’da backup servisi yo‘q,
+staging deploy uni pull ham qilmaydi — demak backup image staging’da **ishlab sinalmaydi**; uning sinovi README-5 dagi read-back.
+Prod amalda egasining lokal `ggpin-deploy/2-deploy.sh` skripti (git’da emas) bilan deploy qilinadi: u `backup_image_check` ni chaqirmaydi,
+shuning uchun README-5 1-bo‘limi NEW’ni o‘zi pull qilib tekshiradi.
 
 | Fayl                                | Vazifasi                                                                                              |
 | ----------------------------------- | ----------------------------------------------------------------------------------------------------- |
 | `.github/workflows/release.yml`     | qo‘lda ishga tushadi (`main`; `staging`, keyin `production`), manifestni chiqaradi va artifact qiladi |
-| `.github/scripts/release-images.sh` | staging: oltitasini yangidan yig‘adi; production: staging digest’larini oladi, faqat `web`/`admin`    |
+| `.github/scripts/release-images.sh` | staging: yettitasini yangidan yig‘adi; production: staging digest’larini oladi, faqat `web`/`admin`   |
 | `deploy/deploy.sh`                  | manifest bo‘yicha deploy                                                                              |
 | `deploy/rollback.sh`                | oxirgi tugagan yoki oldingi release’ga qaytish (faqat kod)                                            |
 | `deploy/release-lib.sh`             | umumiy funksiyalar; `release-state.sh` — ishlayotgan holat, `pending.env`, preflight, almashtirish    |
@@ -65,13 +71,13 @@ gh api repos/actions/checkout/git/ref/tags/<versiya> --jq .object      # type=ta
 
 ## 2. Release (staging → production promotion)
 
-1. Actions → **Release** → Run workflow → `main`, `staging`. Bu run oltita image’ni yangidan yig‘adi (teg `<sha>-staging-<run>`,
+1. Actions → **Release** → Run workflow → `main`, `staging`. Bu run yettita image’ni (`backup` bilan) yangidan yig‘adi (teg `<sha>-staging-<run>`,
    hech qachon qayta ishlatilmaydi) va manifestni Summary’ga hamda `release-manifest-staging` artifact’iga yozadi.
 2. VPS’da (Summary’dagi buyruq): `sudo install -m 0600 -o root -g root /dev/stdin /etc/ggpin-staging/releases-incoming.env`
    (manifestni joylang, Ctrl-D), keyin
    `sudo bash /opt/ggpin/deploy.sh --project ggpin-staging --manifest /etc/ggpin-staging/releases-incoming.env`.
 3. Staging yashil bo‘lsa — **Release** → `production`, `staging_run_id` = 1-qadamdagi run raqami (ega tasdiqlaydi). Workflow o‘sha
-   run `release.yml`, shu commit, `main` va `success` ekanini tekshiradi, uning artifact’idan `api`/`worker`/`migrate`/`proxy`
+   run `release.yml`, shu commit, `main` va `success` ekanini tekshiradi, uning artifact’idan `api`/`worker`/`migrate`/`proxy`/`backup`
    digest’larini oladi (teg bo‘yicha emas; har biri digest bilan pull qilinib revision label tekshiriladi) va faqat `web`/`admin` ni
    production URL’lari bilan yig‘adi. Shu tarzda staging’da sinalgan aynan o‘sha baytlar production’ga boradi — `web`/`admin`
    bundan mustasno: ular production URL’lari bilan qayta yig‘iladi va staging’da sinalmaydi.
@@ -88,7 +94,9 @@ HUP olib yarmida to‘xtamasligi uchun. Ayniqsa 6-qadam (migrate) uzilmasligi ke
 chiqaradi — `_prisma_migrations` ni tekshirmaguncha hech narsa qilmang.
 
 1. manifestning shaxsiy nusxasi, keyin faqat nusxa tekshiriladi va ishlatiladi
-2. digest bo‘yicha `pull`; har image’ning `org.opencontainers.image.revision` = release commit (web/admin: `uz.ggpin.release-env` ham)
+2. digest bo‘yicha `pull`; har image’ning `org.opencontainers.image.revision` = release commit (web/admin: `uz.ggpin.release-env` ham).
+   Manifestda `BACKUP_IMAGE` bo‘lsa (production), u ham pull qilinib shunday tekshiriladi, lekin `compose.env` ga yozilmaydi; `compose.env`
+   dagi backup image boshqa mazmunda bo‘lsa (`uz.ggpin.source-tree` farq qiladi yoki yo‘q) — WARN, [vps/README-5.md](vps/README-5.md)
 3. `pending.env` yoziladi (oldingisi `pending.prev` ga), keyin `compose.env` dagi oltita `*_IMAGE` qatori almashtiriladi, `config -q`, atomik
 4. preflight: production — `vps/preflight.sh` (COMPOSE_FILE’dagi har fayl uchun `--compose`); staging — `release-staging.sh` (§1.7)
    `node deploy/vps/env-names-check.mjs` → `SUMMARY gaps=0` CI’ning `verify` job’ida har PR’da ishlaydi (SA L-4; ilova o‘qiydigan env nomi example/compose’da bo‘lmasa yoki preflight’ning WORKER_ONLY/API_ONLY ro‘yxati `env-secrets.ts` dan farq qilsa FAIL); reliz tag’idan oldin CI yashil ekanini tekshiring.

@@ -1,9 +1,10 @@
 name: Release
 # P11-S14 (D-73 (5), D-76 (6)): the images of ONE commit of main, pushed to the private registry,
 # and the release manifest (every image pinned by digest) that deploy/deploy.sh takes on the VPS.
-# Staging builds all six; production promotes the staging release's api/worker/migrate/proxy
-# digests (staging_run_id) and builds only web/admin (.github/scripts/release-images.sh). The VPS
-# never builds and holds no source. Owner runbook: deploy/RELEASE.md. Started by hand on main only.
+# Staging builds all seven (backup included); production promotes the staging release's
+# api/worker/migrate/proxy/backup digests (staging_run_id) and builds only web/admin
+# (.github/scripts/release-images.sh). The VPS never builds and holds no source. Owner runbook:
+# deploy/RELEASE.md (backup image switch: deploy/vps/README-5.md). Started by hand on main only.
 on:
   workflow_dispatch:
     inputs:
