@@ -1,4 +1,4 @@
-import { fireEvent, render } from '@testing-library/react';
+import { fireEvent, render, waitFor } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { isLocalImagePath, isUnoptimizedImagePath, ProductImage } from '../ProductImage';
 
@@ -85,6 +85,19 @@ describe('ProductImage', () => {
     expect(image).not.toHaveAttribute('loading', 'lazy');
     if (image) fireEvent.error(image);
     expect(container).toBeEmptyDOMElement();
+  });
+
+  // Read by HIDE_BACKDROP_WHEN_LOADED: the glyph behind the picture goes only once it has loaded.
+  it('marks the picture as loaded only after it has loaded, and per source', async () => {
+    const { rerender } = render(<ProductImage src="/media/a.png" alt="Steam" sizes="50vw" />);
+    const first = document.querySelector('img');
+    expect(first).not.toHaveAttribute('data-loaded');
+    if (first) fireEvent.load(first);
+    // next/image reports the load after the picture has decoded, so a moment later.
+    await waitFor(() => expect(document.querySelector('img')).toHaveAttribute('data-loaded', ''));
+    // A new source is not "loaded" because the previous one was.
+    rerender(<ProductImage src="/media/b.png" alt="Steam" sizes="50vw" />);
+    expect(document.querySelector('img')).not.toHaveAttribute('data-loaded');
   });
 
   it('decorative: an empty alt with a picture, nothing at all without one', () => {

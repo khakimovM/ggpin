@@ -2,6 +2,7 @@ import type { Locale } from '@repo/shared';
 import { cn, Icon } from '@repo/ui';
 import { getTranslations } from 'next-intl/server';
 import { Suspense } from 'react';
+import { HIDE_BACKDROP_WHEN_LOADED } from '../../catalog/picture-backdrop';
 import { LANDING_CONTAINER } from '../landing/landing-styles';
 import { ProductBadges } from './ProductBadges';
 import { ProductBuyPanel } from './ProductBuyPanel';
@@ -41,9 +42,11 @@ export async function ProductHero({ locale, seo }: { locale: Locale; seo: SeoPro
             'relative grid aspect-[4/3] place-items-center overflow-hidden rounded-[28px] border border-border',
             glyph.box,
             glyph.glyph,
+            HIDE_BACKDROP_WHEN_LOADED,
           )}
         >
-          <Icon icon={glyph.icon} size={112} strokeWidth={1.5} />
+          {/* Hidden (not removed: nothing moves) once the picture over it has loaded. */}
+          <Icon icon={glyph.icon} size={112} strokeWidth={1.5} data-picture-backdrop="" />
           <Suspense fallback={null}>
             <ProductPicture locale={locale} seo={seo} />
           </Suspense>

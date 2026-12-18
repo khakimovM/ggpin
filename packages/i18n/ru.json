@@ -377,7 +377,7 @@
         "heading": "PUBG Mobile UC",
         "meta": {
           "title": "Купить UC в PUBG Mobile, донат в сумах",
-          "description": "Донат UC в PUBG Mobile в Узбекистане: цены и пакеты. Оплата будет в сумах, с карты Humo или Uzcard. Где найти свой Player ID — на странице."
+          "description": "Донат UC в PUBG Mobile в Узбекистане: пакеты. Оплата будет в сумах, с карты Humo или Uzcard. Где найти свой Player ID — на странице."
         },
         "lead": "UC — внутренняя валюта PUBG Mobile. За неё берут скины на оружие и одежду, Royale Pass. UC зачисляются по Player ID, пароль от игры не нужен.",
         "currency": "UC",
@@ -414,7 +414,7 @@
         "heading": "Алмазы Mobile Legends",
         "meta": {
           "title": "Купить алмазы Mobile Legends, донат",
-          "description": "Донат алмазов Mobile Legends (MLBB): цены и пакеты. Оплата будет в сумах, с карты Humo или Uzcard. Где найти User ID и Zone ID — на странице."
+          "description": "Донат алмазов Mobile Legends (MLBB): пакеты. Оплата будет в сумах, с карты Humo или Uzcard. Где найти User ID и Zone ID — на странице."
         },
         "lead": "Алмазы — валюта Mobile Legends: Bang Bang (MLBB): за них берут героев и скины. Для пополнения нужны два номера: User ID и Zone ID.",
         "currency": "Алмазы",
@@ -451,7 +451,7 @@
         "heading": "Алмазы Free Fire",
         "meta": {
           "title": "Купить алмазы Free Fire, донат в сумах",
-          "description": "Донат алмазов Free Fire: цены и пакеты, регион СНГ. Оплата будет в сумах, с карты Humo или Uzcard. Где посмотреть свой Player ID — на странице."
+          "description": "Донат алмазов Free Fire: пакеты, регион СНГ. Оплата будет в сумах, с карты Humo или Uzcard. Где посмотреть свой Player ID — на странице."
         },
         "lead": "За алмазы в Free Fire берут персонажей, скины и Booyah Pass. Пакеты на этой странице — для аккаунтов региона СНГ (CIS), пополнение по Player ID.",
         "currency": "Алмазы",
@@ -488,7 +488,7 @@
         "heading": "Голда Standoff 2",
         "meta": {
           "title": "Купить голду Standoff 2, донат в сумах",
-          "description": "Донат голды в Standoff 2: цены и пакеты. Оплата будет в сумах, с карты Humo или Uzcard. Для чего нужна голда и где найти Player ID — на странице."
+          "description": "Донат голды в Standoff 2: пакеты. Оплата будет в сумах, с карты Humo или Uzcard. Для чего нужна голда и где найти Player ID — на странице."
         },
         "lead": "Голда (Gold) — валюта Standoff 2: за неё на внутриигровом рынке берут скины на оружие, ножи и наклейки. Зачисляется по Player ID.",
         "currency": "Gold",
@@ -525,7 +525,7 @@
         "heading": "Алмазы Magic Chess: Go Go",
         "meta": {
           "title": "Купить алмазы Magic Chess: Go Go",
-          "description": "Донат алмазов Magic Chess: Go Go: цены и пакеты. Оплата будет в сумах, с карты Humo или Uzcard. Ответы на вопросы о Player ID и Zone ID."
+          "description": "Донат алмазов Magic Chess: Go Go: пакеты. Оплата будет в сумах, с карты Humo или Uzcard. Ответы на вопросы о Player ID и Zone ID."
         },
         "lead": "Magic Chess: Go Go — стратегические автошахматы во вселенной Mobile Legends. За алмазы берут командиров и украшения; для пополнения нужны Player ID и Zone ID.",
         "currency": "Алмазы",
@@ -562,7 +562,7 @@
         "heading": "Токены Honor of Kings",
         "meta": {
           "title": "Купить токены Honor of Kings, донат",
-          "description": "Донат токенов Honor of Kings (HoK): цены и пакеты. Оплата будет в сумах, с карты Humo или Uzcard. Всё об игровом Player ID."
+          "description": "Донат токенов Honor of Kings (HoK): пакеты. Оплата будет в сумах, с карты Humo или Uzcard. Всё об игровом Player ID."
         },
         "lead": "Токены (Tokens) — платная валюта Honor of Kings (HoK). За них берут скины героев и другие предложения магазина. Аккаунт определяется по Player ID.",
         "currency": "Tokens",
@@ -599,7 +599,7 @@
         "heading": "Золото Blood Strike",
         "meta": {
           "title": "Купить золото Blood Strike, донат в сумах",
-          "description": "Донат золота в Blood Strike: цены и пакеты. Оплата будет в сумах, с карты Humo или Uzcard. На что тратят золото и где найти Player ID."
+          "description": "Донат золота в Blood Strike: пакеты. Оплата будет в сумах, с карты Humo или Uzcard. На что тратят золото и где найти Player ID."
         },
         "lead": "Blood Strike — динамичный шутер. За золото (Gold) берут скины на оружие и персонажей, а также Strike Pass. Пополнение только по Player ID.",
         "currency": "Gold",
@@ -636,7 +636,7 @@
         "heading": "Bonds для Arena Breakout",
         "meta": {
           "title": "Купить Bonds в Arena Breakout, донат",
-          "description": "Донат Bonds в Arena Breakout: цены и пакеты. Оплата будет в сумах, с карты Humo или Uzcard. Для чего нужны Bonds и где найти Player ID."
+          "description": "Донат Bonds в Arena Breakout: пакеты. Оплата будет в сумах, с карты Humo или Uzcard. Для чего нужны Bonds и где найти Player ID."
         },
         "lead": "Arena Breakout — реалистичный тактический шутер, где добычу нужно вынести живым. Bonds — валюта для платных предложений магазина; пополняется по Player ID.",
         "currency": "Bonds",
@@ -673,7 +673,7 @@
         "heading": "Delta Coins для Delta Force",
         "meta": {
           "title": "Купить Delta Coins в Delta Force, донат",
-          "description": "Донат Delta Coins в Delta Force: цены и пакеты. Оплата будет в сумах, с карты Humo или Uzcard. Инструкция по Player ID."
+          "description": "Донат Delta Coins в Delta Force: пакеты. Оплата будет в сумах, с карты Humo или Uzcard. Инструкция по Player ID."
         },
         "lead": "Delta Coins — платная валюта шутера Delta Force: для обликов оперативников и оружия, боевого пропуска. Монеты зачисляются по Player ID.",
         "currency": "Delta Coins",
