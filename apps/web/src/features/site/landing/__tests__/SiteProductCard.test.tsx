@@ -1,5 +1,6 @@
-import { render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
+import { HIDE_BACKDROP_WHEN_LOADED } from '../../../catalog/picture-backdrop';
 import type { LandingTile } from '../landing-products';
 import { SiteProductCard, type SiteProductCardLabels } from '../SiteProductCard';
 
@@ -118,6 +119,30 @@ describe('SiteProductCard', () => {
     );
     expect(container.querySelector('img')?.getAttribute('src')).toMatch(/\/media\/p\.png$/);
     expect(container.querySelector('svg.lucide-crown')).not.toBeNull();
+  });
+
+  // A picture with a transparent background must not show the glyph through it: the glyph is
+  // hidden (visibility only, nothing moves) once the picture has loaded, and stays until then.
+  it('hides the glyph behind the picture once it has loaded, not before', async () => {
+    const { container } = draw(live({ imageUrl: '/media/products/stars.webp' }));
+    const img = container.querySelector('img');
+    const glyph = container.querySelector('svg.lucide-star');
+    const box = img?.parentElement;
+    expect(glyph).toHaveAttribute('data-picture-backdrop');
+    expect(box?.className).toContain(HIDE_BACKDROP_WHEN_LOADED);
+    expect(box?.contains(glyph ?? null)).toBe(true);
+    expect(img).not.toHaveAttribute('data-loaded');
+    if (img) fireEvent.load(img);
+    // next/image reports the load after the picture has decoded, so a moment later.
+    await waitFor(() => expect(container.querySelector('img')).toHaveAttribute('data-loaded', ''));
+  });
+
+  it('keeps the glyph when the picture fails to load', () => {
+    const { container } = draw(live({ imageUrl: '/media/products/stars.webp' }));
+    const img = container.querySelector('img');
+    if (img) fireEvent.error(img);
+    expect(container.querySelector('img')).toBeNull();
+    expect(container.querySelector('svg.lucide-star')).not.toBeNull();
   });
 
   it('keeps the glyph when the picture path is not one of ours', () => {

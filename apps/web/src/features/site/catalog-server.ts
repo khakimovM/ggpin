@@ -55,16 +55,20 @@ function failureOf(error: unknown): Failure {
 
 // How long an outcome is kept in process memory (catalog-memo.ts, p8 S6 audit L-3): an answer for
 // 60 s and never longer, a product the API does not know for 45 s, an overloaded or failing API
-// (5xx, 429) for 8 s. Timeouts and network failures already cost the caller the full wait and are
-// not kept, so the API is retried as soon as it is up.
+// (5xx, 429) for 8 s, a hanging API (timeout) for 6 s. A timeout is kept because each one costs the
+// full 3 s wait: without it a hanging API would hold one open request per page view (at ten views a
+// second, about twenty at once). A network failure ends fast and is not kept, so the API is retried
+// as soon as it is up. Only failures are kept short: an answer never outlives its 60 s.
 const OK_TTL_MS = 60_000;
 const NOT_FOUND_TTL_MS = 45_000;
 const FAILING_TTL_MS = 8_000;
+const TIMEOUT_TTL_MS = 6_000;
 const MEMO_MAX_ENTRIES = 500;
 
 function ttlOf(outcome: Outcome<unknown>): number {
   if (outcome.kind === 'ok') return OK_TTL_MS;
   if (outcome.kind === 'not-found') return NOT_FOUND_TTL_MS;
+  if (outcome.failure === 'TIMEOUT') return TIMEOUT_TTL_MS;
   // Matched as text: this module does no number parsing at all (see its "no arithmetic" test).
   const failing = outcome.failure === 'HTTP_429' || /^HTTP_5\d\d$/.test(outcome.failure);
   return failing ? FAILING_TTL_MS : 0;

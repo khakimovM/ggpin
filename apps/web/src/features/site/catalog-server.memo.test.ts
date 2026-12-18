@@ -97,14 +97,40 @@ describe('catalog requests through the memo', () => {
     expect(await getSiteProducts('uz')).toBeNull();
   });
 
-  it('a 4xx other than 404/429 and a timeout are not kept', async () => {
+  it('a 4xx other than 404/429 and a network failure are not kept', async () => {
     answer(() => json({}, 400));
     await getSiteProducts('uz');
     await getSiteProducts('uz');
     fetchMock.mockReset();
+    fetchMock.mockRejectedValue(new TypeError('fetch failed'));
+    await getSiteProducts('ru');
+    await getSiteProducts('ru');
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('a timeout is kept for 6 s only, so a hanging API is not waited on by every view', async () => {
+    vi.useFakeTimers();
     fetchMock.mockRejectedValue(new DOMException('timed out', 'TimeoutError'));
-    await getSiteProducts('ru');
-    await getSiteProducts('ru');
+    expect(await lookupSiteProduct('telegram-stars', 'uz')).toEqual({ status: 'unavailable' });
+    vi.advanceTimersByTime(5_000);
+    expect(await lookupSiteProduct('telegram-stars', 'uz')).toEqual({ status: 'unavailable' });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    vi.advanceTimersByTime(2_000);
+    answer(() => json({ success: false }, 404));
+    expect(await lookupSiteProduct('telegram-stars', 'uz')).toEqual({ status: 'not-found' });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('a timeout after an answer has run out never brings the old answer back', async () => {
+    vi.useFakeTimers();
+    answer(() => json({ success: true, data: [] }));
+    expect(await getSiteProducts('uz')).toEqual([]);
+    vi.advanceTimersByTime(60_001);
+    fetchMock.mockRejectedValue(new DOMException('timed out', 'TimeoutError'));
+    expect(await getSiteProducts('uz')).toBeNull();
+    vi.advanceTimersByTime(3_000);
+    // Still inside the 6 s of the timeout: what is kept is the failure, not the old answer.
+    expect(await getSiteProducts('uz')).toBeNull();
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 });
